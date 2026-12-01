@@ -8,7 +8,7 @@ with lower bounds per feature, is [MODEL.md](MODEL.md).
 
 PB runs on plain GMod timers and hooks, each in the file it belongs to:
 
-1. **Timers**: periodic work is `timer.Create("PB_<Name>", seconds, 0, fn)`: commander, zone capture, HUD messages,
+1. **Timers**: periodic work is `timer.Create("PB_<Name>", seconds, 0, fn)`: commander, territory, HUD messages,
    infantry think, grief scan and others. Each starts by checking `pb_enabled`.
 2. **Vehicles**: three timers over every vehicle (`Units.SlowAll`, `Units.FastAll`, `Units.DriveAll`, at the bottom
    of `sv_unit.lua`).
@@ -57,6 +57,17 @@ the first minute of the next session.
   fallback, fire support, scouting, formations. Ground it paid for is read from the field (`PB.Field`).
 - **Intel** (`sv_intel.lua`): each general's picture of the enemy in cost units, with contact memory.
 - **Commander** (`sv_commander.lua`): per base; income, turns the general's plan into unit orders, buys vehicles.
+- **Sectors** (`sv_sectors.lua`): the map as territory: cells over the nav graph, taken by presence with no enemy,
+  held while nobody contests them, worth more for map objectives, buildings and high ground; each side's share of the
+  worth is its income (`PB.BaseIncome`), drives the war's lead (`sv_war.lua`), the HUD and the war map. Its frontier
+  (`PickRaid`, `PickPatrol`, `FrontierSpots`) gives spare squads guerrilla orders (`Inf.Guerrilla`) and the general's
+  reserve its post (`W.Frontier`).
+- **Regions** (`sv_regions.lua`): blocks of 3 x 3 cells, the objectives the generals plan over (`W.Zones` in
+  `Intel.World`, each aimed at the cell that side takes next, `Region:AimFor`). Plain objects with the objective methods
+  (`IsValid`, `GetPos`, `GetRadius`, `GetName`, `GetOwnerBase`, `GetContested`); hooks `PB_RegionTaken`, `PB_RegionLost`.
+- **Assaults** (`sv_assault.lua`): the general's launched main body (`genResult.Assault`) as an announced event
+  (`PB_AssaultLaunched`, `PB_AssaultEnded`); the region is worth `VALUE` to every general meanwhile, and gets a supply
+  cache (`sv_drop.lua`).
 - **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, the war-size global cap, an even share of it); the commander's
   purchases and the general's "at cap" both use `PB.Quota.AtCap`.
 - **Adapt / Brain** (`sv_adapt.lua`, `sv_brain.lua`): choices learned from outcomes (routes, assault ratio,
@@ -78,13 +89,14 @@ stripped (`sv_chips.lua`). The commander then hands the parts to a new `Unit`.
 
 ## The player side
 
-`sv_war.lua` (one-click war, pending start, end, auto difficulty), `sv_war_place.lua` (where the war's bases and zones
+`sv_war.lua` (one-click war, pending start, end, auto difficulty), `sv_war_place.lua` (where the war's bases
 go), `sv_problems.lua` (the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated
 menu protocol, rate-limited), `cl_menu.lua` (PB Command, drawn with `cl_style.lua`'s skin and widgets), `cl_hud.lua` (markers, scoreboard, kill feed, aggro
 countdown, tactic labels), `sv_ambience.lua` / `cl_ambience.lua` (the distant war heard and seen),
 `sv_factions.lua` (hostility, aggro, joining a side, sandbox tools kept off PB's entities), `sv_insert.lua` and
 `sv_escort.lua` (players' own vehicles under PB's AI; escorts), `sv_grief.lua` (props boxing a base in),
-`sv_persist.lua` (bases and zones saved per map), `sv_zones.lua` (capture).
+`sv_persist.lua` (bases saved per map), `cl_territory.lua` (the cells and regions as the client
+sees them: HUD, war map and menu read them).
 
 ## Safety and limits
 

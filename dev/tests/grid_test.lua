@@ -57,26 +57,6 @@ return function(check, root)
 	check(farMissed == 0, "grid: a radius beyond the engage range still returns every entity within it (missed " .. farMissed .. ")")
 	g.Build(1000.1)
 	check(g.BuiltAt == 1000, "grid: no rebuild inside its period")
-	-- Zone capture through the grid: a vehicle in the zone captures it, one outside does not count.
-	local task = TestTimers.PB_ZonesCapture
-	if task and PB.Zones and PB.Zones.Set then
-		local savedSet, savedHostile, savedPB = PB.Zones.Set, PB.BasesHostile, PB.PlayerBase
-		local owner, cap, prog = NULL, NULL, 0
-		local zn = { GetPos = function() return Vector(0, 0, 0) end, GetRadius = function() return 600 end, GetProgress = function() return prog end,
-			SetProgress = function(_, v) prog = v end, GetOwnerBase = function() return owner end, SetOwnerBase = function(_, b) owner = b end,
-			GetCapBase = function() return cap end, SetCapBase = function(_, b) cap = b end, SetContested = function() end, GetManual = function() return true end,
-			GetZoneName = function() return "G" end }
-		PB.Zones.Set = { [zn] = true }
-		local ba = { GetAlliance = function() return 0 end, SetZonesHeld = function() end, GetFactionName = function() return "A" end }
-		PB.BasesHostile = function(a, b) return a ~= b end
-		PB.PlayerBase = function() end
-		for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
-		PB.Units.List[1] = { Alive = true, Pos = Vector(100, 0, 0), Base = ba }
-		PB.Units.List[2] = { Alive = true, Pos = Vector(5000, 0, 0), Base = { GetAlliance = function() return 0 end, SetZonesHeld = function() end } }
-		for t = 1, 12 do g.Invalidate() task.Fn() end
-		check(owner == ba, "grid: zone capture finds the vehicle inside the zone and ignores the one outside")
-		PB.Zones.Set, PB.BasesHostile, PB.PlayerBase = savedSet, savedHostile, savedPB
-	end
 	g.Invalidate()
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
 	PB.Units.List, PB.Infantry, player.GetAll, PB.CV.EngageRange = savedList, savedInf, savedAll, savedCV

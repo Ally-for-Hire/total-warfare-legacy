@@ -91,7 +91,7 @@ local function Frame(ply, mask, now)
 		for _, unit in ipairs(units) do
 			if unit.Alive and Near(unit.Pos, center, RADIUS) then
 				local order = unit.Order
-				local zone = order and IsValid(order.Zone) and Safe(order.Zone.GetZoneName, order.Zone)
+				local zone = order and IsValid(order.Zone) and Safe(order.Zone.GetName, order.Zone)
 				frame.units[#frame.units + 1] = { Id = unit.Id, Pos = unit.Pos + Vector(0, 0, 90), Col = Col(unit.Base),
 					Label = string.format("u%d %s %s%s %.0f%%%s", unit.Id, tostring(unit.Role), order and tostring(order.Type) or "idle", zone and (" " .. zone) or "",
 						(unit.Health or 0) * 100, (unit.StuckCount or 0) > 0 and " STUCK" or ""),
@@ -110,12 +110,11 @@ local function Frame(ply, mask, now)
 	if hasLayer("nav") then frame.nav = NavFrame(center) end
 	if hasLayer("zones") then
 		frame.zones = {}
-		for _, zoneEnt in ipairs(Safe(PB.Zones.All) or {}) do
-			local owner, cap = Safe(zoneEnt.GetOwnerBase, zoneEnt), Safe(zoneEnt.GetCapBase, zoneEnt)
-			frame.zones[#frame.zones + 1] = { Pos = zoneEnt:GetPos(), Radius = Safe(zoneEnt.GetRadius, zoneEnt) or 0, Col = Col(owner),
-				Label = string.format("%s: %s%s%s", tostring(Safe(zoneEnt.GetZoneName, zoneEnt)), tostring(Dbg.BaseName(owner) or "neutral"),
-					IsValid(cap) and string.format(", %s capturing %.0f%%", tostring(Dbg.BaseName(cap)), (Safe(zoneEnt.GetProgress, zoneEnt) or 0) * 100) or "",
-					Safe(zoneEnt.GetContested, zoneEnt) and ", CONTESTED" or "") }
+		for _, region in ipairs(Safe(PB.Regions.All) or {}) do -- regions (sv_regions.lua): owner and its share of the worth
+			local owner = region:GetOwnerBase()
+			frame.zones[#frame.zones + 1] = { Pos = region:GetPos(), Radius = region:GetRadius(), Col = Col(owner),
+				Label = string.format("%s: %s%s%s", region:GetName(), tostring(Dbg.BaseName(owner) or "neutral"),
+					IsValid(owner) and string.format(" %.0f%%", region:Share(owner) * 100) or "", region:GetContested() and ", CONTESTED" or "") }
 		end
 	end
 	local bases = Safe(PB.ActiveBases) or {}
@@ -142,7 +141,7 @@ local function Frame(ply, mask, now)
 			for _, unit in ipairs(units) do
 				local order = unit.Alive and unit.Base == base and unit.Order
 				if order and order.Pos then
-					local goalKey = tostring(order.Type) .. (IsValid(order.Zone) and (" " .. tostring(Safe(order.Zone.GetZoneName, order.Zone))) or "")
+					local goalKey = tostring(order.Type) .. (IsValid(order.Zone) and (" " .. tostring(Safe(order.Zone.GetName, order.Zone))) or "")
 					local goal = goals[goalKey]
 					if not goal then goal = { Pos = order.Pos, N = 0 } goals[goalKey] = goal end
 					goal.N = goal.N + 1

@@ -181,8 +181,8 @@ Command("pb_debug_course", "<base> <zone> <count 1-8> <library id|name words>", 
 	local base, err = FindBase(args[1])
 	if not base then Reply(ply, "[PB-debug] " .. err) return end
 	local zone
-	for _, candidate in ipairs(Safe(PB.Zones.All) or {}) do
-		if tostring(Safe(candidate.GetZoneName, candidate)):lower() == tostring(args[2] or ""):lower() then zone = candidate end
+	for _, candidate in ipairs(Safe(PB.Regions.All) or {}) do
+		if tostring(Safe(candidate.GetName, candidate)):lower() == tostring(args[2] or ""):lower() then zone = candidate end
 	end
 	if not zone then Reply(ply, "[PB-debug] no zone named '" .. tostring(args[2]) .. "'") return end
 	local count = D.ParseNumber(args[3], 1, 8)

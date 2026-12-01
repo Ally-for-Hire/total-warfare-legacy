@@ -35,7 +35,7 @@ function War.Facts()
 		HasSweps = infantry and infantry.HasSweps and infantry.HasSweps() or false,
 		SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, InfantryOn = PB.CV.Infantry:GetBool(),
 		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = PB.JobRunning("nav_build"),
-		Bases = #bases, Zones = #PB.Zones.All(), ZoneCount = PB.CV.ZoneCount:GetInt(),
+		Bases = #bases,
 		LibraryTotal = total, LibraryEnabled = enabled, Errors = errors,
 	}
 	FactsAt = now
@@ -66,11 +66,6 @@ War.Fixes = Fixes
 Fixes.resume = function() RunConsoleCommand("pb_enabled", "1") return true, "PB resumed." end
 Fixes.veh_reseed = function() PB.Vehicles.SeedBundled() return true, "Reloaded ACF's bundled vehicles." end
 Fixes.nav_rebuild = function() PB.Nav.Build(true) return true, "Building navigation now." end
-Fixes.zone_regen = function()
-	local ok, err = PB.Zones.AutoGenerate()
-	if ok then return true, "Creating capture zones..." end
-	return false, "Zones cannot be made yet: " .. NC.Humanize(err)
-end
 Fixes.add_enemy = function(ply) War.Start(ply, { add = true }) return true end
 Fixes.grief_clear = function() local count = PB.Grief and PB.Grief.Clear() or 0 return true, "Removed " .. count .. " prop" .. (count == 1 and "" or "s") .. " from the bases' spawn areas." end
 Fixes.retry = function()

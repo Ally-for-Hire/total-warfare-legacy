@@ -1,5 +1,5 @@
 -- PB NPC Bases - loader.
--- Persistent ACF NPC bases that capture map zones with AIO-controlled ACF vehicles.
+-- Persistent ACF NPC bases that fight over the map's territory with AIO-controlled ACF vehicles.
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 PB = PB or {}
@@ -55,7 +55,8 @@ Server("sv_nav.lua")
 Server("sv_vnav.lua")
 Server("sv_route.lua")
 Server("sv_acf_guards.lua")
-Server("sv_zones.lua")
+Server("sv_sectors.lua")
+Server("sv_regions.lua")
 Server("sv_packs.lua")
 Server("sv_dupecodec.lua")
 Server("sv_paste.lua")
@@ -108,7 +109,8 @@ Server("sv_war.lua")
 Server("sv_war_place.lua") -- after sv_war.lua: where a war goes
 Server("sv_campaign.lua") -- the war across map sessions
 Server("sv_contract.lua") -- after sv_campaign.lua: contract targets for players
-Server("sv_drop.lua") -- after sv_strike.lua and sv_campaign.lua: a supply crate in each hot zone
+Server("sv_assault.lua") -- announced assaults (the general's main body launched at a region)
+Server("sv_drop.lua") -- after sv_strike.lua, sv_campaign.lua and sv_assault.lua: a supply crate in each assaulted region
 Server("sv_problems.lua") -- after sv_war.lua: the problem list and its fixes
 Server("sv_resupply.lua")
 Server("sv_strike.lua")
@@ -125,6 +127,7 @@ DevServer("sv_live_cmd.lua")
 DevServer("sv_live_anim.lua")
 
 Client("cl_style.lua")
+Client("cl_territory.lua")
 Client("cl_hud.lua")
 Client("cl_ambience.lua")
 Client("cl_warmap.lua")

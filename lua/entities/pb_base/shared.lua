@@ -19,7 +19,7 @@ function ENT:SetupDataTables()
 	self:NetworkVar("Int",    1, "Difficulty",  { KeyName = "pb_difficulty" })
 	self:NetworkVar("Int",    2, "MaxUnits",    { KeyName = "pb_maxunits" })
 	self:NetworkVar("Int",    3, "UnitCount")
-	self:NetworkVar("Int",    4, "ZonesHeld")
+	self:NetworkVar("Int",    4, "RegionsHeld") -- sv_regions.lua
 	self:NetworkVar("Int",    5, "CapNow") -- vehicles it may field now: own cap, the global cap left, the fair share (HUD)
 	self:NetworkVar("Float",  0, "Exclusion",   { KeyName = "pb_exclusion" })
 	self:NetworkVar("Float",  1, "Points")

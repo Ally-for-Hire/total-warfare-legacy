@@ -54,7 +54,7 @@ return function(check, root)
 		PB.Allowed = function(_, tier) return tier == "edit" and may end
 		check(PB.PasteWarEntity and PB.PasteWarEntity(playerValue, { Class = "pb_base" }) == nil and made == 0, "dupes: a base in a dupe is not created for a player who may not edit")
 		may = true
-		check(PB.PasteWarEntity and PB.PasteWarEntity(playerValue, { Class = "pb_zone" }) ~= nil and made == 1, "dupes: it is for one who may")
+		check(PB.PasteWarEntity and PB.PasteWarEntity(playerValue, { Class = "pb_base" }) ~= nil and made == 1, "dupes: it is for one who may")
 		check(PB.PasteWarEntity and PB.PasteWarEntity(admin, { Class = "pb_soldier" }) == nil and PB.PasteWarEntity(admin, { Class = "pb_missile" }) == nil and made == 1,
 			"dupes: soldiers and missiles are never pasted by a player")
 		duplicator, PB.Allowed = savedDup, savedAllowed

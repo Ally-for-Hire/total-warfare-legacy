@@ -1,4 +1,4 @@
--- War placement (sv_war_place.lua): only real open sky counts as outdoors (PB.Nav.Outdoors, which zones use too). A trace that hits nothing has left the world (the
+-- War placement (sv_war_place.lua): only real open sky counts as outdoors (PB.Nav.Outdoors). A trace that hits nothing has left the world (the
 -- void under the map), which must never count as open sky.
 return function(check, root)
 	local saved = { util = util, CS = CONTENTS_SOLID, CW = CONTENTS_WATER, NC = PB.NetCheck, Every = timer.Create }
@@ -15,7 +15,7 @@ return function(check, root)
 	check(PB.War.Place and PB.War.RunFix and PB.War.Problems and PB.War.Start, "war: start, placement and the problem list are one PB.War across three files")
 	local out = PB.Nav.Outdoors
 	check(out ~= nil, "war: one outdoors probe, PB.Nav.Outdoors")
-	for _, f in ipairs({ "sv_war_place.lua", "sv_zones.lua" }) do
+	for _, f in ipairs({ "sv_war_place.lua" }) do
 		local src = io.open(root .. "lua/pb/" .. f):read("*a")
 		check(not src:find("HitSky == true", 1, true), "war: " .. f .. " asks PB.Nav.Outdoors, no sky trace of its own")
 	end

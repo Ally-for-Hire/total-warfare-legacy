@@ -18,7 +18,7 @@ return function(check, root)
 			if extra > 1 then own[#own + 1] = name end
 		end
 	end
-	check(n >= 20, "menu: the Tuning page's settings were found (" .. n .. ")")
+	check(n >= 15, "menu: the Tuning page's settings were found (" .. n .. ")")
 	check(#own == 0, "menu: no slider sets its own range; the registry's bounds apply (" .. table.concat(own, " ") .. ")")
 	check(#unknown == 0, "menu: every Tuning control names a real setting (" .. table.concat(unknown, " ") .. ")")
 end

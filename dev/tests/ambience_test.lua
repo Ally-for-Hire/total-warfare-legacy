@@ -27,7 +27,7 @@ return function(check, root)
 	n = a.Pick(Vector(0, 0, 0), out)
 	check(n == 6 and out[1].K == 1 and out[2].S == 3, "ambience: over six, deaths and the biggest guns go first")
 	a.Flush()
-	-- Capture stingers: what a zone changing hands means to each player.
+	-- Capture stingers: what a region changing hands means to each player.
 	local sent = {}
 	local savedNet, savedHumans, savedPB, savedHostile, savedNames = net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net
 	PB.Net = PB.Net or { Zone = "pb_zone" }
@@ -45,7 +45,7 @@ return function(check, root)
 		"stinger: own side's capture is a gain, the other side hears nothing, a nearby neutral a soft blip, a far one nothing")
 	sent = {}
 	a.Sting(zn, ba, true)
-	check(sent[mine] == 2 and sent[theirs] == nil and sent[nearN] == nil, "stinger: losing a zone is a loss stinger for that side only")
+	check(sent[mine] == 2 and sent[theirs] == nil and sent[nearN] == nil, "stinger: losing a region is a loss stinger for that side only")
 	-- Radio barks: only the side's own players, at most one per side and kind every 20 s.
 	PB.Net.Bark = PB.Net.Bark or "pb_bark"
 	sent = {}

@@ -24,17 +24,14 @@ return function(check, root)
 				local q = b.Pos
 				if not (q.x == q.x and math.abs(q.x) < 65536 and math.abs(q.y) < 65536 and math.abs(q.z) < 65536 and b.Yaw == b.Yaw) then bad = bad + 1 end
 			end
-			if #out.Bases > 32 or #out.Zones > 64 then bad = bad + 1 end
+			if #out.Bases > 32 or out.Zones ~= nil then bad = bad + 1 end
 		end
 	end
 	check(threw == 0 and bad == 0, "saves: 3000 junk files never throw and never let a bad record through (" .. threw .. " threw, " .. bad .. " bad)")
 	local good = p.Clean({ Bases = { { Pos = { x = 1, y = 2, z = 3 }, Yaw = 90, Cfg = { ID = "b1" } }, { Pos = { x = 0 / 0, y = 0, z = 0 } } },
 		Zones = { { Pos = { x = 5, y = 5, z = 0 }, Name = "Alpha", Radius = 99999 }, { Pos = { x = math.huge, y = 0, z = 0 }, Name = "Bad" } } })
-	check(#good.Bases == 1 and good.Bases[1].Cfg.ID == "b1" and #good.Zones == 1 and good.Zones[1].Radius == 4000,
-		"saves: valid records are kept (radius clamped), NaN and infinite positions dropped")
-	-- Zones: a file naming one zone twice restores it once.
-	local dup = p.Clean({ Zones = { { Pos = { x = 1, y = 1, z = 0 }, Name = "Alpha" }, { Pos = { x = 9, y = 9, z = 0 }, Name = "Alpha" }, { Pos = { x = 2, y = 2, z = 0 }, Name = "Bravo" } } })
-	check(#dup.Zones == 2 and dup.Zones[1].Pos.x == 1 and dup.Zones[2].Name == "Bravo", "saves: a zone named twice in the file is restored once")
+	check(#good.Bases == 1 and good.Bases[1].Cfg.ID == "b1" and good.Zones == nil,
+		"saves: valid bases are kept, NaN and infinite positions dropped, an older file's capture zones ignored")
 	-- A saved base with no colour keeps the base's own default (it used to be painted black), and the colour goes to
 	-- ApplyConfig as saved: that is where every field is typed and bounded.
 	local src = io.open(root .. "lua/pb/sv_persist.lua", "rb"):read("*a")

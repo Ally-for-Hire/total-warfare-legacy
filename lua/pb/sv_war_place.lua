@@ -1,5 +1,5 @@
--- Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph, the two bases and the
--- zones between them. War.Place(ply, count, add, useNav) makes the bases; War.Tag marks a base as the war's own.
+-- Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph and the bases (the
+-- ground between them is territory, sv_sectors.lua). War.Place(ply, count, add, useNav) makes the bases; War.Tag marks a base as the war's own.
 
 PB.War = PB.War or {}
 local War = PB.War
@@ -216,13 +216,6 @@ local function BaseAt(ground, face, ply, config)
 	return base
 end
 
-local function ScheduleZones()
-	local function Try()
-		if PB.Nav and PB.Nav.Ready and not PB.JobRunning("zones_gen") then PB.Zones.AutoGenerate() end
-	end
-	timer.Simple(2.5, Try)
-end
-
 --- Measures the map once navigation is ready: PB.MapExtent (units across the open ground a war can use), PB.MapScale
 --- and PB.MapVehicles (sv_netcheck.lua NC.WarScale, NC.WarVehicles), which the governor's caps follow.
 function War.MeasureMap()
@@ -344,7 +337,7 @@ local function Place(ply, count, add, useNav, mapWide)
 		made[#made + 1] = newBase
 	end
 
-	-- On a small map the bases are closer than the default safe radius allows: shrink it so zones fit between them.
+	-- On a small map the bases are closer than the default safe radius allows: shrink it so there is ground to fight over between them.
 	local allBases = PB.ActiveBases()
 	for _, madeBase in ipairs(made) do
 		local nearest = math.huge
@@ -353,7 +346,6 @@ local function Place(ply, count, add, useNav, mapWide)
 		end
 		if nearest < math.huge then madeBase:SetExclusion(NC.ExclusionFor(nearest, exclusion)) end
 	end
-	ScheduleZones()
 	return made, nil, relaxed
 end
 

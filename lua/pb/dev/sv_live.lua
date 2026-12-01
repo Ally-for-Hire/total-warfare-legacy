@@ -143,7 +143,7 @@ function Live.Build(withHooks)
 		sideOf[base] = side
 		war.Sides[#war.Sides + 1] = side
 	end
-	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do
+	for _, zone in ipairs(PB.Regions and PB.Regions.All() or {}) do
 		war.Zones = war.Zones + 1
 		local side = sideOf[zone:GetOwnerBase()]
 		if side then side.Zones = side.Zones + 1 else war.Neutral = war.Neutral + 1 end
@@ -1077,7 +1077,7 @@ Probes.bases = function(ply, args)
 		out[#out + 1] = { Nav = { Source = nav.Source, Count = nav.Count, Min = lo, Max = hi, ZBands = bands } }
 	end
 	local zones = {}
-	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do local zp = zone:GetPos() zones[#zones + 1] = { math.floor(zp.x), math.floor(zp.y), math.floor(zp.z) } end
+	for _, zone in ipairs(PB.Regions and PB.Regions.All() or {}) do local zp = zone:GetPos() zones[#zones + 1] = { math.floor(zp.x), math.floor(zp.y), math.floor(zp.z) } end
 	local wmin, wmax = game.GetWorld():GetModelBounds()
 	local spawns = {}
 	for _, cls in ipairs({ "info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel", "info_player_terrorist", "info_player_counterterrorist", "sky_camera" }) do
@@ -1087,6 +1087,32 @@ Probes.bases = function(ply, args)
 	out[#out + 1] = { Zones = zones, WorldMin = wmin and { wmin.x, wmin.y, wmin.z }, WorldMax = wmax and { wmax.x, wmax.y, wmax.z }, MapScale = PB.MapScale }
 	file.CreateDir("pb_live")
 	file.Write("pb_live/bases.json", util.TableToJSON(out, true))
+end
+
+-- sectors: the territory cells (sv_sectors.lua): size, count, each side's cells and the cells being taken.
+Probes.sectors = function()
+	local sectors = PB.Sectors
+	if not sectors then file.Write("pb_live/sectors.json", "{\"Loaded\":false}") return end
+	local out = { N = sectors.N, Size = sectors.Size, Worth = sectors.Total, Sides = {}, Taking = 0, ByValue = {} }
+	for i = 1, sectors.N do local v = tostring(sectors.Value[i]) out.ByValue[v] = (out.ByValue[v] or 0) + 1 end
+	out.Orders, out.Gen = {}, sectors.Gen
+	for _, squad in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		local name = IsValid(squad.Base) and squad.Base:GetFactionName() or "?"
+		local kind = squad.Escort and "escort" or squad.Order and squad.Order.Type or "none"
+		local side = out.Orders[name] or {}
+		side[kind] = (side[kind] or 0) + 1
+		out.Orders[name] = side
+	end
+	local reserve = {}
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
+		local task = unit.Order and unit.Order.Task or unit.Order and unit.Order.Type or "none"
+		reserve[task] = (reserve[task] or 0) + 1
+	end
+	out.VehicleTasks = reserve
+	for _, base in ipairs(PB.ActiveBases()) do out.Sides[base:GetFactionName()] = sectors.Held(base) end
+	for i = 1, sectors.N do if sectors.Taker[i] then out.Taking = out.Taking + 1 end end
+	file.CreateDir("pb_live")
+	file.Write("pb_live/sectors.json", util.TableToJSON(out, true))
 end
 
 -- grid: what the map-start grid (whole world, top down, 3D skybox skipped) finds on a 9 x 9 sample of columns.

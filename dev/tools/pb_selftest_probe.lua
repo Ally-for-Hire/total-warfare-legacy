@@ -203,8 +203,9 @@ hook.Add("PB_UnitDied", "PBTest", function(U, K)
 	end
 	Log("  engine damage by type (DMG_CRUSH=1 BULLET=2 FALL=32 BLAST=64): %s; entities removed while alive: %s first at %s", util.TableToJSON(U.EngineDmg or {}), util.TableToJSON(U.RemovedLog or {}), tostring(U.RemovedAt)) end)
 hook.Add("PB_UnitRecycled", "PBTest", function(U) C.recycled = C.recycled + 1 Log("recycled %s hp=%.2f", U.Entry.Name, U.Health) end)
-hook.Add("PB_ZoneCaptured", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("captured %s by %s", Z:GetZoneName(), B:GetFactionName()) end)
-hook.Add("PB_ZoneLost", "PBTest", function(Z) C.lost = C.lost + 1 end)
+-- Regions changing hands (sv_regions.lua); the counters keep their old names (caps, lost) for analyze.py and map_report.py.
+hook.Add("PB_RegionTaken", "PBTest", function(Z, B) C.caps = C.caps + 1 Log("took %s: %s", Z:GetName(), B:GetFactionName()) end)
+hook.Add("PB_RegionLost", "PBTest", function(Z) C.lost = C.lost + 1 end)
 hook.Add("ACF_OnDamageEntity", "PBTest", function(Ent, _, Dmg)
 	local Inf = Dmg and Dmg.GetInflictor and Dmg:GetInflictor()
 	if Ent.PB_Unit and IsValid(Inf) and Inf.PB_Unit and Inf.PB_Unit ~= Ent.PB_Unit then
@@ -232,7 +233,7 @@ timer.Simple = function(Delay, Fn)
 	SimplePending = SimplePending + 1
 	return OrigSimple(Delay, function() SimplePending = SimplePending - 1 return Fn() end)
 end
-local PBTimers = { "PB_PatchWatch", "PB_PersistSave", "PB_ZonesAutoDebounce" }
+local PBTimers = { "PB_PatchWatch", "PB_PersistSave" }
 
 local function LeakCounters()
 	local Named, Hooks, Units, Squads = 0, 0, 0, 0
@@ -247,7 +248,7 @@ local function LeakCounters()
 	return { gc_kb = math.Round(collectgarbage("count")), tm_simple = SimplePending, tm_named = Named, pb_hooks = Hooks, ents_unit = Units, ents_squad = Squads }
 end
 
--- What each base's commander last handed its squads (idle-squad diagnosis): the focus zone name, "none" or the class.
+-- What each base's commander last handed its squads (idle-squad diagnosis): the focus region name, "none" or the class.
 local PlanFocus = setmetatable({}, { __mode = "k" })
 timer.Simple(1, function()
 	local Inf = PB.Infantry
@@ -255,7 +256,7 @@ timer.Simple(1, function()
 	local Orig = Inf.Plan
 	Inf.PlanWrapped = true
 	Inf.Plan = function(Base, Units, Focus, ...)
-		PlanFocus[Base] = not IsValid(Focus) and "none" or (Focus.GetZoneName and Focus:GetZoneName() or Focus:GetClass())
+		PlanFocus[Base] = not IsValid(Focus) and "none" or (Focus.GetName and Focus:GetName() or tostring(Focus))
 		return Orig(Base, Units, Focus, ...)
 	end
 end)
@@ -278,14 +279,14 @@ local function Sample()
 			wp = U.Path and U.Path[U.PathIdx or 1] and { math.Round(U.Path[U.PathIdx or 1].x), math.Round(U.Path[U.PathIdx or 1].y) } or nil,
 		}
 	end
-	local Zones = {}
-	for _, Z in ipairs(PB.Zones.All()) do
+	local Zones = {} -- the regions (row key "zones" kept for the analyzers): name, holder, its share, contested
+	for _, Z in ipairs(PB.Regions and PB.Regions.All() or {}) do
 		local O = Z:GetOwnerBase()
-		Zones[#Zones + 1] = { n = Z:GetZoneName(), o = IsValid(O) and O:GetFactionName() or "", p = math.Round(Z:GetProgress(), 2), c = Z:GetContested() }
+		Zones[#Zones + 1] = { n = Z:GetName(), o = IsValid(O) and O:GetFactionName() or "", p = IsValid(O) and math.Round(Z:Share(O), 2) or 0, c = Z:GetContested() }
 	end
 	local Bases = {}
 	for _, B in ipairs(PB.ActiveBases()) do
-		Bases[#Bases + 1] = { n = B:GetFactionName(), pts = math.floor(B:GetPoints()), units = B:GetUnitCount(), zones = B:GetZonesHeld(), err = B.PBState.LastError }
+		Bases[#Bases + 1] = { n = B:GetFactionName(), pts = math.floor(B:GetPoints()), units = B:GetUnitCount(), zones = B:GetRegionsHeld(), err = B.PBState.LastError }
 	end
 	-- Nearest hostile PB soldier to a squad's first live member (u, rounded): whether squads ever meet.
 	local function FoeD(S)
@@ -332,11 +333,17 @@ local function Sample()
 		for _, B in ipairs(PB.ActiveBases()) do Aggro[B:GetFactionName()] = PB.PlayerHostileTo(Bot, B) end
 	end
 	if not PB.LiveAnim and file.Exists("pb/dev/sv_live_anim.lua", "LUA") then include("pb/dev/sv_live_anim.lua") end
+	local Held -- territory (sv_sectors.lua): each side's held worth, and the map's under "total"
+	local Sec = PB.Sectors
+	if Sec and Sec.N > 0 then
+		Held = { total = Sec.Total, cells = Sec.N }
+		for _, B in ipairs(PB.ActiveBases()) do Held[B:GetFactionName()] = Sec.Held(B) end
+	end
 	local TickAvg = TickN > 0 and TickSum / TickN or 0
 	local TickPeak = TickMax
 	TickMax, TickSum, TickN = 0, 0, 0
 	Rows[#Rows + 1] = {
-		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
+		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, sectors = Held, bot_hostile = Aggro,
 		server_tick_avg = PB.TickTime.AvgMs, server_tick_peak = PB.TickTime.PeakMs,
 		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
 		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
@@ -436,8 +443,8 @@ local function Finish(Reason)
 		local M = G and G.Main
 		local N = 0
 		for _ in pairs(M and M.Members or {}) do N = N + 1 end
-		Notes[#Notes + 1] = string.format("general %s: %s, main state=%s target=%s members=%d, zones held=%d, units=%d",
-			B:GetFactionName(), G and "exists" or "NONE", tostring(M and M.State), tostring(M and M.Target), N, B:GetZonesHeld(), #(PB.Units.ForBase and PB.Units.ForBase(B) or {}))
+		Notes[#Notes + 1] = string.format("general %s: %s, main state=%s target=%s members=%d, regions held=%d, units=%d",
+			B:GetFactionName(), G and "exists" or "NONE", tostring(M and M.State), tostring(M and M.Target), N, B:GetRegionsHeld(), #(PB.Units.ForBase and PB.Units.ForBase(B) or {}))
 		local Ok, W = pcall(PB.Intel.World, B, PB.Units.ForBase(B), {})
 		if Ok and W then
 			local Z1 = W.Zones[1]
@@ -479,7 +486,7 @@ local function Finish(Reason)
 	-- Map size and what the war fielded on it (war size follows map size: sv_war_place.lua War.MeasureMap).
 	C.map_extent, C.map_scale, C.map_vehicles = math.floor(PB.MapExtent or -1), PB.MapScale or -1, PB.MapVehicles == false and 0 or 1
 	C.cap_units, C.cap_npcs, C.cap_squads = PB.Gov.MaxUnits(), PB.Gov.MaxNPCs(), PB.Gov.SquadsPerBase()
-	C.end_bases, C.end_zones, C.end_units = #PB.ActiveBases(), #PB.Zones.All(), PB.Units.Count()
+	C.end_bases, C.end_zones, C.end_units = #PB.ActiveBases(), PB.Regions and PB.Regions.N or 0, PB.Units.Count()
 	C.end_squads, C.end_npcs = PB.Infantry and #PB.Infantry.All() or 0, PB.Infantry and PB.Infantry.NPCCount() or 0
 	C.nav_nodes, C.nav_source = PB.Nav.Count or 0, tostring(PB.Nav.Source)
 	local Missing = PB.Paste and PB.Paste.MissingClasses and PB.Paste.MissingClasses() or {}
@@ -544,15 +551,7 @@ local function PickSpots()
 	return A, B, A:Distance(B)
 end
 
-local LastZoneN = -1
-timer.Create("PBTest_ZoneWatch", 1, 0, function()
-	if not (PB and PB.Zones) then return end
-	local N = #PB.Zones.All()
-	if N ~= LastZoneN then Log("zones now %d (t=%.0f)", N, CurTime() - (Start or CurTime())) LastZoneN = N end
-end)
-hook.Add("EntityRemoved", "PBTest_ZoneRemoved", function(E)
-	if IsValid(E) and E:GetClass() == "pb_zone" and not PBTestZoneTrace then PBTestZoneTrace = true Log("first zone removed: %s", debug.traceback("", 2):gsub("%s+", " "):sub(1, 600)) end
-end)
+hook.Add("PB_SectorsBuilt", "PBTest", function() Log("territory laid: %d cells (t=%.0f)", PB.Sectors.N, CurTime() - (Start or CurTime())) end)
 local function Setup()
 	if Job.infantry_engine and PB and PB.CV and PB.CV.InfantryEngine then PB.CV.InfantryEngine:SetInt(Job.infantry_engine) Log("infantry engine %d", Job.infantry_engine) end
 	if Job.alloc and PB and PB.Debug then

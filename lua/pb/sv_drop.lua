@@ -1,7 +1,7 @@
--- Supply drops: every new hot zone (sv_war.lua NewHot, hook PB_HotZone) gets a supply crate dropped into it under a
+-- Supply drops: every announced assault (sv_assault.lua, hook PB_AssaultLaunched) drops a supply crate into its region under a
 -- smoke column. A side with a vehicle, soldier or player within CLAIM_R of the crate and no hostile one there claims it
 -- for pb_supply_drop supply; a player among the claimers gets a contract kill on their career. Every client sees it
--- (Global2 vector PB_Drop; zero = none) on the HUD and the war map. It goes when the hot zone moves on.
+-- (Global2 vector PB_Drop; zero = none) on the HUD and the war map. It goes when that assault ends.
 -- Each side sends its nearest free vehicle (u.Errand, which generals leave alone) to grab it.
 -- Salvage: a dead PB vehicle's wreck, while it lies there (pb_wreck_time), can be stripped by men on foot: the first side
 -- with a squad (not a bailed crew running home) or a player out of a vehicle within SALVAGE_R of it and no hostile one there gets SALVAGE_SHARE of the
@@ -113,11 +113,11 @@ function drop.Spawn(zone)
 	crate:SetModel(drop.MODEL)
 	crate:SetPos(ground + Vector(0, 0, 24))
 	crate:Spawn()
-	drop.Crate, drop.Ground = crate, ground
+	drop.Crate, drop.Ground, drop.Zone = crate, ground, zone
 	SetGlobal2Vector("PB_Drop", ground)
 	if PB.Strike and PB.Strike.Smoke then PB.Strike.Smoke(ground, PB.Strike.KINDS.smoke) end
 	SendRunners(ground)
-	local name = zone.GetZoneName and zone:GetZoneName() or "the hot zone"
+	local name = zone.GetName and zone:GetName() or "the front"
 	if PB.Notify then PB.Notify("Supply cache on " .. name .. ": the first side to reach it gets " .. supply .. " supply.", Color(255, 200, 60)) end
 end
 
@@ -182,7 +182,8 @@ local function SalvageTick()
 end
 
 if hook and hook.Add then
-	hook.Add("PB_HotZone", "PB_Drop", drop.Spawn)
+	hook.Add("PB_AssaultLaunched", "PB_Drop", function(_, region) drop.Spawn(region) end)
+	hook.Add("PB_AssaultEnded", "PB_Drop", function(_, region) if drop.Zone == region then drop.Spawn(nil) end end)
 	hook.Add("PB_UnitDied", "PB_Salvage", function(unit)
 		if unit.Inserted or not unit.Pos then return end
 		if #drop.Wrecks >= drop.WRECKS_MAX then table.remove(drop.Wrecks, 1) end

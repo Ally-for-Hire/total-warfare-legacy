@@ -177,10 +177,14 @@ end
 
 --- Supply points per second of a base: (5 + 2.5 per zone held) x its difficulty's income x its own multiplier. The one
 --- formula the commander pays with and the general and HUD report.
+-- Territory pays (sv_sectors.lua): holding the whole map's worth adds TERRITORY_INCOME a second.
+Intel.TERRITORY_INCOME = 15
 function PB.BaseIncome(base)
 	local diff = PB.DiffOf(base)
 	local state = base.PBState
-	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult() * (state and state.Comeback or 1) -- NC.Comeback
+	local sectors = PB.Sectors
+	local gain = sectors and sectors.Total > 0 and Intel.TERRITORY_INCOME * sectors.Share(base) or 0
+	return (5 + gain) * diff.Income * base:GetIncomeMult() * (state and state.Comeback or 1) -- NC.Comeback
 end
 local Income = PB.BaseIncome
 
@@ -188,13 +192,9 @@ local Income = PB.BaseIncome
 -- Pings (sv_escort.lua pb_ping): a player of a side marks a zone; for PING_FOR s that side's general values it PING_VALUE
 -- times as much (Gain scales with Value in General:Utility), so it pushes for it when the trade is worth it, not blindly.
 Intel.PING_VALUE, Intel.PING_FOR = 2.5, 120
--- The war's hot zone (sv_war.lua, pb_hot_zone) is worth HOT_VALUE to every general (sim: x2 kept trades and zones, x3
--- cost zones; dev/docs/GENERAL.md).
-Intel.HOT_VALUE = 2
-function Intel.HotValue(z)
-	local war = PB.War
-	return war and war.Hot == z and Intel.HOT_VALUE or 1
-end
+-- A region under an announced assault (sv_assault.lua) is worth PB.Assault.VALUE to every general while it lasts (the
+-- hot zone's x2: sim x2 kept trades and zones, x3 cost zones; dev/docs/GENERAL.md).
+local function AssaultValue(z) return PB.Assault and PB.Assault.Value(z) or 1 end
 -- Commander marks: each side holds one mark per zone (push = PING_VALUE, ignore = IGNORE_VALUE), side by side; the
 -- side's objective (PingedZone) is its latest push.
 Intel.IGNORE_VALUE = 0.25
@@ -258,12 +258,15 @@ function Intel.World(base, mine, roles)
 	for _, sq in ipairs(inf and inf.ForBase(base) or {}) do
 		if sq.Pos then obs[#obs + 1] = sq.Pos units[#units + 1] = { Id = "s" .. sq.Id, Cost = squadCost, Class = "INF", Pos = sq.Pos, Fixed = true } end
 	end
-	for _, zone in ipairs(PB.Zones.All()) do
+	-- Objectives: the regions of the territory (sv_regions.lua), each aimed at the cell this side takes next and weighted by
+	-- its worth.
+	local regions = PB.Regions
+	for _, zone in ipairs(regions and regions.All() or {}) do
 		local owner = zone:GetOwnerBase()
 		local side = not IsValid(owner) and 0 or PB.BasesHostile(owner, base) and -1 or 1
 		if side == 1 then obs[#obs + 1] = zone:GetPos() end
-		zones[#zones + 1] = { Id = zone:EntIndex(), Ent = zone, Name = zone.GetZoneName and zone:GetZoneName() or nil, Pos = zone:GetPos(), Radius = zone:GetRadius(), Owner = side,
-			Value = Intel.MarkValue(base, zone, now) * Intel.DepotValue(base, zone, now) * Intel.HotValue(zone) }
+		zones[#zones + 1] = { Id = zone.Id, Ent = zone, Name = zone:GetName(), Pos = zone:AimFor(base), Radius = zone:GetRadius(), Owner = side,
+			Value = regions.Weight(zone) * Intel.MarkValue(base, zone, now) * Intel.DepotValue(base, zone, now) * AssaultValue(zone) }
 	end
 
 	for _, u in ipairs(PB.Units.All()) do
@@ -295,7 +298,9 @@ function Intel.World(base, mine, roles)
 	if PB.Quota and base.GetUnitCount and base.GetMaxUnits then atCap = PB.Quota.AtCap(base, base:GetUnitCount()) end
 	local vn = PB.VNav
 	return { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
-		AtCap = atCap, Geo = vn and vn.Ready and vn.RoomyFrac and vn.RoomyFrac() or nil }
+		Supply = base.GetPoints and base:GetPoints() or nil,
+		AtCap = atCap, Geo = vn and vn.Ready and vn.RoomyFrac and vn.RoomyFrac() or nil,
+		Frontier = PB.Sectors and PB.Sectors.FrontierSpots and PB.Sectors.FrontierSpots(base) or nil } -- sv_sectors.lua
 end
 
 -- A dead unit leaves every memory at once (its killer's side saw it die). The death also teaches the counter table

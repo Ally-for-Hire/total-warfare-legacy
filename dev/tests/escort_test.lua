@@ -33,31 +33,35 @@ return function(check, root)
 	check(got == elite, "escort: a veteran squad comes before a green one close by, never a crew heading home")
 	e.Request(ply)
 	squads[#squads], squads[#squads - 1] = nil, nil
-	-- Ping: the zone nearest the crosshair becomes the side's objective for a while.
-	local savedZones, savedIntel = PB.Zones, PB.Intel
-	local za = { Valid = true, GetPos = function() return Vector(500, 0, 0) end, GetZoneName = function() return "A" end }
-	local zb = { Valid = true, GetPos = function() return Vector(9000, 0, 0) end }
-	PB.Zones = { All = function() return { zb, za } end }
+	-- Ping: the region under (or nearest) the crosshair becomes the side's objective for a while.
+	local savedRegions, savedIntel = PB.Regions, PB.Intel
+	local meta = { __index = { IsValid = function() return true end } }
+	local za = setmetatable({ GetPos = function() return Vector(500, 0, 0) end, GetName = function() return "A1" end }, meta)
+	local zb = setmetatable({ GetPos = function() return Vector(9000, 0, 0) end, GetName = function() return "D1" end }, meta)
+	local under
+	PB.Regions = { Meta = meta, List = { za, zb }, All = function() return { zb, za } end, At = function() return under end }
 	dofile(root .. "lua/pb/sv_intel.lua")
 	ply.GetEyeTrace = function() return { Hit = true, HitPos = Vector(400, 0, 0) } end
 	alive = true
 	local okp, z = e.Ping(ply)
-	check(okp and z == za and PB.Intel.PingedZone(mine, CurTime()) == za, "ping: the zone nearest the crosshair is the side's objective")
+	check(okp and z == za and PB.Intel.PingedZone(mine, CurTime()) == za, "ping: the region nearest the crosshair is the side's objective")
 	check(PB.Intel.PingedZone(mine, CurTime() + 200) == nil and PB.Intel.PingedZone(theirs, CurTime()) == nil, "ping: it lapses after 2 minutes and only counts for that side")
 	ply.GetEyeTrace = function() return { Hit = true, HitPos = Vector(5000, 5000, 0) } end
 	check(e.Ping(ply) == false, "ping: nothing within 3000 u of the crosshair, nothing pinged")
-	-- The war map names the zone outright: no aim needed, but only a capture zone counts.
-	zb.PB_IsZone = true
+	under = zb
+	local oku, zu = e.Ping(ply)
+	check(oku and zu == zb, "ping: the region under the crosshair, however far its heart")
+	under = nil
+	-- The war map names the region outright: no aim needed, but only a region counts.
 	local okm, zm = e.Ping(ply, zb)
-	check(okm and zm == zb and PB.Intel.PingedZone(mine, CurTime()) == zb, "ping: a zone clicked on the war map is pinged without aiming")
-	check(e.Ping(ply, { Valid = true }) == false, "ping: something that is not a zone falls back to the crosshair")
-	-- Commander marks: push and ignore stand per zone, side by side; the general's value of each zone follows them.
-	za.PB_IsZone = true
+	check(okm and zm == zb and PB.Intel.PingedZone(mine, CurTime()) == zb, "ping: a region clicked on the war map is pinged without aiming")
+	check(e.Ping(ply, { Valid = true }) == false, "ping: something that is not a region falls back to the crosshair")
+	-- Commander marks: push and ignore stand per region, side by side; the general's value of each region follows them.
 	local okI = e.Ping(ply, za, "ignore")
 	check(okI and PB.Intel.MarkValue(mine, za, CurTime()) < 1 and PB.Intel.MarkValue(mine, zb, CurTime()) > 1,
-		"commander: one zone written off while another is pushed")
+		"commander: one region written off while another is pushed")
 	check(PB.Intel.MarkValue(theirs, za, CurTime()) == 1 and PB.Intel.MarkValue(mine, za, CurTime() + 200) == 1, "commander: marks are per side and lapse")
-	check(PB.Intel.PingedZone(mine, CurTime()) == zb, "commander: the pushed zone is still the side's objective")
+	check(PB.Intel.PingedZone(mine, CurTime()) == zb, "commander: the pushed region is still the side's objective")
 	-- Spotting: the hostile vehicle closest to the player's crosshair, inside the cone and in range.
 	local hostile = function(x, y) return x ~= y end
 	local eye, dir = { x = 0, y = 0, z = 0 }, { x = 1, y = 0, z = 0 }
@@ -104,7 +108,7 @@ return function(check, root)
 	check(e.HoldOrder({ hw, hs }, Vector(100, 0, 0), Vector(0, 0, 0)) == "follow" and not hw.HoldPos and not hs.HoldPos, "hold orders: pointing at your own feet calls them back")
 	check(e.HoldOrder({}, Vector(2000, 0, 0), Vector(0, 0, 0)) == nil, "hold orders: no escort, no order")
 	check(Src("lua/pb/sv_escort.lua"):find("s.HoldPos or ply:GetPos()", 1, true) and Src("lua/pb/sv_escort.lua"):find("u.HoldPos", 1, true), "hold orders: wingman and squad drive to the hold spot")
-	PB.Zones = savedZones
+	PB.Regions = savedRegions
 	PB.Infantry, PB.PlayerBase, PB.BasesHostile, PB.NotifyPlayer = saved.Inf, saved.PB, saved.Hostile, saved.Notify
 	-- Riding with the player: the escort climbs onto the player's vehicle when it drives off, gets down when it stops,
 	-- the player gets out, or the squad fights.

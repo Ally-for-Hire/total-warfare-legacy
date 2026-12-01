@@ -120,9 +120,7 @@ NC.CmdSpec = {
 	war_start = { Cost = 8, Cool = 4 }, war_end = { Tier = "destructive", Cost = 6, Cool = 4 }, fix = { Cost = 5, Cool = 2 },
 	veh_reseed = { Tier = "destructive", Cost = 6, Cool = 10 }, veh_files = { Cost = 4, Cool = 2 }, veh_add = { Cost = 4, Cool = 1 },
 	veh_update = { Cost = 2 }, veh_remove = { Tier = "destructive", Cost = 2, Cool = 0.5 }, veh_test = { Cost = 8, Cool = 5 },
-	zone_add = { Cost = 3, Cool = 0.5 }, zone_remove = { Tier = "destructive", Cost = 2, Cool = 0.3 }, zone_update = { Cost = 2 },
-	zone_regen = { Tier = "destructive", Cost = 6, Cool = 5 }, zone_clear_auto = { Tier = "destructive", Cost = 4, Cool = 2 },
-	nav_rebuild = { Tier = "destructive", Cost = 8, Cool = 10 }, cvar = { Cost = 2 }, save = { Cost = 3, Cool = 2 },
+	nav_rebuild = { Tier = "destructive", Cost = 8, Cool = 10 }, cvar = { Cost = 2 }, save = { Cost = 3, Cool = 2 }, layer = { Cost = 4, Cool = 3 },
 }
 
 -- Config and cvar sanitising ------------------------------------------------------------------------------------
@@ -244,7 +242,7 @@ function NC.MinBaseGap(sep) return max(sep * 0.55, min(1200, sep * 0.8)) end
 
 -- War size follows map size: the playable extent (NC.Extent of the navigation's open ground, measured
 -- once navigation is ready: sv_war_place.lua War.MeasureMap) becomes the factor every cap is multiplied by (the
--- governor's vehicle, soldier and squad caps; the zone count has its own curve in sv_zones.lua). A map of SCALE_REF
+-- governor's vehicle, soldier and squad caps). A map of SCALE_REF
 -- units fights the war the settings describe; pb_map_scale 0 switches the factor off.
 NC.SCALE_REF, NC.SCALE_MIN, NC.SCALE_MAX = 10000, 0.25, 3
 NC.VEHICLE_MIN_EXTENT = 2500 -- below this there is no room to drive: the war is fought by infantry
@@ -382,15 +380,6 @@ function NC.LegProbe(legZ, ceilingZ, reach)
 	return ceilingZ and ceilingZ - 4 or legZ + (reach or 200), legZ - 400
 end
 
---- Zone sizes that fit between bases Longest apart whose safe radius is Exclusion. Returns the capture radius (Radius,
---- no more than 0.35 of the gap), the margin a zone keeps outside a safe radius (half of what is left before the
---- midpoint, so the midpoint always qualifies) and the least distance between a zone and any base or other zone.
-function NC.ZoneFit(radius, longest, exclusion)
-	local captureRadius = min(radius, max(100, longest * 0.35))
-	local margin = min(captureRadius, max(0, longest * 0.5 - exclusion) * 0.5)
-	return captureRadius, margin, min(max(captureRadius * 2.4, 1400), longest * 0.45)
-end
-
 --- Longest side of the area covered by Cands (array of tables with x,y).
 function NC.Extent(cands)
 	local x0, x1, y0, y1 = huge, -huge, huge, -huge
@@ -513,24 +502,6 @@ function NC.Comeback(lead, strength)
 	if lead < -0.2 then return 1 + strength * 0.75 * min(1, (-lead - 0.2) / 0.6) end
 	if lead > 0.4 then return 1 - strength * 0.15 * min(1, (lead - 0.4) / 0.6) end
 	return 1
-end
-
---- The next hot zone (sv_war.lua): an index into Zones (points with x, y), never Prev and never a zone that is the
---- nearest to one of Bases (its home zone) while another is left. Rand(n) returns 1..n. Nil when there are no zones.
-function NC.PickHot(zones, bases, prev, rand)
-	local home, cands = {}, {}
-	for _, base in ipairs(bases) do
-		local best, bestDistSq = nil, huge
-		for i, zone in ipairs(zones) do
-			local distSq = (zone.x - base.x) ^ 2 + (zone.y - base.y) ^ 2
-			if distSq < bestDistSq then best, bestDistSq = i, distSq end
-		end
-		if best then home[best] = true end
-	end
-	for i in ipairs(zones) do if i ~= prev and not home[i] then cands[#cands + 1] = i end end
-	if #cands == 0 then for i in ipairs(zones) do if i ~= prev then cands[#cands + 1] = i end end end
-	if #cands == 0 and #zones > 0 then cands[1] = 1 end
-	return cands[1] and cands[rand(#cands)] or nil
 end
 
 --- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.
@@ -666,9 +637,6 @@ function NC.Diagnose(facts)
 	end
 	if (facts.Bases or 0) == 1 then
 		addProblem({ Id = "one_base", Sev = 2, Text = "Only one army exists, so nothing will fight.", Fix = "add_enemy", FixLabel = "Add an enemy army", Admin = true })
-	end
-	if (facts.Bases or 0) >= 1 and facts.NavReady and (facts.Zones or 0) == 0 and (facts.ZoneCount or 0) > 0 then
-		addProblem({ Id = "no_zones", Sev = 2, Text = "There is nothing to capture yet.", Fix = "zone_regen", FixLabel = "Create capture zones", Admin = true })
 	end
 	for i, err in ipairs(facts.Errors or {}) do
 		if i > 3 then break end

@@ -6,6 +6,42 @@
 - Simpler inside: PB runs on plain GMod timers and hooks. The time-budgeted scheduler, its task breaker and self-pause,
   the load governor and the far-vehicle slow lanes are gone, with `pb_budget_ms` and `pb_governor`. Vehicles step at
   fixed rates; the menu's Systems page shows the server's tick time instead of PB's own cost.
+- **Territory:** the map is split into sectors (about 12 across). A side takes one by keeping soldiers, vehicles or
+  players in it with no enemy there (about 20 s for an empty sector with a squad, twice that for an enemy's), and keeps
+  it while nobody takes it back. The war map tints each side's ground and the HUD shows each side's share (Map %).
+  Who holds more ground now drives the comeback income and the automatic difficulty; capture zones still work beside it.
+  Sectors are worth more for what the map puts there (objectives such as capture or resource points and bomb sites,
+  buildings, high ground); the war map shows valuable ground faintly before anyone holds it. A side's share of the
+  map's worth pays its income (half the map pays what all three zones did); zones no longer pay. Sealed rooms and
+  rooftops off the main ground are no territory.
+- **Guerrilla war:** squads with no other job now work the frontier instead of all massing on one zone. Rifle squads
+  raid the best weakly held sector next to their side's ground, one sector each, and move on once it is taken; they
+  leave strong points (two vehicles or six soldiers around) alone. Anti-tank squads lie in wait on the frontier where
+  enemy ground touches theirs. One rifle squad in three still joins the general's push, and the general's reserve now
+  covers the frontier instead of waiting by the base.
+- **Regions and assaults:** the generals now fight over regions (blocks of 3 x 3 sectors, named by grid square such as
+  C2) instead of capture zones. A side holds a region when it holds over half of its worth. Vehicles and squads sent to
+  a region sweep it sector by sector, so cheap vehicles probe and raid along the frontier while the main body gathers
+  behind its own ground. Now and then a general has massed enough to beat what it knows of the enemy in one region and
+  has the supply to replace its expected losses: it launches an assault, announced to everyone. While the assault
+  lasts that region is worth twice as much to every general (attackers commit, defenders rally) and a supply cache
+  lands in it. This replaces the hot zone (`pb_hot_zone` is gone); `pb_supply_drop` now sets the cache of each assault.
+- **Fortified frontier:** soldiers dig concrete cover and lay mines in their side's frontier sectors instead of in
+  zones: up to six sectors per side, the most valuable and exposed first, facing the ground the side does not hold.
+  Nobody digs in where the enemy stands.
+- **One layer of ground:** the territory is laid only over the surface (ground under open sky) of the map's main
+  connected piece of ground (the piece a base stands on, else the one with the most open sky, never just the largest: on
+  gm_genesis that one lies under the map), so no sector, region or order lies in a tunnel, cellar or under the map. Soldiers and
+  vehicles count toward a sector only at its own height. Admins can pin the territory to another level: PB Command >
+  Tuning > Territory layer > Use my height (stand on the ground you want), or Back to the surface; `pb_territory_layer`
+  and `pb_territory_layer_z`. Changing the layer lays the territory again, so held ground restarts.
+- **Capture zones are gone.** The territory is the whole objective now: no zone entities, auto zones or zone editing.
+  The war map draws the territory under a region grid lettered like the region names, marks each region's heart with
+  its holder's colour, the strongest challenger's share as a ring and an Assault tag; click a region to push for it or
+  leave it alone. The HUD shows the regions near you (up to eight) and any region under assault. Scores count regions
+  held. Removed settings: `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`. Older save files' zones are ignored.
+  Hooks for other addons: `PB_RegionTaken(region, base)` and `PB_RegionLost(region, oldBase)` replace
+  `PB_ZoneCaptured` and `PB_ZoneLost`.
 - The war uses the whole map. At map start a navmesh or AI-node graph that spans under 15% of the map (one that only
   covers a spawn room) is skipped for PB's own grid, which now covers the whole world and looks for open ground from
   the top down, skipping the 3D skybox: "Start battle", zones and soldiers no longer end up in a room under the map

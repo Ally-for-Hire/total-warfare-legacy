@@ -11,21 +11,22 @@ return function(check, root)
 	local camp = PB.Campaign
 	local function Base(name, zones, units, points)
 		return { Valid = true, GetFactionName = function() return name end, GetFactionColor = function() return Vector(1, 0, 0) end,
-			GetZonesHeld = function() return zones end, GetUnitCount = function() return units end, GetPoints = function() return points end,
+			Held = zones, GetUnitCount = function() return units end, GetPoints = function() return points end,
 			GetWarMade = function() return true end }
 	end
+	local function Tenths(base) return base.Held / 10 end -- its share of the map: a tenth per held place
 	local roster = camp.Clean(nil)
 	check(roster and #roster.Sides == 0 and roster.Day == 0, "campaign: no save starts an empty roster")
-	local winner = camp.Score(roster, { Base("Wolves", 3, 4, 100), Base("Hawks", 1, 6, 900) })
+	local winner = camp.Score(roster, { Base("Wolves", 3, 4, 100), Base("Hawks", 1, 6, 900) }, nil, Tenths)
 	check(winner == "Wolves" and roster.Day == 1, "campaign: the side holding the most ground wins the day")
 	local w, h = camp.Find(roster, "Wolves"), camp.Find(roster, "Hawks")
 	check(w.Wins == 1 and w.Days == 1 and h.Losses == 1 and h.Days == 1, "campaign: the day goes on every side's record")
-	check(camp.Score(roster, { Base("Wolves", 3, 4, 100) }) == nil and roster.Day == 1, "campaign: a lone side scores no day")
-	camp.Score(roster, { Base("Wolves", 2, 4, 0), Base("Hawks", 0, 1, 0) })
-	camp.Score(roster, { Base("Wolves", 2, 4, 0), Base("Hawks", 0, 1, 0) })
-	camp.Score(roster, { Base("Wolves", 2, 4, 0), Base("Hawks", 0, 1, 0) })
+	check(camp.Score(roster, { Base("Wolves", 3, 4, 100) }, nil, Tenths) == nil and roster.Day == 1, "campaign: a lone side scores no day")
+	camp.Score(roster, { Base("Wolves", 2, 4, 0), Base("Hawks", 0, 1, 0) }, nil, Tenths)
+	camp.Score(roster, { Base("Wolves", 2, 4, 0), Base("Hawks", 0, 1, 0) }, nil, Tenths)
+	camp.Score(roster, { Base("Wolves", 2, 4, 0), Base("Hawks", 0, 1, 0) }, nil, Tenths)
 	check(camp.Rank(w) == 4 and camp.Rank(h) == 2 and camp.Rank({ Wins = 0, Losses = 0 }) == 3, "campaign: winning sides field aces, beaten ones regulars")
-	camp.Score(roster, { Base("Bears", 5, 5, 0), Base("Hawks", 0, 1, 0) })
+	camp.Score(roster, { Base("Bears", 5, 5, 0), Base("Hawks", 0, 1, 0) }, nil, Tenths)
 	local nx = camp.NextSide(roster, { Wolves = true })
 	check(nx and nx.Name == "Hawks", "campaign: a new war brings back the most-played side not already fighting")
 	check(camp.NextSide(roster, { Wolves = true, Hawks = true, Bears = true }) == nil, "campaign: no returning side when all are on the map")
@@ -37,12 +38,12 @@ return function(check, root)
 	local view = camp.View(roster)
 	check(view.Day == roster.Day and view.Sides[1].Name == "Wolves" and view.Sides[1].Rank == "Aces" and view.Sides[#view.Sides].Wins <= view.Sides[1].Wins,
 		"campaign: PB Command gets the day and the sides, best record first")
-	-- Territory: the share of the map a side held at day end carries over as its starting zones next war.
+	-- Territory: the share of the map a side held at day end carries over as its starting ground next war.
 	local tr = camp.Clean(nil)
-	camp.Score(tr, { Base("Wolves", 6, 1, 0), Base("Hawks", 2, 1, 0) }, nil, 10)
+	camp.Score(tr, { Base("Wolves", 6, 1, 0), Base("Hawks", 2, 1, 0) }, nil, Tenths)
 	local tw, th = camp.Find(tr, "Wolves"), camp.Find(tr, "Hawks")
 	check(math.abs(tw.Share - 0.6) < 1e-6 and math.abs(th.Share - 0.2) < 1e-6, "territory: a side's share of the map goes on its record at day end")
-	camp.Score(tr, { Base("Wolves", 0, 1, 0), Base("Hawks", 8, 1, 0) }, nil, 10)
+	camp.Score(tr, { Base("Wolves", 0, 1, 0), Base("Hawks", 8, 1, 0) }, nil, Tenths)
 	check(math.abs(tw.Share - 0.3) < 1e-6 and math.abs(th.Share - 0.5) < 1e-6, "territory: shares blend days, so one bad day loses half the ground")
 	check(camp.Clean({ Sides = { { Name = "Z", Share = 0.4 }, { Name = "Y", Share = 9 } } }).Sides[2].Share == 1
 		and camp.Clean({ Sides = { { Name = "Z", Share = 0.4 } } }).Sides[1].Share == 0.4, "territory: the save keeps sane shares")
@@ -50,7 +51,7 @@ return function(check, root)
 	for i = 1, 10 do zp[i] = { x = i * 100, y = 0 } end
 	local give = camp.StartZones(zp, { { x = 0, y = 0 }, { x = 1100, y = 0 } }, { 0.6, 0.2 })
 	local n1, n2 = 0, 0
-	for i, s in pairs(give) do if s == 1 then n1 = n1 + 1 check(i <= 4, "territory: a side starts with the zones nearest its base") elseif s == 2 then n2 = n2 + 1 end end
+	for i, s in pairs(give) do if s == 1 then n1 = n1 + 1 check(i <= 4, "territory: a side starts with the places nearest its base") elseif s == 2 then n2 = n2 + 1 end end
 	check(n1 + n2 <= 5 and n1 > n2 and n2 >= 1, "territory: the stronger side starts with more ground but half the map stays open")
 	check(next(camp.StartZones(zp, { { x = 0, y = 0 } }, { 0 })) == nil, "territory: a new side starts with nothing")
 	check(camp.View(tr).Sides[1].Share ~= nil, "territory: the campaign card gets each side's share")

@@ -11,9 +11,9 @@ return function(check, root)
 	local x3, y3 = fValue.Slot(3, 0, 0, 500, 0)
 	check(y2 > 0 and y3 < 0 and math.abs(y2 + y3) < 1e-6, "fort: later pieces alternate either side")
 	check(math.sqrt((x2 - x1) ^ 2 + (y2 - y1) ^ 2) > fValue.GAP, "fort: pieces leave a gap to drive through")
-	check(fValue.Want(0, fValue.PER_ZONE, fValue.COST + fValue.RESERVE, 100, 0) and not fValue.Want(0, fValue.PER_ZONE, fValue.COST + fValue.RESERVE - 1, 100, 0),
+	check(fValue.Want(0, fValue.PER_CELL, fValue.COST + fValue.RESERVE, 100, 0) and not fValue.Want(0, fValue.PER_CELL, fValue.COST + fValue.RESERVE - 1, 100, 0),
 		"fort: a side builds only from supply it can spare")
-	check(not fValue.Want(fValue.PER_ZONE, fValue.PER_ZONE, 9999, 100, 0) and not fValue.Want(0, fValue.PER_ZONE, 9999, 100, 200), "fort: up to its cap, one piece per interval")
+	check(not fValue.Want(fValue.PER_CELL, fValue.PER_CELL, 9999, 100, 0) and not fValue.Want(0, fValue.PER_CELL, 9999, 100, 200), "fort: up to its cap, one piece per interval")
 
 	sValue.Screens = {}
 	local piece = { Valid = true }

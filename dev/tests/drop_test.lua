@@ -27,8 +27,8 @@ return function(check, root)
 	end
 	check(d.Spread(2000) <= d.CLAIM_R * 0.7 and d.Spread(300) <= 120, "drop: the crate lands where a unit taking the zone reaches it")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/pb/sv_war.lua"):find('hook.Run("PB_HotZone"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true)
-		and Src("lua/pb/cl_warmap.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true), "drop: every hot zone drops one, marked on the HUD and the war map")
+	check(Src("lua/pb/sv_drop.lua"):find('hook.Add("PB_AssaultLaunched"', 1, true) and Src("lua/pb/cl_hud.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true)
+		and Src("lua/pb/cl_warmap.lua"):find('GetGlobal2Vector("PB_Drop"', 1, true), "drop: every assault drops one, marked on the HUD and the war map")
 	-- BF12 follow-up: each side sends its nearest free vehicle for the crate, a cache on the ground (nothing off-map).
 	if not (PB.Escort and PB.Escort.WingPick) then dofile(root .. "lua/pb/sv_escort.lua") end
 	local near, far = { Alive = true, Activated = true, Pos = Vector(100, 0, 0), Base = a, Errand = true }, { Alive = true, Activated = true, Pos = Vector(2000, 0, 0), Base = a }

@@ -3,7 +3,7 @@
 Persistent NPC faction bases for Garry's Mod + **ACF-3**. Each base fields the **public vehicles that
 ship with ACF-3** (`ACF-3/data_static/acf_public_dupes`, the same set as ACF's Community Dupe Browser),
 drives them through ACF's **All-In-One controller**, sends them over the map's navigation to
-**capture zones**, and fights every other hostile base and unaligned players.
+**take the map's territory** region by region, and fights every other hostile base and unaligned players.
 
 Paths under `dev/` (docs, tests, tools) are in the source repository only; the packaged mod ships without them.
 
@@ -21,13 +21,13 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
-2. In game hold C and click the **PB Command** icon (or right-click a PB base or zone; console `pb_menu`).
-3. Press **Start war**. PB picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours, vehicles and capture zones, and keeps the
+2. In game hold C and click the **PB Command** icon (or right-click a PB base; console `pb_menu`).
+3. Press **Start war**. PB picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours and vehicles, lays the territory, and keeps the
    difficulty close by itself. Nobody shoots you until you attack them, on foot or in a vehicle. Attacking makes that army (and its allies) hostile:
    a minute per kill, more each time you attack again soon after it ends, up to 5 minutes. The same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
    fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
-4. Everything else (individual bases, the vehicle library, zones, settings, status) is under **Advanced options** and is
+4. Everything else (individual bases, the vehicle library, the war map, settings, status) is under **Advanced options** and is
    never required. Details: `dev/docs/UX.md`.
 5. Something looks wrong? Type `pb_debug` in the server console (status in one screen), or see `dev/docs/DEBUGGING.md`
    (symptom -> command; `pb_debug_unit look` explains in one sentence why the vehicle you look at is not moving or shooting).
@@ -39,12 +39,12 @@ ACF's own type names, and each type fights differently:
 
 | ACF type | Behavior |
 | --- | --- |
-| MBT | front line; stop-to-shoot; angles its hull 25 deg to threats; sent to take contested zones |
+| MBT | front line; stop-to-shoot; angles its hull 25 deg to threats; sent to take contested ground |
 | LT (Light Tank) | fast capturer; shoots on the move; wide flanking routes |
 | IFV | capturer/support; shoots on the move; slight hull angle |
-| SPG | stops and fires from standoff (> 2500 u); sent to hold owned zones against armor |
+| SPG | stops and fires from standoff (> 2500 u); sent to hold its side's ground against armor |
 | AA | escort/support role against ground targets |
-| Transport | cheapest fast capturer of empty zones; widest flanks |
+| Transport | cheapest fast capturer of empty ground; widest flanks |
 
 Aircraft (ACF type "Fighter", mobility "Aircraft") are listed but disabled: the PB brain drives
 ground vehicles only. Prices come from ACF cost (pack metadata until a live profile replaces it).
@@ -65,8 +65,8 @@ Extra dupes from `data/` (e.g. `data/pb_vehicles/`) can still be added; they nee
 | Piece | What it does |
 | --- | --- |
 | `pb_base` | Faction HQ. Config in NetworkVars + dupe modifier; indestructible; safe radius. |
-| `pb_zone` | Capture point (manual zones persist; auto zones regenerate). |
-| Commander | Income (base + per zone), zone priorities, force assignment, picks the vehicle whose ACF type and power best fit the job (LT/Transport for empty zones, MBT to take contested ones, SPG to hold against armor, IFV otherwise; saves up for a better fit). |
+| Territory | The map is laid in cells over its navigation; a side takes a cell by standing in it with no enemy there. Cells group into named 3 x 3 regions ("C2") the generals fight over; now and then a general launches an announced assault on one. |
+| Commander | Income (base + its share of the map), region priorities, force assignment, picks the vehicle whose ACF type and power best fit the job (LT/Transport for empty ground, MBT to take contested ground, SPG to hold against armor, IFV otherwise; saves up for a better fit). |
 | Unit brain | Drives the AIO through its own `ActionStates` (same as player keybinds): pathing, PWM brake-steer, stuck recovery, obstacle probes, hull angling, stop-to-shoot, ballistic lead/drop, settle-in aim error, weak-spot targeting (ammo/crew/engine), smoke on hits, retreat & recycle when hurt or dry. |
 | Navigation | Navmesh if present, else the map's AI node graph (`maps/graphs/*.ain`), else a traced grid. Async A* with flank/avoid penalties. |
 | Timing | Plain GMod timers and hooks: vehicles step on three timers (drive 15 Hz, aim and fire 10 Hz, sense and orders 2 Hz), every other system on its own timer; long work (navigation builds) is a coroutine on its own `Tick` hook. One paste at a time, globally rate-limited. |
@@ -85,7 +85,7 @@ difficulty (on by default) keeps a side between Veteran and Ace: it eases a winn
 
 ## Persistence
 
-Bases marked *Persistent* and all manual zones are saved to `data/pb_bases/maps/<map>.json`
+Bases marked *Persistent* are saved to `data/pb_bases/maps/<map>.json`
 and restored after map changes/restarts and after admin map cleanups - no perma-prop addon needed.
 Base config also lives in NetworkVars and a duplicator modifier, so sandbox *Make Persistent* and
 AdvDupe2 copies keep their settings; duplicate identities are detected and deduplicated.
@@ -114,8 +114,8 @@ PB writes only under `data/pb_bases/` (saves, vehicle library, campaign, the deb
 
 - **Firing without a seated player:** ACF blocks lethal weapons unless a player is in the
   contraption. PB wraps only that one hook, only for entities it pasted (`pb_bypass_player_check`).
-- **Supply depots:** park within 600 units of a base you are not at war with (the crates by its HQ), or inside a zone that base
-  holds and nobody is contesting, to be repaired, rearmed and refuelled for free (PB vehicles out of ammo use the nearest one too); not while under fire (`pb_resupply`, `pb_resupply_radius`).
+- **Supply depots:** park within 600 units of a base you are not at war with (the crates by its HQ), or at the heart of a region that
+  base holds and nobody is contesting, to be repaired, rearmed and refuelled for free (PB vehicles out of ammo use the nearest one too); not while under fire (`pb_resupply`, `pb_resupply_radius`).
 - **Spawn protection:** a PB vehicle or soldier that just spawned inside its own base radius cannot be damaged and
   does not fire for `pb_safe_zone_time` seconds (default 20) or until it first leaves; after that it can be hurt
   anywhere, including at home. Enemies path around hostile safe zones. No spawn camping: PB vehicles and soldiers only
@@ -133,16 +133,17 @@ PB writes only under `data/pb_bases/` (saves, vehicle library, campaign, the deb
 | `pb_menu [area]` | open PB Command (areas: command, forces, garage, battlefield (the war map), tuning, systems) |
 | `pb_status` | perf + nav summary |
 | `pb_nav_rebuild`, `pb_clear_units` | admin maintenance |
-| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_engage_range`, `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
-| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (zone markers, scoreboard and kill feed by default). `pb_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
+| `pb_enabled`, `pb_max_units`, `pb_spawn_interval`, `pb_engage_range`, `pb_spawn_exclusion`, `pb_safe_zone`, `pb_safe_zone_time`, `pb_wreck_time`, `pb_min_players`, `pb_menu_admin_only`, `pb_debug_draw`, `pb_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
+| `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel` | client HUD toggles (markers on the regions around you, scoreboard and kill feed by default). `pb_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
 | `pb_squads_per_base`, `pb_squad_size`, `pb_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 
-Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles, zones and the war's rules. Removing or
+Who may do what: `pb_menu_admin_only 0` lets every player edit bases, vehicles and the war's rules. Removing or
 despawning things, ending a war, rebuilding navigation and changing performance, debug or maintenance settings (and
 `pb_menu_admin_only` itself) always need an admin or the listen host (CAMI privilege "PB Destructive"); debug and live tools need a superadmin or the host ("PB Debug").
 
-Hooks for other addons: `PB_NavReady`, `PB_ZoneCaptured(zone, base)`, `PB_ZoneLost(zone, oldBase)`,
+Hooks for other addons: `PB_NavReady`, `PB_RegionTaken(region, base)`, `PB_RegionLost(region, oldBase)`,
+`PB_AssaultLaunched(base, region)`, `PB_AssaultEnded(base, region, taken)`,
 `PB_UnitReady(unit)`, `PB_UnitDied(unit, killerUnit)`, `PB_UnitRecycled(unit)`, `PB_BaseChanged(base)`.
 
 ## Development

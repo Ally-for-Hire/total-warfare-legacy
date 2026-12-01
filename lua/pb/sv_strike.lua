@@ -220,13 +220,13 @@ function S.Defend(now)
 		end
 	end
 	local squads = PB.Infantry and PB.Infantry.All() or {}
-	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do
+	for _, zone in ipairs(PB.Regions and PB.Regions.All() or {}) do
 		local owner = zone:GetOwnerBase()
 		if IsValid(owner) and now >= (defendAt[zone] or 0) and owner:GetPoints() >= S.KINDS.he.Cost then
 			local atX, atY, atZ = S.DefendAt(owner, zone:GetPos(), zone:GetRadius(), PB.Units.List, squads)
 			if atX and S.Call(owner, "he", Vector(atX, atY, atZ), now) then
 				defendAt[zone] = now + S.DEFEND_EVERY
-				if PB.Notify then PB.Notify(owner:GetFactionName() .. " shells the attackers at " .. zone:GetZoneName() .. ".", owner:GetColorObj()) end
+				if PB.Notify then PB.Notify(owner:GetFactionName() .. " shells the attackers at " .. zone:GetName() .. ".", owner:GetColorObj()) end
 			end
 		end
 	end

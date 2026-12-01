@@ -2,10 +2,10 @@
 --   Command      the war on one screen: start or join with one button, alerts with a fix each, the sides
 --   Forces       bases: identity, doctrine, production, roster
 --   Garage       the vehicle library
---   Battlefield  the war map: the war from above, capture zones on it (cl_warmap.lua)
+--   Battlefield  the war map: the war from above, territory and regions on it (cl_warmap.lua)
 --   Tuning       every setting, in labelled cards (server rules, performance shortcuts, your HUD and sound)
 --   Systems      health and cost read-outs
--- Opened from the context menu (hold C: the PB Command icon; right-click a PB base or zone to open it there), the
+-- Opened from the context menu (hold C: the PB Command icon; right-click a PB base to open it there), the
 -- console (pb_menu [area]) or Spawnmenu > Utilities > PB. Nothing behind the Command area is ever required.
 
 PB.MenuState = PB.MenuState or {}
@@ -26,7 +26,7 @@ end
 
 local Menu -- the open frame, if any
 
---- The server sends only the sections that changed (Live, Bases, Zones, Vehicles, Mine). Merge them into one state and
+--- The server sends only the sections that changed (Live, Bases, Regions, Vehicles, Mine). Merge them into one state and
 --- lift the fields of Live and Mine to the top so panels read S.CanEdit, S.Nav, S.Problems directly.
 local function Merge(sections)
 	local state = PB.MenuState
@@ -285,7 +285,7 @@ local function BuildCommand(page, panels)
 	})
 	local hud = vgui.Create("PBUI_Toggle")
 	hud:SetConVar("pb_hud")
-	UI.Row(controls, LT("War HUD"), LT("Zones, vehicles, scores and the radio on screen"), hud)
+	UI.Row(controls, LT("War HUD"), LT("Regions, vehicles, scores and the radio on screen"), hud)
 	-- The war across maps (sv_campaign.lua): the day and every side's record and rank, best first.
 	local camp = Card(side, "Campaign")
 	local campText = camp:Add("DLabel")
@@ -415,7 +415,7 @@ local function BuildCommand(page, panels)
 				rowData.MineText = UI.Upper(LT("Your side"))
 				local units, capacity = base.Units or 0, base.CapNow or base.Units or 0
 				rowData.Frac = capacity > 0 and units / capacity or 0
-				rowData.Stats = LT("%d of %d vehicles   ·   supply %d   ·   %d zones   ·   %d kills, %d lost", units, capacity, base.Points or 0, base.ZonesHeld or 0,
+				rowData.Stats = LT("%d of %d vehicles   ·   supply %d   ·   %d regions   ·   %d kills, %d lost", units, capacity, base.Points or 0, base.RegionsHeld or 0,
 					base.Stats and base.Stats.Kills or 0, base.Stats and base.Stats.Lost or 0) .. (base.DiffNote and ("   ·   " .. base.DiffNote) or "")
 			end
 		end
@@ -492,7 +492,7 @@ local function BuildForces(page, panels)
 	local spawn = Btn(listCard, "Spawn a base where I'm aiming", function() PB.Cmd("base_spawn", {}) end, "primary")
 	spawn:Dock(BOTTOM)
 	spawn:DockMargin(0, Px(10), 0, 0)
-	local items = List(listCard, { { "Faction" }, { "Units", 56 }, { "Zones", 52 }, { "K/L", 56 } })
+	local items = List(listCard, { { "Faction" }, { "Units", 56 }, { "Regions", 60 }, { "K/L", 56 } })
 	items:Dock(FILL)
 
 	local right = UI.Scroll(fill)
@@ -633,7 +633,7 @@ local function BuildForces(page, panels)
 	panels.Forces = function(state)
 		Refill(items, state.Bases or {}, function(base) return base.ID end, function(base)
 			local mark = (state.MyFaction == base.ID) and ("  · " .. LT("you")) or ""
-			return { (base.Name or "?") .. mark, (base.Units or 0) .. "/" .. (base.MaxUnits or 0), base.ZonesHeld or 0,
+			return { (base.Name or "?") .. mark, (base.Units or 0) .. "/" .. (base.MaxUnits or 0), base.RegionsHeld or 0,
 				(base.Stats and base.Stats.Kills or 0) .. "/" .. (base.Stats and base.Stats.Lost or 0) }
 		end)
 		if page.Pending and SelectKey(items, page.Pending) then
@@ -761,16 +761,16 @@ local function BuildGarage(page, panels)
 	end
 end
 
--- Battlefield (zones) ----------------------------------------------------------------------------------------------
+-- Battlefield (regions) --------------------------------------------------------------------------------------------
 
 local function BuildBattlefield(page, panels)
-	page:Add("PBUI_Head"):Set(LT("War map"), LT("The whole war from above"), LT("Bases, capture zones and every unit, live. Click a zone to select it; scroll to zoom, drag to pan."))
+	page:Add("PBUI_Head"):Set(LT("War map"), LT("The whole war from above"), LT("Bases, territory and every unit, live. Click a region to select it; scroll to zoom, drag to pan."))
 	local fill, side = Split(page, RIGHT, 360)
 	local map = fill:Add("PBUI_WarMap")
 	map:Dock(FILL)
 
 	local scroll = UI.Scroll(side)
-	local selCard = Card(scroll, "Selected zone")
+	local selCard = Card(scroll, "Selected region")
 	local selInfo = selCard:Add("DLabel")
 	selInfo:Dock(TOP)
 	selInfo:SetFont("PBUI.Body")
@@ -780,40 +780,23 @@ local function BuildBattlefield(page, panels)
 	selInfo:DockMargin(0, 0, 0, Px(8))
 	local pingRow = ButtonRow(selCard, { { "Push here", function() if map.Sel then RunConsoleCommand("pb_ping", tostring(map.Sel)) end end, "primary" },
 		{ "Ignore it", function() if map.Sel then RunConsoleCommand("pb_ping", tostring(map.Sel), "ignore") end end } })
-	local radius = Slider(150, 4000)
-	radius:SetValue(GetConVar("pb_zone_radius") and GetConVar("pb_zone_radius"):GetFloat() or 650)
-	UI.Row(selCard, LT("Radius"), nil, radius, Px(190))
-	local selRow1 = ButtonRow(selCard, { { "Apply radius", function() if map.Sel then PB.Cmd("zone_update", { ent = map.Sel, radius = radius:GetValue() }) end end },
-		{ "Keep (manual)", function() if map.Sel then PB.Cmd("zone_update", { ent = map.Sel, manual = true }) end end } })
-	local selRow2 = ButtonRow(selCard, { { "Remove zone", function() if map.Sel then PB.Cmd("zone_remove", { ent = map.Sel }) end end, "danger" } })
 
-	local newCard = Card(scroll, "New zone")
-	local zName = Entry()
-	zName:SetPlaceholderText(LT("blank = automatic name"))
-	UI.Row(newCard, LT("Name"), nil, zName, Px(190))
-	local addRow = ButtonRow(newCard, { { "Add zone where I'm aiming", function() PB.Cmd("zone_add", { name = zName:GetValue(), radius = radius:GetValue() }) end, "primary" } })
-
-	local autoCard = Card(scroll, "Auto zones")
-	local autoRow = ButtonRow(autoCard, { { "Regenerate", function() PB.Cmd("zone_regen", {}) end }, { "Clear", function() PB.Cmd("zone_clear_auto", {}) end, "danger" } })
-
+	-- Regions come from the territory itself (sv_regions.lua): nothing to place or remove, only to push for or leave.
 	local last
-	local function describeZone()
-		local zone = map.Sel and last and FindRow(last.Zones, "Ent", map.Sel)
-		selCard:SetTitle(LT("Selected zone"), zone and zone.Name or LT("none"))
-		selInfo:SetText(zone and LT("Held by %s. Capture %d%%. Radius %d, %s.", zone.Owner or "?", math.Round((zone.Progress or 0) * 100), math.Round(zone.Radius or 0),
-			zone.Manual and LT("manual") or LT("auto")) or LT("Click a zone on the map."))
-		local edit = last and last.CanEdit == true
-		pingRow:SetEnabled(zone ~= nil and last.MyFaction ~= nil and last.MyFaction ~= "")
-		for _, control in ipairs({ selRow1, selRow2 }) do control:SetEnabled(edit and zone ~= nil) end
-		for _, control in ipairs({ zName, radius, addRow, autoRow }) do control:SetEnabled(edit) end
+	local function describeRegion()
+		local region = map.Sel and last and FindRow(last.Regions or {}, "Id", map.Sel)
+		selCard:SetTitle(LT("Selected region"), region and region.Name or LT("none"))
+		selInfo:SetText(region and (LT("Held by %s.", region.Owner or "?") .. (region.Contested and (" " .. LT("Fought over right now.")) or ""))
+			or LT("Click a region on the map."))
+		pingRow:SetEnabled(region ~= nil and last.MyFaction ~= nil and last.MyFaction ~= "")
 	end
-	map.OnSelect = function() describeZone() end
+	map.OnSelect = function() describeRegion() end
 	page.Focus = function(ent) map:Select(tonumber(ent)) end
 
 	panels.Battlefield = function(state)
 		last = state
-		if map.Sel and not FindRow(state.Zones or {}, "Ent", map.Sel) then map.Sel = nil end
-		describeZone()
+		if map.Sel and not FindRow(state.Regions or {}, "Id", map.Sel) then map.Sel = nil end
+		describeRegion()
 	end
 end
 
@@ -873,7 +856,6 @@ local function BuildTuning(page, panels)
 	Server(rules, "bypass_player_check", "Vehicles fire without a seated player", "ACF crew rules still apply")
 	Server(rules, "map_scale", "War size follows map size", "Fewer units on small maps; up to 3x the infantry and 6 vehicles on big ones")
 	Server(rules, "battle_mass", "Battle size (x the usual infantry)")
-	Server(rules, "capture_time", "Capture time (s, one vehicle)")
 	Server(rules, "engage_range", "Engagement range (units)")
 
 	local production = Card(scroll, "Production", "admins")
@@ -883,9 +865,17 @@ local function BuildTuning(page, panels)
 	Server(production, "spawn_exclusion", "Default base safe radius")
 	Server(production, "wreck_time", "Wreck cleanup (s)")
 
-	local field = Card(scroll, "Battlefield", "admins")
-	Server(field, "zone_count", "Auto zone count")
-	Server(field, "zone_radius", "Default zone radius")
+	-- The ground the territory lies on (sv_sectors.lua): the surface, or the height the admin stands at.
+	local layer = Card(scroll, "Territory layer", "admins")
+	local layerInfo = layer:Add("DLabel")
+	layerInfo:Dock(TOP)
+	layerInfo:SetFont("PBUI.Body")
+	layerInfo:SetTextColor(C.Dim)
+	layerInfo:SetWrap(true)
+	layerInfo:SetAutoStretchVertical(true)
+	layerInfo:DockMargin(0, 0, 0, Px(8))
+	admin[#admin + 1] = ButtonRow(layer, { { "Use my height", function() PB.Cmd("layer", { mode = "here" }) end, "primary" },
+		{ "Back to the surface", function() PB.Cmd("layer", { mode = "surface" }) end } })
 
 	local depot = Card(scroll, "Supply depots", "admins")
 	Server(depot, "resupply", "Bases repair, rearm and refuel", "Park by a friendly base; not while under fire")
@@ -901,7 +891,7 @@ local function BuildTuning(page, panels)
 	Server(performance, "render_trim", "Hide props under visual meshes", "Faster; a badly built dupe can lose visible parts")
 
 	local hudCard = Card(scroll, "HUD and sound", "just for you")
-	clientSetting(hudCard, "pb_hud", "War HUD", "Zones, vehicles, scores and the radio")
+	clientSetting(hudCard, "pb_hud", "War HUD", "Regions, vehicles, scores and the radio")
 	clientSetting(hudCard, "pb_hud_units", "Vehicle markers")
 	clientSetting(hudCard, "pb_hud_tactics", "Tactic labels", "Overwatch, hull-down, staging...")
 	clientSetting(hudCard, "pb_hud_colorblind", "Colour-blind safe colours")
@@ -911,11 +901,11 @@ local function BuildTuning(page, panels)
 	clientSetting(hudCard, "pb_hud_scores", "Scoreboard")
 	clientSetting(hudCard, "pb_hud_feed", "Kill feed")
 	clientSetting(hudCard, "pb_hud_intel", "Faction intel", "Generals' banter")
-	clientSetting(hudCard, "pb_hud_rings", "Zone rings on the ground")
+	clientSetting(hudCard, "pb_hud_rings", "Region rings on the ground")
 	clientSetting(hudCard, "pb_ambience", "Distant battles", "Hear and see fighting far away")
 	clientSetting(hudCard, "pb_battlecam_dead", "Battle cam while dead", "Watch the hottest fight until you respawn")
 	clientSetting(hudCard, "pb_chat_titles", "Career titles in chat", "Replaces the chat line; leave off with other chat addons")
-	clientSetting(hudCard, "pb_stingers", "Zone stingers", "A radio sting when your side takes or loses a zone")
+	clientSetting(hudCard, "pb_stingers", "Region stingers", "A radio sting when your side takes or loses a region")
 	clientSetting(hudCard, "pb_radio", "Side radio", "Contact, unit down, displacing")
 
 	local vehicleCard = Card(scroll, "Your vehicle")
@@ -923,7 +913,7 @@ local function BuildTuning(page, panels)
 		{ "Take my vehicles back", function() RunConsoleCommand("pb_ai_recall") end },
 		{ "Enlist my design (bases build copies)", function() RunConsoleCommand("pb_enlist") end } })
 	ButtonRow(vehicleCard, { { "Call or dismiss an infantry escort", function() RunConsoleCommand("pb_request_escort") end },
-		{ "Ping the zone I aim at", function() RunConsoleCommand("pb_ping") end },
+		{ "Ping the region I aim at", function() RunConsoleCommand("pb_ping") end },
 		{ "Bury a mine where I aim", function() RunConsoleCommand("pb_mine") end },
 		{ "Plant a charge on the enemy vehicle I touch", function() RunConsoleCommand("pb_satchel") end } })
 
@@ -962,6 +952,12 @@ local function BuildTuning(page, panels)
 
 	panels.Tuning = function(state)
 		for _, control in ipairs(admin) do control:SetEnabled(state.CanEdit == true) end
+		local ground = state.Layer
+		if ground then
+			layerInfo:SetText(ground.Mode == "fixed" and LT("The territory lies on the ground within 400 units of height %d (%d of %d navigation points).", ground.Z, ground.Kept, ground.Nodes)
+				or ground.Mode == "surface" and LT("The territory lies on the surface, the ground under open sky, connected across the map (%d of %d navigation points).", ground.Kept, ground.Nodes)
+				or LT("The territory uses all the connected ground (this map has no open sky)."))
+		end
 		local now = CurTime()
 		for _, binding in ipairs(bound) do PB.MenuSync(binding, GetConVar(binding.Name), now) end
 	end
@@ -994,7 +990,7 @@ local function BuildSystems(page, panels)
 		return tiles
 	end
 	local cost = makeTiles({ "Server tick", "Peak tick", "Vehicles", "Infantry", "Spawn queue" })
-	local world = makeTiles({ "Navigation", "Bases", "Zones", "Library" })
+	local world = makeTiles({ "Navigation", "Bases", "Regions", "Library" })
 
 	local scroll = UI.Scroll(page)
 	local deps = Card(scroll, "Dependencies")
@@ -1027,7 +1023,7 @@ local function BuildSystems(page, panels)
 		cost[5]:Set(state.Perf.Queue or 0, LT("waiting"))
 		world[1]:Set(state.Nav.Count or 0, (state.Nav.Source or "?") .. (state.Nav.Ready and "" or (" · " .. LT("building"))), state.Nav.Ready and 1 or 0.4, state.Nav.Ready and C.Good or C.Warn)
 		world[2]:Set(#(state.Bases or {}), LT("bases"))
-		world[3]:Set(#(state.Zones or {}), LT("zones"))
+		world[3]:Set(#(state.Regions or {}), LT("regions"))
 		world[4]:Set(#(state.Vehicles or {}), LT("vehicles"))
 		depRows[1].Ok, depRows[1].Text = state.HasACF == true, state.HasACF and LT("ready") or LT("missing")
 		depRows[2].Ok, depRows[2].Text = state.HasAD2 == true, state.HasAD2 and LT("ready") or LT("optional: only for enlisting your own designs")
@@ -1216,7 +1212,7 @@ local function Open(area, focus)
 			{ UI.Upper(LT("Server tick")), string.format("%.1f ms", avg), gradeOf(avg) },
 			{ UI.Upper(LT("Vehicles")), tostring(state.UnitCount or 0) },
 			{ UI.Upper(LT("Infantry")), tostring(state.NPCs or 0) },
-			{ UI.Upper(LT("Zones")), tostring(#(state.Zones or {})) },
+			{ UI.Upper(LT("Regions")), tostring(#(state.Regions or {})) },
 		}
 		navs.command.Badge = alertCount
 	end
@@ -1256,7 +1252,7 @@ list.Set("DesktopWindows", "PBMenu", {
 	end,
 })
 
--- Right-click (context menu) on a PB base or zone opens its area with it selected.
+-- Right-click (context menu) on a PB base opens its area with it selected.
 if properties and properties.Add then
 	properties.Add("pb_command", {
 		MenuLabel = "PB Command",
@@ -1265,17 +1261,17 @@ if properties and properties.Add then
 		Filter = function(_, ent)
 			if not IsValid(ent) then return false end
 			local className = ent:GetClass()
-			return className == "pb_base" or className == "pb_zone"
+			return className == "pb_base"
 		end,
 		Action = function(_, ent)
-			if ent:GetClass() == "pb_base" then Open("forces", ent:GetPersistID()) else Open("battlefield", ent:EntIndex()) end
+			Open("forces", ent:GetPersistID())
 		end,
 	})
 end
 
 hook.Add("PopulateToolMenu", "PB_Menu", function()
 	spawnmenu.AddToolMenuOption("Utilities", "PB NPC Bases", "PB_Menu", "PB Command", "", "", function(panel)
-		panel:Help("PB Command: hold C and click the PB Command icon, or right-click a PB base or zone.")
+		panel:Help("PB Command: hold C and click the PB Command icon, or right-click a PB base.")
 		panel:Button("Open PB Command", "pb_menu")
 		panel:CheckBox("War HUD", "pb_hud")
 	end)

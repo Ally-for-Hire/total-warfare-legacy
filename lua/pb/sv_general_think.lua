@@ -172,6 +172,14 @@ function G:PhaseReserve(t)
 			if self:ThreatAt(w, candPos) <= resSafe then resPos = candPos end
 		end
 	end
+	-- Territory (sv_sectors.lua, live; W.Frontier: our frontier cells' ground): the reserve covers our ground from the safest
+	-- frontier cell nearest home instead of parking behind a zone, and moves on when that cell turns unsafe or inland.
+	local frontierPos, frontierD
+	for _, spot in ipairs(w.Frontier or {}) do
+		local dist = D2(spot, w.Home)
+		if (not frontierPos or dist < frontierD) and self:ThreatAt(w, spot) <= resSafe then frontierPos, frontierD = spot, dist end
+	end
+	if frontierPos then resPos = frontierPos end
 	if res.Cost > resWant * 1.5 + 1 then
 		for _, unit in pairs(res.Members) do
 			if res.Cost <= resWant * 1.2 then break end
@@ -345,7 +353,11 @@ function G:PhaseMain(t)
 			if open and main.N > 0 then got, gotN = main.Cost, main.N end
 			local force = cfg.ForceProgress and w.AtCap and not open and got > 0 and gotN >= min(2, main.N) and got < need
 				and now - (main.LastGo or main.Since) > cfg.NoProgress
-			if force or (got >= need and gotN >= min(2, main.N) and (open or got >= 0.75 * main.Cost or now - main.Since > cfg.StageMax)) then
+			-- Supply (sv_assault.lua): a launch waits until the side can rebuy what it expects to lose (at most what it
+			-- sends, at most the enemy's worth there); an open region needs none.
+			local afford = open or (w.Supply or huge) >= min(got, enemyValue)
+			if not force and not afford and got >= need then stats.SupplyWaits = (stats.SupplyWaits or 0) + 1 end
+			if force or (afford and got >= need and gotN >= min(2, main.N) and (open or got >= 0.75 * main.Cost or now - main.Since > cfg.StageMax)) then
 				main.State, main.LaunchCost, main.Wave, main.GoSince = "go", got, {}, now
 				main.K0, main.L0 = stats.KilledCost, stats.LostCost
 				for uId, unit in pairs(main.Members) do if open or uId == scout or D2(unit.Pos, rally) < cfg.GatherR ^ 2 then main.Wave[uId] = true end end
@@ -541,5 +553,7 @@ function G:PhasePlan(t)
 		or off < bestNeed and "build-up" or "stage"
 	stats.Plans[plan] = (stats.Plans[plan] or 0) + 1
 	self.Plan, self.Want, self.WantCls, self.Army, self.ResCost = plan, want, wantCls, army, res.Cost
-	return { Orders = out, Want = want, WantCls = wantCls, Plan = plan, Target = cur, Rally = main.RallyZone, Army = army, Reserve = res.Cost, Defending = defending, Strike = t.Strike }
+	-- Assault: the objective the main body is launched at (an announced event, sv_assault.lua), or nil.
+	return { Orders = out, Want = want, WantCls = wantCls, Plan = plan, Target = cur, Rally = main.RallyZone, Army = army, Reserve = res.Cost, Defending = defending, Strike = t.Strike,
+		Assault = go and cur.Ent and cur or nil }
 end
