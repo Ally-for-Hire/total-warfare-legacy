@@ -149,11 +149,26 @@ AdvBallsocket + Rope + Elastic suspension (the others). Drivetrain: CVT into two
   linked as second gunner. One CVT into one double differential linked to the four wheels.
 - **Budget:** aim under 80 entities (public tracked dupes: 58-90).
 
-Unverified until read in source or run: the prop2mesh data format (how a controller stores its parts), the
-tanktracktool fields that fit a track to wheels, whether an Axis-only four-wheel tank steers well under the AIO
-(to_let_bol and ifv10030 use Axis with six), and how PB's paster handles a dupe it generated itself. Generate offline
-first (a tool writes dupes from a spec into `data_static`, validated by ACF's paste tests in the GLuaTest clone), so the
-game only ever sees vehicles that already passed.
+**Formats, verified 2026-12-01 (STATE 736)** from source (`Dev/gmodds/addons_stage/prop2mesh`, `.../tanktracks`) and
+the decoded lt85:
+
+- **Prop2Mesh:** `EntityMods.prop2mesh = { [1] = controllers, [2] = partlists }` (`sent_prop2mesh/init.lua:238-298`).
+  A controller is `{ crc, mat, col{r,g,b,a}, scale, uvs, bump, clips }`; `partlists[crc]` is `util.Compress` of the
+  JSON part list, keyed by the CRC32 of the compressed bytes (lt85: zlib.crc32 of its blob equals its key). A model part
+  is `{ prop, pos "[x y z]", ang "{p y r}" }`, plus `scale`, `clips`, `bodygroup` when set (`sv_entparts.lua:84-135`).
+  Model-part-only meshes need no Blender: `dev/tools/ad2_encode.py` `p2m_partlist` writes one.
+- **tanktracktool:** `EntityMods.tanktracktool = { data = values, links = {} }` (`netvar.lua:609-668`), uncompressed,
+  no version field; partial data falls back to defaults. The auto track's wheels are value arrays, not entities, so
+  `links` stays empty. Fitting a hull: `suspensionX` (length), `wheelRadius` (with every `whnOverride` 0), `wheelCount`.
+- **AdvDupe2 writer:** `dev/tools/ad2_encode.py` writes v5 files; all 18 public dupes decode, re-encode and decode
+  again byte-identical (`--roundtrip`). The reader now keeps tables used as keys and negative zero, so nothing is lost.
+
+Still open: whether GMod's LZMA reader accepts Python's stream (known size plus an end marker; the LZMA SDK stops at
+the size, liblzma refuses it, so `readable()` re-marks it for the offline check); whether JSONToTable turns
+`"[x y z]"` into a Vector for prop2mesh; whether an Axis-only four-wheel tank steers well under the AIO; how PB's paster
+handles a generated dupe. The first live paste of a generated dupe answers the first and last. Generate offline (a tool
+writes dupes from a spec into `data_static`, validated by ACF's paste tests in the GLuaTest clone), so the game only
+ever sees vehicles that already passed.
 
 ## Tasks (top first; each is one loop step)
 
@@ -169,7 +184,7 @@ game only ever sees vehicles that already passed.
 | A8 (done, STATE 724-725) | Arsenal per doctrine: seed from taste + bounds, persist, validate on load | test: a corrupt arsenal file loads as empty; bounds hold after 1000 mutations |
 | A9 (done, STATE 726) | Round-end mutation with directed steps from the damage record | general_sim: a doctrine losing to side hits raises `Side` over a few rounds |
 | A10 (done, STATE 727; UX check open) | War map and event line for arsenal changes | UX check in RELEASE.md live checklist |
-| A11 (step 1 done, STATE 730: legality check; generator open) | Chassis generator, offline: spec -> dupe meeting the PB chassis standard (stage 3) | decode check: 5 physical, 4 Axis, 0 visible props, 1 tracks, every plate armoured; GLuaTest: ACF paste tests pass with none suppressed |
+| A11 (step 1 done, STATE 730: legality check; step 2 done, STATE 736: formats and the dupe writer; generator open) | Chassis generator, offline: spec -> dupe meeting the PB chassis standard (stage 3) | decode check: 5 physical, 4 Axis, 0 visible props, 1 tracks, every plate armoured; GLuaTest: ACF paste tests pass with none suppressed |
 
 Live checks (owner's call, RELEASE.md): two sides with different doctrines field visibly different vehicles within a
 round; a designed vehicle pastes, drives and fights like its chassis; its live ACF cost matches the menu estimate within
