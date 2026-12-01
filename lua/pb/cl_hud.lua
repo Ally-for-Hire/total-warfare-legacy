@@ -261,8 +261,7 @@ local function Refresh(now)
 			Bs.Name[i], Bs.Col[i] = ent:GetFactionName(), FactionColor(ent)
 			NameByEnt[Bs.Ent[i]] = Bs.Name[i]
 			local plan = Bs.Plan[i] ~= "" and ("   " .. Bs.Plan[i]) or ""
-			local cells = GetGlobal2Int and GetGlobal2Int("PB_SectorsTotal", 0) or 0
-			local mapPct = cells > 0 and ent.GetNW2Int and floor(ent:GetNW2Int("PB_Sectors", 0) * 100 / cells + 0.5) or 0 -- territory (sv_sectors.lua)
+			local mapPct = ent.GetNW2Int and ent:GetNW2Int("PB_MapPct", 0) or 0 -- its share of the map's worth (sv_sectors.lua)
 			Bs.Row[i] = PB.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Map %d%%   Zones %d   Kills %d  Lost %d%s",
 				ent:GetPoints(), Bs.Inc[i], ent:GetUnitCount(), ent.GetCapNow and ent:GetCapNow() or ent:GetMaxUnits(), mapPct, ent:GetZonesHeld(), Bs.Kills[i], Bs.Lost[i], plan)
 		else

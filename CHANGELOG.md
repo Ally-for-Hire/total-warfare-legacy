@@ -10,6 +10,10 @@
   players in it with no enemy there (about 20 s for an empty sector with a squad, twice that for an enemy's), and keeps
   it while nobody takes it back. The war map tints each side's ground and the HUD shows each side's share (Map %).
   Who holds more ground now drives the comeback income and the automatic difficulty; capture zones still work beside it.
+  Sectors are worth more for what the map puts there (objectives such as capture or resource points and bomb sites,
+  buildings, high ground); the war map shows valuable ground faintly before anyone holds it. A side's share of the
+  map's worth pays its income (half the map pays what all three zones did); zones no longer pay. Sealed rooms and
+  rooftops off the main ground are no territory.
 - The war uses the whole map. At map start a navmesh or AI-node graph that spans under 15% of the map (one that only
   covers a spawn room) is skipped for PB's own grid, which now covers the whole world and looks for open ground from
   the top down, skipping the 3D skybox: "Start battle", zones and soldiers no longer end up in a room under the map

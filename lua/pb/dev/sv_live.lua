@@ -1093,7 +1093,8 @@ end
 Probes.sectors = function()
 	local sectors = PB.Sectors
 	if not sectors then file.Write("pb_live/sectors.json", "{\"Loaded\":false}") return end
-	local out = { N = sectors.N, Size = sectors.Size, Sides = {}, Taking = 0 }
+	local out = { N = sectors.N, Size = sectors.Size, Worth = sectors.Total, Sides = {}, Taking = 0, ByValue = {} }
+	for i = 1, sectors.N do local v = tostring(sectors.Value[i]) out.ByValue[v] = (out.ByValue[v] or 0) + 1 end
 	for _, base in ipairs(PB.ActiveBases()) do out.Sides[base:GetFactionName()] = sectors.Held(base) end
 	for i = 1, sectors.N do if sectors.Taker[i] then out.Taking = out.Taking + 1 end end
 	file.CreateDir("pb_live")

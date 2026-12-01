@@ -63,14 +63,15 @@ if net and net.Receive then
 	end)
 end
 
--- Territory (sv_sectors.lua): the cells and the entity index of each one's holder (0: nobody), as last sent.
-WM.Sec = WM.Sec or { N = 0, Size = 0, X0 = 0, Y0 = 0, Gx = {}, Gy = {}, Owner = {} }
+-- Territory (sv_sectors.lua): the cells, each one's worth and the entity index of its holder (0: nobody), as last sent.
+WM.Sec = WM.Sec or { N = 0, Size = 0, X0 = 0, Y0 = 0, Gx = {}, Gy = {}, Val = {}, Owner = {} }
 if net and net.Receive then
 	net.Receive(PB.Net.Sectors, function()
 		local sec = WM.Sec
 		sec.N = net.ReadUInt(12)
 		sec.Size, sec.X0, sec.Y0 = net.ReadFloat(), net.ReadFloat(), net.ReadFloat()
-		for i = 1, sec.N do sec.Gx[i], sec.Gy[i], sec.Owner[i] = net.ReadUInt(6), net.ReadUInt(6), net.ReadUInt(13) end
+		sec.Val = sec.Val or {}
+		for i = 1, sec.N do sec.Gx[i], sec.Gy[i], sec.Val[i], sec.Owner[i] = net.ReadUInt(6), net.ReadUInt(6), net.ReadUInt(4) / 2, net.ReadUInt(13) end
 	end)
 end
 
@@ -407,17 +408,18 @@ function PANEL:Paint(w, h)
 		UI.Text(tostring(i), "PBUI.Caps", ox + 6, oy + labelPos, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 	end
 
-	-- Territory: each held cell tinted its holder's colour.
+	-- Territory: each held cell tinted its holder's colour, stronger the more it is worth; unheld cells worth more
+	-- than plain ground show faintly.
 	local sec, secCol = WM.Sec, self.SecCol
 	if secCol then
 		for i = 1, sec.N do
-			local col = secCol[sec.Owner[i]]
-			if col then
+			local col, extra = secCol[sec.Owner[i]], (sec.Val and sec.Val[i] or 1) - 1
+			if col or extra > 0 then
 				local wx, wy = sec.X0 + sec.Gx[i] * sec.Size, sec.Y0 + sec.Gy[i] * sec.Size
 				local x0, y0 = WM.ToView(cx, cy, half, size, wx, wy + sec.Size)
 				local x1, y1 = WM.ToView(cx, cy, half, size, wx + sec.Size, wy)
 				x0, y0, x1, y1 = math.floor(x0), math.floor(y0), math.floor(x1), math.floor(y1)
-				surface.SetDrawColor(col.r, col.g, col.b, 40)
+				if col then surface.SetDrawColor(col.r, col.g, col.b, 35 + 15 * extra) else surface.SetDrawColor(220, 220, 220, 10 * extra) end
 				surface.DrawRect(ox + x0, oy + y0, x1 - x0, y1 - y0)
 			end
 		end

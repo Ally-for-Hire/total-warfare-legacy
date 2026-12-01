@@ -177,10 +177,15 @@ end
 
 --- Supply points per second of a base: (5 + 2.5 per zone held) x its difficulty's income x its own multiplier. The one
 --- formula the commander pays with and the general and HUD report.
+-- Territory pays (sv_sectors.lua): holding the whole map's worth adds TERRITORY_INCOME a second (half the map pays what
+-- all three default zones did); before there are sectors, ZONE_INCOME a zone.
+Intel.TERRITORY_INCOME, Intel.ZONE_INCOME = 15, 2.5
 function PB.BaseIncome(base)
 	local diff = PB.DiffOf(base)
 	local state = base.PBState
-	return (5 + 2.5 * base:GetZonesHeld()) * diff.Income * base:GetIncomeMult() * (state and state.Comeback or 1) -- NC.Comeback
+	local sectors = PB.Sectors
+	local gain = sectors and sectors.Total > 0 and Intel.TERRITORY_INCOME * sectors.Share(base) or Intel.ZONE_INCOME * base:GetZonesHeld()
+	return (5 + gain) * diff.Income * base:GetIncomeMult() * (state and state.Comeback or 1) -- NC.Comeback
 end
 local Income = PB.BaseIncome
 

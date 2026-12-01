@@ -64,5 +64,32 @@ return function(check, root)
 	sectors.Step(2)
 	check(sectors.Held(a) == 0, "sectors: a base that is gone holds nothing")
 
+	-- Worth: objectives, buildings and high ground. A 5 x 5 block of 1000 u cells (MIN_NODES 2 each), the middle one raised.
+	local block = {}
+	for gx = 0, 4 do
+		for gy = 0, 4 do
+			local z = (gx == 2 and gy == 2) and 400 or 0
+			block[#block + 1] = Vector(gx * 1500 + 100, gy * 1500 + 100, z)
+			block[#block + 1] = Vector(gx * 1500 + 200, gy * 1500 + 200, z)
+		end
+	end
+	sectors.Build(block, {
+		{ X = 200, Y = 200, Kind = "objective" }, { X = 300, Y = 300, Kind = "objective" }, { X = 400, Y = 400, Kind = "objective" },
+		{ X = 1700, Y = 200, Kind = "building" }, { X = 1800, Y = 300, Kind = "building" },
+	})
+	local function ValueAt(x, y) return sectors.Value[sectors.At(x, y)] end
+	check(ValueAt(200, 200) == 3, "sectors: each map objective adds 1, at most 2 (" .. tostring(ValueAt(200, 200)) .. ")")
+	check(ValueAt(1700, 200) == 1.5, "sectors: a building (map door) adds 0.5, once")
+	check(ValueAt(3100, 3100) == 1.5 and ValueAt(4600, 4600) == 1, "sectors: a cell 300 u over the cells around it is high ground (+0.5)")
+	check(sectors.Total == 25 + 2 + 0.5 + 0.5, "sectors: the map's worth sums every cell's")
+	check(sectors.FeatureKind("trigger_capture_area") == "objective" and sectors.FeatureKind("func_bomb_target") == "objective"
+		and sectors.FeatureKind("prop_door_rotating") == "building" and sectors.FeatureKind("prop_physics") == nil,
+		"sectors: objectives and doors are found by class")
+	local x = MkBase(3, Vector(0, 0, 0))
+	PB.ActiveBases = function() return { x } end
+	sectors.Owner[sectors.At(200, 200)] = x
+	sectors.Publish()
+	check(math.abs(sectors.Share(x) - 3 / 28) < 1e-9, "sectors: a side's share is the worth it holds over the map's")
+
 	PB.ActiveBases, PB.Infantry, PB.Units.All, PB.PlayerBase, net = saved.AB, saved.Inf, saved.All, saved.PlayerBase, saved.Net
 end

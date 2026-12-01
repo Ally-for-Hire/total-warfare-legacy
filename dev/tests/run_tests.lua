@@ -724,9 +724,13 @@ do -- one income formula; a difficulty out of range is clamped instead of indexi
 	local SavedD = PB.Difficulty
 	PB.Difficulty = { { Income = 0.5 }, { Income = 1 }, { Income = 1.5 }, { Income = 2 } }
 	local function B(d, z, m) return { GetDifficulty = function() return d end, GetZonesHeld = function() return z end, GetIncomeMult = function() return m end } end
+	local SavedS = PB.Sectors
+	PB.Sectors = nil
 	Check(PB.BaseIncome(B(2, 2, 1)) == 10 and PB.BaseIncome(B(9, 0, 1)) == 10 and PB.BaseIncome(B(0, 0, 2)) == 5,
 		"income: (5 + 2.5 per zone) x difficulty x multiplier, difficulty clamped to 1..4")
-	PB.Difficulty = SavedD
+	PB.Sectors = { Total = 100, Share = function() return 0.5 end }
+	Check(PB.BaseIncome(B(2, 9, 1)) == 12.5, "income: with sectors, 5 + 15 x its share of the map's worth (zones no longer pay)")
+	PB.Difficulty, PB.Sectors = SavedD, SavedS
 end
 do
 	local Gen, Intel = PB.General, PB.Intel
