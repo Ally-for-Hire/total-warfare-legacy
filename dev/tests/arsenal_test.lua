@@ -75,10 +75,24 @@ return function(check, root)
 	check(inside, "arsenal mutate: genes stay in bounds over 1000 mutations")
 	check(next(ar.Validate("garbage")) == nil and next(ar.Validate({ nonsense = { 1, 2 } })) == nil, "arsenal file: a corrupt arsenal loads as empty")
 	local long = {}
-	for i = 1, 20 do long[i] = { Chassis = "acf:pack/tank", Genome = { Front = 9 }, N = i } end
-	long[21] = { Chassis = "bad#id", Genome = {} }
+	for i = 1, 40 do long[i] = { Chassis = "acf:pack/tank" .. i, Genome = { Front = 9 }, N = i } end
+	long[2].Chassis = long[1].Chassis -- one design per chassis
+	table.insert(long, 1, { Chassis = "bad#id", Genome = {} })
 	local kept = ar.Validate({ hunter = long, raider = { { Chassis = "x", Genome = { Front = "thick" } } } })
 	check(#kept.hunter == ar.SIZE and kept.hunter[1].Genome.Front == ar.THICK_MAX and #kept.raider == 0, "arsenal file: designs capped, genes clamped, bad ones dropped")
+
+	-- Publishing: every designing doctrine gets a design per chassis; designs copy the chassis' metadata, are judged by it
+	-- (Enabled false) and are replaced, not piled up, on the next publish.
+	local lib = { tank = { ID = "tank", Name = "Tank", Type = "MBT", MetaCost = 900, Enabled = true }, jeep = { ID = "jeep", Name = "Jeep", Enabled = false } }
+	local book = {}
+	check(ar.Fill(book, { "jeep", "tank" }, Rand) and not ar.Fill(book, { "jeep", "tank" }, Rand), "arsenal fill: seeds once per doctrine and chassis")
+	check(#book.hunter == 2 and book.standard == nil, "arsenal fill: standard designs nothing")
+	local count = ar.Publish(lib, book)
+	local design = lib["tank#hunter#1"]
+	check(count == 6 and design and design.Designed and design.Type == "MBT" and design.MetaCost == 900 and design.Enabled == false and design.Doctrine == "hunter",
+		"arsenal publish: a design per doctrine and chassis, metadata copied")
+	lib.jeep = nil
+	check(ar.Publish(lib, book) == 3 and lib["jeep#raider#1"] == nil, "arsenal publish: republishing replaces designs and drops a gone chassis")
 
 	local load = loadfile(root .. "dev/tests/fixtures/norinco_ground__lt85.oracle.txt")
 	local ok, dupe = pcall(load)

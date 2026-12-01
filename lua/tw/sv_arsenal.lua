@@ -236,10 +236,11 @@ function Ar.Design(chassisCache, genome)
 	return design
 end
 
--- The arsenal (A8): each doctrine keeps up to SIZE designs, each a chassis and a genome, persisted in FILE. Seeds follow
+-- The arsenal (A8): each doctrine keeps one design per chassis (up to SIZE chassis), each a chassis id and a genome,
+-- persisted in FILE. Seeds follow
 -- the doctrine's taste (raiders strip armour for speed, hunters thicken the front they fight with); mutations stay
 -- inside the gene bounds. Files are untrusted: Ar.Validate keeps only well-formed designs and is the only way in.
-Ar.SIZE, Ar.FILE = 6, "tw_bases/arsenal.json"
+Ar.SIZE, Ar.FILE = 32, "tw_bases/arsenal.json"
 Ar.MAX_ID = 160
 Ar.SEED = {
 	standard = { Front = 1, Side = 1, Rear = 1, Top = 1 },
@@ -272,11 +273,12 @@ function Ar.Validate(data)
 	if type(data) ~= "table" then return out end
 	for doctrine, list in pairs(data) do
 		if Ar.SEED[doctrine] and type(list) == "table" then
-			local kept = {}
+			local kept, seen = {}, {}
 			for _, design in ipairs(list) do
 				if #kept >= Ar.SIZE then break end
 				local chassis = type(design) == "table" and design.Chassis
-				if type(chassis) == "string" and #chassis > 0 and #chassis <= Ar.MAX_ID and not chassis:find("#", 1, true) and Ar.ValidGenome(design.Genome) then
+				if type(chassis) == "string" and #chassis > 0 and #chassis <= Ar.MAX_ID and not chassis:find("#", 1, true) and not seen[chassis] and Ar.ValidGenome(design.Genome) then
+					seen[chassis] = true
 					local genome = {}
 					for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(tonumber(design.Genome[facing]) or 1) end
 					kept[#kept + 1] = { Chassis = chassis, Genome = genome, N = math.floor(tonumber(design.N) or #kept + 1) }
@@ -286,6 +288,53 @@ function Ar.Validate(data)
 		end
 	end
 	return out
+end
+
+-- Doctrines that design: standard's taste is the chassis itself, so it fields the chassis unedited.
+Ar.DESIGNERS = { "hunter", "prober", "raider" }
+
+--- Gives each designing doctrine a seeded design for every chassis id in Chassis (a sorted list) it has none for, up to
+--- SIZE. Returns true when the book changed (so the caller saves it).
+function Ar.Fill(book, chassis, rand)
+	local changed = false
+	for _, doctrine in ipairs(Ar.DESIGNERS) do
+		local list = book[doctrine] or {}
+		book[doctrine] = list
+		local have = {}
+		for _, design in ipairs(list) do have[design.Chassis] = true end
+		for _, id in ipairs(chassis) do
+			if #list >= Ar.SIZE then break end
+			if not have[id] and not id:find("#", 1, true) and #id <= Ar.MAX_ID then
+				list[#list + 1] = { Chassis = id, Genome = Ar.Seed(doctrine, rand), N = 1 }
+				changed = true
+			end
+		end
+	end
+	return changed
+end
+
+-- Chassis metadata a design shows and is priced, typed and sorted by (its own live profile replaces Cost once fielded).
+local COPIED = { "Type", "RawType", "Mobility", "MetaCost", "WeightT", "Pack", "PackName", "Author", "Role", "Bundled", "File", "Root" }
+
+--- Replaces the designs in Library with Book's: one entry per design whose chassis is in Library, id
+--- "chassis#doctrine#n", Designed, Enabled false (the commander judges it by its chassis; the menu lists chassis only).
+function Ar.Publish(library, book)
+	for id, entry in pairs(library) do if entry.Designed then library[id] = nil end end
+	local count = 0
+	for doctrine, list in pairs(book or {}) do
+		for _, design in ipairs(list) do
+			local chassis = library[design.Chassis]
+			if chassis and not chassis.Designed then
+				local id = design.Chassis .. "#" .. doctrine .. "#" .. design.N
+				local entry = { ID = id, Designed = true, Chassis = design.Chassis, Genome = design.Genome, Doctrine = doctrine, Enabled = false, CostOverride = 0,
+					Name = tostring(chassis.Name or design.Chassis) .. " (" .. doctrine .. " mk" .. design.N .. ")" }
+				for _, key in ipairs(COPIED) do entry[key] = chassis[key] end
+				library[id] = entry
+				count = count + 1
+			end
+		end
+	end
+	return count
 end
 
 --- Loads the arsenal file (a missing or corrupt file is an empty arsenal) into Ar.Book.

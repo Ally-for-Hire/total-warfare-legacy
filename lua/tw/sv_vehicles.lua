@@ -25,8 +25,25 @@ end)
 -- Library persistence ---------------------------------------------------------------------------
 
 function V.Save()
+	local saved = {}
+	for id, entry in pairs(V.Library) do if not entry.Designed then saved[id] = entry end end -- designs live in the arsenal file
 	file.CreateDir("tw_bases")
-	file.Write(LIB_FILE, util.TableToJSON(V.Library, true))
+	file.Write(LIB_FILE, util.TableToJSON(saved, true))
+end
+
+--- Publishes the arsenal's designs (sv_arsenal.lua) into the library: every drivable chassis gets a seeded design per
+--- designing doctrine the first time it is seen; the book is saved when that adds any.
+function V.PublishDesigns()
+	local arsenal = TW.Arsenal
+	if not (arsenal and arsenal.Publish) then return end
+	arsenal.Book = arsenal.Book or arsenal.Load()
+	local chassis = {}
+	for id, entry in pairs(V.Library) do
+		if not entry.Designed and not entry.Unsupported and entry.Mobility ~= "Aircraft" then chassis[#chassis + 1] = id end
+	end
+	table.sort(chassis)
+	if arsenal.Fill(arsenal.Book, chassis, math.random) then arsenal.Save() end
+	print(string.format("[TW] arsenal: %d designs published", arsenal.Publish(V.Library, arsenal.Book)))
 end
 
 function V.Load()
@@ -69,6 +86,7 @@ function V.SeedBundled()
 	end
 	V.Save()
 	print(string.format("[TW] Vehicle library: %d bundled ACF public dupes", #found))
+	V.PublishDesigns()
 end
 hook.Add("InitPostEntity", "TW_SeedBundled", V.SeedBundled)
 if game.GetWorld and IsValid(game.GetWorld()) then V.SeedBundled() end -- Lua refresh

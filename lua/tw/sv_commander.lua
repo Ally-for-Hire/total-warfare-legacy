@@ -54,18 +54,30 @@ local function Roster(base)
 	local out = {}
 	local allowed = base.TWState.Roster
 	local restricted = next(allowed) ~= nil
+	local general = base.TWState.General
+	local doctrine = general and general.Doctrine
 	for id, entry in pairs(V.Library) do
+		-- A design (sv_arsenal.lua) is one doctrine's edit of a chassis: only that doctrine's general buys it, and only
+		-- where the chassis itself may be bought.
+		local key, chassis = id, entry
+		if entry.Designed then key, chassis = entry.Chassis, entry.Doctrine == doctrine and V.Library[entry.Chassis] or nil end
 		-- A faction's own vehicles (its roster) are bought even when switched off in the vehicle menu: naming them is the
 		-- choice. Ones TW cannot drive (Unsupported) stay out.
-		local chosen = restricted and allowed[id] and not entry.Unsupported
-		if (entry.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
+		local chosen = chassis and restricted and allowed[key] and not chassis.Unsupported
+		if chassis and (chassis.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[key]) then out[#out + 1] = entry end
+	end
+	-- The doctrine's design stands in for its chassis: the general fields its own edit, not the stock vehicle.
+	local designed = {}
+	for _, entry in ipairs(out) do if entry.Designed then designed[entry.Chassis] = true end end
+	if next(designed) then
+		for i = #out, 1, -1 do if not out[i].Designed and designed[out[i].ID] then table.remove(out, i) end end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists; a struck type
 	-- (never moved or wedged twice here) does not: its slots go to infantry (Inf.WarSlots). Second result: no usable type.
 	local starved = #out == 0
 	if starved then
 		for id, entry in pairs(V.Library) do
-			if (entry.Enabled or restricted and allowed[id] and not entry.Unsupported) and not V.Immobile(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
+			if not entry.Designed and (entry.Enabled or restricted and allowed[id] and not entry.Unsupported) and not V.Immobile(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
 		end
 	end
 	return out, starved
@@ -138,7 +150,7 @@ local function Produce(base, s, focus, live, now, r)
 		local tally, allowed = {}, base.TWState.Roster
 		local restricted = next(allowed) ~= nil
 		for id, entry in pairs(V.Library) do
-			local why = restricted and not allowed[id] and "not its faction's" or entry.Unsupported and "unsupported" or not entry.Enabled and not restricted and "disabled" or entry.Error and "errored"
+			local why = entry.Designed and "another doctrine's design" or restricted and not allowed[id] and "not its faction's" or entry.Unsupported and "unsupported" or not entry.Enabled and not restricted and "disabled" or entry.Error and "errored"
 				or entry.Paper and "paper" or V.Immobile(entry) and "immobile" or PoorMover(entry) and "poor mover" or Units.Struck(entry) and "struck"
 				or entry.Mobility == "Aircraft" and "aircraft" or s.UpgradeMin and "below the upgrade floor" or "?"
 			tally[why] = (tally[why] or 0) + 1
