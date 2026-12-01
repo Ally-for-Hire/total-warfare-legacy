@@ -51,17 +51,51 @@ function D.FromTypes(counts)
 	return "standard"
 end
 
--- The vehicle types a faction fields now: its roster's drivable library vehicles (server only).
+-- The vehicle types a faction fields now: its roster's drivable library vehicles (server only); aircraft count as Air.
 local function ArsenalTypes(faction)
 	local counts, providers, vehicles = {}, TW.Providers, TW.Vehicles
 	local ids = providers and providers.Roster and providers.Roster(faction)
 	for id in pairs(ids or {}) do
 		local entry = vehicles and vehicles.Library[id]
-		local kind = entry and not entry.Unsupported and TW.NormalizeType(entry.Type or entry.RawType)
+		local kind = entry and not entry.Unsupported and (entry.Mobility == "Aircraft" and "Air" or TW.NormalizeType(entry.Type or entry.RawType))
 		if kind then counts[kind] = (counts[kind] or 0) + 1 end
 	end
 	return counts
 end
+D.ArsenalTypes = ArsenalTypes
+
+-- What kind of force a side is, read from its vehicle set and shown beside its name (HUD): its doctrine for its vehicles.
+-- Logistics vehicles do not count. Shares: Air AIRBORNE_SHARE, SPG ARTILLERY_SHARE, MBT ARMOUR_SHARE, light (D.LIGHT)
+-- MECH_SHARE; a mix is combined arms; no vehicles at all, light infantry.
+D.AIRBORNE_SHARE, D.ARTILLERY_SHARE, D.ARMOUR_SHARE, D.MECH_SHARE = 0.4, 0.4, 0.5, 0.6
+function D.ForceOf(counts)
+	local total, light = 0, 0
+	for kind, count in pairs(counts or {}) do
+		if kind ~= "Logistics" then
+			total = total + count
+			if D.LIGHT[kind] then light = light + count end
+		end
+	end
+	if total == 0 then return "Light Infantry" end
+	if (counts.Air or 0) / total >= D.AIRBORNE_SHARE then return "Airborne" end
+	if (counts.SPG or 0) / total >= D.ARTILLERY_SHARE then return "Artillery Group" end
+	if (counts.MBT or 0) / total >= D.ARMOUR_SHARE then return "Armoured" end
+	if light / total >= D.MECH_SHARE then return "Mechanized Infantry" end
+	return "Combined Arms"
+end
+
+--- Labels each active base with its force (NW2 string TW_Force, the HUD shows it), every ARSENAL_EVERY s. Creatures
+--- (a faction with no vehicle provider in its roster and an archetype look) carry none.
+function D.LabelForces()
+	local factions = TW.FactionData
+	for _, base in ipairs(TW.ActiveBases and TW.ActiveBases() or {}) do
+		local faction = factions and factions.OfBase(base)
+		local creatures = faction and (faction.Look == "zombies" or faction.Look == "antlions")
+		local label = (faction and not creatures) and D.ForceOf(ArsenalTypes(faction)) or ""
+		if base:GetNW2String("TW_Force", "") ~= label then base:SetNW2String("TW_Force", label) end
+	end
+end
+if SERVER and timer then timer.Create("TW_ForceLabels", D.ARSENAL_EVERY, 0, D.LabelForces) end
 
 local Read = setmetatable({}, { __mode = "k" }) -- faction -> { Name, At }
 --- The doctrine name a faction fights by: its own, or for "arsenal" the one its vehicles suggest.

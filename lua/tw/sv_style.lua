@@ -340,6 +340,8 @@ local TIER_SCALE = { 0, 0.5, 1, 1 }
 local MANTLET_DEPTH, MANTLET_HALF_HEIGHT, GUN_HEIGHT, MANTLET_SEAM, CHEEK_MIN = 14, 0.31, 0.46, 2, 8
 -- a supply carrier's cargo box: its share of the hull length from the rear plate, its height, in from the hull side
 local CARGO_SHARE, CARGO_HEIGHT, CARGO_INSET = 0.55, 30, 0
+-- twin guns' side pods: half their size round the gun, and the share of the turret's length they run back from its front
+local POD_HALF, POD_SHARE = 6, 0.6
 local MIN_VOL = 3
 -- The anti-aircraft search radar: a flat antenna about 1.5 m wide on a short mast at the turret rear (Gepard, Tunguska)
 local RADAR_HALF_WIDTH, RADAR_HEIGHT, RADAR_THICK, RADAR_MAST = 30, 20, 4, 10
@@ -526,6 +528,12 @@ function Style.Shape(g, tier)
 	if mantletBody then
 		local gunY = turBottom + h * GUN_HEIGHT
 		Vol("mantlet", frontZ - 2, frontZ - 2 + MANTLET_DEPTH, 0, mantlet / 2, gunY - h * MANTLET_HALF_HEIGHT, gunY + h * MANTLET_HALF_HEIGHT)
+	end
+	if g.twin then -- twin guns either side of the turret ride in pods built onto its sides (Gepard), not in the air
+		local inner = math.huge
+		for _, sec in ipairs(tur) do inner = min(inner, sec[2], sec[3]) end
+		local gunY, podX = turBottom + h * GUN_HEIGHT, (g.twin and ringW + 4) + POD_HALF
+		Vol("gunPods", frontZ - POD_SHARE * (frontZ - rearZ), frontZ + 4, max(2, inner - 2), podX, gunY - POD_HALF, gunY + POD_HALF)
 	end
 	local cheek = tier >= 2 and Gene(g, "cheek") or 0
 	if mantletBody then cheek = max(cheek, CHEEK_MIN) end

@@ -186,7 +186,8 @@ function Inf.Merge(from, to)
 	if not IsValid(to.Officer) then to.Officer = IsValid(officer) and officer or nil
 	elseif IsValid(officer) then -- one officer leads: the other is a soldier now, his death breaks nobody
 		officer.TW_Officer = nil
-		if officer.SetColor and to.Base.GetColorObj then officer:SetColor(to.Base:GetColorObj()) end
+		local tint = TW.FactionData and TW.FactionData.Tint(to.Base)
+		if officer.SetColor then officer:SetColor(tint or color_white) end
 	end
 	if from.Escort then Inf.Attach(from, nil) end
 	for i = #Inf.Squads, 1, -1 do if Inf.Squads[i] == from then table.remove(Inf.Squads, i) end end

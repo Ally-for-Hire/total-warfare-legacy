@@ -87,5 +87,25 @@ return function(check, root)
 	TW._decode = nil
 	file, util, Color = savedFile, savedUtil, savedColor
 
+	-- identity: plain HL2 names (old ones still match), a second base numbered, own uniforms untinted, a force label
+	TW.FactionData = nil
+	dofile(root .. "lua/tw/sh_factions.lua")
+	local fd = TW.FactionData
+	local function Base(name) return { GetFactionName = function() return name end, GetColorObj = function() return "tint" end } end
+	check(fd.Get("combine").Name == "Combine" and fd.Get("resistance").Name == "Rebels" and fd.ByName("Combine Overwatch") == fd.Get("combine")
+		and fd.ByName("Resistance 2") == fd.Get("resistance") and fd.ByName("Combine 3") == fd.Get("combine"),
+		"identity: the HL2 sides are Combine and Rebels; bases saved under the old names, or numbered, keep their faction")
+	local first, firstName = fd.Next({})
+	local all = { Base("Combine"), Base("Rebels"), Base("Civil Protection") }
+	local again, againName = fd.Next(all)
+	check(first == fd.Get("combine") and firstName == "Combine" and again and againName == again.Name .. " 2",
+		"identity: a new base takes an unused faction, then a numbered second base of one, never an invented colour name")
+	check(fd.Tint(Base("Combine")) == nil and fd.Tint(Base("My Team")) == "tint", "identity: a faction in its own uniforms is not tinted")
+	local d = TW.Doctrine
+	check(d.ForceOf({}) == "Light Infantry" and d.ForceOf({ IFV = 2, Transport = 1, MBT = 1, Logistics = 3 }) == "Mechanized Infantry"
+		and d.ForceOf({ Air = 2, MBT = 2 }) == "Airborne" and d.ForceOf({ MBT = 3, IFV = 1 }) == "Armoured"
+		and d.ForceOf({ SPG = 2, MBT = 1, IFV = 1 }) == "Artillery Group" and d.ForceOf({ MBT = 1, IFV = 1, AA = 1 }) == "Combined Arms",
+		"identity: a side's force is read from its vehicle set (logistics not counted)")
+
 	TW.Providers, TW.FactionData, TW.Infantry, TW.InfantryKinds = saved.P, saved.F, saved.Inf, saved.Kinds
 end

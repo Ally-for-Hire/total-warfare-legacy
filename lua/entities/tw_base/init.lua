@@ -13,7 +13,8 @@ local PALETTE = {
 	Vector(0.6, 0.3, 0.85), Vector(0.1, 0.8, 0.8), Vector(0.95, 0.5, 0.15), Vector(0.8, 0.8, 0.8),
 }
 
--- Auto names match the auto colour (same index), so a new team is recognisable at a glance with no setup.
+-- Auto names match the auto colour (same index): only when no faction is ready at all. Bases saved under one of these
+-- names from before every base took a faction take one now (IsAutoName).
 local COLOR_WORDS = { "Crimson", "Azure", "Verdant", "Amber", "Violet", "Teal", "Ember", "Slate" }
 local NOUNS = { "Guard", "Legion", "Vanguard", "Wolves", "Corps", "Talons", "Hawks", "Armor" }
 
@@ -21,6 +22,11 @@ local function AutoName(index)
 	local word = COLOR_WORDS[(index - 1) % #COLOR_WORDS + 1]
 	local round = math.floor((index - 1) / #COLOR_WORDS)
 	return word .. " " .. NOUNS[(index - 1 + round) % #NOUNS + 1] .. (round > 0 and " " .. (round + 1) or "")
+end
+
+local function IsAutoName(name)
+	local word, noun = string.match(name, "^(%a+) (%a+)")
+	return word ~= nil and table.HasValue(COLOR_WORDS, word) and table.HasValue(NOUNS, noun)
 end
 
 -- First palette slot no other base uses (by colour or by auto name), so a removed base's look is reused and two bases
@@ -79,10 +85,13 @@ function ENT:Initialize()
 		self:SetBaseActive(true)
 		self:SetPersistent(true)
 	end
-	-- A new base is a faction of sh_factions.lua while one is unused (its name and colour), then an auto-named team.
-	local faction = self:GetFactionName() == "" and TW.FactionData and TW.FactionData.Unused(TW.ActiveBases())
+	-- A new base is a faction of sh_factions.lua (an unused one first, then a numbered second base of one); a base saved
+	-- under an old auto name takes one too. An auto-named team only when no faction is ready.
+	if IsAutoName(self:GetFactionName()) then self:SetFactionName("") end
+	local faction, factionName
+	if self:GetFactionName() == "" and TW.FactionData then faction, factionName = TW.FactionData.Next(TW.ActiveBases()) end
 	if faction then
-		self:SetFactionName(faction.Name)
+		self:SetFactionName(factionName)
 		if self:GetFactionColor() == vector_origin then self:SetFactionColor(TW.FactionData.ColorVector(faction)) end
 		local vehicles = TW.Providers and TW.Providers.Roster(faction) -- the faction's own vehicles, when its roster names any
 		if vehicles and next(self.TWState.Roster) == nil then self.TWState.Roster, self.TWState.RosterFromFaction = vehicles, true end

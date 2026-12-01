@@ -330,7 +330,8 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	npc:SetHealth(health)
 	npc:SetMaxHealth(health)
 	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua
-	npc:SetColor(squad.Base:GetColorObj())
+	local tint = TW.FactionData and TW.FactionData.Tint(squad.Base) -- none for a faction in its own uniforms
+	if tint then npc:SetColor(tint) end
 	npc.TW_Squad = squad
 	npc.TW_ShieldUntil = CurTime() + TW.CV.SafeZoneTime:GetFloat() -- spawn protection (TW.SoldierShielded)
 	npc.TW_Base = squad.Base

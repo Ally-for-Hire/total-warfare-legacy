@@ -50,9 +50,21 @@ local function PoorMover(entry)
 	return tries >= 6 and wins / tries < 0.15
 end
 
+-- A base with no roster of its own fields its faction's vehicles, read live (cached FACTION_ROSTER_EVERY s): a base made or
+-- loaded before the library was seeded (the foundry's works, the bundled packs) must not fall back to every vehicle.
+local FACTION_ROSTER_EVERY = 30
+local function FactionRoster(base)
+	local state, now = base.TWState, CurTime()
+	if state.FactionRosterAt and now - state.FactionRosterAt < FACTION_ROSTER_EVERY then return state.FactionRoster end
+	local faction = TW.FactionData and TW.FactionData.OfBase(base)
+	state.FactionRoster, state.FactionRosterAt = faction and TW.Providers and TW.Providers.Roster(faction) or nil, now
+	return state.FactionRoster
+end
+
 local function Roster(base)
 	local out = {}
 	local allowed = base.TWState.Roster
+	if next(allowed) == nil then allowed = FactionRoster(base) or allowed end
 	local restricted = next(allowed) ~= nil
 	local general = base.TWState.General
 	local doctrine = general and general.Doctrine

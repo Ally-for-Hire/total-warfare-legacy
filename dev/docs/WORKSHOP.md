@@ -16,7 +16,7 @@ is named from the class `sent_tanktracks_auto`; its Workshop title is unconfirme
 [h1]Total Warfare: faction wars on any map, fought by armies that think[/h1]
 
 Start a war and watch it happen. Factions set up bases, field soldiers and vehicles, take ground sector by sector,
-fortify what they hold and come for what they do not. Combine Overwatch, the Resistance and Civil Protection fight in
+fortify what they hold and come for what they do not. the Combine, the Rebels and Civil Protection fight in
 Half-Life 2 style with their own tactics; a Zombie Horde and an Antlion Hive swarm. Or drop one faction base on any map
 and call them in to hold and expand around you. Nobody shoots you until you shoot them.
 
@@ -36,7 +36,7 @@ with a fix button.
 [*]Supply has to walk home: a forward post's goods are carried to the HQ by one of its soldiers with a crate on his back.
 Kill him and your side takes half. The same stock rearms and repairs your side's vehicles at the post, so a starved front runs dry. Raiders that have seen a runner come back to lie in wait on his route.
 [*]Every Half-Life 2 faction fields its own procedurally designed armour: Combine slate firepower tanks, Civil Protection
-protected carriers and howitzers, crude Resistance builds in rust.
+protected carriers and howitzers, crude Rebel builds in rust.
 [*]With ACF installed, two mechanized clans join: OPFOR (Norinco Ground's many light vehicles, a blitz) and BLUFOR (the heavy
 tanks of Bathroom Pass, Pack-a-Punch and Y-2), in Counter-Strike gear. Add a dupe to a pack and its clan fields it.
 [*]Fly at them and they answer: a side that sees your aircraft digs SAM sites in at its posts, and their gunners launch

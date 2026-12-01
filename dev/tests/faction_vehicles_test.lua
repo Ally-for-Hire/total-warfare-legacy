@@ -54,6 +54,9 @@ return function(check, root)
 	local body = io.open(root .. "lua/entities/tw_soldier.lua"):read("*a")
 	check(body:find("ACT_HL2MP_RUN_AR2", 1, true) and body:find("table.insert(list, math.max(#list, 1), act)", 1, true),
 		"clans: a soldier in a player model plays the player animation set (before the generic fallback)")
+	local commander = io.open(root .. "lua/tw/sv_commander.lua"):read("*a")
+	check(commander:find("if next(allowed) == nil then allowed = FactionRoster(base) or allowed end", 1, true),
+		"faction vehicles: a base with no roster of its own buys its faction's vehicles (read live), never every vehicle")
 	ACF = nil
 	check(p.Roster(pack) == nil, "faction vehicles: without the mod its rows are skipped")
 	check(not f.Ready(opfor) and not f.Ready(blufor) and f.Ready(none), "clans: without the vehicle mod no base takes OPFOR or BLUFOR")
