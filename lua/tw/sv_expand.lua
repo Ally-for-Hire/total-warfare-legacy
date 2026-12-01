@@ -133,6 +133,7 @@ function E.Fall(index, taker)
 	if not post then return end
 	if IsValid(post.Cache) then post.Cache:Remove() end
 	if TW.Fort and TW.Fort.SiteRemoved then TW.Fort.SiteRemoved(post) end
+	if TW.Emplace then TW.Emplace.PostGone(post) end -- its nests and mortar pits (sv_emplace.lua)
 	if taker then
 		TW.Notify(string.format("%s overruns a %s forward post.", Name(taker), Name(post.Owner)))
 		if hook and hook.Run then hook.Run("TW_PostFell", post, taker) end

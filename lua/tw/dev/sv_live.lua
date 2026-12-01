@@ -378,6 +378,90 @@ Probes.expand = function()
 	MsgN("[TW-live] expand: A's spare squads sent to counter-attack: " .. sent)
 end
 
+Probes.emplace = function()
+	-- Drives the emplacement paths once (sv_emplace.lua): a side whose doctrine builds them gets a post on a cell it holds,
+	-- its emplacements are built at once (the cover wait skipped), the garrison mans them, one mortar shell is fired at the
+	-- nearest enemy soldier, then the post falls; reports what each step left in the world.
+	local expand, em, sectors = TW.Expand, TW.Emplace, TW.Sectors
+	if not (expand and em and sectors and sectors.N > 0) then MsgN("[TW-live] emplace: needs a war") return end
+	local side
+	for _, base in ipairs(TW.ActiveBases()) do -- a side that builds a machine-gun nest first, else any that builds one
+		local nests = TW.Doctrine.Of(base).Nests
+		if #nests > 0 and (not side or nests[1] == "mg") then side = base end
+	end
+	if not side then MsgN("[TW-live] emplace: no side builds emplacements") return end
+	local cell
+	local home, best = side:GetPos(), math.huge -- the held frontier cell nearest its HQ, where its squads are at the start
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == side and sectors.OutwardYaw(i, side) and sectors.Spot[i]:Distance(home)
+		if dist and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] emplace: the side holds no frontier cell") return end
+	side:SetPoints(side:GetPoints() + 1000)
+	expand.Build(side, cell)
+	local post = expand.Posts[#expand.Posts]
+	for _, squad in ipairs(TW.Infantry.Squads) do if squad.Base == side and expand.GarrisonFor(squad) == post then break end end
+	local perPost = expand.PER_POST
+	expand.PER_POST = 0
+	for _ = 1, #TW.Doctrine.Of(side).Nests do em.BuildPass() end
+	expand.PER_POST = perPost
+	local kinds = {}
+	for _, rec in ipairs(em.List) do if rec.Post == post then kinds[#kinds + 1] = rec.Kind .. "=" .. (IsValid(rec.Ent) and rec.Ent:GetModel() or "none") end end
+	MsgN(string.format("[TW-live] emplace: %s (%s) built %d: %s; garrison %s", side:GetFactionName(), TW.Doctrine.Of(side).Label:match("^%a+"),
+		#kinds, table.concat(kinds, " "), post and post.Keeper and ("squad " .. post.Keeper.Id) or "none"))
+	local booms, boom = 0, TW.Boom
+	TW.Boom = function(...) booms = booms + 1 return boom(...) end
+	timer.Simple(12, function()
+		local lines = {}
+		for _, rec in ipairs(em.List) do
+			if rec.Post == post then
+				local gunner = rec.Gunner
+				lines[#lines + 1] = string.format("%s gunner %s at %.0f u, manned weapon %s", rec.Kind, IsValid(gunner) and "yes" or "no",
+					IsValid(gunner) and gunner:GetPos():Distance(rec.Seat) or -1, IsValid(gunner) and gunner.TW_Manned and "yes" or "no")
+				if rec.Kind == "mortar" and IsValid(gunner) then
+					local best, bestDist
+					for _, squad in ipairs(TW.Infantry.Squads) do
+						if TW.BasesHostile(squad.Base, side) then
+							for _, member in ipairs(squad.Members or {}) do
+								local dist = IsValid(member) and member:GetPos():Distance(rec.Ent:GetPos())
+								if dist and (not bestDist or dist < bestDist) then best, bestDist = member:GetPos(), dist end
+							end
+						end
+					end
+					if best then -- toward that enemy, inside the mortar's range
+						local from = rec.Ent:GetPos()
+						local reach = math.min(bestDist, 2500)
+						local aim = from + (best - from):GetNormalized() * reach
+						em.Shell(rec, gunner, aim, reach, CurTime())
+						lines[#lines + 1] = string.format("shell fired %.0f u toward an enemy %.0f u away", reach, bestDist)
+					end
+				end
+			end
+		end
+		MsgN("[TW-live] emplace: after 12 s: " .. table.concat(lines, "; "))
+		timer.Simple(10, function()
+			local later = {}
+			for _, rec in ipairs(em.List) do
+				local gunner = rec.Post == post and rec.Gunner
+				if IsValid(gunner) then
+					later[#later + 1] = string.format("%s %.0f u (goal %s, seat %s, manned %s, weapon %s)", rec.Kind, gunner:GetPos():Distance(rec.Seat),
+						tostring(gunner.Goal ~= nil), tostring(gunner.TW_Seat ~= nil), tostring(gunner.TW_Manned == true), tostring(gunner.Wep and gunner.Wep.Look or "own"))
+				end
+			end
+			MsgN("[TW-live] emplace: after 22 s: " .. table.concat(later, "; "))
+			timer.Simple(4, function()
+				TW.Boom = boom
+				local index
+				for i, other in ipairs(expand.Posts) do if other == post then index = i end end
+				if index then expand.Fall(index, nil) end
+				local left = 0
+				for _, rec in ipairs(em.List) do if rec.Post == post then left = left + 1 end end
+				MsgN(string.format("[TW-live] emplace: shells landed %d; post gone, its emplacements left %d", booms, left))
+			end)
+		end)
+	end)
+end
+
 Probes.watch = function(ply)
 	-- The spectator view on the first human: start, follow the next fight, report what the camera holds and whether
 	-- sides still count them hostile, then put them back (sv_watch.lua).

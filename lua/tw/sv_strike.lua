@@ -40,6 +40,7 @@ function TW.Blast(pos, filler, attacker, inflictor)
 	local ok = TW.Providers.Any("Blast", pos, filler, attacker, inflictor)
 	if not ok then util.BlastDamage(IsValid(inflictor) and inflictor or attacker, attacker, pos, 400, 400) end
 	if TW.Fort and TW.Fort.Wreck then TW.Fort.Wreck(pos, TW.Fort.BREAK_R) end -- concrete cover does not survive a direct hit
+	if TW.Emplace then TW.Emplace.Wreck(pos) end -- nor does a gun nest or mortar pit
 end
 
 --- TW.Blast seen and heard: an explosion effect at Pos, then the blast (grenades, satchel charges, mines).

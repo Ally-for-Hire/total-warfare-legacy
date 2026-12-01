@@ -124,6 +124,7 @@ Server("sv_farfight.lua") -- after sv_legion.lua: far legion units are markers, 
 Server("sv_watch.lua") -- the spectator view: tw_watch
 Server("sv_expand.lua") -- resource sites and forward posts: sides expand across the map
 Server("sv_events.lua") -- war events: counter-attacks, offensives, last stands
+Server("sv_emplace.lua") -- manned machine-gun nests and mortar pits at forward posts
 Server("sv_persist.lua")
 Server("sv_netcheck.lua")
 Server("sv_acf_netcheck.lua") -- the ACF provider's problems, facts and error text (after sv_netcheck.lua)

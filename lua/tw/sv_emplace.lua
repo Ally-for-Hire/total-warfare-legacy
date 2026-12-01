@@ -1,0 +1,238 @@
+-- Emplacements (TOTAL_WARFARE.md section 0, stroke A): a forward post whose cover is complete builds the emplacements
+-- its doctrine lists (sh_doctrine.lua Nests), each manned by a soldier of the post's garrison (sv_expand.lua
+-- E.GarrisonFor):
+--   mg      a heavy machine gun facing the enemy: its gunner fires it (tw_soldier.lua WEAPONS.tw_hmg) at what he sees
+--   mortar  a mortar pit: its gunner shells what any soldier of its side sees between MORTAR_MIN and MORTAR_MAX; each
+--           shell is a TW.Blast (real damage to vehicles through the damage provider), never fired near a friend
+-- Physical only: an emplacement is a prop that does nothing until a gunner walks to it; a blast on it, or its post
+-- falling, destroys it; a dead gunner is replaced from the garrison.
+-- Cost: one 1 s timer over the few emplacements; a mortar's targets are its side's soldiers' current enemies (no
+-- entity queries), gathered once per side per pass.
+TW = TW or {}
+local Em = TW.Emplace or {}
+TW.Emplace = Em
+
+-- Out: distance from the post toward the enemy (negative: behind it); Lift: height above the ground; Pitch: the prop's
+-- tilt (a mortar tube points up); Models: the first one installed is used.
+Em.KINDS = {
+	mg = { Label = "machine-gun nest", Cost = 60, Out = 170, Lift = 34, Pitch = 0, Weapon = "tw_hmg",
+		Models = { "models/airboatgun.mdl", "models/props_combine/bunker_gun01.mdl" } },
+	mortar = { Label = "mortar pit", Cost = 90, Out = -150, Lift = 14, Pitch = -60,
+		Models = { "models/props_c17/canister01a.mdl", "models/props_junk/propane_tank001a.mdl" } },
+}
+Em.SEAT_BACK, Em.SEAT_R = 46, 90 -- the gunner stands SEAT_BACK behind the gun and mans it within SEAT_R of that spot
+Em.MORTAR_MIN, Em.MORTAR_MAX, Em.MORTAR_GAP = 700, 6000, 7
+Em.MORTAR_FILLER = 0.8 -- kg: an 81 mm bomb
+Em.SHELL_SPEED, Em.SCATTER, Em.SCATTER_MIN, Em.SAFE_R = 1400, 0.03, 50, 450
+Em.WRECK_R = 140 -- a blast this close destroys an emplacement
+Em.BUILD_EVERY = 5
+Em.List = Em.List or {} -- { Post, Kind, Ent, Seat, Gunner, NextFire }
+
+--- The emplacement kind a post builds next: the first of Kinds (its doctrine's list, repeats allowed) it lacks, once its
+--- cover is complete (Pieces >= Cap) and its side can pay. Built: { [kind] = count standing }. Nil: nothing now.
+function Em.Next(kinds, built, pieces, cap, points)
+	if pieces < cap then return nil end
+	local wanted = {}
+	for _, kind in ipairs(kinds or {}) do
+		wanted[kind] = (wanted[kind] or 0) + 1
+		if (built[kind] or 0) < wanted[kind] then
+			local def = Em.KINDS[kind]
+			return def and points >= def.Cost and kind or nil
+		end
+	end
+end
+
+--- The garrison member to man an emplacement: alive, a man with a gun (not a creature, not anti-armour), not already
+--- at another emplacement (Taken). Nil: none.
+function Em.PickGunner(members, taken)
+	for _, member in ipairs(members or {}) do
+		if IsValid(member) and member:Health() > 0 and member.Man and not member.Arch and not member.TW_AT and not taken[member] then
+			return member
+		end
+	end
+end
+
+local function Near2D(a, b, r) local dx, dy = a.x - b.x, a.y - b.y return dx * dx + dy * dy < r * r end
+
+--- Where a mortar at Pos fires: the nearest of Spotted (positions its side's soldiers see) between MORTAR_MIN and
+--- MORTAR_MAX of it with no friend (Friends: positions) within SAFE_R. Returns the position and its distance, or nil.
+function Em.MortarTarget(pos, spotted, friends)
+	local best, bestDist = nil, math.huge
+	for _, spot in ipairs(spotted) do
+		local dx, dy = spot.x - pos.x, spot.y - pos.y
+		local dist = math.sqrt(dx * dx + dy * dy)
+		if dist >= Em.MORTAR_MIN and dist <= Em.MORTAR_MAX and dist < bestDist then
+			local clear = true
+			for _, friend in ipairs(friends) do if Near2D(friend, spot, Em.SAFE_R) then clear = false break end end
+			if clear then best, bestDist = spot, dist end
+		end
+	end
+	return best, best and bestDist
+end
+
+--- How far a mortar shell may land from its aim at Dist: a share of the range, never less than SCATTER_MIN.
+function Em.Scatter(dist) return math.max(Em.SCATTER_MIN, dist * Em.SCATTER) end
+
+local function ModelOf(def)
+	for _, model in ipairs(def.Models) do if util.IsValidModel(model) then return model end end
+end
+
+local function Release(rec)
+	local gunner = rec.Gunner
+	rec.Gunner = nil
+	if IsValid(gunner) and gunner.Man then gunner:Man(nil) gunner:Seat(nil) end
+end
+
+local function Build(post, kind, yaw)
+	local def = Em.KINDS[kind]
+	local model = ModelOf(def)
+	if not model then return end
+	local radians = math.rad(yaw)
+	local dirX, dirY = math.cos(radians), math.sin(radians)
+	local x, y = post.Pos.x + dirX * def.Out, post.Pos.y + dirY * def.Out
+	local ground = TW.Units.GroundAt(x, y, post.Pos.z)
+	if not ground or TW.Units.Wet(x, y, ground, true) then return end
+	local ent = ents.Create("prop_physics")
+	if not IsValid(ent) then return end
+	ent:SetModel(model)
+	ent:SetPos(Vector(x, y, ground + def.Lift))
+	ent:SetAngles(Angle(def.Pitch, yaw, 0))
+	ent:Spawn()
+	local ph = ent:GetPhysicsObject()
+	if IsValid(ph) then ph:EnableMotion(false) end
+	ent:SetNW2Bool("TW_Fort", true) -- the war map draws it with the forts (cl_warmap.lua)
+	local owner = post.Owner
+	if owner.GetColor then ent:SetColor(owner:GetColor()) end
+	local rec = { Post = post, Kind = kind, Ent = ent, Seat = Vector(x - dirX * Em.SEAT_BACK, y - dirY * Em.SEAT_BACK, ground + 4), NextFire = 0 }
+	ent.TW_Nest = rec
+	Em.List[#Em.List + 1] = rec
+	owner:SetPoints(owner:GetPoints() - def.Cost)
+	TW.Notify(string.format("%s digs in a %s at a forward post.", owner:GetFactionName(), def.Label))
+end
+
+--- Each forward post builds the next emplacement its doctrine wants once its cover is complete.
+function Em.BuildPass()
+	local expand, fort, sectors = TW.Expand, TW.Fort, TW.Sectors
+	if not (expand and fort and sectors) then return end
+	for _, post in ipairs(expand.Posts) do
+		local owner = post.Owner
+		local profile = IsValid(owner) and TW.Doctrine and TW.Doctrine.Of(owner)
+		if profile and profile.Nests and #profile.Nests > 0 then
+			local built = {}
+			for _, rec in ipairs(Em.List) do if rec.Post == post then built[rec.Kind] = (built[rec.Kind] or 0) + 1 end end
+			local pieces = fort.Pieces[post]
+			local kind = Em.Next(profile.Nests, built, pieces and #pieces or 0, expand.PER_POST, owner:GetPoints())
+			local yaw = kind and sectors.OutwardYaw(post.Cell, owner)
+			if yaw then Build(post, kind, yaw) end
+		end
+	end
+end
+
+-- Positions each side's soldiers see an enemy at, and where each side's soldiers stand (reused per pass).
+local Spotted, Friends = {}, {}
+local function Gather(side)
+	local spotted, friends = Spotted[side], Friends[side]
+	if spotted then return spotted, friends end
+	spotted, friends = {}, {}
+	Spotted[side], Friends[side] = spotted, friends
+	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+		local hostile = TW.BasesHostile(squad.Base, side)
+		for _, member in ipairs(squad.Members or {}) do
+			if IsValid(member) then
+				if not hostile then friends[#friends + 1] = member:GetPos() end
+				local enemy = squad.Base == side and member.Enemy
+				if IsValid(enemy) then spotted[#spotted + 1] = enemy:GetPos() end
+			end
+		end
+	end
+	return spotted, friends
+end
+
+local DOWN = Vector(0, 0, 900)
+local function Shell(rec, gunner, target, dist, now)
+	rec.NextFire = now + Em.MORTAR_GAP * (0.85 + math.random() * 0.3)
+	local ent = rec.Ent
+	ent:EmitSound("weapons/mortar/mortar_fire1.wav", 95)
+	local miss, angle = Em.Scatter(dist) * math.sqrt(math.random()), math.random() * 2 * math.pi
+	local aim = Vector(target.x + math.cos(angle) * miss, target.y + math.sin(angle) * miss, target.z)
+	local flight = 1.5 + dist / Em.SHELL_SPEED
+	timer.Simple(math.max(0, flight - 1.2), function() sound.Play("weapons/mortar/mortar_shell_incomming1.wav", aim, 90) end)
+	timer.Simple(flight, function()
+		local tr = util.TraceLine({ start = aim + Vector(0, 0, 400), endpos = aim - DOWN, mask = MASK_SOLID_BRUSHONLY })
+		TW.Boom(tr.Hit and tr.HitPos or aim, Em.MORTAR_FILLER, IsValid(gunner) and gunner or game.GetWorld())
+	end)
+end
+
+Em.Shell = Shell -- the live probe fires one (sv_live.lua emplace)
+
+--- One pass: every emplacement keeps a gunner from its post's garrison; a manned gun fires, a manned mortar shells.
+function Em.Think(now)
+	for side in pairs(Spotted) do Spotted[side], Friends[side] = nil, nil end
+	local taken = {}
+	for _, rec in ipairs(Em.List) do if IsValid(rec.Gunner) and rec.Gunner:Health() > 0 then taken[rec.Gunner] = true end end
+	for _, rec in ipairs(Em.List) do
+		local keeper = rec.Post.Keeper
+		local gunner = rec.Gunner
+		local members = keeper and keeper.Members
+		if IsValid(gunner) and not (gunner:Health() > 0 and members and table.HasValue(members, gunner)) then Release(rec) gunner = nil end
+		if not IsValid(gunner) then
+			gunner = Em.PickGunner(members, taken)
+			if gunner then rec.Gunner, taken[gunner] = gunner, true gunner:Seat(rec.Seat) end
+		end
+		if IsValid(gunner) and IsValid(rec.Ent) then
+			local manned = Near2D(gunner:GetPos(), rec.Seat, Em.SEAT_R)
+			local def = Em.KINDS[rec.Kind]
+			gunner:Man(manned and def.Weapon or nil)
+			local enemy = manned and gunner.Enemy
+			if def.Weapon and IsValid(enemy) then -- the gun turns with its gunner's aim
+				local to = enemy:GetPos() - rec.Ent:GetPos()
+				rec.Ent:SetAngles(Angle(def.Pitch, to:Angle().y, 0))
+			elseif rec.Kind == "mortar" and manned and now >= rec.NextFire then
+				local spotted, friends = Gather(rec.Post.Owner)
+				local target, dist = Em.MortarTarget(rec.Ent:GetPos(), spotted, friends)
+				if target then Shell(rec, gunner, target, dist, now) end
+			end
+		end
+	end
+end
+
+--- The emplacements of a fallen or removed post go with it.
+function Em.PostGone(post)
+	for i = #Em.List, 1, -1 do
+		local rec = Em.List[i]
+		if rec.Post == post then
+			table.remove(Em.List, i)
+			Release(rec)
+			if IsValid(rec.Ent) then rec.Ent:Remove() end
+		end
+	end
+end
+
+--- A blast within WRECK_R of an emplacement destroys it (TW.Blast, sv_strike.lua).
+function Em.Wreck(pos)
+	for i = #Em.List, 1, -1 do
+		local rec = Em.List[i]
+		if IsValid(rec.Ent) and rec.Ent:GetPos():DistToSqr(pos) < Em.WRECK_R * Em.WRECK_R then
+			table.remove(Em.List, i)
+			Release(rec)
+			rec.Ent:Remove()
+		end
+	end
+end
+
+if timer and timer.Create then
+	local nextBuild = 0
+	timer.Create("TW_Emplace", 1, 0, function()
+		if not TW.CV.Enabled:GetBool() then return end
+		local now = CurTime()
+		if now >= nextBuild then nextBuild = now + Em.BUILD_EVERY Em.BuildPass() end
+		if #Em.List > 0 then Em.Think(now) end
+	end)
+end
+if hook and hook.Add then
+	hook.Add("EntityRemoved", "TW_Emplace", function(ent)
+		local rec = ent.TW_Nest
+		if not rec then return end
+		for i, other in ipairs(Em.List) do if other == rec then table.remove(Em.List, i) Release(rec) return end end
+	end)
+end

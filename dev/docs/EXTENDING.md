@@ -188,7 +188,9 @@ all of this: make, name, look, doctrine, colour, and add any soldier kind or spa
 keeps a reserve), `guerrilla` (raids, few posts, little cover), `swarm` (spreads everywhere, digs nothing, never falls
 back), `fortress` (fortifies every cell it holds, pushes only when sure) and `blitz` (expands fast, attacks early,
 builds little). Each profile sets the general's doctrine, how many forward posts it keeps, how much it fortifies, how
-many squads raid, when it launches an offensive and whether it makes a last stand. Add a profile there to add a doctrine.
+many squads raid, when it launches an offensive, whether it makes a last stand, and the emplacements (`Nests`: `mg`,
+`mortar`, in build order, repeats allowed) each forward post digs in once its cover is complete (`lua/tw/sv_emplace.lua`;
+a garrison soldier mans each one). Add a profile there to add a doctrine; add a kind to `Em.KINDS` to add an emplacement.
 
 A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clear` removes them). An entry is a pack (its folder or
 pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction can field one ACF bundled pack, a few chosen

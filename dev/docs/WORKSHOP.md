@@ -33,6 +33,8 @@ with a fix button.
 
 [h2]What you get[/h2]
 [list]
+[*]Forward posts dig in machine-gun nests and mortar pits, manned by their garrison: the gun turns on what its gunner sees,
+the mortar shells whatever any soldier of its side spots (and hurts tanks).
 [*]Five doctrines that change the whole war: a Fortress walls in everything it holds, a Blitz grabs ground and attacks
 early, Guerrillas raid, a Swarm spreads everywhere and never falls back.
 [*]Generals that plan: each picks a doctrine, masses before attacking, keeps a reserve, falls back when losing and stops
