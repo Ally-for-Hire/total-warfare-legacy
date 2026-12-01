@@ -1,10 +1,11 @@
--- Dev arena: `tw_arena <kindA> <countA> <kindB> <countB> [gap]` drops two squads of the named infantry kinds (combine,
+-- Dev arena: `tw_arena <kindA> <countA> <kindB> <countB> [gap]` drops two forces (squads of at most 12) of the named infantry kinds (combine,
 -- rebels, police, zombies, antlions; kindB may instead be an entity class such as npc_zombie, spawned with no base) in front of the first human, with two temporary bases `gap` u apart (default 900), each
 -- sent at the other. `tw_arena_clear` removes them. For looking at kinds fight with the real client and for headless
 -- fights (dev/tools/tw_selftest_probe.lua has the same arena as a job). Arguments are plain tokens so the live channel can send it.
 TW = TW or {}
 TW.Arena = TW.Arena or { Bases = {} }
 local Arena = TW.Arena
+local ARENA_SQUAD, ARENA_BURST = 12, 4
 
 local function Human()
 	for _, ply in ipairs(player.GetHumans()) do if IsValid(ply) and ply:Alive() then return ply end end
@@ -58,16 +59,28 @@ function Arena.Start(kindA, countA, kindB, countB, gap)
 		base:SetPoints(5000)
 		Arena.Bases[i] = base
 	end
-	-- the squads spawn once the bases exist (and the engine's warm-up is done): a few tries a second
-	local tries = 0
-	timer.Create("TW_Arena", 1, 30, function()
-		tries = tries + 1
+	-- The squads spawn once the bases exist (and the engine's warm-up is done): a big count is fielded as squads of at
+	-- most ARENA_SQUAD, ARENA_BURST a second, in rows behind its base so they do not crowd one spawn point.
+	local left = { countA, foreign and 0 or countB }
+	local fielded = { 0, 0 }
+	timer.Create("TW_Arena", 1, 60, function()
 		for i = 1, 2 do
-			if foreign and i == 2 then squads[2] = squads[2] or true -- the foreign side needs no squad
-			elseif IsValid(Arena.Bases[i]) and not squads[i] then squads[i] = inf.SpawnSquad(Arena.Bases[i], nil, "rifle", counts[i]) end
+			local base = Arena.Bases[i]
+			for _ = 1, ARENA_BURST do
+				if left[i] <= 0 or not IsValid(base) then break end
+				local size = math.min(left[i], ARENA_SQUAD)
+				local row, col = math.floor(fielded[i] / 3), fielded[i] % 3 - 1
+				local away = (spots[i] - center):GetNormalized()
+				local at = spots[i] + away * (350 + row * 220) + forward * col * 300
+				local squad = inf.SpawnSquad(base, at, "rifle", size) or inf.SpawnSquad(base, nil, "rifle", size) -- a row past a wall: the base's own spot
+				if not squad then break end
+				left[i], fielded[i] = left[i] - #squad.Members, fielded[i] + 1
+				squads[#squads + 1] = squad
+				inf.SetOrder(squad, { Type = "attack", Pos = foreign and spots[2] or Arena.Bases[3 - i]:GetPos() }, CurTime())
+			end
 		end
-		if squads[1] and squads[2] then
-			for i = 1, foreign and 1 or 2 do inf.SetOrder(squads[i], { Type = "attack", Pos = foreign and spots[2] or Arena.Bases[3 - i]:GetPos() }, CurTime()) end
+		if left[1] <= 0 and left[2] <= 0 then
+			print(string.format("[TW] arena: fielded %d and %d squads", fielded[1], fielded[2]))
 			timer.Remove("TW_Arena")
 		end
 	end)
@@ -99,7 +112,9 @@ concommand.Add("tw_arena_status", function(ply)
 	local foreign = 0
 	for _, ent in ipairs(Arena.Foreign or {}) do if IsValid(ent) and ent:Health() > 0 then foreign = foreign + 1 end end
 	if foreign > 0 then parts[#parts + 1] = "foreign " .. foreign end
-	print("[TW] arena status: men " .. men .. (#parts > 0 and (" | " .. table.concat(parts, ", ")) or ""))
+	local inf = TW.Infantry
+	local cap = inf and inf.NPCCap and string.format(" (soldiers %d of cap %d)", inf.NPCCount(), inf.NPCCap()) or ""
+	print("[TW] arena status: men " .. men .. cap .. (#parts > 0 and (" | " .. table.concat(parts, ", ")) or ""))
 	local cover = {}
 	for _, prop in ipairs(ents.FindByClass("prop_physics")) do
 		if prop.TW_Fort then local stem = string.GetFileFromFilename(prop:GetModel() or "") cover[stem] = (cover[stem] or 0) + 1 end
