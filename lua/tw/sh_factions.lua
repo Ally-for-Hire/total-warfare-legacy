@@ -37,6 +37,21 @@ function F.ByName(name)
 	for _, faction in ipairs(F.List) do if faction.Name == name then return faction end end
 end
 
+--- The first shipped faction whose name no base in `bases` carries, or nil (a new base becomes that faction).
+function F.Unused(bases)
+	local taken = {}
+	for _, base in ipairs(bases) do taken[base:GetFactionName()] = true end
+	for _, faction in ipairs(F.List) do
+		if faction.Color and not taken[faction.Name] then return faction end
+	end
+end
+
+--- A faction's colour as the 0-1 vector a base stores.
+function F.ColorVector(faction)
+	local col = faction.Color
+	return Vector(col.r / 255, col.g / 255, col.b / 255)
+end
+
 --- The roster rows a faction can field right now: the provider is installed and (when it lists a catalog) knows the entry.
 function F.Available(faction)
 	local out = {}

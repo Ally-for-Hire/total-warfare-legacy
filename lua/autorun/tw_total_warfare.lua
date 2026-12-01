@@ -99,6 +99,7 @@ Server("sv_infantry_cover.lua")
 Server("sv_infantry_swep.lua")
 Server("sv_infantry_missile.lua")
 Server("sv_infantry_at.lua")
+Server("sv_faction_files.lua") -- saves and loads faction files (after the providers: files name them)
 Server("sv_soldier_provider.lua") -- registers the soldier engine as a provider
 Server("sv_world.lua")
 Server("sv_general.lua")

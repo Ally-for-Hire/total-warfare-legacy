@@ -15,7 +15,7 @@ return function(check, root)
 	check(f.Get("bad") == nil, "factions: a refused faction is not registered")
 
 	local n = #f.List
-	f.Register({ Id = "combine", Name = "Combine Overwatch", Look = "combine", Roster = {} })
+	f.Register({ Id = "combine", Name = "Combine Overwatch", Look = "combine", Color = { r = 60, g = 140, b = 255, a = 255 }, Roster = {} })
 	check(#f.List == n and #f.Get("combine").Roster == 0, "factions: registering an id again replaces it (a Lua refresh) instead of adding a second")
 
 	-- availability follows the installed providers
@@ -27,6 +27,31 @@ return function(check, root)
 	f.Register({ Id = "mixed", Name = "Mixed", Roster = { { Provider = "soldier", Entry = "rebels" }, { Provider = "soldier", Entry = "police" }, { Provider = "nonexistent", Entry = "z" } } })
 	local rows = f.Available(f.Get("mixed"))
 	check(#rows == 1 and rows[1].Entry == "rebels", "factions: only roster rows an installed provider can field are available")
+
+	-- a new base becomes the first shipped faction no base uses
+	local used = { { GetFactionName = function() return "Combine Overwatch" end } }
+	check(f.Unused(used).Id == "resistance" and f.Unused({}).Id == "combine", "factions: a new base takes the first shipped faction not already fielded")
+
+	-- faction files: saved and loaded, clamped, refused when malformed or oversized
+	local disk, savedFile, savedUtil, savedColor = {}, file, util, Color
+	Color = Color or function(r, g, b) return { r = r, g = g, b = b, a = 255 } end
+	file = { CreateDir = function() end, Write = function(path, data) disk[path] = data end, Read = function(path) return disk[path] end,
+		Find = function() local out = {} for path in pairs(disk) do out[#out + 1] = path:match("[^/]+$") end table.sort(out) return out end }
+	util = { TableToJSON = function(t) return "J" .. tostring(t.Id) end, JSONToTable = function(text) return text == "J" and nil or TW._decode end }
+	dofile(root .. "lua/tw/sv_faction_files.lua")
+	check(f.Path("My Fac!") == "tw_bases/factions/myfac.json" and f.Path("!!!") == nil, "faction files: the id is reduced to safe characters")
+	check(f.Save("combine") == true and disk["tw_bases/factions/combine.json"] ~= nil and f.Save("nope") == false, "faction files: a registered faction is saved, an unknown one is not")
+	TW._decode = { Id = "Zed Corp!", Name = "Zed", Look = "rebels", Color = { r = 999, g = -5, b = 20 }, Roster = { { Provider = "soldier", Entry = "rebels", Role = "heavy" } } }
+	local zed = f.LoadText("x")
+	check(zed and zed.Id == "zedcorp" and zed.Color.r == 255 and zed.Color.g == 0 and f.Get("zedcorp") == zed, "faction files: a file loads, its id sanitised and colour clamped")
+	TW._decode = { Id = "big", Name = "Big", Roster = {} }
+	for i = 1, 65 do TW._decode.Roster[i] = { Provider = "soldier", Entry = "rebels" } end
+	local big, why = f.LoadText("x")
+	check(big == nil and why:find("too long", 1, true) ~= nil and f.LoadText(string.rep("x", 70000)) == nil, "faction files: an oversized roster or file is refused")
+	TW._decode = { Id = "bad", Roster = {} }
+	check(f.LoadText("x") == nil, "faction files: a file with no name is refused")
+	TW._decode = nil
+	file, util, Color = savedFile, savedUtil, savedColor
 
 	TW.Providers, TW.FactionData, TW.Infantry, TW.InfantryKinds = saved.P, saved.F, saved.Inf, saved.Kinds
 end

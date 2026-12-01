@@ -1,0 +1,52 @@
+-- Faction files: data/tw_bases/factions/<id>.json. A faction is shareable data (sh_factions.lua); this saves one and loads
+-- every file at start. Files are untrusted input: size and roster length are capped, ids are reduced to [a-z0-9_], colours
+-- are clamped, and a malformed file is refused with its reason and skipped. A file may replace a shipped faction of the same id.
+TW = TW or {}
+local F = TW.FactionData
+F.DIR = "tw_bases/factions"
+F.MAX_BYTES, F.MAX_ROSTER = 65536, 64
+
+local function Safe(id) return (tostring(id or ""):lower():gsub("[^a-z0-9_]", "")) end
+local function Byte(v) return math.Clamp(math.floor(tonumber(v) or 0), 0, 255) end
+
+--- The path a faction's file has, or nil when its id has no usable characters.
+function F.Path(id)
+	local safe = Safe(id)
+	if safe == "" then return nil end
+	return F.DIR .. "/" .. safe .. ".json"
+end
+
+--- Writes a registered faction's file. Returns true, or false and why.
+function F.Save(id)
+	local faction, path = F.Get(id), F.Path(id)
+	if not faction or not path then return false, "no such faction" end
+	file.CreateDir("tw_bases")
+	file.CreateDir(F.DIR)
+	local col = faction.Color or { r = 255, g = 255, b = 255 }
+	file.Write(path, util.TableToJSON({ Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine,
+		Color = { r = col.r, g = col.g, b = col.b }, Roster = faction.Roster }))
+	return true
+end
+
+--- Reads a file's text into a faction and registers it. Returns the faction, or nil and why.
+function F.LoadText(text)
+	if type(text) ~= "string" or #text > F.MAX_BYTES then return nil, "file too large or empty" end
+	local data = util.JSONToTable(text)
+	if type(data) ~= "table" then return nil, "not a faction file" end
+	if type(data.Roster) == "table" and #data.Roster > F.MAX_ROSTER then return nil, "roster too long" end
+	local col = type(data.Color) == "table" and data.Color or nil
+	return F.Register({ Id = Safe(data.Id), Name = type(data.Name) == "string" and data.Name:sub(1, 40) or nil, Look = data.Look, Voice = data.Voice,
+		Doctrine = data.Doctrine, Roster = data.Roster, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
+end
+
+--- Loads every faction file. Returns how many were loaded.
+function F.LoadAll()
+	local count = 0
+	for _, name in ipairs((file.Find(F.DIR .. "/*.json", "DATA"))) do
+		local faction, why = F.LoadText(file.Read(F.DIR .. "/" .. name, "DATA"))
+		if faction then count = count + 1 else print("[TW] faction file " .. name .. " refused: " .. tostring(why)) end
+	end
+	return count
+end
+
+if file and file.Find then F.LoadAll() end
