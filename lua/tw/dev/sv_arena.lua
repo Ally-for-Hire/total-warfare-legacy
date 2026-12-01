@@ -18,8 +18,8 @@ function Arena.Clear()
 	Arena.Bases, Arena.Foreign = {}, {}
 end
 
---- Starts a fight. Returns true, or false and why.
-function Arena.Start(kindA, countA, kindB, countB, gap)
+--- Starts a fight. Fixed: the bases get no supply, so only the fielded forces fight (trials). Returns true, or false and why.
+function Arena.Start(kindA, countA, kindB, countB, gap, fixed)
 	local inf = TW.Infantry
 	if not (inf and inf.Kinds[kindA]) then return false, "unknown kind" end
 	local foreign = not inf.Kinds[kindB] -- kindB names an entity class instead: that many of it, with no base (sv_foreign.lua)
@@ -56,7 +56,7 @@ function Arena.Start(kindA, countA, kindB, countB, gap)
 		base:Activate()
 		base:ApplyConfig({ Name = kinds[i] .. " " .. i, Color = i == 1 and Vector(0.9, 0.2, 0.2) or Vector(0.2, 0.4, 0.95), Difficulty = 3, MaxUnits = 0, Exclusion = 100,
 			Income = 0, Persistent = false, Infantry = kinds[i] })
-		base:SetPoints(5000)
+		base:SetPoints(fixed and 0 or 5000)
 		Arena.Bases[i] = base
 	end
 	-- The squads spawn once the bases exist (and the engine's warm-up is done): a big count is fielded as squads of at
