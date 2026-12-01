@@ -111,6 +111,23 @@ return function(check, root)
 	for _ = 1, 10 do ar.Evolve(raid, "raider", { Deaths = 1, Top = 1 }, Rand) end
 	check(raid[1].Genome.Top <= 1, "arsenal evolve: raiders stay inside their bounds")
 	local mixed = { { Chassis = "x", Genome = { Front = 1, Side = 1, Rear = 1, Top = 1 }, N = 1 } }
+	-- The ammo gene (A6): crates follow the kinetic share by stage; a gun with one class and HE crates are untouched.
+	local function Crate(gun, ammoType, stage) return { Class = "acf_ammo", ACF_UserData = { Weapon = { Type = gun }, AmmoType = { Type = "ACF.Ammunition." .. ammoType }, AmmoStage = stage } } end
+	local ammoDupe = { Entities = { Crate("ACF.Guns.Cannon", "APFSDS", 1), Crate("ACF.Guns.Cannon", "HEAT", 1), Crate("ACF.Guns.Cannon", "HE", 3),
+		Crate("ACF.Guns.Autocannon", "APHE", 4), { Class = "acf_gun" } } }
+	local function Stage(i) return ammoDupe.Entities[i].ACF_UserData.AmmoStage end
+	check(ar.SetAmmo(ammoDupe, 0.2) == 1 and Stage(1) == 2 and Stage(2) == 1 and Stage(3) == 3 and Stage(4) == 4, "arsenal ammo: a low kinetic share loads HEAT first")
+	check(ar.SetAmmo(ammoDupe, 0.9) == 2 and Stage(1) == 1 and Stage(2) == 2 and Stage(4) == 4, "arsenal ammo: a high share loads kinetic first; a one-class gun is untouched")
+	check(ar.AmmoClass("ACF.Ammunition.Smoke") == nil and ar.AmmoClass("HEATFS") == "CE", "arsenal ammo: classes by type name")
+	local carried = ar.Mutate({ Front = 1, Ammo = 0.6 }, Rand)
+	check(carried.Ammo and carried.Ammo >= 0 and carried.Ammo <= 1 and ar.Seed("raider", Rand).Ammo < 0.5 and ar.Seed("hunter", Rand).Ammo > 0.5, "arsenal ammo: seeds by doctrine, carried through mutation")
+	check(not ar.ValidGenome({ Ammo = 2 }) and ar.Validate({ hunter = { { Chassis = "t", Genome = { Ammo = 0.4 } } } }).hunter[1].Genome.Ammo == 0.4, "arsenal ammo: out-of-range gene rejected, a good one kept")
+	local dryList = { { Chassis = "t", Genome = { Front = 1.3, Side = 1, Rear = 1, Top = 1, Ammo = 0.8 }, N = 1 } }
+	local dryRec = {}
+	for _ = 1, 4 do ar.RecordDeath(dryRec, "hunter", nil, true) end
+	local _, _, swapped = ar.Evolve(dryList, "hunter", dryRec.hunter, Rand)
+	check(swapped and dryList[1].Genome.Ammo < 0.8 - 0.1, "arsenal ammo: dying without kills steps toward the other class")
+
 	ar.LastChange.hunter = "sides up after 6 losses"
 	local summary = ar.Summary({ hunter = designs }, "hunter")
 	check(summary and summary:find("hunter arsenal mk5", 1, true) and summary:find("sides up after 6 losses", 1, true) and ar.Summary({}, "standard") == nil,

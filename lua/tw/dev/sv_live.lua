@@ -417,11 +417,12 @@ Probes.design = function(ply, args)
 	local host = IsValid(ply) and ply or player.GetHumans()[1]
 	if not (IsValid(host) and TW.Paste and TW.Arsenal) then MsgN("[TW-live] design: no player, paster or arsenal") return end
 	local pick
-	for _, libEntry in pairs(TW.Vehicles.Library or {}) do if libEntry.Name == (args[2] or "T-85M") then pick = libEntry end end
+	local want = string.gsub(args[2] or "T-85M", "_", " ") -- '_' for a space: the live channel sends plain tokens
+	for _, libEntry in pairs(TW.Vehicles.Library or {}) do if libEntry.Name == want and not libEntry.Designed then pick = libEntry end end
 	local chassis = pick and TW.Vehicles.Decode(pick)
 	if not chassis then MsgN("[TW-live] design: no chassis") return end
 	local factor = tonumber(args[3]) or 1.6
-	local design = TW.Arsenal.Design(chassis, { Front = factor })
+	local design = TW.Arsenal.Design(chassis, { Front = factor, Ammo = tonumber(args[4]) }) -- args[4]: the kinetic share (A6), else stages untouched
 	local front
 	for _, plate in ipairs(TW.Arsenal.Plates(chassis.Dupe)) do if plate.External and plate.Facing == "Front" then front = plate break end end
 	if not front or design.Fallback then MsgN("[TW-live] design: no front plate or fallback " .. tostring(design.Fallback)) return end
@@ -450,6 +451,15 @@ Probes.design = function(ply, args)
 			else
 				MsgN("[TW-live] design " .. name .. ": front plate did not paste")
 			end
+			local stages = {}
+			for _, other in pairs(created or {}) do
+				if IsValid(other) and other:GetClass() == "acf_ammo" then
+					local typeName = istable(other.AmmoType) and other.AmmoType.ID or tostring(other.AmmoType)
+					stages[#stages + 1] = tostring(typeName):match("([%w_]+)$") .. "@" .. tostring(other.AmmoStage)
+				end
+			end
+			table.sort(stages)
+			MsgN("[TW-live] design " .. name .. ": crates " .. (#stages > 0 and table.concat(stages, " ") or "none"))
 			for _, other in pairs(created or {}) do if IsValid(other) then SafeRemoveEntityDelayed(other, 20) end end
 		end
 	end)

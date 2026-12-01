@@ -131,13 +131,14 @@ local function EvolveDoctrine(doctrine)
 	local list = arsenal.Book and arsenal.Book[doctrine]
 	if not (rec and list and #list > 0) then return end
 	ArsenalRecord[doctrine] = nil
-	local facing, share = arsenal.Evolve(list, doctrine, rec, math.random)
+	local facing, share, ammo = arsenal.Evolve(list, doctrine, rec, math.random)
 	arsenal.Save()
 	if TW.Vehicles and TW.Vehicles.PublishDesigns then TW.Vehicles.PublishDesigns() end
 	local what = facing and string.format("thickened the %s armour after losing %d vehicles, %d%% of the hits from the %s", FACING_WORDS[facing], rec.Deaths, math.floor(share * 100), FACING_WORDS[facing])
 		or string.format("reworked their designs after losing %d vehicles", rec.Deaths)
+	if ammo then what = what .. ", and changed which rounds load first" end
 	local line = string.format("%s engineers %s.", doctrine:sub(1, 1):upper() .. doctrine:sub(2), what)
-	arsenal.LastChange[doctrine] = facing and (FACING_WORDS[facing] .. " up after " .. rec.Deaths .. " losses") or ("reworked after " .. rec.Deaths .. " losses")
+	arsenal.LastChange[doctrine] = (facing and (FACING_WORDS[facing] .. " up after " .. rec.Deaths .. " losses") or ("reworked after " .. rec.Deaths .. " losses")) .. (ammo and ", ammo swapped" or "")
 	print("[TW] arsenal: " .. line)
 	if TW.Notify then TW.Notify(line, Color(200, 220, 255)) end
 end
@@ -145,7 +146,7 @@ end
 hook.Add("TW_UnitDied", "TW_ArsenalDeath", function(unit)
 	local entry, arsenal = unit and unit.Entry, TW.Arsenal
 	if not (entry and entry.Designed and entry.Doctrine and arsenal and arsenal.RecordDeath) then return end
-	if arsenal.RecordDeath(ArsenalRecord, entry.Doctrine, unit.ArsenalHits).Deaths >= arsenal.EVOLVE_DEATHS then EvolveDoctrine(entry.Doctrine) end
+	if arsenal.RecordDeath(ArsenalRecord, entry.Doctrine, unit.ArsenalHits, (unit.KilledCost or 0) <= 0).Deaths >= arsenal.EVOLVE_DEATHS then EvolveDoctrine(entry.Doctrine) end
 end)
 
 hook.Add("TW_DayEnded", "TW_ArsenalDay", function()

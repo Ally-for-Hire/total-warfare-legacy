@@ -210,7 +210,46 @@ function Ar.ValidGenome(genome)
 		local gene = genome[facing]
 		if gene ~= nil and (type(gene) ~= "number" or gene ~= gene) then return false end
 	end
-	return true
+	local ammo = genome.Ammo
+	return ammo == nil or type(ammo) == "number" and ammo >= 0 and ammo <= 1
+end
+
+-- The ammo gene (A6): Ammo is the kinetic share, 0 to 1. A gun fires from the lowest AmmoStage crate that still has
+-- rounds, so for every gun carrying both kinetic and chemical crates the favoured class goes to stage 1 and the other
+-- to stage 2. Crates of other types (HE, smoke) and guns with one class keep their stages; nothing else is edited.
+Ar.AMMO_CLASS = { AP = "KE", APHE = "KE", APFSDS = "KE", APDS = "KE", APCR = "KE", HEAT = "CE", HEATFS = "CE" }
+
+--- "KE", "CE" or nil for a crate's ammo type name ("ACF.Ammunition.HEAT" or "HEAT").
+function Ar.AmmoClass(typeName)
+	if type(typeName) ~= "string" then return nil end
+	return Ar.AMMO_CLASS[typeName:match("([%w_]+)$") or ""]
+end
+
+--- Restages Dupe's crates for the kinetic share Ammo. Returns how many crates changed.
+function Ar.SetAmmo(dupe, ammo)
+	local byGun = {}
+	for _, ent in pairs(dupe.Entities) do
+		local data = type(ent) == "table" and ent.Class == "acf_ammo" and ent.ACF_UserData
+		local class = data and type(data.AmmoType) == "table" and Ar.AmmoClass(data.AmmoType.Type)
+		local gun = class and type(data.Weapon) == "table" and data.Weapon.Type
+		if gun then
+			byGun[gun] = byGun[gun] or { KE = {}, CE = {} }
+			table.insert(byGun[gun][class], data)
+		end
+	end
+	local first = ammo >= 0.5 and "KE" or "CE"
+	local changed = 0
+	for _, crates in pairs(byGun) do
+		if #crates.KE > 0 and #crates.CE > 0 then
+			for class, list in pairs(crates) do
+				local stage = class == first and 1 or 2
+				for _, data in ipairs(list) do
+					if data.AmmoStage ~= stage then data.AmmoStage, changed = stage, changed + 1 end
+				end
+			end
+		end
+	end
+	return changed
 end
 
 --- Applies Genome's facing genes to every external plate of Dupe (edits it in place). Returns how many plates changed.
@@ -220,6 +259,7 @@ function Ar.Apply(dupe, genome)
 		local gene = plate.External and genome[plate.Facing]
 		if gene and gene ~= 1 and Ar.Thicken(dupe.Entities[plate.Id], plate, gene) ~= 0 then changed = changed + 1 end
 	end
+	if genome.Ammo then changed = changed + Ar.SetAmmo(dupe, genome.Ammo) end
 	return changed
 end
 
@@ -243,10 +283,10 @@ end
 Ar.SIZE, Ar.FILE = 32, "tw_bases/arsenal.json"
 Ar.MAX_ID = 160
 Ar.SEED = {
-	standard = { Front = 1, Side = 1, Rear = 1, Top = 1 },
-	raider = { Front = 0.8, Side = 0.7, Rear = 0.7, Top = 0.8 },
-	hunter = { Front = 1.35, Side = 0.9, Rear = 0.8, Top = 0.9 },
-	prober = { Front = 0.9, Side = 0.85, Rear = 0.8, Top = 0.85 },
+	standard = { Front = 1, Side = 1, Rear = 1, Top = 1, Ammo = 0.5 },
+	raider = { Front = 0.8, Side = 0.7, Rear = 0.7, Top = 0.8, Ammo = 0.3 }, -- ambushers: HEAT first
+	hunter = { Front = 1.35, Side = 0.9, Rear = 0.8, Top = 0.9, Ammo = 0.75 }, -- tank killers: kinetic first
+	prober = { Front = 0.9, Side = 0.85, Rear = 0.8, Top = 0.85, Ammo = 0.5 },
 }
 Ar.SEED_SPREAD, Ar.MUTATE_STEP = 0.1, 0.12
 
@@ -258,6 +298,8 @@ Ar.BOUNDS = {
 	prober = { Front = { 0.6, 1.1 }, Side = { 0.6, 1.1 }, Rear = { 0.6, 1.1 }, Top = { 0.6, 1.1 } },
 }
 
+local function Share(v) return max(0, math.min(1, v)) end
+
 local function Clamp(v, doctrine, facing)
 	local range = Ar.BOUNDS[doctrine] and Ar.BOUNDS[doctrine][facing]
 	return max(range and range[1] or Ar.THICK_MIN, math.min(range and range[2] or Ar.THICK_MAX, v))
@@ -267,6 +309,7 @@ end
 function Ar.Seed(doctrine, rand)
 	local seed, genome = Ar.SEED[doctrine] or Ar.SEED.standard, {}
 	for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(seed[facing] + (rand() * 2 - 1) * Ar.SEED_SPREAD, doctrine, facing) end
+	genome.Ammo = Share(seed.Ammo + (rand() * 2 - 1) * Ar.SEED_SPREAD)
 	return genome
 end
 
@@ -274,6 +317,7 @@ end
 function Ar.Mutate(genome, rand, scale)
 	local out = {}
 	for _, facing in ipairs(Ar.FACINGS) do out[facing] = Clamp((genome[facing] or 1) + (rand() * 2 - 1) * Ar.MUTATE_STEP * (scale or 1)) end
+	out.Ammo = Share((genome.Ammo or 0.5) + (rand() * 2 - 1) * Ar.MUTATE_STEP * (scale or 1))
 	return out
 end
 
@@ -283,6 +327,7 @@ end
 -- amount (Front pays for the rest; Side pays for Front), all within the doctrine's bounds.
 Ar.EVOLVE_JITTER, Ar.DIRECT_STEP, Ar.DIRECT_SHARE = 0.25, 0.1, 0.4
 Ar.EVOLVE_DEATHS, Ar.DAY_DEATHS = 6, 2
+Ar.AMMO_STEP, Ar.DRY_SHARE = 0.2, 0.5 -- at least DRY_SHARE of deaths without a kill: Ammo steps toward the other class
 
 --- The facing a shot came from, given the unit direction toward the shooter as (forward, right, up) components.
 function Ar.FacingOf(forward, right, up)
@@ -292,11 +337,12 @@ function Ar.FacingOf(forward, right, up)
 end
 
 --- Adds one death to Record[doctrine]: each facing gains its share of Hits ({ [facing] = count }). A death with no
---- recorded hits counts as a death only.
-function Ar.RecordDeath(record, doctrine, hits)
+--- recorded hits counts as a death only; KilledNothing also counts it as dry (it died without a kill).
+function Ar.RecordDeath(record, doctrine, hits, killedNothing)
 	local rec = record[doctrine] or { Deaths = 0 }
 	record[doctrine] = rec
 	rec.Deaths = rec.Deaths + 1
+	if killedNothing then rec.Dry = (rec.Dry or 0) + 1 end
 	local total = 0
 	for _, facing in ipairs(Ar.FACINGS) do total = total + (hits and hits[facing] or 0) end
 	if total > 0 then
@@ -306,7 +352,7 @@ function Ar.RecordDeath(record, doctrine, hits)
 end
 
 --- Evolves List (a doctrine's designs) from Rec (its record): new genomes, N up by one. Returns the facing that took the
---- directed step and its share, or nil.
+--- directed step and its share, or nil; third, true when the ammo stepped toward the other class.
 function Ar.Evolve(list, doctrine, rec, rand)
 	local top, share = nil, 0
 	for _, facing in ipairs(Ar.FACINGS) do
@@ -315,6 +361,7 @@ function Ar.Evolve(list, doctrine, rec, rand)
 	end
 	local directed = share >= Ar.DIRECT_SHARE and top or nil
 	local payer = directed == "Front" and "Side" or "Front"
+	local dry = (rec.Dry or 0) / math.max(rec.Deaths, 1) >= Ar.DRY_SHARE
 	for _, design in ipairs(list) do
 		local genome = Ar.Mutate(design.Genome, rand, Ar.EVOLVE_JITTER)
 		if directed then
@@ -322,9 +369,10 @@ function Ar.Evolve(list, doctrine, rec, rand)
 			genome[payer] = genome[payer] - Ar.DIRECT_STEP
 		end
 		for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(genome[facing], doctrine, facing) end
+		if dry then genome.Ammo = Share(genome.Ammo + (genome.Ammo >= 0.5 and -1 or 1) * Ar.AMMO_STEP) end
 		design.Genome, design.N = genome, design.N + 1
 	end
-	return directed, share
+	return directed, share, dry
 end
 
 Ar.LastChange = Ar.LastChange or {} -- [doctrine] = short text of its last evolution, for Ar.Summary
@@ -334,13 +382,15 @@ Ar.LastChange = Ar.LastChange or {} -- [doctrine] = short text of its last evolu
 function Ar.Summary(book, doctrine)
 	local list = book and book[doctrine]
 	if not (list and #list > 0) then return nil end
-	local sum, mark = {}, 1
+	local sum, mark, kinetic = {}, 1, 0
 	for _, design in ipairs(list) do
 		mark = math.max(mark, design.N)
+		kinetic = kinetic + (design.Genome.Ammo or 0.5)
 		for _, facing in ipairs(Ar.FACINGS) do sum[facing] = (sum[facing] or 0) + design.Genome[facing] end
 	end
 	local function Avg(facing) return sum[facing] / #list end
 	local text = string.format("%s arsenal mk%d: front %.2f, sides %.2f, rear %.2f, roof %.2f", doctrine, mark, Avg("Front"), Avg("Side"), Avg("Rear"), Avg("Top"))
+		.. (kinetic / #list >= 0.5 and ", kinetic first" or ", HEAT first")
 	return Ar.LastChange[doctrine] and (text .. " (" .. Ar.LastChange[doctrine] .. ")") or text
 end
 
@@ -359,6 +409,7 @@ function Ar.Validate(data)
 					seen[chassis] = true
 					local genome = {}
 					for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(tonumber(design.Genome[facing]) or 1, doctrine, facing) end
+					genome.Ammo = Share(tonumber(design.Genome.Ammo) or Ar.SEED[doctrine].Ammo) -- older books had no ammo gene
 					kept[#kept + 1] = { Chassis = chassis, Genome = genome, N = math.floor(tonumber(design.N) or #kept + 1) }
 				end
 			end
