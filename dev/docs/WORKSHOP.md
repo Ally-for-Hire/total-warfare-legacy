@@ -35,6 +35,8 @@ with a fix button.
 [list]
 [*]Supply has to walk home: a forward post's goods are carried to the HQ by one of its soldiers with a crate on his back.
 Kill him and your side takes half. The same stock rearms and repairs your side's vehicles at the post, so a starved front runs dry. Raiders that have seen a runner come back to lie in wait on his route.
+[*]With ACF installed, two mechanized clans join: OPFOR (Norinco Ground's many light vehicles, a blitz) and BLUFOR (the heavy
+tanks of Bathroom Pass, Pack-a-Punch and Y-2), in Counter-Strike gear. Add a dupe to a pack and its clan fields it.
 [*]Fly at them and they answer: a side that sees your aircraft digs SAM sites in at its posts, and their gunners launch
 Stingers at you.
 [*]Forward posts dig in machine-gun nests and mortar pits, and real ACF gun emplacements from your dupe library, manned by their garrison: the gun turns on what its gunner sees,

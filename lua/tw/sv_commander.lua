@@ -269,7 +269,7 @@ local function Strategize(base, state, mine)
 	if not g then
 		local name = base:GetFactionName()
 		local faction = TW.FactionData and TW.FactionData.ByName(name)
-		local own = faction and faction.Doctrine
+		local own = faction and TW.Doctrine.NameOf(faction) -- "arsenal": read from its vehicles
 		local profile = TW.Doctrine.Profiles[own]
 		own = profile and profile.General or (own and TW.General.Doctrines[own] and own) or nil -- sh_doctrine.lua; none: the general draws
 		g = TW.General.New({ Name = name, LossCh = TW.Field.LossOf(base), Doctrine = own or TW.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(message) MsgN("[TW] general " .. name .. ": " .. message) end })

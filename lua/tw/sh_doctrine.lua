@@ -31,9 +31,58 @@ D.Profiles = {
 --- The profile named Name, or the standard one.
 function D.Named(name) return D.Profiles[name] or D.Profiles.standard end
 
+-- "arsenal": a faction whose doctrine is read from the vehicles it fields (D.FromTypes), so a side armed from fast
+-- light packs fights as a blitz and one heavy with guns digs in. Read again every ARSENAL_EVERY s (a pack can grow).
+D.ARSENAL, D.ARSENAL_LABEL, D.ARSENAL_EVERY = "arsenal", "Arsenal: read from the vehicles it fields", 30
+D.LIGHT = { LT = true, IFV = true, Transport = true }
+D.BLITZ_SHARE, D.FORTRESS_SHARE = 0.6, 0.4
+
+--- The doctrine a vehicle arsenal suggests. Counts: { [type] = vehicles } (TW.Types names). Light (LT, IFV,
+--- Transport) at BLITZ_SHARE or more: blitz; SPGs at FORTRESS_SHARE or more: fortress; else (none too) standard.
+function D.FromTypes(counts)
+	local total, light = 0, 0
+	for kind, count in pairs(counts or {}) do
+		total = total + count
+		if D.LIGHT[kind] then light = light + count end
+	end
+	if total == 0 then return "standard" end
+	if light / total >= D.BLITZ_SHARE then return "blitz" end
+	if (counts.SPG or 0) / total >= D.FORTRESS_SHARE then return "fortress" end
+	return "standard"
+end
+
+-- The vehicle types a faction fields now: its roster's drivable library vehicles (server only).
+local function ArsenalTypes(faction)
+	local counts, providers, vehicles = {}, TW.Providers, TW.Vehicles
+	local ids = providers and providers.Roster and providers.Roster(faction)
+	for id in pairs(ids or {}) do
+		local entry = vehicles and vehicles.Library[id]
+		local kind = entry and not entry.Unsupported and TW.NormalizeType(entry.Type or entry.RawType)
+		if kind then counts[kind] = (counts[kind] or 0) + 1 end
+	end
+	return counts
+end
+
+local Read = setmetatable({}, { __mode = "k" }) -- faction -> { Name, At }
+--- The doctrine name a faction fights by: its own, or for "arsenal" the one its vehicles suggest.
+function D.NameOf(faction)
+	local name = faction and faction.Doctrine
+	if name ~= D.ARSENAL then return name end
+	local now = CurTime and CurTime() or 0
+	local read = Read[faction]
+	if not read or now - read.At > D.ARSENAL_EVERY then
+		read = { Name = D.FromTypes(ArsenalTypes(faction)), At = now }
+		Read[faction] = read
+	end
+	return read.Name
+end
+
+--- True when Name is a doctrine a faction may name (a profile, or "arsenal").
+function D.Valid(name) return D.Profiles[name] ~= nil or name == D.ARSENAL end
+
 --- The profile of a side (a base): its faction's doctrine, else standard.
 function D.Of(side)
 	local factions = TW.FactionData
 	local faction = factions and side and side.GetFactionName and factions.ByName(side:GetFactionName())
-	return D.Named(faction and faction.Doctrine)
+	return D.Named(D.NameOf(faction))
 end

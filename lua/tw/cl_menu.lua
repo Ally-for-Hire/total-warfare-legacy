@@ -693,6 +693,7 @@ local function BuildFactions(page, panels)
 	UI.Row(idCard, LT("Look"), LT("The soldiers or creatures its bases are"), lookBox, Px(300))
 	local doctrineBox = Combo()
 	for _, name in ipairs(TW.Doctrine and TW.Doctrine.List or {}) do doctrineBox:AddChoice(LT(TW.Doctrine.Profiles[name].Label), name) end -- sh_doctrine.lua
+	doctrineBox:AddChoice(LT("Arsenal: read from the vehicles it fields"), "arsenal")
 	UI.Row(idCard, LT("Doctrine"), LT("How its general fights"), doctrineBox, Px(300))
 	local mixer = idCard:Add("DColorMixer")
 	mixer:Dock(TOP)

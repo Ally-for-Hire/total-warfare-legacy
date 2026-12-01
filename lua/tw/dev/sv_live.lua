@@ -560,6 +560,28 @@ Probes.ambush = function()
 	end)
 end
 
+Probes.clans = function()
+	-- The ACF clans (sv_acf_clans.lua) in a war: each side's doctrine read from its arsenal, how many library vehicles its
+	-- pack rows match (and drivable), and one soldier's model, activity and sequence (a player model must animate).
+	for _, base in ipairs(TW.ActiveBases()) do
+		local faction = TW.FactionData.ByName(base:GetFactionName())
+		local ids, count, drivable = faction and TW.Providers.Roster(faction), 0, 0
+		for id in pairs(ids or {}) do
+			count = count + 1
+			local entry = TW.Vehicles.Library[id]
+			if entry and not entry.Unsupported then drivable = drivable + 1 end
+		end
+		local soldier
+		for _, squad in ipairs(TW.Infantry.Squads) do
+			if squad.Base == base then for _, member in ipairs(squad.Members) do if IsValid(member) and not member.Arch then soldier = soldier or member end end end
+		end
+		MsgN(string.format("[TW-live] clans: %s doctrine %s, vehicles %d (drivable %d), units %d; soldier %s act %s seq %s rate %.2f", base:GetFactionName(),
+			tostring(faction and TW.Doctrine.NameOf(faction)), count, drivable, #TW.Units.ForBase(base),
+			IsValid(soldier) and soldier:GetModel() or "none", IsValid(soldier) and tostring(soldier:GetActivity()) or "-",
+			IsValid(soldier) and soldier:GetSequenceName(soldier:GetSequence()) or "-", IsValid(soldier) and soldier:GetPlaybackRate() or 0))
+	end
+end
+
 Probes.sam = function()
 	-- Drives the SAM site once (sv_emplace.lua kind aa): a side that builds emplacements is told it has seen a hostile
 	-- aircraft, gets a post on its held cell nearest its HQ (where its squads stand, the work crew), builds at once (the

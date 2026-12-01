@@ -50,6 +50,7 @@ Server("sv_migrate.lua") -- before anything reads data/tw_bases: carries the old
 Server("sv_providers.lua") -- before every provider file
 Server("sv_acf_compat.lua")
 Server("sv_acf_provider.lua")
+Server("sv_acf_clans.lua") -- OPFOR and BLUFOR, armed from bundled packs (only fielded with ACF installed)
 Server("sv_tick.lua")
 Server("sv_governor.lua")
 Server("sv_adapt.lua")

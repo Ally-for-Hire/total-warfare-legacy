@@ -242,6 +242,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sh_debuglog.lua` | Pure core of the TW debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
 | `lua/tw/sh_doctrine.lua` | Doctrines (TOTAL_WARFARE.md section 0, stroke B): how a faction fights, as one profile every system reads, so a faction's doctrine changes the... |
 | `lua/tw/sh_factions.lua` | Faction data: a faction is a table, not code. |
+| `lua/tw/sv_acf_clans.lua` | The ACF clans (TOTAL_WARFARE.md stroke F): with ACF installed two more factions appear, OPFOR and BLUFOR, mostly mechanized and armed from... |
 | `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
 | `lua/tw/sv_acf_damage.lua` | The ACF provider's damage rules: the lethal-check patch that lets TW vehicles fire with nobody seated, spawn protection against ACF damage, the... |
 | `lua/tw/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |

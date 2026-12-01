@@ -281,6 +281,28 @@ ANIMS.shotgun = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle,
 	fire = { ACT_GESTURE_RANGE_ATTACK_SHOTGUN, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
 ANIMS.ar2 = { run = RIFLE.run, walk = RIFLE.walk, idle = RIFLE.idle, runAim = RIFLE.runAim, walkAim = RIFLE.walkAim, angry = RIFLE.angry,
 	fire = { ACT_GESTURE_RANGE_ATTACK_AR2, ACT_GESTURE_RANGE_ATTACK_SMG1 } }
+-- Player models (any model a faction names, Troops.Models: CS:S, HL2 citizens' player versions, workshop player models)
+-- have the HL2MP set instead: each list also offers it, just before its generic fallback (fire gestures: last).
+local PLAYER = {
+	rifle = { run = ACT_HL2MP_RUN_AR2, walk = ACT_HL2MP_WALK_AR2, runAim = ACT_HL2MP_RUN_AR2, walkAim = ACT_HL2MP_WALK_AR2,
+		idle = ACT_HL2MP_IDLE_AR2, angry = ACT_HL2MP_IDLE_AR2, fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_AR2 },
+	pistol = { run = ACT_HL2MP_RUN_PISTOL, walk = ACT_HL2MP_WALK_PISTOL, runAim = ACT_HL2MP_RUN_PISTOL, walkAim = ACT_HL2MP_WALK_PISTOL,
+		idle = ACT_HL2MP_IDLE_PISTOL, angry = ACT_HL2MP_IDLE_PISTOL, fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_PISTOL },
+	rpg = { run = ACT_HL2MP_RUN_RPG, walk = ACT_HL2MP_WALK_RPG, runAim = ACT_HL2MP_RUN_RPG, walkAim = ACT_HL2MP_WALK_RPG,
+		idle = ACT_HL2MP_IDLE_RPG, angry = ACT_HL2MP_IDLE_RPG, fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_RPG },
+	shotgun = { runAim = ACT_HL2MP_RUN_SHOTGUN, walkAim = ACT_HL2MP_WALK_SHOTGUN, angry = ACT_HL2MP_IDLE_SHOTGUN, fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_SHOTGUN },
+	ar2 = { fire = ACT_HL2MP_GESTURE_RANGE_ATTACK_AR2 },
+}
+local added = {} -- a list shared by two sets (a shotgun runs like a rifle) gets its player activity once
+for setName, acts in pairs(PLAYER) do
+	for key, act in pairs(acts) do
+		local list = ANIMS[setName][key]
+		if act and list and not added[list] then
+			added[list] = true
+			if key == "fire" then list[#list + 1] = act else table.insert(list, math.max(#list, 1), act) end
+		end
+	end
+end
 local function Pick(me, items)
 	for _, act in ipairs(items or {}) do if act and me:SelectWeightedSequence(act) >= 0 then return act end end
 	return items and items[#items] or ACT_IDLE

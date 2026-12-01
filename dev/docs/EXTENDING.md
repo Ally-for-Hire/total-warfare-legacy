@@ -261,3 +261,12 @@ base on a survival map and its squads clear the horde around it. Dev check: `tw_
 The engine and core files name no mod (`python dev/tools/layers.py`, part of the gate). Mod code goes in a provider file;
 the engine asks providers (`Providers.Sum`, `First`, `Any`, `Collect`, `Merge`). Prices come from the ledger
 (`sv_ledger.lua`); never hand-balance a unit.
+
+### Clans from dupe packs and player models
+
+A faction may set `Doctrine = "arsenal"`: its doctrine is then read from the vehicles it fields (mostly light vehicles: blitz;
+mostly SPGs: fortress; else standard; `sh_doctrine.lua` `D.FromTypes`), again every 30 s as packs grow. An `acf` roster row
+naming a pack (its folder or pack name) gives every vehicle in that pack, including dupes added to it later.
+`Requires = "acf"` keeps a faction off new bases while that provider is not installed. `Troops.Models` may name any model:
+the soldier plays HL2 NPC animations when the model has them and the player (HL2MP) set otherwise, so player models from
+Counter-Strike or the workshop work. `lua/tw/sv_acf_clans.lua` (OPFOR and BLUFOR) is the worked example.
