@@ -27,6 +27,9 @@ local WHEELS_MAX = 18 -- tanktracktool's per-wheel fields
 local WHEEL_RADIUS = 24 -- the physics wheels (the public dupes use 24 to 28)
 local WHEEL_MASS = 100
 local PLATE_THICKNESS = 3
+-- The baseplate is aluminium (ACF weighs an armoured entity as its volume times its material's density, kg/L) and no
+-- heavier than PLATE_MASS_MAX: thinner than PLATE_THICKNESS when its area would make it heavier, never under PLATE_MIN.
+local PLATE_MATERIAL, PLATE_DENSITY, PLATE_MASS_MAX, PLATE_MIN, LITRES_PER_CUBIC_INCH = "Aluminum", 2.7, 1060, 0.5, 0.016387
 local RING_MIN, RING_MAX = 2, 512 -- ACF's horizontal turret sizes
 local TRUNNION_MIN, TRUNNION_MAX = 4, 48 -- ACF's vertical turret sizes
 local ELEVATION_MIN, ELEVATION_MAX = -10, 20 -- degrees
@@ -46,13 +49,13 @@ local CREW_ROLES = { gunner = "Gunner", commander = "Commander", loader = "Loade
 -- ACF's Round.MaxLength) and whether it is belt fed.
 local GUNS = {
 	tank = { weapon = "ACF.Guns.Cannon", calibers = { 75, 90, 105, 120 }, round = "ACF.Ammunition.AP",
-		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7, roundLength = 95 },
+		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7, roundLength = 95, breech = 58.9363 / 170 },
 	ifv = { weapon = "ACF.Guns.Autocannon", calibers = { 20, 25, 30, 35 }, round = "ACF.Ammunition.AP",
 		model = "models/autocannon/autocannon_50mm.mdl", base = 50, muzzle = 103.3, roundLength = 55 },
 	apc = { weapon = "ACF.Guns.Machinegun", calibers = { 7.62, 7.62, 12.7, 12.7 }, round = "ACF.Ammunition.AP",
 		model = "models/machinegun/machinegun_20mm.mdl", base = 20, muzzle = 53.5, roundLength = 22, belted = true },
 	spg = { weapon = "ACF.Guns.Howitzer", calibers = { 105, 122, 152, 155 }, round = "ACF.Ammunition.HE",
-		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7, roundLength = 90 },
+		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7, roundLength = 90, breech = 47.538 / 203 },
 	aa = { weapon = "ACF.Guns.RotaryAutocannon", calibers = { 20, 23, 25, 30 }, round = "ACF.Ammunition.AP", -- ACF bars HE from it
 		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, roundLength = 20, belted = true },
 }
@@ -64,7 +67,12 @@ local RACK_CLEARANCE = 2 -- a bustle crate's gap under the roof's armour
 local HULL_WALL = 4 -- a hull rack's gap from the hull's outline: its armour and clearance
 local TANK_LOAD = 40 -- rounds a tank stows, about a modern MBT's (Abrams 40-42, Leopard 2 42, T-72 45)
 local MOTOR_REACH = 11 -- a trunnion motor's side offset at most: ACF allows any drive 12 along its axis
-local LOADER_BACK, LOADER_SIDE = 12, 12 -- an autoloader sits behind the gun's pivot and to its left, clear of the breech
+local RING_MOTOR_DROP = 4 -- the traverse motor under the ring, in the hull, clear of the gun's breech above
+-- An autoloader (ACF draws it as long as the round, LOADER_MAX cm at most, centred) sits on the bore's line with its
+-- front end LOADER_GAP behind the breech, facing the way the gun fires, on the gun's mount
+-- (ACF autoloader_breech_alignment: under 10 degrees off, at every elevation). A gun's breech: units behind its origin
+-- per mm of calibre (ACF's BreechConfigs, LPos over MeasuredCaliber); a gun without one (the autocannon) has no autoloader.
+local LOADER_GAP, LOADER_MAX, LOADER_BORE, CRATE_GAP = 6, 200, 1.5, 3 -- LOADER_BORE: its calibre over the gun's (it takes the case)
 local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
 local BREECH_IN = 4 -- the gun's origin at least this far behind the turret's front (Chassis.Armament)
 local BOX_SIZE = 10 -- a belt-fed gun's ammunition box, inches a side
@@ -123,11 +131,12 @@ end
 --- middle, in the dupe's frame; inTurret crew turn with the turret.
 -- ACF's seated crew models, tallest first: model id, its model, and the headroom it needs above its seat (its mouth,
 -- ACF crew_models.lua MouthOffsetL, plus a head). A crew member takes the tallest that fits under the roof above the
--- seat, so nobody sticks out of a low turret; a cramped seat costs ACF ergonomics (gunner 1, 0.85, 0.65).
+-- seat, so nobody sticks out of a low turret; a cramped seat costs ACF ergonomics (gunner 1, 0.85, 0.65). eyeY, eyeZ:
+-- the body point ACF checks sight and facing from (ScanOffsetL; a seated model faces +y).
 Chassis.SEATED = {
-	{ id = "Sitting", model = "models/chairs_playerstart/sitpose.mdl", head = 50 },
-	{ id = "Sitting_Medium", model = "models/acf/core/c_seated_m.mdl", head = 41 },
-	{ id = "Sitting_Small", model = "models/acf/core/c_seated_s.mdl", head = 29 },
+	{ id = "Sitting", model = "models/chairs_playerstart/sitpose.mdl", head = 50, eyeY = -22, eyeZ = 32 },
+	{ id = "Sitting_Medium", model = "models/acf/core/c_seated_m.mdl", head = 41, eyeY = -13, eyeZ = 25 },
+	{ id = "Sitting_Small", model = "models/acf/core/c_seated_s.mdl", head = 29, eyeY = -18, eyeZ = 17 },
 }
 
 --- The seated model for a seat with this much headroom (the smallest when even that does not fit).
@@ -252,7 +261,7 @@ end
 --- the drawn barrel ends. The crate fills the layout's bustle rack or carousel with rounds lying across the hull, along
 --- rounds of length inches wide (a full round, or shorter where the rack is narrower), across rounds deep and high
 --- rounds tall; a belt-fed gun's box rides the gun's mount, behind and above it, as ACF wants, and so
---- does a weapon station's. A carousel's crate is fed by an autoloader behind the pivot, beside the breech (loader). Nil for a class with
+--- does a weapon station's. A carousel's crate (its rounds along the gun) is fed by an autoloader on the bore behind the breech (loader). Nil for a class with
 --- no gun.
 function Chassis.Armament(parts, shape, class, tier)
 	local gun = GUNS[class]
@@ -305,8 +314,18 @@ function Chassis.Armament(parts, shape, class, tier)
 				z = (room.min.z + room.max.z) / 2 }), along = 1, across = across, high = high, length = fullLength, alongHull = true }
 		end
 	end
+	local loader
+	if crate.autoload and gun.breech then
+		-- the loader on the bore behind the breech, its rounds' crate (rounds along the gun) right over it on the gun's
+		-- mount, in the turret's open top: the loader's lines to the breech and up to the crate cross nothing at any elevation
+		local loaderZ = gunAt.z - gun.breech * caliber - LOADER_GAP - min(LOADER_MAX / CM_PER_INCH, crate.length) / 2
+		local loaderRadius = LOADER_BORE * caliber / 25.4 / 2
+		loader = toDupe({ x = gunAt.x, y = gunAt.y, z = loaderZ })
+		crate.pos = toDupe({ x = gunAt.x, y = gunAt.y + loaderRadius + CRATE_GAP + crate.high * loaderRadius, z = loaderZ }) -- cases as wide as the loader
+		crate.onGun = true
+	end
 	return { weapon = gun.weapon, caliber = caliber, round = gun.round, model = gun.model, pos = toDupe(gunAt), crate = crate, hullCrate = hullCrate,
-		loader = crate.autoload and toDupe({ x = -LOADER_SIDE, y = pivot.y, z = pivot.z - LOADER_BACK }) or nil }
+		loader = loader }
 end
 
 -- The track's per-wheel bodygroups: the template's toothed sprocket (bodygroup 001) on the wheel at the powerpack's end.
@@ -350,18 +369,22 @@ local function BreechDepression(shape, armament)
 	return -math.floor(math.deg(math.asin(math.max(0, min(1, headroom / breech)))) * 2) / 2
 end
 
+--- The baseplate's thickness for its area: PLATE_THICKNESS, or thinner to keep an aluminium plate at PLATE_MASS_MAX.
+function Chassis.PlateThickness(length, width)
+	local mostThick = PLATE_MASS_MAX / (PLATE_DENSITY * LITRES_PER_CUBIC_INCH * length * width)
+	return math.max(PLATE_MIN, min(PLATE_THICKNESS, math.floor(mostThick * 100) / 100))
+end
+Chassis.PLATE_MASS_MAX, Chassis.PLATE_DENSITY, Chassis.LITRES_PER_CUBIC_INCH = PLATE_MASS_MAX, PLATE_DENSITY, LITRES_PER_CUBIC_INCH
+
 --- plates (Plates.Mesh, optional) add the hull's clearance under the barrel to the gun's depression.
 function Chassis.Spec(shape, roadWheels, tier, parts, class, plates)
 	local toDupe = TW.Slabs.ToDupe
 	local belly, flatRear, flatFront = Chassis.Belly(shape)
 	if flatFront - flatRear < 1 then flatRear, flatFront = shape.z0, shape.z1 end -- a bottom with no flat run: the whole hull
-	local plateY, middle = belly - PLATE_THICKNESS / 2, (flatRear + flatFront) / 2
-	local plate = {
-		pos = toDupe({ x = 0, y = plateY, z = middle }),
-		length = flatFront - flatRear,
-		width = 2 * shape.lowW,
-		thickness = PLATE_THICKNESS,
-	}
+	local length, width = flatFront - flatRear, 2 * shape.lowW
+	local thickness = Chassis.PlateThickness(length, width)
+	local plateY, middle = belly - thickness / 2, (flatRear + flatFront) / 2
+	local plate = { pos = toDupe({ x = 0, y = plateY, z = middle }), length = length, width = width, thickness = thickness }
 
 	local gear = Chassis.RunningGear(shape, roadWheels)
 	local drive = Chassis.Drivetrain(parts, shape, Chassis.Engine(class, tier))
@@ -404,7 +427,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class, plates)
 	local ring = {
 		pos = toDupe({ x = 0, y = shape.TurY, z = turret.zc }),
 		size = ringSize,
-		motor = { pos = toDupe({ x = MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }), size = math.max(0.5, min(2, ringSize / 55)),
+		motor = { pos = toDupe({ x = MOTOR_OFFSET, y = shape.TurY - RING_MOTOR_DROP, z = turret.zc }), size = math.max(0.5, min(2, ringSize / 55)),
 			teeth = RING_MOTOR_TEETH },
 	}
 	local trunnion = {
@@ -449,7 +472,7 @@ local function Baseplate(plate)
 			Length = plate.length, Width = plate.width, Thickness = plate.thickness,
 			AlreadyHasSeat = false, DisableAltE = false, NetworkOptimization = true, UnfreezeOnEntry = false,
 		},
-		EntityMods = {},
+		EntityMods = { ACF_ArmorMesh = { Materials = { PLATE_MATERIAL } } },
 		BuildDupeInfo = {},
 	}
 end
@@ -536,6 +559,17 @@ local function Motor(motor, parentId)
 		{ Motor = { Type = "ACF.Turrets.Motor.Electric", Data = {} }, CompSize = motor.size, Teeth = motor.teeth }, parentId)
 end
 
+-- A gunner seated in the hull aims the turret through a Remote Turret Controller (ACF acf_turret_controller): a screen
+-- in front of the gunner (within ACF's 60 degree view cone, in sight, sharing the gunner's parent), linked to the gunner.
+-- Without it ACF grants a hull gunner the turret ring but not the gun's elevation drive (turret_aim_control).
+local SCREEN_AHEAD, SCREEN_UP = 20, 28 -- above and ahead of the eye (54 degrees up, inside ACF's 60), over the crew's heads
+local function RemoteScreen(member, crewId)
+	local seated = member.seated or Chassis.SEATED[1]
+	local pos = { x = member.pos.x, y = member.pos.y + seated.eyeY + SCREEN_AHEAD, z = member.pos.z + seated.eyeZ + SCREEN_UP }
+	return Component("acf_turret_controller", "models/props_c17/tv_monitor01.mdl", pos, Angle(0, -90, 0),
+		{ Controller = { Type = "ACF.Turrets.Controller.Remote", Data = {} }, Crew = crewId }, 1)
+end
+
 -- A seated ACF crew member, invisible, facing forward as the public dupes seat them. targets: what it works (dupe ids).
 local function Crew(member, parentId, targets)
 	return {
@@ -592,7 +626,7 @@ local function AddArmament(entities, armament, ringId, trunnionId)
 	local function AddCrate(crate, parentId)
 		-- a full charge in a round as long as the crate allows; ACF's defaults are the shortest round with no propellant
 		local round = { Type = armament.round, Data = { RoundLength = crate.length * CM_PER_INCH, PropellantScale = 1 } }
-		entities[#entities + 1] = Component("acf_ammo", "models/holograms/hq_rcube_thin.mdl", crate.pos, crate.alongHull and NORTH or ACROSS, {
+		entities[#entities + 1] = Component("acf_ammo", "models/holograms/hq_rcube_thin.mdl", crate.pos, (crate.alongHull or crate.autoload) and NORTH or ACROSS, {
 			Weapon = weapon, AmmoType = round, Rounds = { round }, RoundCounts = { crate.along * crate.across * crate.high }, AmmoStage = 1,
 			Shape = { Type = crate.autoload and "ACF.ContainerShapes.Cassette" or "ACF.ContainerShapes.Box", Data = {} }, HexPacking = false,
 			CrateProjectilesX = crate.along, CrateProjectilesY = crate.across, CrateProjectilesZ = crate.high }, parentId)
@@ -606,8 +640,8 @@ local function AddArmament(entities, armament, ringId, trunnionId)
 	end
 	if armament.loader then -- the autoloader takes the case, wider than the bore, and the whole round
 		entities[#entities + 1] = Component("acf_autoloader", "models/acf/autoloader_tractorbeam.mdl", armament.loader, NORTH, {
-			AutoloaderCaliber = math.max(60, min(280, armament.caliber * 1.5)), AutoloaderLength = math.max(1, min(200, crate.length * CM_PER_INCH)),
-			Gun = gunId, AmmoCrates = { crateId } }, ringId)
+			AutoloaderCaliber = math.max(60, min(280, armament.caliber * LOADER_BORE)), AutoloaderLength = math.max(1, min(LOADER_MAX, crate.length * CM_PER_INCH)),
+			Gun = gunId, AmmoCrates = { crateId } }, trunnionId)
 	end
 	return gunId
 end
@@ -651,6 +685,7 @@ function Chassis.Dupe(spec, armourSpecs, lookParts, paints, marks)
 	local works = { Gunner = { ringId }, Loader = gunId and { gunId } or nil }
 	for _, member in ipairs(spec.crew or {}) do
 		entities[#entities + 1] = Crew(member, member.inTurret and ringId or 1, works[member.role])
+		if member.role == "Gunner" and not member.inTurret then entities[#entities + 1] = RemoteScreen(member, #entities) end
 	end
 	local carrier = { hull = 1, turret = ringId, gun = trunnionId }
 	for _, armour in ipairs(armourSpecs) do entities[#entities + 1] = TW.Slabs.DupeEntity(armour, carrier[armour.part]) end

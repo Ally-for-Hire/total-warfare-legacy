@@ -382,6 +382,16 @@ end
 --- silently drops the ones after it, and an AIO with no baseplate cannot drive (the didikrup LT2 dupe despawned at 4 s).
 --- After PostEntityPaste, a controller still missing its baseplate links it again from the saved dupe data, and says why
 --- if ACF refuses. Returns true when a relink was needed.
+--- Links each remote turret controller (a gunner's screen) to its gunner once both are parented: ACF links it in
+--- PostEntityPaste, before the paste parents anything, and the link needs the two to share a parent.
+function P.RelinkScreens(items, created)
+	for k, ent in pairs(created) do
+		local crewId = IsValid(ent) and ent:GetClass() == "acf_turret_controller" and items[k].ACF_UserData and items[k].ACF_UserData.Crew
+		local crew = crewId and created[crewId]
+		if IsValid(crew) and ent.Link and not IsValid(ent.ACF_GetUserVar and ent:ACF_GetUserVar("Crew")) then pcall(ent.Link, ent, crew) end
+	end
+end
+
 function P.RelinkController(job, k, ent, items, created)
 	if ent:GetClass() ~= "acf_controller" or IsValid(TW.ACFLink(ent, "Baseplate")) then return false end
 	local mods = type(items[k]) == "table" and type(items[k].EntityMods) == "table" and items[k].EntityMods
@@ -439,6 +449,7 @@ local function Build(job)
 			ent:SetNotSolid(ent.SolidMod)
 		end
 	end
+	P.RelinkScreens(items, created)
 	local postEnd = SysTime()
 	local data = { { EntityList = items, CreatedEntities = created, ConstraintList = job.ConstraintList,
 		CreatedConstraints = job.Constraints, HitPos = job.Pos, Player = nil } }

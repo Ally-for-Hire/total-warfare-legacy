@@ -2612,11 +2612,15 @@ do
 				local trunnionOk = trunnion.size >= 4 and trunnion.size <= 48 and trunnion.pos.y > t.zc and trunnion.pos.y <= t.zf + 3
 					and trunnion.pos.z > shape.TurY and trunnion.pos.z < shape.TurY + t.h
 				if not (ringOk and trunnionOk) then badDrive = badDrive + 1 end
-				-- each drive's motor within ACF's reach in any frame (12 is the least of its radius and height limits) and sizes
+				-- each drive's motor within ACF's reach (acf_turret_motor: across the drive's axis its ring's radius x 1.2 + 12 + the
+				-- motor's size x 7.5, along it 12 and more with the ring's height) and sizes; the ring turns about z, the trunnion about x
 				for _, drive in ipairs({ ring, trunnion }) do
 					local m = drive.motor
 					local dx, dy, dz = m.pos.x - drive.pos.x, m.pos.y - drive.pos.y, m.pos.z - drive.pos.z
-					if math.sqrt(dx * dx + dy * dy + dz * dz) > 12 or m.size < 0.5 or m.size > 6 or m.teeth < 8 or m.teeth > 48 then
+					local along, across = dz, math.sqrt(dx * dx + dy * dy)
+					if drive == trunnion then along, across = dx, math.sqrt(dy * dy + dz * dz) end
+					if math.abs(along) > 12 or across > drive.size / 2 * 1.2 + 12 + m.size * 7.5
+						or m.size < 0.5 or m.size > 6 or m.teeth < 8 or m.teeth > 48 then
 						badMotor = badMotor + 1
 					end
 				end

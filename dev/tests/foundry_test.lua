@@ -166,6 +166,25 @@ return function(check, root)
 		check(short == 0 and chassis.REVERSE_RATIO < 0.5, "drivetrain: every gearbox is rated past its engine's peak torque with margin, and reverse is geared low (" .. short .. " short)")
 	end
 
+	if chassis and chassis.Armament and TW.Layout then -- an autoloader rides behind its gun inside the turret, its crate over it
+		local outside, loaders = {}, 0
+		for id, works in pairs(foundry.STYLES) do
+			for _, class in ipairs(works.Classes) do
+				local recipe = foundry.Entries({ Id = id, Name = id }, works)["gen:" .. id .. "/" .. class].Generated
+				local design = foundry.Design(recipe)
+				local shape = TW.Style.Shape(design, recipe.Tier)
+				local arms = chassis.Armament(TW.Layout.Parts(design, shape), shape, design.class, recipe.Tier)
+				if arms and arms.loader then
+					loaders = loaders + 1
+					local rear = arms.crate.pos.y - arms.crate.length / 2
+					if rear < shape.T.zr or arms.loader.y >= arms.pos.y or arms.crate.pos.z <= arms.loader.z or arms.crate.pos.z > shape.TurY + shape.T.h then outside[#outside + 1] = string.format("%s/%s %.0f behind", id, class, shape.T.zr - rear) end
+				end
+			end
+		end
+		check(loaders > 0 and #outside == 0, "autoloader: each sits behind its gun inside the turret, its crate over it under the roof (" .. loaders .. " loaders; " .. table.concat(outside, ", ") .. ")")
+	end
+
+
 	if TW.Chassis and TW.Layout and TW.Plates and TW.Slabs and TW.Kit and file and file.Read then -- the chassis reads its track template from the game (checked live)
 		local recipe = tank.Generated
 		local dupe, why = foundry.Dupe(recipe)

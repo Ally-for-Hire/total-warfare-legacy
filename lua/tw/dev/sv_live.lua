@@ -607,6 +607,119 @@ Probes.works = function(_, args)
 	end)
 end
 
+-- Why a requirement is unmet, short: bent shafts (angle, from > to), idle aimers' reasons, and its plain values.
+local function AuditDetail(data)
+	if type(data) ~= "table" then return "" end
+	local bits = {}
+	for _, link in ipairs(data.Links or {}) do
+		bits[#bits + 1] = link.Angle .. "deg " .. (IsValid(link.From) and link.From:GetClass() or "?") .. ">" .. (IsValid(link.To) and link.To:GetClass() or "?")
+	end
+	for _, idle in ipairs(data.Crews or {}) do bits[#bits + 1] = tostring(idle.Reason) end
+	if IsValid(data.Blocker) then bits[#bits + 1] = "blocked by " .. data.Blocker:GetClass() .. " " .. tostring(data.Blocker:GetModel()) end
+	for key, value in SortedPairs(data) do
+		if type(value) ~= "table" and not isentity(value) then bits[#bits + 1] = key .. "=" .. tostring(value) end
+	end
+	return #bits > 0 and " (" .. table.concat(bits, "; ") .. ")" or ""
+end
+
+-- Whether two entities' bounding boxes intersect (separating axis test on the two oriented boxes, shrunk by inset), and
+-- how deep along the shallowest axis. ACF's overlap check samples inside the parts' meshes, which lie inside these boxes.
+local AUDIT_INSET = 0.5
+local function BoxesOverlap(a, b)
+	local function Box(e)
+		local mins, maxs = e:OBBMins(), e:OBBMaxs()
+		local half = (maxs - mins) / 2 - Vector(AUDIT_INSET, AUDIT_INSET, AUDIT_INSET)
+		local ang = e:GetAngles()
+		return e:LocalToWorld((mins + maxs) / 2), { ang:Forward(), -ang:Right(), ang:Up() }, { half.x, half.y, half.z }
+	end
+	local ca, ua, ha = Box(a)
+	local cb, ub, hb = Box(b)
+	if ha[1] <= 0 or ha[2] <= 0 or ha[3] <= 0 or hb[1] <= 0 or hb[2] <= 0 or hb[3] <= 0 then return false end
+	local d = cb - ca
+	local axes = { ua[1], ua[2], ua[3], ub[1], ub[2], ub[3] }
+	for i = 1, 3 do for j = 1, 3 do local c = ua[i]:Cross(ub[j]) if c:LengthSqr() > 1e-6 then axes[#axes + 1] = c:GetNormalized() end end end
+	local shallowest = math.huge
+	for _, axis in ipairs(axes) do
+		local ra = ha[1] * math.abs(ua[1]:Dot(axis)) + ha[2] * math.abs(ua[2]:Dot(axis)) + ha[3] * math.abs(ua[3]:Dot(axis))
+		local rb = hb[1] * math.abs(ub[1]:Dot(axis)) + hb[2] * math.abs(ub[2]:Dot(axis)) + hb[3] * math.abs(ub[3]:Dot(axis))
+		local gap = math.abs(d:Dot(axis)) - ra - rb
+		if gap >= 0 then return false end
+		shallowest = math.min(shallowest, -gap)
+	end
+	return true, shallowest
+end
+local AUDIT_SOLID = { acf_crew = true, acf_gun = true, acf_ammo = true, acf_autoloader = true, acf_turret_motor = true, acf_turret_gyro = true,
+	acf_engine = true, acf_gearbox = true, acf_fueltank = true, acf_turret_controller = true }
+
+Probes.audit = function()
+	-- Every styled faction's generated vehicles of every class pasted in a grid by the spawn, then after AUDIT_WAIT s ACF's
+	-- own verdict on each entity, as on a player's build: its build hints (ent.ACF_Hints), unmet requirements
+	-- (ent.ACF_UnmetRequirements) and disable reason. One line per vehicle, a tally per id, then the vehicles are removed.
+	local foundry, AUDIT_WAIT = TW.Foundry, 50 -- ACF samples overlaps a few parts per 0.1 s across every contraption
+	for _, e in ipairs(foundry.AuditEnts or {}) do SafeRemoveEntity(e) end
+	foundry.AuditEnts = {}
+	local spawn = ents.FindByClass("info_player_start")[1]
+	local origin = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(900, -1200, 60)
+	local built, i = {}, 0
+	for _, faction in ipairs(TW.FactionData.List) do
+		local style = foundry.StyleOf(faction)
+		for _, entry in SortedPairs(style and foundry.Entries(faction, style) or {}) do
+			local dupe = foundry.Dupe(entry.Generated)
+			local from = origin + Vector((i % 5) * 450, math.floor(i / 5) * 450, 0)
+			i = i + 1
+			local hit = util.TraceLine({ start = from + Vector(0, 0, 2000), endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+			local made = dupe and hit.Hit and TW.Paste.Run(dupe, hit.HitPos + Vector(0, 0, dupe.HeadEnt.Z), Angle(0, 0, 0))
+			for _, e in ipairs(made or {}) do foundry.AuditEnts[#foundry.AuditEnts + 1] = e end
+			built[#built + 1] = { Name = entry.ID, Made = made or {} }
+		end
+	end
+	MsgN(string.format("[TW-live] audit: pasted %d generated vehicles, reading ACF in %d s", #built, AUDIT_WAIT))
+	timer.Simple(AUDIT_WAIT, function()
+		local tally = {}
+		for _, vehicle in ipairs(built) do
+			local found = {}
+			for _, e in ipairs(vehicle.Made) do
+				if IsValid(e) then
+					local cls = e:GetClass()
+					for id in pairs(e.ACF_Hints or {}) do found[#found + 1] = cls .. ":hint:" .. id end
+					for id, data in pairs(e.ACF_UnmetRequirements or {}) do found[#found + 1] = cls .. ":needs:" .. id .. AuditDetail(data) end
+					local off = e.Disabled
+					if off then found[#found + 1] = cls .. ":disabled:" .. (istable(off) and tostring(off.Reason) .. " - " .. tostring(off.Message) or tostring(off)) end
+					if cls == "acf_turret_controller" and e.ACF_Hints and e.ACF_Hints.turret_controller_no_crew and e.Link then
+						local near, best = nil, math.huge -- why ACF would not link it to the nearest crew member
+						for _, other in ipairs(vehicle.Made) do
+							if IsValid(other) and other:GetClass() == "acf_crew" and other:GetPos():Distance(e:GetPos()) < best then near, best = other, other:GetPos():Distance(e:GetPos()) end
+						end
+						if near then
+							local ok, linked, reason = pcall(e.Link, e, near)
+							found[#found + 1] = "screen link to " .. tostring(near.CrewTypeID) .. " " .. math.Round(best) .. " u: " .. tostring(ok and (linked and "ok" or reason) or linked)
+						end
+					end
+				end
+			end
+			local solid = {}
+			for _, e in ipairs(vehicle.Made) do if IsValid(e) and AUDIT_SOLID[e:GetClass()] then solid[#solid + 1] = e end end
+			for i = 1, #solid do
+				for j = i + 1, #solid do
+					local hit, depth = BoxesOverlap(solid[i], solid[j])
+					if hit then found[#found + 1] = string.format("boxes %s x %s %.1f", solid[i]:GetClass(), solid[j]:GetClass(), depth) end
+				end
+			end
+			for _, f in ipairs(found) do tally[f] = (tally[f] or 0) + 1 end
+			local plate, total = vehicle.Made[1], 0
+			for _, e in ipairs(vehicle.Made) do local phys = IsValid(e) and e:GetPhysicsObject() if IsValid(phys) then total = total + phys:GetMass() end end
+			local plateMass = IsValid(plate) and IsValid(plate:GetPhysicsObject()) and plate:GetPhysicsObject():GetMass() or 0
+			MsgN(string.format("[TW-live] audit: %s (%d ents, plate %d kg, %.1f t): %s", vehicle.Name, #vehicle.Made, plateMass, total / 1000,
+				#found > 0 and table.concat(found, ", ") or "clean"))
+		end
+		local lines = {}
+		for f, n in SortedPairs(tally) do lines[#lines + 1] = f .. " x" .. n end
+		MsgN("[TW-live] audit: totals: " .. (#lines > 0 and table.concat(lines, "; ") or "every vehicle clean"))
+		for _, e in ipairs(foundry.AuditEnts) do SafeRemoveEntity(e) end
+		foundry.AuditEnts = {}
+	end)
+end
+
 Probes.clans = function()
 	-- The ACF clans (sv_acf_clans.lua) in a war: each side's doctrine read from its arsenal, how many library vehicles its
 	-- pack rows match (and drivable), and one soldier's model, activity and sequence (a player model must animate).
