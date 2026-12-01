@@ -333,7 +333,12 @@ function ENT:Melee(now)
 	if not IsValid(enemy) then return end
 	local from, to = self:GetPos(), enemy:GetPos()
 	local reach = arch.Range
-	if from:DistToSqr(to) > reach * reach then
+	local far = from:DistToSqr(to) > reach * reach
+	if not far and arch.Attack == "spit" then -- a spitter needs a clear line, else it keeps closing in
+		local tr = util.TraceLine({ start = self:WorldSpaceCenter(), endpos = enemy:WorldSpaceCenter(), filter = { self, enemy }, mask = MASK_SOLID_BRUSHONLY })
+		far = tr.Hit
+	end
+	if far then
 		if now >= (self.ChaseAt or 0) then
 			self.ChaseAt = now + 0.4
 			self.TWGoalPos = to

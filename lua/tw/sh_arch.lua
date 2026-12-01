@@ -6,6 +6,7 @@
 --   Walk, Run  u/s                         Dmg, Gap, Range  melee damage, seconds between strikes, reach in u
 --   View    how far it notices enemies     Anims    activity names per state: run walk idle angry attack
 --   Sound   sound script names: attack, pain, idle (silent when a name does not exist)
+--   Attack  "melee" (strike within Range) or "spit" (strike from up to Range u away with a clear line of sight)
 --   Leap    optional { Range, Speed, Gap }: a pounce before the strike (fast things)
 TW = TW or {}
 TW.Arch = TW.Arch or { ByName = {} }
@@ -53,6 +54,10 @@ A.Register("antlion", { Models = { "models/antlion.mdl" }, Health = 120, Bounds 
 	Attack = "melee", Dmg = 22, Gap = 0.5, Range = 72, View = 2800,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "NPC_Antlion.MeleeAttack", pain = "NPC_Antlion.Pain", idle = "NPC_Antlion.Idle" } })
+A.Register("antlionworker", { Models = { "models/antlion_worker.mdl" }, Health = 70, Bounds = { Vector(-16, -16, 0), Vector(16, 16, 50) }, Walk = 130, Run = 250,
+	Attack = "spit", Dmg = 16, Gap = 1.6, Range = 620, View = 2800,
+	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK1", "ACT_MELEE_ATTACK1" } },
+	Sound = { attack = "NPC_Antlion.PoisonShoot", pain = "NPC_Antlion.Pain", idle = "NPC_Antlion.Idle" } })
 A.Register("antlionguard", { Models = { "models/antlion_guard.mdl" }, Health = 900, Bounds = { Vector(-32, -32, 0), Vector(32, 32, 108) }, Walk = 130, Run = 300,
 	Attack = "melee", Dmg = 48, Gap = 1.3, Range = 110, View = 3000,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_MELEE_ATTACK1" } },
@@ -62,7 +67,7 @@ A.Register("antlionguard", { Models = { "models/antlion_guard.mdl" }, Health = 9
 function A.Check(def)
 	if type(def.Models) ~= "table" or #def.Models == 0 then return false, "no model" end
 	if type(def.Health) ~= "number" or def.Health <= 0 then return false, "no health" end
-	if def.Attack ~= "melee" then return false, "unknown attack" end
+	if def.Attack ~= "melee" and def.Attack ~= "spit" then return false, "unknown attack" end
 	for _, field in ipairs({ "Walk", "Run", "Dmg", "Gap", "Range", "View" }) do
 		if type(def[field]) ~= "number" or def[field] <= 0 then return false, "bad " .. field end
 	end

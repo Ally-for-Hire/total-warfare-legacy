@@ -26,7 +26,7 @@ Inf.Kinds = {
 -- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
 -- mix. Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
 Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90 }
-Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlion", "antlion", "antlionguard" }, Health = 60 }
+Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlionworker", "antlion", "antlionguard" }, Health = 60 }
 Inf.KindOrder = {}
 for _, kind in ipairs(TW.InfantryKinds) do
 	if not Inf.Kinds[kind.Id].Swarm then Inf.KindOrder[#Inf.KindOrder + 1] = kind.Id end -- bases take the three human looks in turn
