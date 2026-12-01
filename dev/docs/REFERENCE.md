@@ -97,6 +97,7 @@ when it is out of date).
 | `tw_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/tw/sv_campaign.lua |
 | `tw_clear_units` | Remove every live TW vehicle (admins). | lua/tw/sv_unit.lua |
 | `tw_compat` | Probe a spawn-menu NPC: what a war can ask of it. | lua/tw/sv_spawnmenu_provider.lua |
+| `tw_debrief` | Print what was fielded, lost and killed since the last debrief, with the best and worst equipment. | lua/tw/sv_ledger.lua |
 | `tw_debug` | TW debug status (same as tw_debug_status) | lua/tw/sv_debug_cmd.lua |
 | `tw_debug_adapt` | Debug (superadmins): tw_debug_adapt [context words] | lua/tw/sv_debug_cmd.lua |
 | `tw_debug_alloc` | Debug (superadmins): tw_debug_alloc [seconds] | lua/tw/dev/sv_debug_dev.lua |

@@ -55,5 +55,29 @@ return function(check, root)
 	local bad = ledger.Rec["bad:key"]
 	check(n == 1 and bad and bad.Fielded == 0 and bad.Kills == 0 and bad.LostValue == 0, "ledger: a hostile file's negative, huge or non-numeric values are zeroed and odd keys dropped")
 
+	-- The debrief: only what changed since the snapshot; the best by that day's exchange, the worst, the busiest killer.
+	ledger.Rec = {}
+	ledger.Fielded("v:old")
+	ledger.Died("v:old", 500, nil)
+	local before = ledger.Snapshot()
+	check(#ledger.Debrief(before, tostring) == 0, "debrief: nothing since the snapshot gives no lines")
+	for _ = 1, 3 do ledger.Fielded("v:ace") ledger.Fielded("v:dud") ledger.Fielded("s:swarm") end
+	ledger.Died("v:dud", 300, "v:ace")
+	ledger.Died("v:dud", 300, "v:ace")
+	for _ = 1, 5 do ledger.Died("s:prey", 20, "s:swarm") end
+	ledger.Died("s:swarm", 40, "v:dud")
+	local names = { ["v:ace"] = "Ace Tank", ["v:dud"] = "Dud Tank", ["s:swarm"] = "Swarm" }
+	local lines = ledger.Debrief(before, function(key) return names[key] or key end)
+	local text = table.concat(lines, "\n")
+	check(lines[1]:find("9 fielded", 1, true) and lines[1]:find("8 lost", 1, true) and lines[1]:find("8 kills", 1, true),
+		"debrief: counts only since the snapshot (" .. lines[1] .. ")")
+	check(text:find("Best: Ace Tank destroyed 600", 1, true) and text:find("Worst: Dud Tank lost 600", 1, true) and text:find("Most kills: Swarm with 5", 1, true),
+		"debrief: best, worst and busiest killer by name")
+	check(not text:find("v:old", 1, true), "debrief: older results stay out")
+	local savedVehicles = TW.Vehicles
+	TW.Vehicles = { Library = { ["acf/pack/t.txt"] = { Name = "Tee" } } }
+	check(ledger.NameOf("acf:acf/pack/t.txt") == "Tee" and ledger.NameOf("soldier:combine") == "combine", "debrief: keys read as library names or the entry")
+	TW.Vehicles = savedVehicles
+
 	TW.Ledger, hook, timer, file, util, game, IsValid, TW.FarFight, TW.Legion = saved.Ledger, saved.hook, saved.timer, saved.file, saved.util, saved.game, saved.IsValid, saved.FF, saved.Legion
 end
