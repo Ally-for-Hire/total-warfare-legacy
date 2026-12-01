@@ -385,8 +385,23 @@ function ENT:Melee(now)
 	Strike:SetDamageForce((to - from):GetNormalized() * arch.Dmg * 30)
 	Strike:SetDamagePosition(enemy:WorldSpaceCenter())
 	enemy:TakeDamageInfo(Strike)
+	if (arch.Tracer or arch.Impact) and not self.TW_Far then self:Shot(arch, enemy) end
 	local sound = arch.Sound and arch.Sound.attack
 	if sound then self:EmitSound(sound) end
+end
+
+-- A ranged attack players can see: Arch.Tracer from the creature's chest to the target, Arch.Impact where it lands.
+local ShotFx -- one reused EffectData, made on the first shot
+function ENT:Shot(arch, enemy)
+	ShotFx = ShotFx or EffectData()
+	local hit = enemy:WorldSpaceCenter()
+	ShotFx:SetStart(self:WorldSpaceCenter() + self:GetForward() * 20)
+	ShotFx:SetOrigin(hit)
+	ShotFx:SetEntity(self)
+	ShotFx:SetScale(5000)
+	ShotFx:SetFlags(0)
+	if arch.Tracer then util.Effect(arch.Tracer, ShotFx, true, true) end
+	if arch.Impact then util.Effect(arch.Impact, ShotFx, true, true) end
 end
 
 function ENT:Think()

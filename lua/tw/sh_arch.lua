@@ -7,6 +7,7 @@
 --   View    how far it notices enemies     Anims    activity names per state: run walk idle angry attack
 --   Sound   sound script names: attack, pain, idle (silent when a name does not exist)
 --   Attack  "melee" (strike within Range) or "spit" (strike from up to Range u away with a clear line of sight)
+--   Tracer, Impact  optional effect names a spit shows (a line to the target, a burst where it lands); unseen bodies skip them
 --   Burrow  optional { Min, Gap, Time }: an enemy farther than Min u is reached underground (Time s, unseen and
 --           untouchable), at most once per Gap s (antlions)
 --   Leap    optional { Range, Speed, Gap }: a pounce before the strike (fast things)
@@ -58,13 +59,13 @@ A.Register("headcrab", { Models = { "models/headcrabclassic.mdl" }, Health = 15,
 
 -- Hunters: the Combine's synth infantry; fast and tough, flechettes from mid range in quick volleys.
 A.Register("hunter", { Models = { "models/hunter.mdl" }, Health = 360, Bounds = { Vector(-24, -24, 0), Vector(24, 24, 100) }, Walk = 120, Run = 300,
-	Attack = "spit", Dmg = 12, Gap = 0.4, Range = 1300, View = 3000,
+	Tracer = "AR2Tracer", Attack = "spit", Dmg = 12, Gap = 0.4, Range = 1300, View = 3000,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE_ANGRY", "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK2", "ACT_RANGE_ATTACK1" } },
 	Sound = { attack = "NPC_Hunter.FlechetteShoot", pain = "NPC_Hunter.Pain", idle = "NPC_Hunter.Idle" } })
 
 -- Vortigaunts: the Resistance's allies; a slow, heavy zap from range.
 A.Register("vortigaunt", { Models = { "models/vortigaunt.mdl" }, Health = 150, Bounds = Humanoid(), Walk = 80, Run = 190,
-	Attack = "spit", Dmg = 34, Gap = 2.6, Range = 950, View = 2600,
+	Tracer = "ToolTracer", Impact = "cball_bounce", Attack = "spit", Dmg = 34, Gap = 2.6, Range = 950, View = 2600,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE_ANGRY", "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK1" } },
 	Sound = { attack = "NPC_Vortigaunt.Shoot", pain = "NPC_Vortigaunt.Pain", idle = "NPC_Vortigaunt.Idle" } })
 
@@ -74,7 +75,7 @@ A.Register("antlion", { Models = { "models/antlion.mdl" }, Health = 120, Bounds 
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "NPC_Antlion.MeleeAttack", pain = "NPC_Antlion.Pain", idle = "NPC_Antlion.Idle" } })
 A.Register("antlionworker", { Models = { "models/antlion_worker.mdl" }, Health = 70, Bounds = { Vector(-16, -16, 0), Vector(16, 16, 50) }, Walk = 130, Run = 250,
-	Attack = "spit", Dmg = 16, Gap = 1.6, Range = 620, View = 2800,
+	Impact = "StriderBlood", Attack = "spit", Dmg = 16, Gap = 1.6, Range = 620, View = 2800,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK1", "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "NPC_Antlion.PoisonShoot", pain = "NPC_Antlion.Pain", idle = "NPC_Antlion.Idle" } })
 A.Register("antlionguard", { Models = { "models/antlion_guard.mdl" }, Health = 900, Bounds = { Vector(-32, -32, 0), Vector(32, 32, 108) }, Walk = 130, Run = 300,

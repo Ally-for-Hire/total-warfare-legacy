@@ -100,6 +100,9 @@ A row `{ Id, Label }` in `TW.InfantryKinds` (`sh_config.lua`: the default order 
 translated by `dev/tools/l10n.py`) and its spawn data in `Inf.Kinds` in `sv_infantry.lua` (engine NPC class, key values,
 weapons, health; infantry_kinds_test fails on a listed kind without it); for TW's own soldiers (`tw_infantry_engine 1`)
 also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map start by itself.
+Creature shots: an archetype's optional `Tracer` and `Impact` (engine effect names) show its ranged attack: a line to the
+target and a burst where it lands, skipped while no player can see the creature.
+
 Cover by kind: `Cover = { model, ... }` on a kind sets what its engineers build (`sv_fort.lua` `F.CoverModel`, in turn along a
 wall; a model that is not installed falls back to the plain concrete barrier). Combine raise Combine barricades, the Resistance
 scrap barricades; swarm kinds build no cover at all.
