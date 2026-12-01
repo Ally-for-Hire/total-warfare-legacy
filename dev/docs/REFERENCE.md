@@ -240,6 +240,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_acf_provider.lua` | The ACF provider: registers ACF-3 with the provider registry (sv_providers.lua) and answers the operations the engine asks of providers. |
 | `lua/tw/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |
 | `lua/tw/sv_ambience.lua` | Distant war (dev/docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. |
+| `lua/tw/sv_arsenal.lua` | Doctrine arsenals (dev/docs/ARSENAL.md stage 1), part one: reading a decoded chassis dupe's armour. |
 | `lua/tw/sv_assault.lua` | Assaults: the war's big moments. |
 | `lua/tw/sv_banter.lua` | General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and every line is a true signal of... |
 | `lua/tw/sv_brain.lua` | TW brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
