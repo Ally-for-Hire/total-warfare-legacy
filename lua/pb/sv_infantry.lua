@@ -516,7 +516,11 @@ function Inf.AssignSpare(squad, zone, huntPos, claimed)
 		Inf.SetOrder(squad, { Type = "sweep", Pos = Vector(huntPos.x, huntPos.y, huntPos.z) })
 		return
 	end
-	if not (squad.Order and squad.Order.Zone == zone) then Inf.SetOrder(squad, { Type = "capture", Zone = zone, Pos = zone:GetPos() }) end
+	-- A region (sv_regions.lua) is swept cell by cell: the squad moves on to the side's next cell in it as each is taken.
+	local aim = zone.AimFor and zone:AimFor(squad.Base) or zone:GetPos()
+	local order = squad.Order
+	if order and order.Zone == zone and (order.Pos.x - aim.x) ^ 2 + (order.Pos.y - aim.y) ^ 2 < SWEEP_MOVE2 then return end
+	Inf.SetOrder(squad, { Type = "capture", Zone = zone, Pos = Vector(aim.x, aim.y, aim.z) })
 end
 
 --- Every squad's job, in order: a player it escorts, a lone hostile vehicle nearby to hunt, the nearest vehicle that

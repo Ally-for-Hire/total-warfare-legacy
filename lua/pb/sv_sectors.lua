@@ -3,7 +3,8 @@
 -- in it with no enemy there; a cell nobody stands in, or that both sides contest, keeps its holder. Cells are worth more
 -- for what the map puts in them (objectives, buildings, high ground); a side's share of the map's worth is its
 -- domination and pays its income (PB.BaseIncome). Only changes are networked (net PB.Net.Sectors: the whole small table,
--- when an owner changes).
+-- when an owner changes; each cell: grid column and row, worth, holder, ground height). Hooks: PB_SectorsBuilt() once cells are laid, PB_SectorsStepped(changed) after each look
+-- (regions, sv_regions.lua, read both).
 
 PB.Sectors = PB.Sectors or {}
 local S = PB.Sectors
@@ -38,6 +39,19 @@ S.SeenSide, S.SeenW, S.SeenMixed = S.SeenSide or {}, S.SeenW or {}, S.SeenMixed 
 S.Owner, S.Prog, S.Taker = S.Owner or {}, S.Prog or {}, S.Taker or {}
 S.HeldBy = S.HeldBy or setmetatable({}, { __mode = "k" })
 S.Homed = S.Homed or setmetatable({}, { __mode = "k" })
+
+--- Are sides A and B enemies (allies share cells: neither contests nor takes the other's)?
+local function Hostile(a, b) local rule = PB.BasesHostile return a ~= b and (not rule or rule(a, b)) end
+
+--- A player counts toward holding or contesting ground only while they can be fought there: alive, not noclipping,
+--- not spectating, not in god mode (one could otherwise freeze ground from where nothing can touch them).
+function S.Fightable(ply)
+	if not (IsValid(ply) and ply:Alive()) then return false end
+	if ply.GetMoveType and ply:GetMoveType() == MOVETYPE_NOCLIP and not (ply.InVehicle and ply:InVehicle()) then return false end -- seated players report noclip
+	if ply.GetObserverMode and ply:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return false end
+	if ply.HasGodMode and ply:HasGodMode() then return false end
+	return true
+end
 
 --- What a map entity class marks: "objective", "building" or nil.
 function S.FeatureKind(cls)
@@ -97,6 +111,7 @@ function S.Build(positions, features)
 		total = total + S.Value[i]
 	end
 	S.Total = total
+	if hook and hook.Run then hook.Run("PB_SectorsBuilt") end
 end
 
 --- The cell over (X, Y), or nil.
@@ -113,7 +128,7 @@ function S.Center(i) return S.X0 + (S.Gx[i] + 0.5) * S.Size, S.Y0 + (S.Gy[i] + 0
 --- Side alone in cell I with presence Weight for Dt seconds. Returns true when the cell's holder changed.
 function S.Apply(i, side, weight, dt)
 	local owner = S.Owner[i]
-	if side == owner then
+	if owner and not Hostile(owner, side) then -- its holder or an ally of it
 		if S.Prog[i] > 0 then S.Prog[i] = max(0, S.Prog[i] - dt / S.TAKE_S) end
 		return false
 	end
@@ -226,6 +241,34 @@ function S.PickPatrol(base, from, claimed)
 	return best
 end
 
+--- Up to N of Base's frontier cells to fortify (sv_fort.lua): those touching ground it does not hold with no enemy in
+--- them at the last look, the most valuable and most exposed (hostile neighbours) first.
+function S.FortCells(base, n)
+	local cells, score = {}, {}
+	for i = 1, S.N do
+		local seen = S.SeenSide[i]
+		if S.Frontier(i, base) and not (seen and (seen ~= base or S.SeenMixed[i])) then
+			local hostile = 0
+			EachAround(i, function(j) local owner = S.Owner[j] if owner and owner ~= base then hostile = hostile + 1 end end)
+			cells[#cells + 1], score[i] = i, S.Value[i] * (1 + hostile)
+		end
+	end
+	table.sort(cells, function(a, b) if score[a] ~= score[b] then return score[a] > score[b] end return a < b end)
+	for k = #cells, n + 1, -1 do cells[k] = nil end
+	return cells
+end
+
+--- The yaw (degrees) from cell I toward the ground around it Base does not hold (its cover faces out), or nil.
+function S.OutwardYaw(i, base)
+	local cx, cy = S.Center(i)
+	local dx, dy = 0, 0
+	EachAround(i, function(j)
+		if S.Owner[j] ~= base then local x, y = S.Center(j) dx, dy = dx + x - cx, dy + y - cy end
+	end)
+	if dx == 0 and dy == 0 then return nil end
+	return math.deg(math.atan2(dy, dx))
+end
+
 --- The ground spots of Base's frontier cells (the general's reserve post), or nil when there are no cells.
 function S.FrontierSpots(base)
 	if S.N == 0 then return nil end
@@ -245,8 +288,8 @@ local function Add(x, y, side, weight)
 		Side[i], Weight[i], Mixed[i] = side, weight, false
 		TouchedN = TouchedN + 1
 		Touched[TouchedN] = i
-	elseif Side[i] ~= side then Mixed[i] = true
-	else Weight[i] = Weight[i] + weight end
+	elseif Hostile(Side[i], side) then Mixed[i] = true
+	else Weight[i] = Weight[i] + weight end -- allies stand together
 end
 
 local function Active(base) return IsValid(base) and base.GetBaseActive and base:GetBaseActive() end
@@ -268,7 +311,8 @@ function S.Publish(target)
 		net.WriteUInt(S.Gx[i], 6)
 		net.WriteUInt(S.Gy[i], 6)
 		net.WriteUInt(floor(S.Value[i] * 2 + 0.5), 4)
-		net.WriteUInt(IsValid(owner) and owner:EntIndex() or 0, 13)
+		net.WriteUInt(owner and IsValid(owner) and owner:EntIndex() or 0, 13)
+		net.WriteInt(math.Clamp(floor(S.Spot[i].z), -65536, 65535), 17) -- its ground, for markers
 	end
 	if target then net.Send(target) else net.Broadcast() end
 end
@@ -292,7 +336,7 @@ function S.Step(dt)
 	end
 	for _, ply in ipairs(player.GetHumans()) do
 		local side = PB.PlayerBase and PB.PlayerBase(ply)
-		if Active(side) and ply:Alive() then local p = ply:GetPos() Add(p.x, p.y, side, 1) end
+		if Active(side) and S.Fightable(ply) then local p = ply:GetPos() Add(p.x, p.y, side, 1) end
 	end
 	for k = 1, SeenN do local i = SeenList[k] S.SeenSide[i], S.SeenW[i], S.SeenMixed[i] = nil, nil, nil end
 	SeenN = TouchedN
@@ -309,6 +353,7 @@ function S.Step(dt)
 		if S.Taker[i] and not Active(S.Taker[i]) then S.Taker[i], S.Prog[i] = false, 0 end
 	end
 	if changed then S.Publish() end
+	if hook and hook.Run then hook.Run("PB_SectorsStepped", changed) end
 end
 
 --- Lays the cells over the main piece of the navigation graph now in use (a sealed room or rooftop is no territory),

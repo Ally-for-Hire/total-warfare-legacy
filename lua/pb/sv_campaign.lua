@@ -1,7 +1,7 @@
 -- Campaign: the war carries over map sessions. data/pb_bases/campaign.json keeps a roster of sides (Name, Color, Days,
 -- Wins, Losses) and the day count. A new war (sv_war_place.lua) brings back the most-played sides not already fighting,
 -- with their name, colour and rank (Rank: 3 + half the win margin, Regular..Ace). A war's end, a map change or a
--- shutdown scores the day (Score: zones x100 + vehicles x20 + supply /10) for the side that was ahead. Pure parts are
+-- shutdown scores the day (Score: share of the map's worth x1000 + vehicles x20 + supply /10) for the side that was ahead. Pure parts are
 -- tested; the save is untrusted input (Clean).
 -- Player careers ride in the same roster: Players[SteamID64] = { Name, VK, SK, CK, Score } from kills on PB vehicles
 -- (VK), soldiers (SK), contract targets (CK, sv_contract.lua) and spot assists (AK: a vehicle they spotted died to someone else, sv_escort.lua); Score earns a title (TITLES) and a kill on an enemy of the player's side pays that side a bounty
@@ -66,8 +66,8 @@ function C.Find(roster, name)
 	for _, side in ipairs(roster.Sides) do if side.Name == name then return side end end
 end
 
---- Territory: which zones (Pts, {x, y}) each returning side starts with, as {[zone index] = side index}. Side i
---- (home Homes[i], Shares[i] of the map last time) takes its nearest free zones, in turns, up to its share; at
+--- Territory: which places (Pts, {x, y}: sector cells) each returning side starts with, as {[index] = side index}. Side i
+--- (home Homes[i], Shares[i] of the map last time) takes its nearest free places, in turns, up to its share; at
 --- least half the map always starts open so every war is still fought for.
 function C.StartZones(pts, homes, shares)
 	local n, give, want, left = #pts, {}, {}, 0
@@ -98,24 +98,24 @@ end
 --- A side's difficulty from its record.
 function C.Rank(side) return math.Clamp(3 + math.floor(((side.Wins or 0) - (side.Losses or 0)) / 2), 2, 4) end
 
-local function Worth(base) return base:GetZonesHeld() * 100 + base:GetUnitCount() * 20 + base:GetPoints() / 10 end
+local function Worth(base, share) return share * 1000 + base:GetUnitCount() * 20 + base:GetPoints() / 10 end
+--- A base's share of the map's worth (sv_sectors.lua), 0..1.
+local function MapShare(base) return PB.Sectors and PB.Sectors.Share(base) or 0 end
 
 --- Scores a day among Bases (two or more): every side's record gets the day, the leader (or Winner, a round's) a
---- win, the rest a loss, and its Share of the map's Total zones (blended with the days before: territory). Returns
---- the winner's name.
-function C.Score(roster, bases, winner, total)
+--- win, the rest a loss, and its share of the map (ShareOf(base), 0..1; default its share of the map's worth; blended
+--- with the days before: territory). Returns the winner's name.
+function C.Score(roster, bases, winner, shareOf)
+	shareOf = shareOf or MapShare
 	if #bases < 2 then return nil end
 	local best, bestWorth = winner, -math.huge
 	if not best then
 		for _, base in ipairs(bases) do
-			local worth = Worth(base)
+			local worth = Worth(base, shareOf(base))
 			if worth > bestWorth then best, bestWorth = base, worth end
 		end
 	end
 	roster.Day = roster.Day + 1
-	local held = 0
-	for _, base in ipairs(bases) do held = held + base:GetZonesHeld() end
-	total = math.max(total or held, held, 1)
 	for _, base in ipairs(bases) do
 		local name = base:GetFactionName()
 		local side = C.Find(roster, name)
@@ -127,7 +127,7 @@ function C.Score(roster, bases, winner, total)
 		if side then
 			side.Days = side.Days + 1
 			if base == best then side.Wins = side.Wins + 1 else side.Losses = side.Losses + 1 end
-			local today = base:GetZonesHeld() / total
+			local today = math.Clamp(shareOf(base), 0, 1)
 			side.Share = side.Share and (side.Share + today) / 2 or today
 		end
 	end
@@ -248,11 +248,11 @@ function C.Summary(roster)
 	return "Campaign day " .. (roster.Day + 1) .. ": " .. table.concat(parts, ", ")
 end
 
--- Rounds: a side holding DOMINANCE of the zones (and at least 2) for ROUND_HOLD s wins the day (RoundStep "win");
+-- Rounds: a side holding DOMINANCE of the regions (sv_regions.lua; and at least 2) for ROUND_HOLD s wins the day (RoundStep "win");
 -- ROUND_WARN s before, the map is told once ("warn"). Another side taking the grip, or nobody holding it, resets it.
 C.DOMINANCE, C.ROUND_HOLD, C.ROUND_WARN = 0.75, 180, 60
 
---- The base holding DOMINANCE of Owners (each zone's owner base, or false for neutral), or nil.
+--- The base holding DOMINANCE of Owners (each region's holder, or false for nobody), or nil.
 function C.Dominant(owners)
 	local n, count, best, bestCount = #owners, {}, nil, 0
 	for _, owner in ipairs(owners) do
@@ -316,7 +316,7 @@ function C.EndDay(winner)
 	local bases = {}
 	for _, base in ipairs(PB.ActiveBases()) do if base.GetWarMade and base:GetWarMade() then bases[#bases + 1] = base end end
 	local roster = C.Load()
-	winner = C.Score(roster, bases, winner, #PB.Zones.All())
+	winner = C.Score(roster, bases, winner)
 	if not winner then return end
 	C.Save()
 	if PB.Notify then PB.Notify("Campaign day " .. roster.Day .. " goes to " .. winner .. ".", Color(255, 220, 90)) end
@@ -329,10 +329,11 @@ function C.EndDay(winner)
 	C.Today = {}
 end
 
---- Territory at war start: once a new war's zones exist (PB_ZonesChanged after War.Place), each returning side
---- takes the zones nearest its base up to the share of the map it held last time.
+--- Territory at war start: once the war's bases stand on laid cells (the first PB_SectorsStepped after), each returning
+--- side takes the cells nearest its base up to the share of the map it held last time.
 function C.GiveTerritory()
-	C.TerritoryDue = nil
+	local sectors = PB.Sectors
+	if not (sectors and sectors.N > 0) then return end
 	local bases, homes, shares, roster = {}, {}, {}, C.Load()
 	for _, base in ipairs(PB.ActiveBases()) do
 		local side = base.GetWarMade and base:GetWarMade() and C.Find(roster, base:GetFactionName())
@@ -341,23 +342,26 @@ function C.GiveTerritory()
 			bases[#bases + 1], homes[#homes + 1], shares[#shares + 1] = base, { x = pos.x, y = pos.y }, side.Share
 		end
 	end
-	local zones, pts = PB.Zones.All(), {}
-	for i, zone in ipairs(zones) do local pos = zone:GetPos() pts[i] = { x = pos.x, y = pos.y } end
-	local got = {}
-	for zi, si in pairs(C.StartZones(pts, homes, shares)) do
-		local zone, base = zones[zi], bases[si]
-		if IsValid(zone) and not IsValid(zone:GetOwnerBase()) then
-			zone:SetOwnerBase(base) zone:SetCapBase(base) zone:SetProgress(1)
-			got[base] = (got[base] or 0) + 1
-		end
+	if #bases == 0 then return end
+	local pts = {}
+	for i = 1, sectors.N do local x, y = sectors.Center(i) pts[i] = { x = x, y = y } end
+	local got = false
+	for i, si in pairs(C.StartZones(pts, homes, shares)) do
+		if not sectors.Owner[i] then sectors.Owner[i], sectors.Prog[i], sectors.Taker[i] = bases[si], 0, false got = true end
 	end
-	for base, n in pairs(got) do
-		if PB.Notify then PB.Notify(base:GetFactionName() .. " holds on to its territory: it starts the day with " .. n .. " zone" .. (n > 1 and "s" or "") .. ".", base:GetFactionColor():ToColor()) end
+	if not got then return end
+	sectors.Publish()
+	for _, base in ipairs(bases) do
+		local pct = math.floor(sectors.Share(base) * 100 + 0.5)
+		if PB.Notify and pct > 0 then PB.Notify(base:GetFactionName() .. " holds on to its territory: it starts the day with " .. pct .. "% of the map.", base:GetFactionColor():ToColor()) end
 	end
 end
 if hook and hook.Add then
-	hook.Add("PB_ZonesChanged", "PB_Territory", function()
-		if C.TerritoryDue and #PB.Zones.All() > 0 then timer.Simple(0, function() pcall(C.GiveTerritory) end) end
+	hook.Add("PB_SectorsStepped", "PB_Territory", function()
+		if not (C.TerritoryDue and PB.Sectors and PB.Sectors.N > 0) then return end
+		for _, base in ipairs(PB.ActiveBases()) do
+			if base.GetWarMade and base:GetWarMade() then C.TerritoryDue = nil pcall(C.GiveTerritory) return end
+		end
 	end)
 end
 
@@ -370,14 +374,14 @@ local function RoundTick()
 	for _, base in ipairs(PB.ActiveBases()) do if base.GetWarMade and base:GetWarMade() then war = war + 1 end end
 	if war < 2 then C.Round = {} return end
 	local owners = {}
-	for _, zone in ipairs(PB.Zones.All()) do local owner = zone:GetOwnerBase() owners[#owners + 1] = IsValid(owner) and owner or false end
+	for _, region in ipairs(PB.Regions and PB.Regions.All() or {}) do local owner = region:GetOwnerBase() owners[#owners + 1] = IsValid(owner) and owner or false end
 	local roundEvent = C.RoundStep(roundState, C.Dominant(owners), 5)
 	if SetGlobal2Float then -- the HUD's round clock (cl_hud.lua): when the holder wins, and who; 0 when nobody holds
 		SetGlobal2Float("PB_RoundAt", roundState.Dom and CurTime() + C.ROUND_HOLD - roundState.Hold or 0)
 		SetGlobal2Entity("PB_RoundSide", roundState.Dom or NULL)
 	end
 	if roundEvent == "warn" and PB.Notify then
-		PB.Notify(roundState.Dom:GetFactionName() .. " holds the map: it wins the day in " .. C.ROUND_WARN .. " s unless its zones are taken back.", Color(255, 200, 60))
+		PB.Notify(roundState.Dom:GetFactionName() .. " holds the map: it wins the day in " .. C.ROUND_WARN .. " s unless its ground is taken back.", Color(255, 200, 60))
 	elseif roundEvent == "win" then
 		roundState.Over = true
 		if SetGlobal2Float then SetGlobal2Float("PB_RoundAt", 0) end

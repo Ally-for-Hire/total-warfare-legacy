@@ -1,21 +1,20 @@
--- Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership,
+-- Client HUD for watching and joining a war: scoreboard (supply, income, regions, kills per army), region ownership,
 -- unit markers (pointed-at card), kill feed. What the factions think (banter, who treats you as an enemy) is opt-in:
 -- pb_hud_intel. A faction hunting you gives no warning at all.
 --
 -- Cost rules: everything that is text or a colour is built at the rate the data arrives (1-2 Hz) or at a 0.5 s refresh,
 -- never per frame; per frame only numbers go to surface.* (no Color/Vector/string creation). The only per-frame
--- allocations left are the engine's own return values: ToScreen() tables (capped at MAX_DRAWN markers + zones),
+-- allocations left are the engine's own return values: ToScreen() tables (capped at MAX_DRAWN markers + regions),
 -- EyePos(). Everything is distance-culled and count-capped.
 
 PB = PB or {}
 
--- Default is minimal: zone markers. Everything else is opt-in (PB Command > Tuning).
+-- Default is minimal: markers on the regions around you. Everything else is opt-in (PB Command > Tuning).
 local CCV = PB.ClientCV -- the player's own settings (sh_config.lua ClientVar)
 local HudVar, HudUnits, HudScores, HudFeed = CCV.Hud, CCV.HudUnits, CCV.HudScores, CCV.HudFeed
 -- Faction intel (opt-in): the generals' radio banter (each line says what that general just decided) and which factions
 -- treat you as an enemy and for how long. Off, a client sees nothing of a faction's internal decisions.
 local HudIntel, HudRings = CCV.HudIntel, CCV.HudRings
-PB.ClientZones = PB.ClientZones or {}
 PB.ClientBases = PB.ClientBases or {}
 
 local surface, math, string, CurTime = surface, math, string, CurTime
@@ -28,7 +27,7 @@ local UNIT_RANGE_SQR = 14000 * 14000
 
 -- Fonts (rebuilt when the resolution changes) ------------------------------------------------------------------
 
--- pb_hud_scale (accessibility): every PB HUD font and the zone markers are this many times their usual size.
+-- pb_hud_scale (accessibility): every PB HUD font and the region markers are this many times their usual size.
 local HudScale = CCV.HudScale
 local function Scale() return math.Clamp(HudScale:GetFloat(), 0.75, 2) end
 -- Text sizes are remembered (the HUD measures the same labels every frame): TextW[font][string] = width and
@@ -54,8 +53,8 @@ local function Text(text, x, y, red, green, blue, alpha)
 	surface.SetTextPos(x, y)
 	surface.DrawText(text)
 end
-local ZonesWord = PB.L("hud.zones", "Zones") -- drawn every frame: looked up once
-local HotWord = PB.L("hud.hot", "HOT")
+local ZonesWord = PB.L("hud.regions", "Regions") -- drawn every frame: looked up once
+local HotWord = PB.L("hud.assault", "ASSAULT")
 
 --- Width of Str in Font; leaves Font selected (callers draw in it next).
 local function Measure(font, text)
@@ -248,7 +247,9 @@ end)
 
 local NextRefresh = 0
 
-local function ByName(first, second) return first:GetZoneName() < second:GetZoneName() end
+-- Regions shown (cl_territory.lua): the NEAR_MAX nearest within NEAR, and the one under assault wherever it is.
+local NEAR, NEAR_MAX = 9000, 8
+local function ByName(first, second) return first.Name < second.Name end
 
 local function Refresh(now)
 	NextRefresh = now + 0.5
@@ -262,8 +263,8 @@ local function Refresh(now)
 			NameByEnt[Bs.Ent[i]] = Bs.Name[i]
 			local plan = Bs.Plan[i] ~= "" and ("   " .. Bs.Plan[i]) or ""
 			local mapPct = ent.GetNW2Int and ent:GetNW2Int("PB_MapPct", 0) or 0 -- its share of the map's worth (sv_sectors.lua)
-			Bs.Row[i] = PB.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Map %d%%   Zones %d   Kills %d  Lost %d%s",
-				ent:GetPoints(), Bs.Inc[i], ent:GetUnitCount(), ent.GetCapNow and ent:GetCapNow() or ent:GetMaxUnits(), mapPct, ent:GetZonesHeld(), Bs.Kills[i], Bs.Lost[i], plan)
+			Bs.Row[i] = PB.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Map %d%%   Regions %d   Kills %d  Lost %d%s",
+				ent:GetPoints(), Bs.Inc[i], ent:GetUnitCount(), ent.GetCapNow and ent:GetCapNow() or ent:GetMaxUnits(), mapPct, ent:GetRegionsHeld(), Bs.Kills[i], Bs.Lost[i], plan)
 		else
 			Bs.Col[i], Bs.Row[i] = NEUTRAL, ""
 		end
@@ -272,22 +273,29 @@ local function Refresh(now)
 	end
 	Bs.PanelW = pw
 
-	-- Zones: sorted, with owner colour and a pre-built label.
-	local items = ZoneList
+	-- Regions near you: sorted, with owner colour, the strongest challenger's share (half: it takes the region) and a
+	-- pre-built label.
+	local territory, items = PB.Territory, ZoneList
 	for i = #items, 1, -1 do items[i] = nil end
-	for zone in pairs(PB.ClientZones) do if IsValid(zone) then items[#items + 1] = zone end end
+	local eye, assault = EyePos(), territory.AssaultName()
+	local ex, ey = eye.x, eye.y
+	local dist = {}
+	for _, region in ipairs(territory.Regions) do
+		local d2 = (region.X - ex) ^ 2 + (region.Y - ey) ^ 2
+		if d2 < NEAR * NEAR or region.Name == assault then items[#items + 1], dist[region] = region, region.Name == assault and -1 or d2 end
+	end
+	table.sort(items, function(a, b) return dist[a] < dist[b] end)
+	for i = #items, NEAR_MAX + 1, -1 do items[i] = nil end
 	table.sort(items, ByName)
-	local eye = EyePos()
-	for i, zone in ipairs(items) do
-		local pos = zone:GetPos()
-		local owner, cap = zone:GetOwnerBase(), zone:GetCapBase()
-		Zs.X[i], Zs.Y[i], Zs.Z[i] = pos.x, pos.y, pos.z
-		Zs.Name[i], Zs.Rad[i], Zs.Prog[i], Zs.Cont[i] = zone:GetZoneName(), zone:GetRadius(), zone:GetProgress(), zone:GetContested()
-		Zs.Col[i] = FactionColor(owner)
-		Zs.CapCol[i] = FactionColor(cap)
-		Zs.Init[i] = string.sub(Zs.Name[i], 1, 1)
-		Zs.Hot[i] = zone.GetHot and zone:GetHot() or false
-		local label = string.format(Zs.Hot[i] and "%s  " .. HotWord .. "  %dm" or "%s  %dm", Zs.Name[i], floor(eye:Distance(pos) * 0.0254))
+	for i, region in ipairs(items) do
+		Zs.X[i], Zs.Y[i], Zs.Z[i] = region.X, region.Y, region.Z
+		Zs.Name[i], Zs.Rad[i], Zs.Prog[i] = region.Name, territory.Sec.Size / 2, math.min(region.LeadShare * 2, 1)
+		Zs.Cont[i] = region.Owner ~= 0 and region.Lead ~= 0
+		Zs.Col[i] = FactionColor(Entity(region.Owner))
+		Zs.CapCol[i] = FactionColor(Entity(region.Lead))
+		Zs.Init[i] = region.Name
+		Zs.Hot[i] = region.Name == assault
+		local label = string.format(Zs.Hot[i] and "%s  " .. HotWord .. "  %dm" or "%s  %dm", Zs.Name[i], floor(eye:Distance(Vector(region.X, region.Y, region.Z)) * 0.0254))
 		Zs.Label[i], Zs.LabelW[i] = label, Measure("PB_Small", label)
 	end
 	Zs.N = #items
@@ -297,7 +305,7 @@ end
 
 local RingPos, RingAng = Vector(), Angle()
 
-hook.Add("PostDrawTranslucentRenderables", "PB_ZoneRings", function(_, skybox, skybox3D)
+hook.Add("PostDrawTranslucentRenderables", "PB_RegionRings", function(_, skybox, skybox3D)
 	if skybox or skybox3D or Zs.N == 0 or not HudVar:GetBool() or not HudRings:GetBool() then return end
 	local eye = EyePos()
 	local ex, ey, ez = eye.x, eye.y, eye.z
@@ -339,7 +347,7 @@ local function DrawScores()
 		surface.SetFont("PB_Small")
 		Text(Bs.Row[i] or "", x + 14 + (Bs.NameW[i] or 0) + 12, rowY + 4, 235, 235, 235, 255)
 	end
-	-- One square per zone, in the colour of whoever holds it; flashing outline while it is being fought over.
+	-- One square per region shown, in the colour of whoever holds it; flashing outline while another side holds part of it.
 	local rowY = y + Bs.N * 24
 	surface.SetFont("PB_Small")
 	Text(ZonesWord, x, rowY + 4, 200, 200, 200, 255)
@@ -374,7 +382,7 @@ local function DrawZones()
 			local dist = sqrt(dx * dx + dy * dy + dz * dz)
 			local color = (Zs.Cont[i] and blink) and nil or Zs.Col[i]
 			local size = max(18, min(34, 34 - dist / 600)) * Scale()
-			if Zs.Hot[i] then -- the war'screen hot zone: an orange frame
+			if Zs.Hot[i] then -- the region under assault (sv_assault.lua): an orange frame
 				surface.SetDrawColor(255, 150, 60, 255)
 				surface.DrawRect(screen.x - size / 2 - 3, screen.y - size / 2 - 3, size + 6, size + 6)
 			end

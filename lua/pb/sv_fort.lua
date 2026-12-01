@@ -1,13 +1,16 @@
--- Fortifications: a side's held zones and its bases grow concrete cover. Every EVERY s each site whose owner can spare
--- COST (keeping RESERVE for vehicles) gets one piece, up to PER_ZONE (PER_BASE), on an arc of the site's radius facing
--- the nearest hostile base, filling outward from the middle with GAP between pieces so vehicles drive through. Pieces
--- belong to the site, not the side: a captured zone's cover serves its new owner. Each piece is two low sight blockers
+-- Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. Each side fortifies up to
+-- CELLS_MAX of its frontier cells, the most valuable and exposed first (Sectors.FortCells: no enemy standing in them).
+-- Every EVERY s each site whose owner can spare COST (keeping RESERVE for vehicles) gets one piece, up to PER_CELL
+-- (PER_BASE), on an arc of CELL_R (BASE_R) around its ground facing out (a cell: toward the ground around it the side
+-- does not hold; a base: the nearest hostile base), filling outward from the middle with GAP between pieces so vehicles
+-- drive through. Pieces belong to the site, not the side: a captured cell's cover serves its new owner; cells laid
+-- again take their cover with them. Each piece is two low sight blockers
 -- (PB.Strike.Block, BLOCK_R at hull height), so hull-down search, infantry cover and vehicle sight use it while the
 -- prop stands (ACF damages props like any other).
 -- Engineers: cover is built by infantry: a squad of the owner's side (or an ally's) inside a site is its work crew
 -- (F.Crew), and without one the site builds nothing. Each piece rises out of the ground over RISE s in dust where the
 -- crew digs it in.
--- Minefields: once a zone's cover is complete its crew buries AT mines (MINES per zone, MINE_COST each) a ring MINE_OUT
+-- Minefields: once a cell's cover is complete its crew buries AT mines (MINES per cell, MINE_COST each) a ring MINE_OUT
 -- beyond the cover, facing the enemy. A mine is a frozen debris-group prop (vehicles roll over it) that belongs to the
 -- side that laid it: a hostile PB vehicle, or a player of a hostile side in a vehicle, within MINE_R of it (and level
 -- with it) sets it off as a PB.Blast of MINE_FILLER kg. A capture does not change sides: the old owner's mines stay live.
@@ -19,7 +22,7 @@
 PB.Fort = PB.Fort or {}
 local F = PB.Fort
 F.MODEL = "models/props_c17/concrete_barrier001a.mdl"
-F.COST, F.RESERVE, F.EVERY, F.PER_ZONE, F.PER_BASE = 15, 150, 8, 6, 8
+F.COST, F.RESERVE, F.EVERY, F.PER_CELL, F.PER_BASE, F.CELLS_MAX, F.CELL_R = 15, 150, 8, 4, 8, 6, 450
 F.GAP, F.LEN, F.BLOCK_R, F.BASE_R = 180, 100, 45, 700
 F.Pieces = F.Pieces or setmetatable({}, { __mode = "k" }) -- site -> { ent, ... }
 F.Next = F.Next or setmetatable({}, { __mode = "k" })
@@ -70,7 +73,7 @@ function F.Want(count, cap, points, now, nextAt, cost)
 end
 
 F.MINE_MODEL = "models/props_combine/combine_mine01.mdl"
-F.MINES, F.MINE_MAX, F.MINE_OUT, F.MINE_R, F.MINE_DZ, F.MINE_FILLER, F.MINE_COST = 4, 40, 450, 110, 150, 8, 10
+F.MINES, F.MINE_MAX, F.MINE_OUT, F.MINE_R, F.MINE_DZ, F.MINE_FILLER, F.MINE_COST = 3, 40, 450, 110, 150, 8, 10
 F.Mines = F.Mines or {} -- { Ent, Base, Site, X, Y, Z }
 -- A blown mine gives its field away: for KNOWN_LIFE s routes of sides hostile to the layer avoid KNOWN_R around it.
 F.KNOWN_LIFE, F.KNOWN_R, F.KNOWN_W, F.KNOWN_MAX = 600, 650, 15, 12
@@ -242,7 +245,7 @@ local function EnemyYaw(owner, pos)
 	return best and math.deg(math.atan2(best.y - pos.y, best.x - pos.x))
 end
 
-local function Build(site, owner, pos, radius, cap, now, mineCap)
+local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 	local list = Alive(site)
 	local cover, laid = F.Want(#list, cap, owner:GetPoints(), now, F.Next[site] or 0), mineCap and #list >= cap and MinesAt(site, owner)
 	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, owner:GetPoints(), now, F.Next[site] or 0, F.MINE_COST)
@@ -250,7 +253,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap)
 	local crew = PB.Infantry and F.Crew(PB.Infantry.Squads or {}, owner, pos, radius + 300, PB.BasesHostile)
 	if not crew then return end
 	F.Next[site] = now + F.EVERY
-	local yaw = EnemyYaw(owner, pos)
+	yaw = yaw or EnemyYaw(owner, pos)
 	if not yaw then return end
 	local x, y, pyaw = F.Slot(mine and laid + 1 or #list + 1, pos.x, pos.y, mine and radius + F.MINE_OUT or radius, yaw)
 	local ground = PB.Units.GroundAt(x, y, pos.z)
@@ -276,11 +279,32 @@ local function Build(site, owner, pos, radius, cap, now, mineCap)
 	PB.Strike.Block(x - tx, y - ty, ground + 20, F.BLOCK_R, ent)
 end
 
---- One pass over every held zone and active base.
+-- Cell sites: one object per cell of the current layout (Sectors.Gen), so cover and mines stay keyed to their cell.
+F.CellSites, F.SitesGen = F.CellSites or {}, F.SitesGen or 0
+--- Drops the cover of cells laid before the current layout.
+function F.SyncCells()
+	local gen = PB.Sectors and PB.Sectors.Gen or 0
+	if F.SitesGen == gen then return end
+	for _, old in pairs(F.CellSites) do F.SiteRemoved(old) end
+	F.CellSites, F.SitesGen = {}, gen
+end
+--- The site object of cell I.
+function F.CellSite(i)
+	F.SyncCells()
+	local site = F.CellSites[i]
+	if not site then site = { Cell = i } F.CellSites[i] = site end
+	return site
+end
+
+--- One pass over every side's frontier cells to fortify and every active base.
 function F.Think(now)
-	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do
-		local owner = zone:GetOwnerBase()
-		if IsValid(owner) and not zone:GetContested() then Build(zone, owner, zone:GetPos(), zone:GetRadius() * 0.6, F.PER_ZONE, now, F.MINES) end
+	local sectors = PB.Sectors
+	if sectors and sectors.N > 0 then
+		for _, base in ipairs(PB.ActiveBases()) do
+			for _, i in ipairs(sectors.FortCells(base, F.CELLS_MAX)) do
+				Build(F.CellSite(i), base, sectors.Spot[i], F.CELL_R, F.PER_CELL, now, F.MINES, sectors.OutwardYaw(i, base))
+			end
+		end
 	end
 	for _, base in ipairs(PB.ActiveBases()) do Build(base, base, base:GetPos(), F.BASE_R, F.PER_BASE, now) end
 	local busy, squads = {}, PB.Infantry and PB.Infantry.Squads or {}
@@ -298,7 +322,7 @@ if concommand and concommand.Add then
 		if PB.NotifyPlayer then PB.NotifyPlayer(ply, ok and "Mine buried. Hostile vehicles that drive over it set it off." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
 	end, nil, "Bury an anti-tank mine in the ground you aim at (costs your side supply).")
 end
---- A removed base or zone (war end, zones regenerated) takes its cover with it, not left standing into the next war.
+--- A removed base, or cells laid again, take their cover with them, not left standing into the next war.
 function F.SiteRemoved(site)
 	local list = F.Pieces[site]
 	if not list then return end
@@ -308,6 +332,7 @@ end
 
 if hook and hook.Add then
 	hook.Add("EntityRemoved", "PB_Fort", function(ent) if F.Pieces[ent] then F.SiteRemoved(ent) end end)
+	hook.Add("PB_SectorsBuilt", "PB_Fort", function() F.SyncCells() end)
 	hook.Add("EntityTakeDamage", "PB_Mines", function(ent)
 		if not ent.PB_Mine then return end
 		for i, m in ipairs(F.Mines) do if m.Ent == ent then timer.Simple(0, function() if F.Mines[i] and F.Mines[i].Ent == ent then Blow(i) end end) return end end

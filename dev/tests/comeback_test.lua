@@ -14,8 +14,8 @@ return function(check)
 	check(nc.Comeback(-0.9, 0) == 1 and nc.Comeback(1, 0) == 1 and math.abs(nc.Comeback(-0.9, 0.5) - 1.375) < 1e-9, "comeback: pb_comeback scales it; 0 turns it off")
 	check(nc.Comeback(0 / 0, 1) == 1 and nc.Comeback(nil, 1) == 1, "comeback: a missing or bad lead changes nothing")
 	-- Income carries it: what the commander spends and the HUD shows.
-	local base = { PBState = { Comeback = 1.5 }, GetZonesHeld = function() return 2 end, GetIncomeMult = function() return 1 end, GetDifficulty = function() return 3 end }
-	local plain = { PBState = {}, GetZonesHeld = function() return 2 end, GetIncomeMult = function() return 1 end, GetDifficulty = function() return 3 end }
+	local base = { PBState = { Comeback = 1.5 }, GetIncomeMult = function() return 1 end, GetDifficulty = function() return 3 end }
+	local plain = { PBState = {}, GetIncomeMult = function() return 1 end, GetDifficulty = function() return 3 end }
 	local savedDiff = PB.DiffOf
 	PB.DiffOf = function() return { Income = 1 } end
 	check(math.abs(PB.BaseIncome(base) - PB.BaseIncome(plain) * 1.5) < 1e-9, "comeback: a base's income carries its comeback multiplier")

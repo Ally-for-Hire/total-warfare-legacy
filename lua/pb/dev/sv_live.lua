@@ -143,7 +143,7 @@ function Live.Build(withHooks)
 		sideOf[base] = side
 		war.Sides[#war.Sides + 1] = side
 	end
-	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do
+	for _, zone in ipairs(PB.Regions and PB.Regions.All() or {}) do
 		war.Zones = war.Zones + 1
 		local side = sideOf[zone:GetOwnerBase()]
 		if side then side.Zones = side.Zones + 1 else war.Neutral = war.Neutral + 1 end
@@ -1077,7 +1077,7 @@ Probes.bases = function(ply, args)
 		out[#out + 1] = { Nav = { Source = nav.Source, Count = nav.Count, Min = lo, Max = hi, ZBands = bands } }
 	end
 	local zones = {}
-	for _, zone in ipairs(PB.Zones and PB.Zones.All() or {}) do local zp = zone:GetPos() zones[#zones + 1] = { math.floor(zp.x), math.floor(zp.y), math.floor(zp.z) } end
+	for _, zone in ipairs(PB.Regions and PB.Regions.All() or {}) do local zp = zone:GetPos() zones[#zones + 1] = { math.floor(zp.x), math.floor(zp.y), math.floor(zp.z) } end
 	local wmin, wmax = game.GetWorld():GetModelBounds()
 	local spawns = {}
 	for _, cls in ipairs({ "info_player_start", "info_player_deathmatch", "info_player_combine", "info_player_rebel", "info_player_terrorist", "info_player_counterterrorist", "sky_camera" }) do

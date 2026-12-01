@@ -300,15 +300,15 @@ grow" rule), before building parts of it.
 the battle takes the whole map, mostly guerrilla warfare and manoeuvre, assaults for space now and then):**
 
 1. Sectors replace zones (done, STATE 696): cells over the nav graph held by presence, latched; domination = share.
-2. Value and income: cells worth more for map features (crossroads, buildings, high ground, mapper anchors); held
-   value pays income (today income still counts zones).
-3. Guerrilla by default: squads raid, ambush and patrol the frontier, avoid strong points; vehicles flank and
-   reposition instead of rushing points.
-4. Assaults as events: with local superiority and supply, a general launches an announced push on one sector cluster
+2. Value and income (done, STATE 697): cells worth more for map features (buildings, high ground, mapper anchors);
+   held value pays income.
+3. Guerrilla by default (done, STATE 698-699): squads raid, ambush and patrol the frontier, avoid strong points;
+   vehicles sweep regions cell by cell instead of rushing points.
+4. Assaults as events (done, STATE 699): with local superiority and supply, a general launches an announced push on one sector cluster
    (replaces the hot zone).
-5. Fortifying: held frontier cells get cover, mines and emplacements built over time by soldiers there (sv_fort.lua).
-6. Remove zone entities, auto zones and zone menus once sectors cover what they did (campaign score, resupply,
-   strikes, escort and fort targets still read zones).
+5. Fortifying (done, STATE 700): held frontier cells get cover, mines and emplacements built over time by soldiers there (sv_fort.lua).
+6. Remove zone entities, auto zones and zone menus (done, STATE 701): regions (3 x 3 cells, sv_regions.lua) are the
+   objective everywhere zones were. Territory plan complete; the owner's generalisation redesign comes next.
 
 ## 4. Phases
 

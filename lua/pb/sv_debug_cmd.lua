@@ -146,7 +146,7 @@ Command("pb_debug_base", "[name|index]", function(ply, args)
 			local mine = PB.Units and PB.Units.ForBase(base) or {}
 			Reply(ply, fmt("[PB-debug] base %d '%s' %s | money %.0f | diff %s | units %d + %d pending (max %s) | zones %s | spawned %s lost %s kills %s",
 				i, tostring(Dbg.BaseName(base)), Safe(base.GetBaseActive, base) and "ACTIVE" or "PAUSED", Safe(base.GetPoints, base) or 0, tostring(Safe(base.GetDifficulty, base)),
-				#mine, baseState.Pending or 0, tostring(Safe(base.GetMaxUnits, base)), tostring(Safe(base.GetZonesHeld, base)), tostring(stats.Spawned), tostring(stats.Lost), tostring(stats.Kills)))
+				#mine, baseState.Pending or 0, tostring(Safe(base.GetMaxUnits, base)), tostring(Safe(base.GetRegionsHeld, base)), tostring(stats.Spawned), tostring(stats.Lost), tostring(stats.Kills)))
 			local squads = PB.Infantry and PB.Infantry.ForBase and Safe(PB.Infantry.ForBase, base) or {}
 			local pos = Safe(base.GetPos, base)
 			Reply(ply, fmt("  at %s", pos and fmt("%d,%d,%d", pos.x, pos.y, pos.z) or "?"))
@@ -355,8 +355,8 @@ Command("pb_debug_order", "<id|look> <capture|defend|attack|retreat|hold> [zone 
 	local pos = (kind == "retreat" or kind == "hold") and (kind == "retreat" and IsValid(unit.Base) and unit.Base:GetPos() or unit.Pos) or nil
 	if where == "here" then pos = AimPos(ply) end
 	if where ~= "" and where ~= "here" then
-		for _, zoneEnt in ipairs(Safe(PB.Zones.All) or {}) do
-			if tostring(Safe(zoneEnt.GetZoneName, zoneEnt)):lower() == where then zone, pos = zoneEnt, zoneEnt:GetPos() end
+		for _, zoneEnt in ipairs(Safe(PB.Regions.All) or {}) do
+			if tostring(Safe(zoneEnt.GetName, zoneEnt)):lower() == where then zone, pos = zoneEnt, zoneEnt:GetPos() end
 		end
 		if not zone then Reply(ply, "[PB-debug] no zone named '" .. where .. "'") return end
 	end

@@ -133,7 +133,8 @@ function A.Bark(base, kind)
 end
 
 -- Battle cam (cl_ambience.lua): every 2 s the war's action, the dearest vehicle hit within ACTION_LIFE s (its value
--- fading with the hit's age), else the hot zone, goes to every client as Global2 PB_Action (its baseplate or the zone)
+-- fading with the hit's age), else the latest assault (sv_assault.lua), goes to every client as Global2 PB_Action (its
+-- baseplate; none for an assault, whose region PB_AssaultPos shows)
 -- with a label. A pick is kept ACTION_KEEP s unless it is over, so the camera does not flick between fights.
 A.ACTION_LIFE, A.ACTION_KEEP = 8, 5
 
@@ -163,8 +164,8 @@ local function ActionTick(now)
 		ent = unit.Baseplate
 		what = tostring(unit.Entry and unit.Entry.Name or "vehicle") .. (IsValid(unit.Base) and (" (" .. unit.Base:GetFactionName() .. ")") or "") .. " under fire"
 	else
-		local zone = PB.War and PB.War.Hot
-		if IsValid(zone) then ent, what = zone, (zone.GetZoneName and zone:GetZoneName() or "Hot zone") .. ": the hot zone" end
+		local name = GetGlobal2String and GetGlobal2String("PB_AssaultName", "") or ""
+		if name ~= "" then what = "Assault on " .. name end
 	end
 	SetGlobal2Entity("PB_Action", ent)
 	SetGlobal2String("PB_ActionWhat", what)
@@ -172,8 +173,8 @@ end
 timer.Create("PB_BattleAction", 2, 0, function() if PB.CV.Enabled:GetBool() then ActionTick(CurTime()) end end)
 
 if hook then
-	hook.Add("PB_ZoneCaptured", "PB_Stinger", function(z, base) Sting(z, base, false) end)
-	hook.Add("PB_ZoneLost", "PB_Stinger", function(z, owner) Sting(z, owner, true) end)
+	hook.Add("PB_RegionTaken", "PB_Stinger", function(region, base) Sting(region, base, false) end)
+	hook.Add("PB_RegionLost", "PB_Stinger", function(region, owner) Sting(region, owner, true) end)
 	hook.Add("PB_UnitDied", "PB_Ambience", function(u)
 		if u and u.Pos then A.Event(u.Pos, A.KIND.Death, 3) end
 		if u and IsValid(u.Base) then A.Bark(u.Base, 2) end

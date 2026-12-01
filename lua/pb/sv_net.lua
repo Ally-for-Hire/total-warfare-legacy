@@ -107,7 +107,7 @@ local function BuildShared(now)
 		cfg.Points = math.floor(base:GetPoints())
 		cfg.Units = base:GetUnitCount()
 		cfg.CapNow = base.GetCapNow and base:GetCapNow() or base:GetMaxUnits()
-		cfg.ZonesHeld = base:GetZonesHeld()
+		cfg.RegionsHeld = base:GetRegionsHeld()
 		cfg.Stats = base.PBState.Stats
 		cfg.LastError = base.PBState.LastError and NC.Humanize(base.PBState.LastError) or nil
 		cfg.AutoDiff = base.PBState.AutoDiff ~= false
@@ -116,14 +116,13 @@ local function BuildShared(now)
 	end
 	Section("Bases", bases)
 
-	local zoneRows = {}
-	for _, zone in ipairs(PB.Zones.All()) do
-		local owner = zone:GetOwnerBase()
-		zoneRows[#zoneRows + 1] = { Ent = zone:EntIndex(), Name = zone:GetZoneName(), Radius = zone:GetRadius(), Manual = zone:GetManual(),
-			Owner = IsValid(owner) and owner:GetFactionName() or "Neutral", Progress = zone:GetProgress() }
+	local regionRows = {}
+	for _, region in ipairs(PB.Regions and PB.Regions.All() or {}) do
+		local owner = region:GetOwnerBase()
+		regionRows[#regionRows + 1] = { Id = region.Id, Name = region:GetName(), Contested = region:GetContested(),
+			Owner = IsValid(owner) and owner:GetFactionName() or "Neutral" }
 	end
-	table.SortByMember(zoneRows, "Name", true)
-	Section("Zones", zoneRows)
+	Section("Regions", regionRows)
 	if PB.Campaign then Section("Campaign", PB.Campaign.View(PB.Campaign.Load())) end
 
 	if now - Shared.Vehicles >= 2 or not Shared.Sec.Vehicles then
@@ -342,45 +341,6 @@ Commands.veh_test = function(ply, args)
 	timer.Simple(20, function() V.RemoveEnts(items) end)
 end
 
-Commands.zone_add = function(ply, args)
-	if #PB.Zones.All() >= 40 then return Reply(ply, "There are already 40 zones, which is plenty. Remove one first.", true) end
-	local pos, aimTrace = AimPos(ply)
-	if not aimTrace.Hit then return Reply(ply, "Face open ground to place a zone.", true) end
-	local name = NC.Str(args.name, 24)
-	PB.Zones.Create(pos, name ~= "" and name or nil, NC.Num(args.radius, 150, 4000), true)
-	hook.Run("PB_ZonesChanged")
-end
-
-local function FindZone(args)
-	local entIndex = NC.EntIndex(args.ent)
-	local zone = entIndex and Entity(entIndex)
-	if IsValid(zone) and zone.PB_IsZone then return zone end
-end
-
-Commands.zone_remove = function(_, args)
-	local zone = FindZone(args)
-	if zone then zone:Remove() hook.Run("PB_ZonesChanged") end
-end
-
-Commands.zone_update = function(_, args)
-	local zone = FindZone(args)
-	if not zone then return end
-	local radius = NC.Num(args.radius, 150, 4000)
-	if radius then zone:SetRadius(radius) end
-	if type(args.manual) == "boolean" then zone:SetManual(args.manual) end
-	hook.Run("PB_ZonesChanged")
-end
-
-Commands.zone_regen = function(ply)
-	local ok, err = PB.Zones.AutoGenerate()
-	Reply(ply, ok and "Creating capture zones..." or ("Zones cannot be made yet. " .. NC.Humanize(err)), not ok)
-end
-
-Commands.zone_clear_auto = function()
-	PB.Zones.ClearAuto()
-	hook.Run("PB_ZonesChanged")
-end
-
 Commands.nav_rebuild = function(ply)
 	PB.Nav.Build(true)
 	Reply(ply, "Rebuilding the driving map...")
@@ -480,7 +440,7 @@ local function Collect()
 			Mk.Health[n] = math.Clamp(math.floor(u.Health * 15), 0, 15)
 			Mk.Eng[n] = u.Target ~= nil and u.Target.Visible == true
 			local order = u.Order
-			Mk.Word[n] = Word(NC.OrderText(order and order.Type, order and IsValid(order.Zone) and order.Zone:GetZoneName() or nil))
+			Mk.Word[n] = Word(NC.OrderText(order and order.Type, order and IsValid(order.Zone) and order.Zone:GetName() or nil))
 			Mk.Count[n] = 0
 			Mk.Vet[n] = u.VetLevel or 0 -- veteran crews (Unit:FollowBase)
 			Mk.Spot[n] = (u.SpotUntil or 0) > now -- spotted by a player (sv_escort.lua pb_spot)
@@ -503,7 +463,7 @@ local function Collect()
 				Mk.Role[n], Mk.Health[n], Mk.Eng[n] = 0, 15, false
 				local order = sq.Order
 				Mk.Word[n] = Word(sq.Captive and "Prisoners" or sq.Bailed and "Crew going home" or (sq.BrokenUntil or 0) > now and "Broken"
-					or NC.OrderText(order and order.Type, order and IsValid(order.Zone) and order.Zone:GetZoneName() or nil))
+					or NC.OrderText(order and order.Type, order and IsValid(order.Zone) and order.Zone:GetName() or nil))
 				Mk.Count[n] = math.Clamp(#sq.Members, 0, 15)
 				Mk.Vet[n], Mk.Spot[n] = sq.Vet or 0, false -- veteran squads (sv_infantry_ride.lua Inf.CreditKill)
 				Mk.Tac[n] = sq.Riding and PB.TacticIdx["mounted"] or 0

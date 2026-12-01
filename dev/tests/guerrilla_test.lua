@@ -30,6 +30,15 @@ return function(check, root)
 	check(patrol == Cell(0, 3) or patrol == Cell(0, 4), "guerrilla: a patrol waits where enemy ground touches ours")
 	local spots = sectors.FrontierSpots(a)
 	check(spots and #spots == 5, "guerrilla: the general sees each of our frontier cells' ground")
+	-- Fortifying (sv_fort.lua): our frontier cells with no enemy in them, the most exposed first; cover faces out.
+	local fort = sectors.FortCells(a, 2)
+	check(#fort == 2 and (fort[1] == Cell(0, 3) or fort[1] == Cell(0, 4)), "fort cells: the frontier cell touching enemy ground first")
+	check(math.abs(sectors.OutwardYaw(Cell(0, 2), a)) < 1e-6, "fort cells: cover faces the ground we do not hold")
+	sectors.SeenSide[Cell(0, 3)], sectors.SeenW[Cell(0, 3)], sectors.SeenMixed[Cell(0, 3)] = b, 1, false
+	local under = false
+	for _, i in ipairs(sectors.FortCells(a, 5)) do if i == Cell(0, 3) then under = true end end
+	check(not under, "fort cells: nobody digs in where the enemy stands")
+	sectors.SeenSide[Cell(0, 3)], sectors.SeenW[Cell(0, 3)] = nil, nil
 
 	-- Squads: the first and second rifle squads raid, the third joins the push; an anti-tank squad patrols.
 	local function Squad(role) return { Base = a, Pos = Vector(750, 750, 0), Role = role, Members = {} } end

@@ -12,24 +12,24 @@ The player never decides something the server can infer. Count decisions removed
 | Before | Now |
 | --- | --- |
 | Aim at ground, press "Spawn new base", repeat, set names, colours, alliance numbers, difficulty | One button, **Start war**. The server picks two flat, dry, clear spots equidistant from the centre of the largest open area at the aimed height, on an axis it chooses (varied from war to war), names and colours from the free palette slot, difficulty adapts |
-| Choose a side by clicking a base then a button | **Fight for the side that needs help** (weakest side by vehicles, supply, zones), or one Join button per side |
+| Choose a side by clicking a base then a button | **Fight for the side that needs help** (weakest side by vehicles, supply, territory), or one Join button per side |
 | Difficulty slider per base | None on the first screen. `PB.NetCheck.AdaptDifficulty` (sv_war.lua `war_director`, every 30 s) eases a side that stays far ahead and sharpens one far behind, within Regular..Ace, two readings in a row and a 90 s cooldown. The Advanced Bases tab can turn it off per base |
 | Read the console for why nothing spawns | The menu lists every problem as one sentence, with a button where a fix exists |
-| Know a command | None: hold C, click **PB Command**, or right-click a PB base or zone (also `pb_menu [area]`, Spawnmenu > Utilities). The `!pb` chat command is retired. The server also tells every player once, 12 s after joining, that a war is running and how to join |
+| Know a command | None: hold C, click **PB Command**, or right-click a PB base (also `pb_menu [area]`, Spawnmenu > Utilities). The `!pb` chat command is retired. The server also tells every player once, 12 s after joining, that a war is running and how to join |
 | Wonder who is shooting at you | Nothing tells you (owner, 2026-11-21: a faction's decisions are its own; the full-screen hunted warning is gone). Faction intel (`pb_hud_intel`, opt-in) shows the generals' banter and which factions treat you as an enemy |
 
 PB Command (2026-11-20 redesign) is one dark instrument-panel window (`lua/pb/cl_style.lua`: palette, PBLux Derma skin,
 cards, toggles, telemetry read-outs) with a rail of six areas: **Command** (this first screen), **Forces** (bases),
-**Garage** (vehicle library), **War map** (the war from above, zones on it; area key `battlefield`), **Tuning** (every setting in labelled cards: War rules, Production,
+**Garage** (vehicle library), **War map** (the war from above: territory under a lettered region grid, regions to push for or leave; area key `battlefield`), **Tuning** (every setting in labelled cards: War rules, Production,
 Battlefield, Infantry, Performance with the opt-in shortcuts, HUD and sound, Your vehicle, Maintenance) and **Systems**
-(cost and dependency read-outs). The header carries live telemetry (AI cost, vehicles, infantry, zones); the footer the
+(cost and dependency read-outs). The header carries live telemetry (AI cost, vehicles, infantry, regions); the footer the
 alert count and access level. Nothing outside Command is ever required.
 
 ## 2. First screen (`lua/pb/cl_menu.lua`)
 
 Top to bottom: headline ("NO WAR YET" / "RED LIONS VS BLUE WOLVES"), one sentence about what happens to *me*
 ("You are on nobody's side. Join a side to fight, or just watch.", "You are fighting for X"), the big
-button; below it the Sides card (one row per side: colour, vehicles bar, supply, zones, kills, a Join button) and on the
+button; below it the Sides card (one row per side: colour, vehicles bar, supply, regions held, kills, a Join button) and on the
 right the Alerts card (each problem with its fix) and War controls (Add another side, End the war, War HUD).
 
 The big button is one of: *Start war* (admin, fewer than two sides), *Waiting for an admin to start the war*
@@ -51,7 +51,8 @@ greyed out. *End the war* asks for confirmation (it removes every army).
    same connected piece as the first pick, and passes the ground check (down-trace, slope, no water, no sky, clear hull).
    At most 60 ground checks per point; spacing relaxes by half before giving up. Failure message: "There is no clear, flat
    ground big enough for another army near here. Try again from a more open part of the map."
-5. Bases are created, their safe radius shrinks on small maps (`ExclusionFor`), zones are generated 2.5 s later.
+5. Bases are created and their safe radius shrinks on small maps (`ExclusionFor`); the territory is laid over the
+   navigation and each side is given the ground around its base.
 6. A server-wide notice says who is at war and that nobody shoots a player who has not attacked them.
 
 Caps: 8 armies (palette size). Add-another-side places the new base on the far side of the existing ones.
@@ -74,7 +75,6 @@ fix only if that problem exists right now.
 | nav_grid | No navigation mesh, PB built its own grid; works, a real navmesh is smarter | Generate a navmesh (only when the admin is alone; the engine freezes for minutes; PB never sets `sv_cheats`) |
 | no_sweps | The ACF weapon pack is not installed, so infantry use the built-in HL2 RPG fallback | Copy SWEP pack link |
 | one_base | Only one army exists, so nothing will fight | Add an enemy army |
-| no_zones | There is nothing to capture yet | Create capture zones |
 | spawn_N | A base could not build a vehicle + plain reason (`NC.Humanize`) | Try again |
 
 Severity 3 blocks the war, 2 hurts it, 1 is information. Severity 2+ problems are also announced once in chat to admins
@@ -83,12 +83,13 @@ UI go through `NC.Humanize` (known causes become instructions; unknown ones are 
 
 ## 4. HUD (`lua/pb/cl_hud.lua`, `lua/entities/pb_base/cl_init.lua`)
 
-Scoreboard (supply, income per minute, vehicles, zones, kills, losses, current plan per army), one square per zone in the
-owner's colour with a flashing outline while contested and a progress bar while being captured, world rings and zone
-markers, unit markers with class and current order ("MBT - Capturing Bravo"), kill feed (merged: thirty identical kills are
+Scoreboard (supply, income per minute, vehicles, share of the map, regions held, kills, losses, current plan per army),
+one square per region shown (the up to eight nearest within 9000 u, and any region under assault) in its holder's colour
+with a flashing outline while another side holds part of it and a bar for the strongest challenger's share, world rings
+and region markers (the assaulted one framed orange), unit markers with class and current order ("MBT - Capturing Bravo"), kill feed (merged: thirty identical kills are
 one line with a count), faction intel (banter feed and enemy countdown). Cvars (client, saved): `pb_hud`, `pb_hud_units`, `pb_hud_scores`, `pb_hud_feed`, `pb_hud_rings`, `pb_hud_intel`.
 
-**Default is minimal:** only zone markers (`pb_hud 1`, every other part 0). The war is meant
+**Default is minimal:** only region markers (`pb_hud 1`, every other part 0). The war is meant
 to be felt around the player, not read off the screen; the parts are opt-in in PB menu > Settings. PB runs in the background:
 a PB soldier's death never reaches GMod's own kill feed (sv_factions `OnNPCKilled` hook `PB_QuietDeath` hands it to PB's
 `PB_NPCKilled` listeners and stops the gamemode's handler; the NextBot soldier raises `PB_NPCKilled` directly). The PB
@@ -97,15 +98,15 @@ only to players who show them.
 
 Cost rules: text and colours are built when data arrives (1 Hz markers, 2 Hz feed) or on a 0.5 s refresh, never per frame.
 Per frame only numbers go to `surface.*`. Remaining per-frame allocation is the engine's own: `ToScreen()` tables (capped at
-48 markers plus the zones) and `EyePos()`. Culling: markers beyond 14000 u are skipped, labels
-only for the 14 nearest within 5000 u, zone text within 6000 u, base 3D2D text within 3000 u and rebuilt twice a second.
+48 markers plus the regions shown) and `EyePos()`. Culling: markers beyond 14000 u are skipped, labels
+only for the 14 nearest within 5000 u, region text within 6000 u, base 3D2D text within 3000 u and rebuilt twice a second.
 
 ## 5. Network protocol and limits (`sv_net.lua`, `sv_netcheck.lua`)
 
 | Message | Direction | Rate | Bound |
 | --- | --- | --- | --- |
 | `pb_cmd` | client to server | token bucket 12/s burst 30 per player, per-command cost and cooldown (`NC.CmdSpec`) | whole message <= 8264 bytes, compressed payload <= 8192, decompressed <= 32768, decoded table depth <= 4, <= 400 nodes, strings <= 512; unknown or over-long command names dropped silently |
-| `pb_state` | server to client | 1 Hz while the menu is open (subscription lapses after 5 s without a ping) | only sections whose CRC changed (`Live`, `Bases`, `Zones`, `Vehicles`, `Mine`); vehicles section at most every 2 s; compressed <= 60000 bytes |
+| `pb_state` | server to client | 1 Hz while the menu is open (subscription lapses after 5 s without a ping) | only sections whose CRC changed (`Live`, `Bases`, `Regions`, `Vehicles`, `Mine`); vehicles section at most every 2 s; compressed <= 60000 bytes |
 | `pb_units` | server to client | 1 Hz, only players with `pb_hud 1` | <= 96 vehicles + 24 squads, 8 armies, 15 distinct order words, positions quantised to 16 bits |
 | `pb_feed` | server to client | 2 Hz, only when something happened | <= 16 merged entries per flush |
 | `pb_note` | server to client | event | text <= 400 chars |
@@ -152,13 +153,13 @@ console. Start the game yourself; automation never does.
 2. (15 s) Hold C and click **PB Command**. **Expect:** a dark window with PB COMMAND top left, six areas on the left
    rail, a headline and a big button. If it does not open, run `pb_menu` in the console and note which worked.
 3. (30 s) Press **Start war** (you need to be admin, or in single player). **Expect:** chat message "Getting the map
-   ready..." or "War started: A vs B", two bases appear far apart on open ground, their names and colours differ, zones
-   appear within a few seconds. **Report:** whether a base landed somewhere silly (inside a wall, in water, on a slope).
-4. (30 s) Look at the menu: sides list shows both armies with vehicles, supply, zones; the problem list is either empty or
+   ready..." or "War started: A vs B", two bases appear far apart on open ground, their names and colours differ, and the
+   war map shows each side's ground around its base within a few seconds. **Report:** whether a base landed somewhere silly (inside a wall, in water, on a slope).
+4. (30 s) Look at the menu: sides list shows both armies with vehicles, supply, regions; the problem list is either empty or
    each line has a button. If you see "HL2 RPG fallback" or "navigation grid" that is information, not a fault.
    Press any fix button once. **Expect:** a chat message in green or red, and the line disappears or changes.
-5. (30 s) Close the menu. **Expect on screen:** scoreboard top left with two rows and a row of zone squares, zone markers
-   with letters and distance, small squares over vehicles with a label like "MBT - Capturing Bravo", kill lines top right
+5. (30 s) Close the menu. **Expect on screen:** scoreboard top left with two rows and a row of region squares, region markers
+   with their names ("C2") and distance, small squares over vehicles with a label like "MBT - Capturing Bravo", kill lines top right
    when something dies. **Report:** anything overlapping, unreadable, or flickering.
 6. (60 s) Shoot an enemy vehicle until its side turns on you. **Expect:** no warning on screen (with Faction intel on,
    the enemy countdown top right). Its units come after you. Hold C, open **PB Command**, press **Fight for the

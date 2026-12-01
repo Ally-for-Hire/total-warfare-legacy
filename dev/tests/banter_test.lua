@@ -16,7 +16,7 @@ return function(check, root)
 			if b.Fill(l, "A", "B", "Z"):find("{", 1, true) then filled = false end
 		end
 	end
-	check(kinds == 9 and filled, "banter: all 9 intents have lines, every placeholder fills and every line names the zone")
+	check(kinds == 9 and filled, "banter: all 9 intents have lines, every placeholder fills and every line names the place")
 
 	local same = b.Pick(b.LINES, "took", nil, function() return 1 end)
 	check(b.Pick(b.LINES, "took", same, function() return 1 end) ~= same, "banter: a speaker never repeats the same line back to back")
@@ -40,13 +40,13 @@ return function(check, root)
 	old:Tell("took", { Name = "C" }) -- a general made before banter existed: no Intent field, no error
 	check(true, "banter: an older general without an intent callback stays silent")
 
-	-- A forward rearm (sv_resupply.lua R.Rearmed) is a true signal too: that zone now feeds the speaker's army.
+	-- A forward rearm (sv_resupply.lua R.Rearmed) is a true signal too: that region now feeds the speaker's army.
 	if not PB.Resupply then dofile(root .. "lua/pb/sv_resupply.lua") end
 	local savedIntent, heard = b.Intent, nil
 	b.Intent = function(base, kind, zone) heard = kind .. ":" .. tostring(zone) end
 	local base = { IsValid = function() return true end }
-	PB.Resupply.Rearmed({ Base = base }, { IsValid = function() return true end, GetZoneName = function() return "Echo" end })
-	check(heard == "rearm:Echo", "banter: a unit rearmed at a held zone says so, naming the zone")
+	PB.Resupply.Rearmed({ Base = base }, { IsValid = function() return true end, GetName = function() return "E5" end })
+	check(heard == "rearm:E5", "banter: a unit rearmed at a held region says so, naming the region")
 	heard = nil
 	PB.Resupply.Rearmed({ Base = base }, nil)
 	check(heard == nil, "banter: a rearm at home is routine and says nothing")

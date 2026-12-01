@@ -1,4 +1,4 @@
--- Per-map persistence. Bases flagged Persistent and all manual zones are written to
+-- Per-map persistence. Bases flagged Persistent are written to
 -- data/pb_bases/maps/<map>.json and restored on map load and after admin map cleanups.
 -- Works on its own (no perma-prop addon needed). Bases also carry their config in NetworkVars and
 -- a duplicator modifier, so sandbox "Make Persistent", AdvDupe2 and DT-restoring perma-prop tools
@@ -14,13 +14,13 @@ local function TVec(pos) return Vector(pos.x or 0, pos.y or 0, pos.z or 0) end
 
 -- Save files are untrusted input (hand edits, other tools, a crash mid-write). Persist.Clean keeps only well-formed records:
 -- finite positions inside the largest Source world, finite yaw, a config table (ApplyConfig clamps its fields), string
--- ids and names of bounded length, bounded counts. Anything else is dropped, never passed to the engine. Pure (tested).
-local WORLD, MAX_BASES, MAX_ZONES = 65536, 32, 64
+-- ids of bounded length, bounded counts. Older files' Zones list (capture zones, gone) is ignored. Anything else is dropped, never passed to the engine. Pure (tested).
+local WORLD, MAX_BASES = 65536, 32
 local function Num(x) return type(x) == "number" and x == x and x > -math.huge and x < math.huge end
 local function Pos(vec) return type(vec) == "table" and Num(vec.x) and Num(vec.y) and Num(vec.z) and math.abs(vec.x) < WORLD and math.abs(vec.y) < WORLD and math.abs(vec.z) < WORLD end
 function Persist.Clean(data)
 	if type(data) ~= "table" then return nil end
-	local out = { Bases = {}, Zones = {} }
+	local out = { Bases = {} }
 	for _, rec in ipairs(type(data.Bases) == "table" and data.Bases or {}) do
 		if #out.Bases >= MAX_BASES then break end
 		if type(rec) == "table" and Pos(rec.Pos) and (rec.Yaw == nil or Num(rec.Yaw)) and (rec.Cfg == nil or type(rec.Cfg) == "table") then
@@ -28,14 +28,6 @@ function Persist.Clean(data)
 			if cfg.ID ~= nil and not (type(cfg.ID) == "string" and #cfg.ID <= 40) then cfg.ID = nil end
 			if cfg.Color ~= nil and type(cfg.Color) ~= "table" then cfg.Color = nil end
 			out.Bases[#out.Bases + 1] = { Pos = rec.Pos, Yaw = rec.Yaw or 0, Cfg = cfg }
-		end
-	end
-	local named = {} -- a zone named twice in the file is restored once (the first)
-	for _, rec in ipairs(type(data.Zones) == "table" and data.Zones or {}) do
-		if #out.Zones >= MAX_ZONES then break end
-		if type(rec) == "table" and Pos(rec.Pos) and type(rec.Name) == "string" and #rec.Name <= 32 and not named[rec.Name] and (rec.Radius == nil or Num(rec.Radius)) then
-			named[rec.Name] = true
-			out.Zones[#out.Zones + 1] = { Pos = rec.Pos, Name = rec.Name, Radius = rec.Radius and math.Clamp(rec.Radius, 150, 4000) or nil }
 		end
 	end
 	return out
@@ -56,17 +48,12 @@ end
 function Persist.Save()
 	if Persist.Loading then return false end
 	if not Persist.Loaded then Persist.SaveWanted = true return false end
-	local data = { Version = 1, Bases = {}, Zones = {} }
+	local data = { Version = 1, Bases = {} }
 	for _, base in ipairs(PB.ActiveBases()) do
 		if base:GetPersistent() then
 			local cfg = base:GetConfig()
 			cfg.Color = VecT(cfg.Color)
 			data.Bases[#data.Bases + 1] = { Pos = VecT(base:GetPos()), Yaw = base:GetAngles().y, Cfg = cfg }
-		end
-	end
-	for _, zone in ipairs(PB.Zones.All()) do
-		if zone:GetManual() then
-			data.Zones[#data.Zones + 1] = { Pos = VecT(zone:GetPos()), Name = zone:GetZoneName(), Radius = zone:GetRadius() }
 		end
 	end
 	file.CreateDir("pb_bases/maps")
@@ -79,7 +66,6 @@ function Persist.SaveSoon()
 end
 
 hook.Add("PB_BaseChanged", "PB_Persist", function() Persist.SaveSoon() end)
-hook.Add("PB_ZonesChanged", "PB_Persist", function() Persist.SaveSoon() end)
 hook.Add("ShutDown", "PB_Persist", function() timer.Remove("PB_PersistSave") Persist.Save() end)
 
 -- After the first read (file or not) saving is allowed, and a save deferred until now is written.
@@ -112,16 +98,8 @@ function Persist.Load()
 		end
 	end
 
-	local existing = {}
-	for _, zone in ipairs(PB.Zones.All()) do existing[zone:GetZoneName()] = zone end
-	for _, rec in ipairs(data.Zones) do
-		if not (existing[rec.Name] and existing[rec.Name]:GetManual()) then
-			local ok, err = pcall(PB.Zones.Create, TVec(rec.Pos), rec.Name, rec.Radius, true)
-			if not ok then print("[PB] a saved zone could not be restored: " .. tostring(err)) end
-		end
-	end
 	Persist.Loading = false
-	print(string.format("[PB] Restored %d bases and %d zones for %s", #(data.Bases or {}), #(data.Zones or {}), game.GetMap()))
+	print(string.format("[PB] Restored %d bases for %s", #(data.Bases or {}), game.GetMap()))
 	LoadDone()
 end
 
@@ -131,15 +109,11 @@ hook.Add("InitPostEntity", "PB_PersistLoad", function() timer.Simple(3, Persist.
 -- saving would stay deferred. A Lua reload keeps PB.Persist, so Persist.Loaded is already set and nothing is read twice.
 if Persist.Loaded == nil and CurTime() > 5 then timer.Simple(0, Persist.Load) end
 hook.Add("PostCleanupMap", "PB_PersistLoad", function()
-	-- Live units were wiped with the map; drop their brains and restore persistent bases/zones.
+	-- Live units were wiped with the map; drop their brains and restore persistent bases.
 	for i = #PB.Units.List, 1, -1 do PB.Units.List[i]:Shutdown() end
 	PB.Vehicles.Queue = {}
 	timer.Simple(1, function()
 		Persist.Load()
-		timer.Simple(2, function()
-			for _, zone in ipairs(PB.Zones.All()) do if not zone:GetManual() then return end end
-			if PB.Nav.Ready then PB.Zones.AutoGenerate() end
-		end)
 	end)
 end)
 

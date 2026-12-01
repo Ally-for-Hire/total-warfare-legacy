@@ -19,6 +19,23 @@
   leave strong points (two vehicles or six soldiers around) alone. Anti-tank squads lie in wait on the frontier where
   enemy ground touches theirs. One rifle squad in three still joins the general's push, and the general's reserve now
   covers the frontier instead of waiting by the base.
+- **Regions and assaults:** the generals now fight over regions (blocks of 3 x 3 sectors, named by grid square such as
+  C2) instead of capture zones. A side holds a region when it holds over half of its worth. Vehicles and squads sent to
+  a region sweep it sector by sector, so cheap vehicles probe and raid along the frontier while the main body gathers
+  behind its own ground. Now and then a general has massed enough to beat what it knows of the enemy in one region and
+  has the supply to replace its expected losses: it launches an assault, announced to everyone. While the assault
+  lasts that region is worth twice as much to every general (attackers commit, defenders rally) and a supply cache
+  lands in it. This replaces the hot zone (`pb_hot_zone` is gone); `pb_supply_drop` now sets the cache of each assault.
+- **Fortified frontier:** soldiers dig concrete cover and lay mines in their side's frontier sectors instead of in
+  zones: up to six sectors per side, the most valuable and exposed first, facing the ground the side does not hold.
+  Nobody digs in where the enemy stands.
+- **Capture zones are gone.** The territory is the whole objective now: no zone entities, auto zones or zone editing.
+  The war map draws the territory under a region grid lettered like the region names, marks each region's heart with
+  its holder's colour, the strongest challenger's share as a ring and an Assault tag; click a region to push for it or
+  leave it alone. The HUD shows the regions near you (up to eight) and any region under assault. Scores count regions
+  held. Removed settings: `pb_zone_count`, `pb_zone_radius`, `pb_capture_time`. Older save files' zones are ignored.
+  Hooks for other addons: `PB_RegionTaken(region, base)` and `PB_RegionLost(region, oldBase)` replace
+  `PB_ZoneCaptured` and `PB_ZoneLost`.
 - The war uses the whole map. At map start a navmesh or AI-node graph that spans under 15% of the map (one that only
   covers a spawn room) is skipped for PB's own grid, which now covers the whole world and looks for open ground from
   the top down, skipping the 3D skybox: "Start battle", zones and soldiers no longer end up in a room under the map

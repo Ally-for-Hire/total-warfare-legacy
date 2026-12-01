@@ -33,8 +33,7 @@ function Cmd.Replan(base)
 end
 
 local function ReplanAll() for _, base in ipairs(PB.ActiveBases()) do Cmd.Replan(base) end end
-hook.Add("PB_ZoneCaptured", "PB_Cmd", ReplanAll)
-hook.Add("PB_ZoneLost", "PB_Cmd", ReplanAll)
+hook.Add("PB_RegionTaken", "PB_Cmd", ReplanAll) -- sv_regions.lua
 hook.Add("PB_UnitDied", "PB_Cmd", function(unit) Cmd.Replan(unit.Base) end)
 hook.Add("PB_UnitReady", "PB_Cmd", function(unit) Cmd.Replan(unit.Base) end)
 
@@ -233,6 +232,7 @@ local function Strategize(base, state, mine)
 		if unit and unit.Alive and PB.Units.Commandable(unit) then unit:SetOrder({ Type = order.Type, Zone = order.Zone and order.Zone.Ent or nil, Pos = Vector(order.X, order.Y, order.Z), Task = order.Task }) end
 	end
 	if genResult.Strike and PB.Strike then PB.Strike.Decide(base, genResult.Strike, CurTime()) end -- off-map fire on a launched assault
+	if PB.Assault then PB.Assault.Note(base, genResult.Assault and genResult.Assault.Ent or nil, CurTime()) end -- announced, valued by all
 	-- A hunt objective on a player contact is "hp<UserID>" (sv_intel keys players "p<UserID>"): tell the HUD who is hunted.
 	local main = g.Main
 	local huntId = main and main.Target and tostring(main.Target):match("^hp(%d+)$")

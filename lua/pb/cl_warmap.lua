@@ -1,6 +1,7 @@
--- War map (client): the whole war from above, as PB Command's Battlefield area. Bases, capture zones (owner, capture
--- progress, contested, hot), every unit with its faction, health and tactic, players, and engagement lines between
--- units in a firefight. Click a zone to select it (the area's cards act on the selection); scroll to zoom, drag to pan,
+-- War map (client): the whole war from above, as PB Command's Battlefield area. Territory (each cell tinted by its
+-- holder) under the region grid, regions (cl_territory.lua: owner, the strongest challenger's share, assault), bases,
+-- every unit with its faction, health and tactic, players, and engagement lines between units in a firefight. Click a
+-- region to select it (the area's cards act on the selection); scroll to zoom, drag to pan,
 -- double-click to fit the war again. Bind a key: bind m "pb_menu battlefield".
 --
 -- Cost rules: the overhead picture is one orthographic render into a render target, made when the map first shows,
@@ -63,18 +64,6 @@ if net and net.Receive then
 	end)
 end
 
--- Territory (sv_sectors.lua): the cells, each one's worth and the entity index of its holder (0: nobody), as last sent.
-WM.Sec = WM.Sec or { N = 0, Size = 0, X0 = 0, Y0 = 0, Gx = {}, Gy = {}, Val = {}, Owner = {} }
-if net and net.Receive then
-	net.Receive(PB.Net.Sectors, function()
-		local sec = WM.Sec
-		sec.N = net.ReadUInt(12)
-		sec.Size, sec.X0, sec.Y0 = net.ReadFloat(), net.ReadFloat(), net.ReadFloat()
-		sec.Val = sec.Val or {}
-		for i = 1, sec.N do sec.Gx[i], sec.Gy[i], sec.Val[i], sec.Owner[i] = net.ReadUInt(6), net.ReadUInt(6), net.ReadUInt(4) / 2, net.ReadUInt(13) end
-	end)
-end
-
 --- Engagement pairs: each engaged unit to its nearest unit of another side within RANGE. Fills ea/eb (unit indices) and
 --- returns the count. Inputs are the HUD's received arrays (x, y, side, engaged), n units.
 function WM.Engagements(x, y, side, eng, n, range, ea, eb)
@@ -114,8 +103,7 @@ local CACHE_DT, FIT_DT = 0.5, 5
 local PAD, MIN_HALF, MAX_HALF = 0.25, 1500, 40000
 local ENGAGE_RANGE = 6000
 local HOVER_PX = 12
-local GRID = 8
-local GRID_LETTERS = { "A", "B", "C", "D", "E", "F", "G", "H" }
+local GRID_MAX = 60 -- more region lines than this across the view (zoomed far out) are not drawn
 
 local Rt = GetRenderTarget("pb_warmap_rt", PIC_SIZE, PIC_SIZE)
 local PicMat = CreateMaterial("pb_warmap_pic", "UnlitGeneric", { ["$basetexture"] = Rt:GetName(), ["$vertexcolor"] = 1, ["$vertexalpha"] = 1 })
@@ -151,8 +139,8 @@ local PANEL = {}
 function PANEL:Init()
 	self.Cx, self.Cy, self.Half = 0, 0, 4000
 	self.Manual = false
-	self.Zx, self.Zy, self.Zr, self.Zname, self.Zcol, self.Zcap, self.Zprog, self.Zhot, self.Zcont, self.Zent =
-		{}, {}, {}, {}, {}, {}, {}, {}, {}, {}
+	self.Zx, self.Zy, self.Zz, self.Zr, self.Zname, self.Zcol, self.Zcap, self.Zprog, self.Zhot, self.Zcont, self.Zent =
+		{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
 	self.Nz = 0
 	self.Bx, self.By, self.Bname, self.Bcol = {}, {}, {}, {}
 	self.Nb = 0
@@ -170,35 +158,31 @@ end
 
 function PANEL:OnRemove() if self.WasShown then self.WasShown = false SetShown(-1) end end
 
---- Select a zone by entity index (nil clears); the view centres on it when it is off the map.
+--- Select a region by Id (nil clears); the view centres on it when it is off the map.
 function PANEL:Select(idx)
 	self.Sel = idx
 	if self.OnSelect then self:OnSelect(idx) end
-	local ent = idx and Entity(idx)
-	if IsValid(ent) then
-		local pos = ent:GetPos()
-		if math.abs(pos.x - self.Cx) > self.Half or math.abs(pos.y - self.Cy) > self.Half then
-			self.Cx, self.Cy, self.Manual, self.Dirty = pos.x, pos.y, true, RealTime()
+	local region = idx and PB.Territory.Regions[idx]
+	if region then
+		if math.abs(region.X - self.Cx) > self.Half or math.abs(region.Y - self.Cy) > self.Half then
+			self.Cx, self.Cy, self.Manual, self.Dirty = region.X, region.Y, true, RealTime()
 		end
 	end
 end
 
--- Caches (CACHE_DT): zones, bases, side colours, engagement lines, and the framing of everything that matters.
+-- Caches (CACHE_DT): regions, bases, side colours, engagement lines, and the framing of everything that matters.
+-- A region's ring shows its strongest challenger's share of it (half fills the ring: that side takes it).
 function PANEL:Refresh(now)
-	local zoneCount = 0
-	for zone in pairs(PB.ClientZones or {}) do
-		if IsValid(zone) then
-			zoneCount = zoneCount + 1
-			local pos = zone:GetPos()
-			self.Zx[zoneCount], self.Zy[zoneCount], self.Zr[zoneCount] = pos.x, pos.y, zone:GetRadius()
-			self.Zname[zoneCount], self.Zent[zoneCount] = zone:GetZoneName(), zone:EntIndex()
-			local owner, cap = zone:GetOwnerBase(), zone:GetCapBase()
-			self.Zcol[zoneCount] = IsValid(owner) and PB.HudFactionColor(owner) or C.Dim
-			self.Zcap[zoneCount] = IsValid(cap) and PB.HudFactionColor(cap) or nil
-			self.Zprog[zoneCount], self.Zhot[zoneCount], self.Zcont[zoneCount] = zone:GetProgress(), zone:GetHot(), zone:GetContested()
-		end
+	local territory = PB.Territory
+	local assault, radius = territory.AssaultName(), territory.Sec.Size
+	for i, region in ipairs(territory.Regions) do
+		self.Zx[i], self.Zy[i], self.Zz[i], self.Zr[i], self.Zname[i], self.Zent[i] = region.X, region.Y, region.Z, radius, region.Name, region.Id
+		local owner, lead = Entity(region.Owner), Entity(region.Lead)
+		self.Zcol[i] = IsValid(owner) and PB.HudFactionColor(owner) or C.Dim
+		self.Zcap[i] = IsValid(lead) and PB.HudFactionColor(lead) or nil
+		self.Zprog[i], self.Zhot[i], self.Zcont[i] = math.min(region.LeadShare * 2, 1), region.Name == assault, region.Owner ~= 0 and region.Lead ~= 0
 	end
-	self.Nz = zoneCount
+	self.Nz = #territory.Regions
 	local baseCount = 0
 	self.SecCol = self.SecCol or {}
 	for _, base in ipairs(ents.FindByClass("pb_base")) do
@@ -238,7 +222,7 @@ function PANEL:RenderPic(now)
 	local ground = 0
 	local lp = LocalPlayer()
 	if IsValid(lp) then ground = lp:GetPos().z end
-	if self.Nz > 0 then ground = 0 for i = 1, self.Nz do ground = ground + Entity(self.Zent[i]):GetPos().z end ground = ground / self.Nz end
+	if self.Nz > 0 then ground = 0 for i = 1, self.Nz do ground = ground + self.Zz[i] end ground = ground / self.Nz end
 	local trace = util.TraceLine({ start = Vector(cx, cy, ground + 100), endpos = Vector(cx, cy, ground + 32768), mask = MASK_SOLID_BRUSHONLY })
 	local top = trace.Hit and trace.HitPos.z - 8 or ground + 8000
 	Rendering = true
@@ -395,22 +379,27 @@ function PANEL:Paint(w, h)
 		UI.Carbon(w, h)
 	end
 
-	-- Grid: GRID x GRID squares over the view, lettered across and numbered down.
-	surface.SetDrawColor(C.Line.r, C.Line.g, C.Line.b, 90)
-	for i = 1, GRID - 1 do
-		local lineOffset = math.floor(size * i / GRID)
-		surface.DrawLine(ox + lineOffset, oy, ox + lineOffset, oy + size)
-		surface.DrawLine(ox, oy + lineOffset, ox + size, oy + lineOffset)
-	end
-	for i = 1, GRID do
-		local labelPos = size * (i - 0.5) / GRID
-		UI.Text(GRID_LETTERS[i], "PBUI.Caps", ox + labelPos, oy + 4, C.Faint, TEXT_ALIGN_CENTER)
-		UI.Text(tostring(i), "PBUI.Caps", ox + 6, oy + labelPos, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
+	-- Region grid: the lines between regions, lettered across and numbered by row, as the regions are named.
+	local sec, secCol = PB.Territory.Sec, self.SecCol
+	local step = PB.Territory.BLOCK * sec.Size
+	if sec.N > 0 and step > 0 and half * 2 / step < GRID_MAX then
+		surface.SetDrawColor(C.Line.r, C.Line.g, C.Line.b, 90)
+		for col = math.floor((cx - half - sec.X0) / step), math.floor((cx + half - sec.X0) / step) do
+			local x = WM.ToView(cx, cy, half, size, sec.X0 + col * step, cy)
+			if x > 0 then surface.DrawLine(ox + x, oy, ox + x, oy + size) end
+			local mid = WM.ToView(cx, cy, half, size, sec.X0 + (col + 0.5) * step, cy)
+			if col >= 0 and mid > 0 and mid < size then UI.Text(col < 26 and string.char(65 + col) or "Z" .. col, "PBUI.Caps", ox + mid, oy + 4, C.Faint, TEXT_ALIGN_CENTER) end
+		end
+		for row = math.floor((cy - half - sec.Y0) / step), math.floor((cy + half - sec.Y0) / step) do
+			local _, y = WM.ToView(cx, cy, half, size, cx, sec.Y0 + row * step)
+			if y < size then surface.DrawLine(ox, oy + y, ox + size, oy + y) end
+			local _, mid = WM.ToView(cx, cy, half, size, cx, sec.Y0 + (row + 0.5) * step)
+			if row >= 0 and mid > 0 and mid < size then UI.Text(tostring(row + 1), "PBUI.Caps", ox + 6, oy + mid, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER) end
+		end
 	end
 
 	-- Territory: each held cell tinted its holder's colour, stronger the more it is worth; unheld cells worth more
 	-- than plain ground show faintly.
-	local sec, secCol = WM.Sec, self.SecCol
 	if secCol then
 		for i = 1, sec.N do
 			local col, extra = secCol[sec.Owner[i]], (sec.Val and sec.Val[i] or 1) - 1
@@ -492,7 +481,8 @@ function PANEL:Paint(w, h)
 		end
 	end
 
-	-- Zones: owner-tinted disc, capture progress ring in the capturer's colour, contested pulse, hot tag, name.
+	-- Regions: owner-tinted disc at the heart, the challenger's share as a ring in its colour, a pulse while another side
+	-- holds part of a held region, the assault tag, name.
 	for i = 1, self.Nz do
 		local x, y = WM.ToView(cx, cy, half, size, self.Zx[i], self.Zy[i])
 		x, y = ox + x, oy + y
@@ -506,7 +496,7 @@ function PANEL:Paint(w, h)
 		if cap and prog > 0 and prog < 1 then Ring(x, y, radius + 3, 32, -math.pi / 2, -math.pi / 2 + prog * math.pi * 2, cap.r, cap.g, cap.b, 255) end
 		if self.Zent[i] == self.Sel then UI.Brackets(x - radius - 6, y - radius - 6, radius * 2 + 12, radius * 2 + 12, 6, C.Accent) end
 		UI.Text(UI.Upper(self.Zname[i]), "PBUI.Caps", x, y + radius + 4, C.Bright, TEXT_ALIGN_CENTER)
-		if self.Zhot[i] then UI.Text(UI.Upper(LT("Hot")), "PBUI.Caps", x, y - radius - 16, C.Warn, TEXT_ALIGN_CENTER) end
+		if self.Zhot[i] then UI.Text(UI.Upper(LT("Assault")), "PBUI.Caps", x, y - radius - 16, C.Warn, TEXT_ALIGN_CENTER) end
 	end
 
 	-- Bases.
@@ -602,7 +592,7 @@ function PANEL:Paint(w, h)
 			UI.Text(sub, "PBUI.Caps", bx + 10, by + 27, C.Dim)
 		end
 	end
-	UI.Text(UI.Upper(LT("Scroll to zoom - drag to pan - double-click to fit - click a zone")), "PBUI.Caps", ox + 8, oy + size - 8, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+	UI.Text(UI.Upper(LT("Scroll to zoom - drag to pan - double-click to fit - click a region")), "PBUI.Caps", ox + 8, oy + size - 8, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 	return true
 end
 

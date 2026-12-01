@@ -75,7 +75,7 @@ function War.Start(ply, args, fromPending)
 		return Say(ply, err, true)
 	end
 
-	if PB.Campaign and not add then PB.Campaign.TerritoryDue = true end -- returning sides get their ground back once zones exist
+	if PB.Campaign and not add then PB.Campaign.TerritoryDue = true end -- returning sides get their ground back once the cells are laid
 	local all = PB.ActiveBases()
 	if battle then
 		BeginBattle(ply)
@@ -108,7 +108,7 @@ timer.Create("PB_WarPending", 3, 0, function()
 	end
 end)
 
---- Ends the war: removes the bases it placed (War.Tag) with their units, and the auto zones. Hand-placed bases stay;
+--- Ends the war: removes the bases it placed (War.Tag) with their units (their ground goes back to nobody). Hand-placed bases stay;
 --- All removes every base.
 function War.End(ply, all)
 	local n, kept = 0, 0
@@ -117,8 +117,6 @@ function War.End(ply, all)
 	for _, base in ipairs(PB.ActiveBases()) do
 		if all or (base.GetWarMade and base:GetWarMade()) then base:Remove() n = n + 1 else kept = kept + 1 end
 	end
-	PB.Zones.ClearAuto()
-	if hook and hook.Run then hook.Run("PB_ZonesChanged") end
 	local text = n > 0 and ("War ended: " .. n .. " bases and all their units were removed.") or "There was no war to end."
 	if kept > 0 then text = text .. " " .. kept .. " hand-placed base(s) kept (pb_war_end all removes every base)." end
 	Say(ply, text, n == 0)
@@ -134,13 +132,13 @@ concommand.Add("pb_war_end", function(ply, _, args)
 	local all = args[1] == "all"
 	if not PB.Allowed(ply, all and "debug" or "destructive") then return end
 	War.End(ply, all)
-end, nil, "End the current war: the bases it placed, their units and the auto zones are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base.")
+end, nil, "End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base.")
 
---- The side that needs a hand most: fewest vehicles, then least supply.
+--- The side that needs a hand most: fewest vehicles, then least supply and ground.
 function War.WeakestBase()
 	local best, bestScore
 	for _, base in ipairs(PB.ActiveBases()) do
-		local score = base:GetUnitCount() * 100 + base:GetPoints() / 10 + base:GetZonesHeld() * 50
+		local score = base:GetUnitCount() * 100 + base:GetPoints() / 10 + (PB.Sectors and PB.Sectors.Share(base) or 0) * 300
 		if not best or score < bestScore then best, bestScore = base, score end
 	end
 	return best
@@ -164,49 +162,18 @@ local function Comeback(base, pbState, lead)
 	end
 end
 
--- A zone spawned before the Hot network var existed (hot reload) has no SetHot.
-local function MarkHot(z, on) if IsValid(z) and z.SetHot then z:SetHot(on) end end
-
---- Names the next hot zone (NC.PickHot: not the last, not a base's home zone) for Last s and announces it.
-local function NewHot(now, last, bases)
-	local zones, pts, homes, prev = PB.Zones.All(), {}, {}, nil
-	for i, z in ipairs(zones) do
-		local pos = z:GetPos()
-		pts[i] = { x = pos.x, y = pos.y }
-		if z == War.Hot then prev = i end
-	end
-	for i, base in ipairs(bases) do local pos = base:GetPos() homes[i] = { x = pos.x, y = pos.y } end
-	local i = NC.PickHot(pts, homes, prev, math.random)
-	MarkHot(War.Hot, false)
-	War.Hot, War.HotUntil = i and zones[i] or nil, now + last
-	MarkHot(War.Hot, true)
-	hook.Run("PB_HotZone", War.Hot)
-	if War.Hot then
-		local name = War.Hot.GetZoneName and War.Hot:GetZoneName() or "A zone"
-		print(string.format("[PB] hot zone: %s for %d s", name, last))
-		if PB.Notify then PB.Notify(name .. " is the hot zone: whoever holds it may field one more vehicle.", Color(255, 150, 60)) end
-	end
-end
-
 timer.Create("PB_WarDirector", 30, 0, function()
 	if not PB.CV.Enabled:GetBool() then return end
 	local now = CurTime()
 	local bases = PB.ActiveBases()
-	local hotFor = PB.CV.HotZone and PB.CV.HotZone:GetFloat() or 0
-	if #bases < 2 or hotFor <= 0 then
-		MarkHot(War.Hot, false)
-		if War.Hot then hook.Run("PB_HotZone", nil) end
-		War.Hot = nil
-	elseif not IsValid(War.Hot) or now >= (War.HotUntil or 0) then NewHot(now, hotFor, bases) end
 	if #bases < 2 then
 		for _, base in ipairs(bases) do if base.PBState then base.PBState.Comeback, base.PBState.ComebackState = 1, nil end end
 		return
 	end
-	local zoneTotal = #PB.Zones.All()
 	local sectors = PB.Sectors
 	for _, base in ipairs(bases) do
-		-- Territory (sv_sectors.lua): its share of the cells any side holds; zones until there are cells.
-		local held, total = base:GetZonesHeld(), zoneTotal
+		-- Territory (sv_sectors.lua): its share of the worth any side holds.
+		local held, total = 0, 0
 		if sectors and sectors.Total > 0 then held, total = sectors.Held(base), sectors.HeldAll() end
 		local pbState = base.PBState
 		if pbState and base:GetBaseActive() and pbState.Stats then
@@ -270,3 +237,4 @@ timer.Create("PB_WarTips", War.TIP_EVERY, 0, function() if PB.CV.Enabled:GetBool
 if not War.Place and include then include("pb/sv_war_place.lua") end -- hot reload: placement and the problem list load with the war
 if not War.RunFix and include then include("pb/sv_problems.lua") end
 if not PB.Sectors and include then include("pb/sv_sectors.lua") end -- hot reload: the territory the war's lead reads
+if not PB.Regions and include then include("pb/sv_regions.lua") end -- hot reload: the places the generals fight over

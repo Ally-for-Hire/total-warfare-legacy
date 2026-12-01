@@ -87,24 +87,25 @@ function Escort.Ride(s, ply)
 	end
 end
 
---- Marks the zone nearest Ply's crosshair (or Zone) for Ply's side (Intel.Ping): Kind "push" (default) makes its
+--- Marks the region under Ply's crosshair (or Zone, a region) for Ply's side (Intel.Ping): Kind "push" (default) makes its
 --- general value it more for a while, "ignore" writes it off.
 local PING_REACH2 = 3000 * 3000
 function Escort.Ping(ply, zone, kind)
 	if not (IsValid(ply) and ply:IsPlayer()) then return false, "Players only." end
 	local mine = PB.PlayerBase and PB.PlayerBase(ply)
 	if not IsValid(mine) then return false, "Join a side first (hold C, PB Command), then ping an objective." end
-	-- A zone named outright (the war map's click) needs no aim.
+	-- A region named outright (the war map's click) needs no aim.
 	local ignoreValue = kind == "ignore" and PB.Intel.IGNORE_VALUE or nil
-	if IsValid(zone) and zone.PB_IsZone then PB.Intel.Ping(mine, zone, CurTime(), ignoreValue) return true, zone end
+	if zone and getmetatable(zone) == PB.Regions.Meta and zone:IsValid() then PB.Intel.Ping(mine, zone, CurTime(), ignoreValue) return true, zone end
 	local tr = ply:GetEyeTrace()
 	local at = tr and tr.Hit and tr.HitPos or ply:GetPos()
-	local best, bestDistSqr = nil, PING_REACH2
-	for _, candidate in ipairs(PB.Zones and PB.Zones.All() or {}) do
+	local best, bestDistSqr = PB.Regions.At(at.x, at.y), PING_REACH2
+	if best then bestDistSqr = 0 end
+	for _, candidate in ipairs(best and {} or PB.Regions.All()) do
 		local distSqr = candidate:GetPos():DistToSqr(at)
 		if distSqr < bestDistSqr then best, bestDistSqr = candidate, distSqr end
 	end
-	if not best then return false, "Aim at (or near) a capture zone to ping it." end
+	if not best then return false, "Aim at a region of the map to ping it." end
 	PB.Intel.Ping(mine, best, CurTime(), ignoreValue)
 	return true, best
 end
@@ -293,14 +294,14 @@ if concommand then
 	concommand.Add("pb_ping", function(ply, _, args)
 		local idx = tonumber(args and args[1])
 		local ignore = args and args[2] == "ignore"
-		local ok, r = Escort.Ping(ply, idx and Entity(idx) or nil, ignore and "ignore" or nil)
+		local ok, r = Escort.Ping(ply, idx and PB.Regions.List[idx] or nil, ignore and "ignore" or nil)
 		if PB.NotifyPlayer then
-			local name = ok and (r.GetZoneName and r:GetZoneName() or "that zone")
+			local name = ok and (r.GetName and r:GetName() or "that region")
 			PB.NotifyPlayer(ply, ok and (ignore and ("Your side will leave " .. name .. " alone for 2 minutes.")
 				or ("Your side will push for " .. name .. " for 2 minutes, when it can win it.")) or r,
 				ok and Color(130, 230, 140) or nil)
 		end
-	end, nil, "Mark the capture zone you are aiming at (or zone index [push|ignore]) for your side for 2 minutes.")
+	end, nil, "Mark the region you are aiming at (or region number [push|ignore]) for your side for 2 minutes.")
 	concommand.Add("pb_request_armor", function(ply)
 		local ok, r = Escort.Wing(ply)
 		if PB.NotifyPlayer then

@@ -56,7 +56,7 @@ function ENT:Draw()
 	local now = CurTime()
 	if now >= (self.PB_LabelAt or 0) then
 		self.PB_LabelAt = now + 0.5
-		self.PB_Label = string.format("%d/%d vehicles  |  %d supply  |  %d zones", self:GetUnitCount(), self:GetMaxUnits(), self:GetPoints(), self:GetZonesHeld())
+		self.PB_Label = string.format("%d/%d vehicles  |  %d supply  |  %d regions", self:GetUnitCount(), self:GetMaxUnits(), self:GetPoints(), self:GetRegionsHeld())
 		self.PB_Name = self:GetFactionName()
 		self.PB_NameCol = self:GetColorObj()
 		self.PB_Depot = PB.L("base.depot", "SUPPLY DEPOT - park here to repair, rearm and refuel")

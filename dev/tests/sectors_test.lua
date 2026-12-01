@@ -13,7 +13,7 @@ return function(check, root)
 	check(sectors.At(-15000, -15000) == 1 and sectors.At(-20000, 0) == nil, "sectors: a point finds its cell; off the map, none")
 
 	local function MkBase(idx, pos)
-		return { Valid = true, GetBaseActive = function(b) return b.Valid end, GetPos = function() return pos end,
+		return { Valid = true, Alliance = 0, GetBaseActive = function(b) return b.Valid end, GetPos = function() return pos end,
 			SetNW2Int = function() end, EntIndex = function() return idx end }
 	end
 	local a, b = MkBase(1, Vector(-12500, -12500, 0)), MkBase(2, Vector(12500, 12500, 0))

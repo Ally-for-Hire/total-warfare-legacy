@@ -42,7 +42,7 @@ else
 	Step("escort", function() return PB.Escort.Request(ply) end)
 	Step("contract_offer", function() PB.Contract.NextAt = 0 return ply:GetNW2Vector("PB_Contract") end)
 	Step("drop", function()
-		local zone = PB.War.Hot or ents.FindByClass("pb_zone")[1]
+		local zone = PB.Regions and PB.Regions.All()[1]
 		if not IsValid(zone) then return false, "no zone" end
 		PB.Drop.Spawn(zone)
 		local count = 0

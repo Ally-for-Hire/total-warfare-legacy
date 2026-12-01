@@ -24,7 +24,6 @@ when it is out of date).
 | `pb_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/pb/sh_config.lua |
 | `pb_battle_mass` | 3 | 1 - 6 | An event battle (pb_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. | lua/pb/sh_config.lua |
 | `pb_bypass_player_check` | 1 | 0 - 1 | 1 = PB vehicles may fire without a seated player (ACF crew rules still apply). | lua/pb/sh_config.lua |
-| `pb_capture_time` | 25 | 3 - 600 | Seconds for one vehicle to fully capture a neutral zone. | lua/pb/sh_config.lua |
 | `pb_comeback` | 1 | 0 - 1 | How strongly a side that is well behind earns more (up to +75% income) and one far ahead pays upkeep for holding so much (down to -15%); 0 = off. | lua/pb/sh_config.lua |
 | `pb_compat_patches` | 1 | 0 - 1 | 1 = PB's compatibility patches over ACF and prop protection are active (README: What PB changes outside itself). 0 removes them within 15 s; PB's owner-less vehicles may then fail to spawn or take no damage. | lua/pb/sh_config.lua |
 | `pb_debug_draw` | 0 | 0 - 1 | Draw PB paths/targets with debugoverlay (listen/singleplayer). (pb_debug is the debug status command.) | lua/pb/sh_config.lua |
@@ -32,7 +31,6 @@ when it is out of date).
 | `pb_dev` | 0 |  | Load PB's developer tools (live test channel, profiling) at the next map load. | lua/autorun/pb_npc_bases.lua |
 | `pb_enabled` | 1 | 0 - 1 | Master switch for PB NPC bases (0 pauses all AI and production). | lua/pb/sh_config.lua |
 | `pb_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/pb/sh_config.lua |
-| `pb_hot_zone` | 300 | 0 - 1800 | Seconds each hot zone lasts: the war names one contested zone every side values twice, announced, then moves it on; 0 = off. | lua/pb/sh_config.lua |
 | `pb_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/pb/sh_config.lua |
 | `pb_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage PB infantry deal to each other. | lua/pb/sh_config.lua |
 | `pb_infantry_engine` | 1 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = PB's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/pb/sh_config.lua |
@@ -49,18 +47,16 @@ when it is out of date).
 | `pb_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/pb/sh_config.lua |
 | `pb_safe_zone_time` | 20 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/pb/sh_config.lua |
 | `pb_soldier_acf_damage` | 8 | 0 - 20 | Multiplier on ACF damage (rounds, blasts, fragments) dealt to PB infantry. | lua/pb/sh_config.lua |
-| `pb_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is never a capture zone and is a safe zone. | lua/pb/sh_config.lua |
+| `pb_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is its safe zone. | lua/pb/sh_config.lua |
 | `pb_spawn_interval` | 6 | 1 - 120 | Minimum seconds between any two vehicle pastes (spreads paste hitches). | lua/pb/sh_config.lua |
 | `pb_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/pb/sh_config.lua |
 | `pb_squad_size` | 4 | 1 - 8 | Soldiers per infantry squad. | lua/pb/sh_config.lua |
 | `pb_squads_per_base` | 3 | 0 - 8 | Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/pb/sh_config.lua |
-| `pb_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each new hot zone, for the first side to reach it uncontested; 0 = no drops. | lua/pb/sh_config.lua |
+| `pb_supply_drop` | 250 | 0 - 5000 | Supply in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/pb/sh_config.lua |
 | `pb_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/pb/sh_config.lua |
 | `pb_vnav` | 1 | 0 - 1 | 1 = vehicles route on PB's own vehicle lanes (built once per map, cached). | lua/pb/sh_config.lua |
 | `pb_war_rounds` | 1 | 0 - 1 | A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself. | lua/pb/sh_config.lua |
 | `pb_wreck_time` | 6 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/pb/sh_config.lua |
-| `pb_zone_count` | 3 | 0 - 26 | Auto-generated capture zones per map; a war whose bases stand more than 11000 u apart gets more, up to twice this. | lua/pb/sh_config.lua |
-| `pb_zone_radius` | 840 | 150 - 4000 | Default capture radius of a zone. | lua/pb/sh_config.lua |
 
 ## Client settings
 
@@ -125,7 +121,7 @@ when it is out of date).
 | `pb_menu` | Open PB Command (optional area: command, forces, garage, battlefield, tuning, systems). | lua/pb/cl_menu.lua |
 | `pb_mine` | Bury an anti-tank mine in the ground you aim at (costs your side supply). | lua/pb/sv_fort.lua |
 | `pb_nav_rebuild` | Rebuild PB's navigation for this map (slow; the result is cached). | lua/pb/sv_nav.lua |
-| `pb_ping` | Mark the capture zone you are aiming at (or zone index [push\|ignore]) for your side for 2 minutes. | lua/pb/sv_escort.lua |
+| `pb_ping` | Mark the region you are aiming at (or region number [push\|ignore]) for your side for 2 minutes. | lua/pb/sv_escort.lua |
 | `pb_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/pb/sv_escort.lua |
 | `pb_request_escort` | Call your side's best nearby infantry squad to escort you (again to dismiss). | lua/pb/sv_escort.lua |
 | `pb_satchel` | Plant a satchel charge on the enemy vehicle you are touching (costs your side supply). | lua/pb/sv_infantry_cover.lua |
@@ -134,7 +130,7 @@ when it is out of date).
 | `pb_strike` | pb_strike <he\|smoke> x y z: buy a strike there for your side. | lua/pb/sv_strike.lua |
 | `pb_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/pb/sv_vnav.lua |
 | `pb_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/pb/sv_vnav.lua |
-| `pb_war_end` | End the current war: the bases it placed, their units and the auto zones are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base. | lua/pb/sv_war.lua |
+| `pb_war_end` | End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'pb_war_end all' (host/superadmin) removes every base. | lua/pb/sv_war.lua |
 | `pb_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'pb_war_start battle' starts an event battle: pb_battle_mass times the armies, deployed at once. | lua/pb/sv_war.lua |
 
 ## Hooks PB fires
@@ -149,20 +145,22 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `PB_ATKill` | lua/pb/sv_infantry_targets.lua |
 | `PB_ATLaunched` | lua/pb/sv_infantry_missile.lua, lua/pb/sv_infantry_swep.lua |
 | `PB_ATOutcome` | lua/pb/sv_infantry_missile.lua |
+| `PB_AssaultEnded` | lua/pb/sv_assault.lua |
+| `PB_AssaultLaunched` | lua/pb/sv_assault.lua |
 | `PB_BaseChanged` | lua/entities/pb_base/init.lua |
 | `PB_BaseRemoved` | lua/entities/pb_base/init.lua |
-| `PB_HotZone` | lua/pb/sv_war.lua |
 | `PB_NPCKilled` | lua/entities/pb_soldier.lua, lua/pb/sv_factions.lua |
 | `PB_NavReady` | lua/pb/sv_nav.lua |
+| `PB_RegionLost` | lua/pb/sv_regions.lua |
+| `PB_RegionTaken` | lua/pb/sv_regions.lua |
+| `PB_SectorsBuilt` | lua/pb/sv_sectors.lua |
+| `PB_SectorsStepped` | lua/pb/sv_sectors.lua |
 | `PB_SquadComp` | lua/pb/sv_infantry.lua |
 | `PB_SquadSpawned` | lua/pb/sv_infantry.lua |
 | `PB_SquadWiped` | lua/pb/sv_infantry.lua |
 | `PB_UnitDied` | lua/pb/sv_unit.lua |
 | `PB_UnitReady` | lua/pb/sv_unit_spawn.lua |
 | `PB_UnitRecycled` | lua/pb/sv_unit.lua |
-| `PB_ZoneCaptured` | lua/pb/sv_zones.lua |
-| `PB_ZoneLost` | lua/pb/sv_zones.lua |
-| `PB_ZonesChanged` | lua/pb/sv_net.lua, lua/pb/sv_war.lua, lua/pb/sv_zones.lua |
 
 ## Modules
 
@@ -174,13 +172,13 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/entities/pb_base/` | PB base: a faction's spawn point and identity (name, colour, difficulty, income, exclusion radius); the commander (sv_commander.lua) runs its army. |
 | `lua/entities/pb_missile.lua` | PB guided missile body (sv_infantry_missile.lua): PB steers it (SetLocalVelocity each guidance step) and fuses it with its own sweep. |
 | `lua/entities/pb_soldier.lua` | PB soldier: a lightweight NextBot replacing HL2 engine NPCs for PB infantry (pb_infantry_engine 1, dev/docs/SOLDIER.md). |
-| `lua/entities/pb_zone/` | PB capture zone: a point the armies fight over (sv_zones.lua runs capture; auto zones are placed from the nav graph). |
 | `lua/gluatest/extensions/pb.lua` | Shared helpers for PB's GLuaTest suite (lua/tests/pb). |
 | `lua/pb/cl_ambience.lua` | Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). |
 | `lua/pb/cl_debug.lua` | PB debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (pb_debug_overlay <layers>). |
-| `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, zones, kills per army), zone ownership, unit markers (pointed-at card),... |
+| `lua/pb/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, regions, kills per army), region ownership, unit markers (pointed-at card),... |
 | `lua/pb/cl_menu.lua` | PB Command: the PB menu. |
 | `lua/pb/cl_style.lua` | PB style kit (client). |
+| `lua/pb/cl_territory.lua` | Territory on the client: the sector cells as last sent (sv_sectors.lua Publish, only on a change) and the regions the generals fight over, grouped... |
 | `lua/pb/cl_warmap.lua` | War map (client): the whole war from above, as PB Command's Battlefield area. |
 | `lua/pb/dev/cl_live.lua` | Live testing, client side (dev only: lua/pb/dev is never shipped; loaded when the file is present). |
 | `lua/pb/dev/cl_marks.lua` | Markings (FACTIONS.md F8): the client draws the hull numbers and insignia sh_marks.lua found, flat on the plates of every look entity... |
@@ -213,6 +211,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_acf_guards.lua` | Guards for known endless loops in outside addons. |
 | `lua/pb/sv_adapt.lua` | Adaptive choice: pick among options by what has actually worked, keep trying the others a little, and recover on its own when the best option... |
 | `lua/pb/sv_ambience.lua` | Distant war (dev/docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. |
+| `lua/pb/sv_assault.lua` | Assaults: the war's big moments. |
 | `lua/pb/sv_banter.lua` | General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and every line is a true signal of... |
 | `lua/pb/sv_brain.lua` | PB brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/pb/sv_campaign.lua` | Campaign: the war carries over map sessions. |
@@ -223,12 +222,12 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_debug.lua` | PB flight recorder (server). |
 | `lua/pb/sv_debug_cmd.lua` | PB debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
 | `lua/pb/sv_debug_overlay.lua` | PB debug overlays for superadmins: pb_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
-| `lua/pb/sv_drop.lua` | Supply drops: every new hot zone (sv_war.lua NewHot, hook PB_HotZone) gets a supply crate dropped into it under a smoke column. |
+| `lua/pb/sv_drop.lua` | Supply drops: every announced assault (sv_assault.lua, hook PB_AssaultLaunched) drops a supply crate into its region under a smoke column. |
 | `lua/pb/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/pb/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
 | `lua/pb/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
 | `lua/pb/sv_field.lua` | The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here; "trap": a vehicle that drove... |
-| `lua/pb/sv_fort.lua` | Fortifications: a side's held zones and its bases grow concrete cover. |
+| `lua/pb/sv_fort.lua` | Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. |
 | `lua/pb/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
 | `lua/pb/sv_general_think.lua` | The general's think, one method per phase (review P1-5; the general itself is sv_general.lua, dev/docs/GENERAL.md). |
 | `lua/pb/sv_governor.lua` | War size: how many vehicles, soldiers and squads a war fields, from the settings, the map's size (PB.MapScale, sv_netcheck.lua NC.WarScale) and an... |
@@ -258,6 +257,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_persist.lua` | Per-map persistence. |
 | `lua/pb/sv_problems.lua` | The war's problem list (review P1-5; the war flow is sv_war.lua): the facts it reads, the problems an admin sees with their fix buttons... |
 | `lua/pb/sv_quota.lua` | The vehicle cap rules (review P1-5): one place decides whether a base may field another vehicle. |
+| `lua/pb/sv_regions.lua` | Regions: the places a general fights over. |
 | `lua/pb/sv_resupply.lua` | Base supply crates: every PB base is a depot. |
 | `lua/pb/sv_route.lua` | One way to ask for a vehicle route. |
 | `lua/pb/sv_sectors.lua` | Sectors: the map as territory. |
@@ -276,9 +276,8 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/pb/sv_vehicles.lua` | Vehicle library. |
 | `lua/pb/sv_vnav.lua` | PB vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/pb/sv_war.lua` | The player-facing war flow: one-click "start a war" (the ground is sv_war_place.lua; names and colours), a war asked for before navigation is... |
-| `lua/pb/sv_war_place.lua` | Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph, the two bases and the zones between them. |
+| `lua/pb/sv_war_place.lua` | Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph and the bases (the ground between them is... |
 | `lua/pb/sv_world.lua` | Nobody fights under the map. |
-| `lua/pb/sv_zones.lua` | Capture zones: registry, auto-generation from the nav graph, and the 1 Hz capture simulation. |
 | `lua/tests/pb/base.lua` | The pb_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |
 | `lua/tests/pb/cfw_contract.lua` | The CFW data PB reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |
 | `lua/tests/pb/config.lua` | PB settings as the engine sees them: every Var in sh_config.lua is a registered pb_* convar whose default lies in its own bounds. |

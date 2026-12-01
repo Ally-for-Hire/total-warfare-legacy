@@ -291,7 +291,7 @@ end)
 -- The rest of the sandbox's hands stay off PB's war for non-admins too: no toolgun (weld, rope, no-collide, remover,
 -- colour, ...), no context-menu properties, no gravity gun, no physgun unfreeze (parts a builder froze stay frozen on purpose).
 -- Covers vehicle parts (PB_Unit), soldiers (PB_Squad), bases and zones.
-local PB_CLASSES = { pb_base = true, pb_zone = true, pb_soldier = true, pb_missile = true }
+local PB_CLASSES = { pb_base = true, pb_soldier = true, pb_missile = true }
 function PB.IsWarEntity(ent)
 	return IsValid(ent) and (ent.PB_Unit ~= nil or ent.PB_Squad ~= nil or PB_CLASSES[ent:GetClass()] == true) or false
 end
@@ -306,7 +306,7 @@ hook.Add("CanPlayerUnfreeze", "PB_NoUnfreeze", Hands)
 --- factory). A dupe file is player-supplied data: a base or zone in one is created only for a player who may create one
 --- from the menu ("edit"), and soldiers and missiles (made by PB alone) never. PB does not rely on the duplicator's own
 --- AdminOnly check.
-local PASTABLE = { pb_base = true, pb_zone = true }
+local PASTABLE = { pb_base = true }
 function PB.PasteWarEntity(ply, data)
 	if not PASTABLE[data.Class] or (IsValid(ply) and not PB.Allowed(ply, "edit")) then return nil end
 	return duplicator.GenericDuplicatorFunction(ply, data)

@@ -1,6 +1,6 @@
 -- Headless tests for PB's pure logic (pathfinding, capture simulation) under plain LuaJIT.
 -- Run from the addon root:  luajit dev/tests/run_tests.lua
--- GMod APIs are mocked just far enough to load sv_tick.lua, sv_nav.lua and sv_zones.lua.
+-- GMod APIs are mocked just far enough to load sv_tick.lua and sv_nav.lua.
 
 local Failures, Passed = 0, 0
 local function Check(cond, message)
@@ -90,7 +90,7 @@ MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER, CONTENTS_SOLID
 MASK_SOLID, CONTENTS_MONSTER = MASK_SOLID or 33570827, CONTENTS_MONSTER or 33554432
 
 local function CV(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end, GetString = function() return tostring(v) end } end
-PB = { CV = { Enabled = CV(1), CaptureTime = CV(10), ZoneCount = CV(0), ZoneRadius = CV(500) } }
+PB = { CV = { Enabled = CV(1) } }
 PB.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "dev/tests/run_tests.lua"):gsub("dev[/\\]tests[/\\]run_tests%.lua$", "")
@@ -102,8 +102,7 @@ dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
 dofile(Root .. "lua/pb/sv_field.lua")
 dofile(Root .. "lua/pb/sv_nav.lua")
 dofile(Root .. "lua/pb/sv_route.lua")
-dofile(Root .. "lua/pb/sv_netcheck.lua") -- zone sizes (NC.ZoneFit)
-dofile(Root .. "lua/pb/sv_zones.lua")
+dofile(Root .. "lua/pb/sv_netcheck.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
 isstring = function(v) return type(v) == "string" end
@@ -336,99 +335,16 @@ for _ = 1, 5 do Tick() end
 Check(RawPath and RawPath[1].x < 100 and Reached and Reached[1].x > 100, "a foot route starts at a node in reach (" .. (Reached and Reached[1].x or -1) .. ")")
 Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized path flanks around the danger radius")
 
--- Capture simulation ----------------------------------------------------------------------------
+-- Shared mocks for the tests below: bases hostile unless allied, no player sides, no units.
 local function MockBase(alliance)
-	return { Alliance = alliance, Held = 0, GetAlliance = function(s) return s.Alliance end, SetZonesHeld = function(s, n) s.Held = n end,
-		GetFactionName = function() return "B" end }
+	return { Alliance = alliance, GetAlliance = function(s) return s.Alliance end, GetFactionName = function() return "B" end }
 end
-local BaseA, BaseB, BaseC = MockBase(0), MockBase(0), MockBase(0)
-PB.ActiveBases = function() return { BaseA, BaseB, BaseC } end
 PB.BasesHostile = function(a, b) if a == b then return false end return a.Alliance == 0 or a.Alliance ~= b.Alliance end
 PB.PlayerBase = function() end
-
-local function MockZone(p)
-	local z = { P = p, R = 500, Prog = 0, Owner = NULL, Cap = NULL, Cont = false, Manual = true }
-	function z:GetPos() return self.P end
-	function z:GetRadius() return self.R end
-	function z:GetProgress() return self.Prog end
-	function z:SetProgress(v) self.Prog = v end
-	function z:GetOwnerBase() return self.Owner end
-	function z:SetOwnerBase(b) self.Owner = b end
-	function z:GetCapBase() return self.Cap end
-	function z:SetCapBase(b) self.Cap = b end
-	function z:SetContested(v) self.Cont = v end
-	function z:GetManual() return true end
-	function z:GetZoneName() return "Z" end
-	return z
-end
-local Zone = MockZone(Vector(0, 0, 0))
-PB.Zones.Set[Zone] = true
-
-local UnitsList = {}
-PB.Units = { All = function() return UnitsList end }
-local Captured
-hook.Add("PB_ZoneCaptured", "test", function(z, b) Captured = b end)
-
-local function Run(seconds)
-	for _ = 1, seconds do
-		Now = Now + 1
-		Timers.PB_ZonesCapture.Fn()
-	end
-end
-
-UnitsList[1] = { Alive = true, Pos = Vector(100, 0, 0), Base = BaseA }
-Run(11)
-Check(Zone.Owner == BaseA and Captured == BaseA, "one vehicle captures a neutral zone in capture_time")
-Check(BaseA.Held == 1, "zone count reported to the owner base")
-
-UnitsList[2] = { Alive = true, Pos = Vector(-100, 0, 0), Base = BaseB }
-local Before = Zone.Prog
-Run(3)
-Check(Zone.Cont and Zone.Prog == Before and Zone.Owner == BaseA, "two hostile sides contest: progress frozen")
-
-UnitsList[1].Alive = false
-Run(11)
-Check(Zone.Owner == NULL or Zone.Owner == BaseB, "enemy neutralizes the hold first")
-Run(11)
-Check(Zone.Owner == BaseB, "then captures it")
-
--- A token presence does not freeze a zone: four against one fifth of a vehicle is no contest.
-do
-	local Saved = { UnitsList[1], UnitsList[2], UnitsList[3], UnitsList[4], UnitsList[5] }
-	for I = 1, 4 do UnitsList[I] = { Alive = true, Pos = Vector(10 * I, 0, 0), Base = BaseA } end
-	UnitsList[5] = { Alive = true, Pos = Vector(-50, 0, 0), Base = BaseB, Activated = false } -- still being pasted: not present
-	local P0 = Zone.Prog
-	Run(1)
-	Check(not Zone.Cont, "zones: a vehicle still being pasted does not contest")
-	PB.Infantry = { EachMember = function() end, Squads = { { Base = BaseB, Members = { { Valid = true, GetPos = function() return Vector(0, 0, 0) end } } } } }
-	Run(1)
-	Check(not Zone.Cont, "zones: one soldier (a quarter vehicle) does not freeze a zone four vehicles hold")
-	PB.Infantry = nil
-	for I = 1, 5 do UnitsList[I] = Saved[I] end
-end
-
--- Allies do not contest each other.
-BaseA.Alliance, BaseB.Alliance = 3, 3
-UnitsList[1].Alive = true
-Run(2)
-Check(not Zone.Cont and Zone.Owner == BaseB, "allied bases share a zone without contesting")
-
--- Exclusion radius: auto generation never places zones inside a base's safe radius.
-PB.Zones.Set = {}
-local Placed = {}
-PB.Zones.Create = function(p) Placed[#Placed + 1] = p end
-PB.CV.ZoneCount = CV(5)
+PB.Units = { All = function() return {} end }
 local function PosBase(p) local b = MockBase(0) b.GetPos = function() return p end b.GetExclusion = function() return 2500 end return b end
 local B1, B2 = PosBase(Vector(0, 0, 0)), PosBase(Vector(7600, 7600, 0))
 PB.ActiveBases = function() return { B1, B2 } end
-PB.Zones.AutoGenerate()
-for _ = 1, 200 do Tick() if not PB.JobRunning("zones_gen") then break end end
-Check(#Placed >= 3, "auto generation places zones (" .. #Placed .. ")")
-local Clear = true
-for _, P in ipairs(Placed) do
-	if P:Distance(B1:GetPos()) < 2500 + 500 or P:Distance(B2:GetPos()) < 2500 + 500 then Clear = false end
-end
-Check(Clear, "no auto zone inside a base exclusion radius (+ zone radius)")
 
 -- A unit whose baseplate or controller was removed mid-run must die cleanly, not throw "NULL entity"
 -- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
@@ -706,8 +622,8 @@ dofile(Root .. "dev/tests/doctrine_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/frontier_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/nav_stale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/sectors_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/regions_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/warmap_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/zone_color_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/platoon_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/strike_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ride_test.lua")(Check, Root)
@@ -723,13 +639,13 @@ Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vect
 do -- one income formula; a difficulty out of range is clamped instead of indexing nil
 	local SavedD = PB.Difficulty
 	PB.Difficulty = { { Income = 0.5 }, { Income = 1 }, { Income = 1.5 }, { Income = 2 } }
-	local function B(d, z, m) return { GetDifficulty = function() return d end, GetZonesHeld = function() return z end, GetIncomeMult = function() return m end } end
+	local function B(d, m) return { GetDifficulty = function() return d end, GetIncomeMult = function() return m end } end
 	local SavedS = PB.Sectors
 	PB.Sectors = nil
-	Check(PB.BaseIncome(B(2, 2, 1)) == 10 and PB.BaseIncome(B(9, 0, 1)) == 10 and PB.BaseIncome(B(0, 0, 2)) == 5,
-		"income: (5 + 2.5 per zone) x difficulty x multiplier, difficulty clamped to 1..4")
+	Check(PB.BaseIncome(B(2, 1)) == 5 and PB.BaseIncome(B(9, 1)) == 10 and PB.BaseIncome(B(0, 2)) == 5,
+		"income: 5 x difficulty x multiplier before there is territory, difficulty clamped to 1..4")
 	PB.Sectors = { Total = 100, Share = function() return 0.5 end }
-	Check(PB.BaseIncome(B(2, 9, 1)) == 12.5, "income: with sectors, 5 + 15 x its share of the map's worth (zones no longer pay)")
+	Check(PB.BaseIncome(B(2, 1)) == 12.5, "income: with territory, 5 + 15 x its share of the map's worth")
 	PB.Difficulty, PB.Sectors = SavedD, SavedS
 end
 do
@@ -842,15 +758,16 @@ do
 		Check(Mostly > 0.35, string.format("drivability: one stalled vehicle among good drives keeps the dupe (estimate %.2f)", Mostly))
 	end
 
-	-- Zone presence: only players who can be fought there count (no noclip, spectator or god-mode zone holding).
+	-- Territory presence: only players who can be fought there count (no noclip, spectator or god-mode holding).
 	do
 		MOVETYPE_NOCLIP, OBS_MODE_NONE = MOVETYPE_NOCLIP or 8, OBS_MODE_NONE or 0
 		local function P(f) return setmetatable({ Valid = true }, { __index = {
 			Alive = function() return f.Alive ~= false end, GetMoveType = function() return f.Noclip and MOVETYPE_NOCLIP or 2 end,
 			GetObserverMode = function() return f.Spec and 6 or OBS_MODE_NONE end, HasGodMode = function() return f.God == true end } }) end
-		Check(PB.Zones.Fightable(P({})), "zone presence: a normal player counts")
-		Check(not PB.Zones.Fightable(P({ Noclip = true })) and not PB.Zones.Fightable(P({ Spec = true })) and not PB.Zones.Fightable(P({ God = true }))
-			and not PB.Zones.Fightable(P({ Alive = false })), "zone presence: noclip, spectator, god mode and dead players do not")
+		local fightable = PB.Sectors.Fightable
+		Check(fightable(P({})), "territory presence: a normal player counts")
+		Check(not fightable(P({ Noclip = true })) and not fightable(P({ Spec = true })) and not fightable(P({ God = true }))
+			and not fightable(P({ Alive = false })), "territory presence: noclip, spectator, god mode and dead players do not")
 	end
 
 	-- Player-facing text (PB.L): a translation is used when the language file has the phrase, English otherwise, and a
@@ -1092,7 +1009,7 @@ do
 		for Name, S in pairs(NC.CmdSpec) do if S.Public then Pub[#Pub + 1] = Name end end
 		table.sort(Pub)
 		Check(table.concat(Pub, ",") == "base_join,sub", "net: only base_join and sub are open to every player (" .. table.concat(Pub, ",") .. ")")
-		Check(NC.CmdSpec.war_end.Tier == "destructive" and NC.CmdSpec.base_remove.Tier == "destructive" and NC.CmdSpec.zone_clear_auto.Tier == "destructive"
+		Check(NC.CmdSpec.war_end.Tier == "destructive" and NC.CmdSpec.base_remove.Tier == "destructive"
 			and NC.CmdSpec.base_update.Tier == nil, "net: removing, despawning and ending the war are destructive-tier commands")
 	end
 
@@ -1126,16 +1043,7 @@ do
 	Check(NC.ExclusionFor(400, 2500) <= 400 * 0.45 and NC.ExclusionFor(400, 2500) >= 100 and NC.ExclusionFor(1000, 2500) <= 450
 		and NC.ExclusionFor(1500, 2500) == 600, "war: on a tiny map the safe radius leaves ground between the bases (" .. NC.ExclusionFor(400, 2500) .. ")")
 	Check(NC.Extent({}) == 0 and NC.Extent({ { x = 0, y = 0 }, { x = 300, y = 100 } }) == 300, "war: extent of no or two points")
-	-- Zones fit the gap: the capture radius, the margin outside a base's safe radius and the spacing between zones all
-	-- shrink with it, so the midpoint between two bases is always a candidate (bases 420 u apart got no zone at all).
 	do
-		local R, Pad, Gap = NC.ZoneFit(650, 20000, 2500)
-		Check(R == 650 and Pad == 650 and Gap == 1560, "zones: a big map keeps the configured sizes")
-		local Excl = NC.ExclusionFor(420, 2500)
-		R, Pad, Gap = NC.ZoneFit(650, 420, Excl)
-		Check(R >= 100 and R <= 420 * 0.4 and Excl + Pad < 210 and Gap < 210 and Pad >= 0, "zones: sizes fit a 420 u gap (" .. R .. ", " .. Pad .. ", " .. Gap .. ")")
-		R, Pad, Gap = NC.ZoneFit(650, 3000, NC.ExclusionFor(3000, 2500))
-		Check(R == 650 and 900 + Pad < 1500 and Gap < 1500, "zones: the midpoint of a 3000 u gap is a candidate")
 		-- Soldiers on a map linked on foot walk PB's path node by node (links a soldier's box passed), from close by:
 		-- a 450 u straight leg left the deck of ttt_roy_the_ship and nobody moved. A waypoint is still farther off
 		-- than the 200 u a soldier counts as arrived.
@@ -1247,7 +1155,7 @@ do
 
 	-- diagnosis: every problem a player can see has a sentence, and a button where a fix exists
 	local Healthy = { Enabled = true, HasACF = true, HasPaste = true, HasSweps = true, InfantryOn = true, NavReady = true, NavSource = "navmesh",
-		Bases = 2, Zones = 5, ZoneCount = 5, LibraryEnabled = 9, Errors = {} }
+		Bases = 2, LibraryEnabled = 9, Errors = {} }
 	Check(#NC.Diagnose(Healthy) == 0, "problems: a healthy war lists nothing")
 	local function Find(facts, id)
 		for _, p in ipairs(NC.Diagnose(facts)) do if p.Id == id then return p end end
@@ -1282,7 +1190,7 @@ do
 	Check(Find(With("NavBuilding", true), "nav_building") and not Find(With("NavBuilding", true), "nav_missing"), "problems: while building, say so, not 'missing'")
 	P = Find(With("NavSource", "grid"), "nav_grid")
 	Check(P and P.Fix == nil and P.Sev == 1, "problems: grid navigation is information only (no minutes-long navmesh generation offered)")
-	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy" and Find(With("Zones", 0), "no_zones").Fix == "zone_regen", "problems: one army and no zones have fixes")
+	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy", "problems: one army has a fix")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
 	do -- PB's vehicles belong to no player, so a base keeps no record of who placed it (OwnerSID was written in three
@@ -1367,7 +1275,7 @@ do
 			"scope: no leftover stack-trace diagnostic on vehicle removal")
 	end
 	do -- release audit pass 2: what the edit tier can reach when pb_menu_admin_only is 0
-		Check(NC.CvarTier("max_units") == "edit" and NC.CvarTier("capture_time") == "edit", "net: war rules stay with whoever may edit")
+		Check(NC.CvarTier("max_units") == "edit" and NC.CvarTier("battle_mass") == "edit", "net: war rules stay with whoever may edit")
 		Check(NC.CvarTier("debug_record") == "destructive"
 			and NC.CvarTier("compat_patches") == "destructive" and NC.CvarTier("menu_admin_only") == "destructive",
 			"net: performance, debug, maintenance settings and the admin switch itself need an admin")
@@ -1739,7 +1647,6 @@ dofile(Root .. "dev/tests/plan_split_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/graph_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/route_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/vnav_build_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/zone_scale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/adapt_registry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/crew_guard_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/stuck_test.lua")(Check, Root)
@@ -1755,7 +1662,7 @@ dofile(Root .. "dev/tests/player_hunt_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_scale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_axis_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/comeback_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/hotzone_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/assault_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_yard_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/grid_roof_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/cliff_leg_test.lua")(Check, Root)

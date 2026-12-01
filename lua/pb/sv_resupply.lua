@@ -1,8 +1,9 @@
 -- Base supply crates: every PB base is a depot. A vehicle parked within resupply_radius of a base it is not at war with
 -- comes back to full health, ammo and fuel, free and without limit, through ACF's own repair path (the one
 -- weapons/acf_torch uses: direct heal, then ACF_OnRepaired and ACF.RefreshCondition, never fake negative damage).
--- Never while it is under fire. A PB unit that went home for ammo is rearmed there and rejoins the fight. A zone held
--- uncontested is a forward depot of its owner inside the zone's radius, for its units and players not hostile to it.
+-- Never while it is under fire. A PB unit that went home for ammo is rearmed there and rejoins the fight. A region held
+-- uncontested (sv_regions.lua) is a forward depot of its holder around its heart (DEPOT_FRAC of its radius), for its units
+-- and players not hostile to it.
 -- Field repair: an infantry squad (not a bailed crew) is a small depot of its side within FIELD_R, at most once per
 -- FIELD_EVERY s per vehicle: the men patch it up and pass up ammo where it stands. Medics: a player on foot at any
 -- depot of a friendly side (a squad included) is patched up MEDIC_HP per tick once quiet for QUIET_S s and handed a
@@ -83,17 +84,17 @@ local function Gather(set)
 	return Buf
 end
 
---- The depot at Pos for a side: a base's HQ within R2 (squared resupply radius), or a zone held uncontested by a base,
---- within the zone's own radius (a forward depot). Hostile(base) = true refuses that base's depots. Returns base, zone.
+R.DEPOT_FRAC = 0.5
+local function Regions() return PB.Regions and PB.Regions.All() or {} end
+--- The depot at Pos for a side: a base's HQ within R2 (squared resupply radius), or a region held uncontested by a base,
+--- around its heart (a forward depot). Hostile(base) = true refuses that base's depots. Returns base, region.
 function R.DepotFor(pos, hostile, radiusSqr, skip)
 	for base in pairs(PB.Bases) do
 		if IsValid(base) and pos:DistToSqr(base:GetPos()) <= radiusSqr and not hostile(base) then return base end
 	end
-	local zones = PB.Zones and PB.Zones.Set
-	if not zones then return end
-	for zone in pairs(zones) do
+	for _, zone in ipairs(Regions()) do
 		if IsValid(zone) and not zone:GetContested() then
-			local owner, rad = zone:GetOwnerBase(), zone:GetRadius()
+			local owner, rad = zone:GetOwnerBase(), zone:GetRadius() * R.DEPOT_FRAC
 			if IsValid(owner) and pos:DistToSqr(zone:GetPos()) <= rad * rad and not hostile(owner) then return owner, zone end
 		end
 	end
@@ -102,15 +103,14 @@ function R.DepotFor(pos, hostile, radiusSqr, skip)
 		if squad ~= skip and squad.Pos and not squad.Bailed and IsValid(squad.Base) and pos:DistToSqr(squad.Pos) <= fr2 and not hostile(squad.Base) then return squad.Base, nil, squad end
 	end
 end
---- Where a retreating unit goes: a unit that can rejoin (only out of ammo) to its side's nearest depot, its HQ or a zone
---- its base holds uncontested; any other to the HQ, where lost parts are recycled. Returns pos, zone (nil = the HQ).
+--- Where a retreating unit goes: a unit that can rejoin (only out of ammo) to its side's nearest depot, its HQ or a region
+--- its base holds uncontested; any other to the HQ, where lost parts are recycled. Returns pos, region (nil = the HQ).
 function R.RetreatTarget(unit)
 	local base = unit.Base
 	local home = base:GetPos()
-	local zones = PB.Zones and PB.Zones.Set
-	if not (On() and zones and unit.Pos and R.CanRejoin(unit)) then return home, nil end
+	if not (On() and unit.Pos and R.CanRejoin(unit)) then return home, nil end
 	local best, bestD = nil, unit.Pos:DistToSqr(home)
-	for zone in pairs(zones) do
+	for _, zone in ipairs(Regions()) do
 		if IsValid(zone) and zone:GetOwnerBase() == base and not zone:GetContested() then
 			local distSqr = unit.Pos:DistToSqr(zone:GetPos())
 			if distSqr < bestD then best, bestD = zone, distSqr end
@@ -119,7 +119,7 @@ function R.RetreatTarget(unit)
 	if best then return best:GetPos(), best end
 	return home, nil
 end
---- A retreated unit was rearmed and rejoins: counted; a rearm at a held zone marks it for every enemy that saw it
+--- A retreated unit was rearmed and rejoins: counted; a rearm at a held region marks it for every enemy that saw it
 --- (sv_intel.lua Intel.MarkDepot) and is told on the radio, answered only by a rival that saw it.
 function R.Rearmed(unit, zone)
 	local units = PB.Units
@@ -129,11 +129,11 @@ function R.Rearmed(unit, zone)
 	end
 	if not (zone and IsValid(zone)) then return end
 	local heard = PB.Intel and PB.Intel.MarkDepot and PB.ActiveBases and PB.Intel.MarkDepot(unit, zone, CurTime(), PB.ActiveBases()) or {}
-	if PB.Banter and PB.Banter.Intent then PB.Banter.Intent(unit.Base, "rearm", zone:GetZoneName(), function(rival) return heard[rival] == true end) end
+	if PB.Banter and PB.Banter.Intent then PB.Banter.Intent(unit.Base, "rearm", zone:GetName(), function(rival) return heard[rival] == true end) end
 end
---- Arrived at a zone depot: inside 60 % of its radius.
+--- Arrived at a region's depot: around its heart.
 function R.AtDepot(unit, zone)
-	local reach = zone:GetRadius() * 0.6
+	local reach = zone:GetRadius() * R.DEPOT_FRAC
 	return unit.Pos ~= nil and unit.Pos:DistToSqr(zone:GetPos()) <= reach * reach
 end
 --- Patches up a player on foot at a depot at time Now. Returns HP healed, rounds handed over.
@@ -214,7 +214,7 @@ function R.Step()
 				for i = #Buf, 1, -1 do Buf[i] = nil end -- drop the references until the next use
 				if n > 0 then
 					R.Served = (R.Served or 0) + 1
-					local where = field and PB.L("note.field_repair", "%s infantry", base:GetFactionName()) or zone and zone:GetZoneName() ~= "" and (base:GetFactionName() .. " " .. zone:GetZoneName()) or base:GetFactionName()
+					local where = field and PB.L("note.field_repair", "%s infantry", base:GetFactionName()) or zone and (base:GetFactionName() .. " " .. zone:GetName()) or base:GetFactionName()
 					PB.NotifyPlayer(ply, PB.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", where, n), Color(0, 208, 255))
 				end
 			end

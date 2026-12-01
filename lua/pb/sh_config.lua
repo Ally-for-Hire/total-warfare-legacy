@@ -11,7 +11,7 @@ local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
 	war = { "enabled", "max_units", "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
 		"bypass_player_check", "banter", "banter_gap", "comeback", "war_rounds", "map_scale", "battle_mass" },
-	zones = { "spawn_exclusion", "zone_count", "zone_radius", "capture_time", "safe_zone", "safe_zone_time", "hot_zone", "supply_drop" },
+	zones = { "spawn_exclusion", "safe_zone", "safe_zone_time", "supply_drop" },
 	players = { "menu_admin_only", "ai_insert_max" },
 	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "soldier_acf_damage", "infantry_damage",
 		"squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
@@ -20,7 +20,7 @@ for group, names in pairs({
 	debug = { "debug_draw", "debug_record" },
 	maintenance = { "nav_source", "compat_patches" },
 }) do for _, name in ipairs(names) do GROUP_OF[name] = group end end
-for _, name in ipairs({ "spawn_exclusion", "zone_radius", "zone_count", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
+for _, name in ipairs({ "spawn_exclusion", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
 	"infantry_engine" }) do APPLY_OF[name] = "new" end
 APPLY_OF.nav_source = "rebuild"
 local QUIET = { perf = true, debug = true, maintenance = true }
@@ -39,10 +39,7 @@ PB.CV = {
 	Enabled        = Var("enabled", 1, "Master switch for PB NPC bases (0 pauses all AI and production).", 0, 1),
 	MaxUnits       = Var("max_units", 4, "The most PB vehicles on the map, shared fairly between the bases; vehicles over it (after lowering it, or a player's insert) are handed back, calm ones first.", 0, 128),
 	SpawnInterval  = Var("spawn_interval", 6, "Minimum seconds between any two vehicle pastes (spreads paste hitches).", 1, 120),
-	Exclusion      = Var("spawn_exclusion", 2500, "Default radius (units) around a base that is never a capture zone and is a safe zone.", 500, 20000),
-	ZoneCount      = Var("zone_count", 3, "Auto-generated capture zones per map; a war whose bases stand more than 11000 u apart gets more, up to twice this.", 0, 26),
-	ZoneRadius     = Var("zone_radius", 840, "Default capture radius of a zone.", 150, 4000),
-	CaptureTime    = Var("capture_time", 25, "Seconds for one vehicle to fully capture a neutral zone.", 3, 600),
+	Exclusion      = Var("spawn_exclusion", 2500, "Default radius (units) around a base that is its safe zone.", 500, 20000),
 	EngageRange    = Var("engage_range", 6430, "Max range (units) at which PB vehicles without a real gun engage targets (vehicles with one engage at any range they can see).", 1000, 60000),
 	Infantry       = Var("infantry", 1, "1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die).", 0, 1),
 	SquadsPerBase  = Var("squads_per_base", 3, "Rifle squads each base keeps alive (anti-tank teams: pb_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8.", 0, 8),
@@ -84,8 +81,7 @@ PB.CV = {
 	VNav           = Var("vnav", 1, "1 = vehicles route on PB's own vehicle lanes (built once per map, cached).", 0, 1),
 	Banter         = Var("banter", 1, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1),
 	BanterGap      = Var("banter_gap", 20, "Seconds at least between two lines from the same general (important ones: 8).", 3, 600),
-	HotZone        = Var("hot_zone", 300, "Seconds each hot zone lasts: the war names one contested zone every side values twice, announced, then moves it on; 0 = off.", 0, 1800),
-	SupplyDrop     = Var("supply_drop", 250, "Supply in the crate dropped into each new hot zone, for the first side to reach it uncontested; 0 = no drops.", 0, 5000),
+	SupplyDrop     = Var("supply_drop", 250, "Supply in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops.", 0, 5000),
 	WarRounds      = Var("war_rounds", 1, "A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself.", 0, 1),
 	Comeback       = Var("comeback", 1, "How strongly a side that is well behind earns more (up to +75% income) and one far ahead pays upkeep for holding so much (down to -15%); 0 = off.", 0, 1),
 	DebugRecord    = Var("debug_record", 0, "1 = PB flight recorder, invariant checks and black-box dumps (see pb_debug_status).", 0, 1),
@@ -180,7 +176,7 @@ PB.Net = {
 	Note  = "pb_note",   -- server -> client notifications
 	Feed  = "pb_feed",   -- server -> client kill feed (merged, 2 Hz)
 	Amb   = "pb_amb",    -- server -> client distant battle events (sv_ambience.lua)
-	Zone  = "pb_zone",   -- server -> client capture stinger (2 bits: gained / lost / nearby)
+	Zone  = "pb_zone",   -- server -> client region stinger (2 bits: gained / lost / nearby)
 	Sectors = "pb_sectors", -- server -> client the territory cells and their holders, when one changes (sv_sectors.lua)
 	Bark  = "pb_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
 	Say   = "pb_say",    -- server -> client a general's banter line (HUD radio feed, not chat)
@@ -238,10 +234,6 @@ PB.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-do
 	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving", "column", "mounted" }
 PB.TacticIdx = {}
 for index, word in ipairs(PB.Tactics) do PB.TacticIdx[word] = index end
-
-PB.ZoneNames = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India", "Juliett",
-	"Kilo", "Lima", "Mike", "November", "Oscar", "Papa", "Quebec", "Romeo", "Sierra", "Tango", "Uniform",
-	"Victor", "Whiskey", "X-ray", "Yankee", "Zulu" }
 
 function PB.CanEdit(ply)
 	if game.SinglePlayer() then return true end

@@ -133,7 +133,7 @@ local ClientNet = { ReadUInt = Reader("u"), ReadInt = Reader("i"), ReadString = 
 
 -- Addon globals ---------------------------------------------------------------------------------------------------
 PB = { Version = "test", Net = { Cmd = "pb_cmd", State = "pb_state", Units = "pb_units", Note = "pb_note", Feed = "pb_feed", -- keep in step with sh_config.lua PB.Net
-	Amb = "pb_amb", Zone = "pb_zone", Aggro = "pb_aggro", Bark = "pb_bark", Say = "pb_say" },
+	Amb = "pb_amb", Zone = "pb_zone", Aggro = "pb_aggro", Bark = "pb_bark", Say = "pb_say", Sectors = "pb_sectors" },
 	TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport" }, Types = {}, Difficulty = { { Name = "Recruit", Income = 1 }, { Name = "Regular", Income = 1 }, { Name = "Veteran", Income = 1 }, { Name = "Ace", Income = 1 } } }
 for _, T in ipairs(PB.TypeOrder) do PB.Types[T] = { Label = T } end
 do -- PB.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
@@ -156,7 +156,7 @@ local function MakeBase(idx, name, col)
 	function b:GetPoints() return 120 end
 	function b:GetUnitCount() return 3 end
 	function b:GetMaxUnits() return 6 end
-	function b:GetZonesHeld() return 2 end
+	function b:GetRegionsHeld() return 2 end
 	function b:GetDifficulty() return 3 end
 	function b:GetIncomeMult() return 1 end
 	function b:GetPersistID() return "id" .. idx end
@@ -173,10 +173,10 @@ for I = 1, 3 do Used[I] = Bases[I] end
 PB.ActiveBases = function() return Used end
 PB.CanEdit = function(p) return p.Admin == true end
 PB.Allowed = function(p, tier) return tier == "info" or p.Admin == true end
-PB.BaseIncome = function(b) return (5 + 2.5 * b:GetZonesHeld()) * b:GetIncomeMult() end
+PB.BaseIncome = function(b) return (5 + 2.5 * b:GetRegionsHeld()) * b:GetIncomeMult() end
 PB.FindBaseByID = function(id) for _, b in ipairs(Bases) do if b:GetPersistID() == id then return b end end end
 PB.AggroLeft = function() return 0 end
-PB.Zones = { All = function() return {} end }
+PB.Regions = { All = function() return {} end }
 PB.Nav = { Source = "grid", Count = 10, Ready = true }
 PB.TickTime = { AvgMs = 15.2, PeakMs = 30 }
 engine = engine or {}
@@ -268,8 +268,8 @@ Check(Ok, "receiver: a handler that throws is contained (nothing propagates into
 -- Fuzz: every command handler gets random hostile payloads from an admin (past every cooldown); nothing may throw.
 do
 	local Names = { "sub", "base_spawn", "base_update", "base_remove", "base_clear_units", "base_goto", "base_join", "war_start",
-		"war_end", "fix", "veh_reseed", "veh_files", "veh_add", "veh_update", "veh_remove", "veh_test", "zone_add", "zone_remove",
-		"zone_update", "zone_regen", "zone_clear_auto", "nav_rebuild", "cvar", "save" }
+		"war_end", "fix", "veh_reseed", "veh_files", "veh_add", "veh_update", "veh_remove", "veh_test",
+		"nav_rebuild", "cvar", "save" }
 	local Keys = { "id", "on", "name", "cfg", "sides", "pos", "x", "y", "z", "radius", "value", "path", "file", "enabled", "cost", "role", "kind", "Difficulty", "Color" }
 	local Atoms = { function() return math.random() * 1e12 - 5e11 end, function() return 0 / 0 end, function() return math.huge end,
 		function() return -math.huge end, function() return "" end, function() return string.rep("A", 300) end, function() return "../../x" end,
@@ -280,11 +280,11 @@ do
 		for _ = 1, math.random(0, 4) do t[math.random() < 0.6 and Keys[math.random(#Keys)] or math.random(1, 3)] = Junk(d + 1) end
 		return t
 	end
-	-- Engine-side helpers the handlers call (vehicle library, zones, nav, persistence) are not what is under test: any
+	-- Engine-side helpers the handlers call (vehicle library, nav, persistence) are not what is under test: any
 	-- missing one answers as a no-op, so only errors in the handlers' own argument handling remain.
 	local NoOp = { __index = function() return function() end end }
 	PB.Persist = PB.Persist or {}
-	for _, T in ipairs({ PB.Vehicles, PB.Zones, PB.Nav, PB.Persist }) do if T and not getmetatable(T) then setmetatable(T, NoOp) end end
+	for _, T in ipairs({ PB.Vehicles, PB.Nav, PB.Persist }) do if T and not getmetatable(T) then setmetatable(T, NoOp) end end
 	Admin.GetEyeTrace = Admin.GetEyeTrace or function() return { Hit = true, HitPos = Vector(0, 0, 0), HitNormal = Vector(0, 0, 1), StartPos = Vector(0, 0, 64), Normal = Vector(1, 0, 0) } end
 	Admin.EyeAngles = Admin.EyeAngles or function() return { p = 0, y = 0, r = 0 } end
 	local SavedEnts = ents
@@ -319,7 +319,7 @@ PB.FindBaseByID = function(id) Ran = Ran + 1 return OrigJoin(id) end
 for I = 1, 500 do Now = 2000 + I * 0.001 Packet(Pleb, "base_join", { id = "id11" }) end
 PB.FindBaseByID = OrigJoin
 Check(Ran <= 3, "receiver: 500 base_join packets in half a second run at most " .. Ran .. " times")
-for I = 1, 500 do Now = 2100 + I * 0.001 Packet(Admin, "zone_remove", { ent = 1e9 }) Packet(Admin, "veh_update", { id = "x" }) end
+for I = 1, 500 do Now = 2100 + I * 0.001 Packet(Admin, "base_goto", { id = "x" }) Packet(Admin, "veh_update", { id = "x" }) end
 Check(true, "receiver: flooding cheap commands does not throw")
 
 -- vehicle paths
@@ -344,23 +344,19 @@ Check(#RunConsoleCommand_Log == 1 and RunConsoleCommand_Log[1][1] == "pb_max_uni
 
 -- Wire formats: server writes, real client code reads ---------------------------------------------------------------------
 -- HUD client (cl_hud.lua) with a fake entity world
-local Zones = {}
-PB.ClientZones = Zones
 net.ReadUInt, net.ReadInt, net.ReadString, net.ReadBool, net.ReadColor = ClientNet.ReadUInt, ClientNet.ReadInt, ClientNet.ReadString, ClientNet.ReadBool, ClientNet.ReadColor
 net.Receive = function(name, fn) Recv[name] = fn end
 PB.ClientCV = setmetatable({}, { __index = function() return CreateClientConVar() end }) -- sh_config.lua ClientVar, every one on
+dofile(Rel("lua/pb/cl_territory.lua"))
 dofile(Rel("lua/pb/cl_hud.lua"))
 
--- fake zone entity
+-- fake region (orders name one)
 local Z = { Valid = true }
 function Z:GetPos() return Vector(500, 500, 0) end
 function Z:GetOwnerBase() return Bases[1] end
-function Z:GetCapBase() return Bases[2] end
-function Z:GetZoneName() return "Bravo" end
+function Z:GetName() return "B2" end
 function Z:GetRadius() return 650 end
-function Z:GetProgress() return 0.4 end
 function Z:GetContested() return true end
-Zones[Z] = true
 
 local function Deliver(name)
 	local n = 0
@@ -384,7 +380,7 @@ for I = 1, 120 do
 end
 Used[3] = Bases[3]
 for I = 4, 8 do Used[I] = Bases[I] end    -- all eight armies: the largest message
-Z.GetZoneName = function() return "Bravo" end
+Z.GetName = function() return "B2" end
 Now = 5000
 RunTimer("PB_HudUnits", Now)
 local unitsMsgs, unitsTo = 0, 0
@@ -392,11 +388,11 @@ for _, m in ipairs(Queue) do if m.name == "pb_units" then unitsMsgs = unitsMsgs 
 Check(unitsMsgs == 1 and unitsTo == 2, "wire: players with the same HUD settings share one units message, built once (" .. unitsMsgs .. " for " .. unitsTo .. ")")
 Check(Deliver("pb_units") == 1, "wire: units message read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
 Check(#PB.TypeOrder <= 7 and PB.NetCheck.MaxBases <= 8, "wire: vehicle types fit the 3-bit role field (0 = infantry) and armies the 3-bit base index")
--- a big map: orders on 40 different zones are 40 different words; every marker still carries its order
+-- a big map: orders on 40 different regions are 40 different words; every marker still carries its order
 local savedOrders = {}
 for I = 1, 120 do
 	local zi = (I % 40) + 1
-	local zone = setmetatable({ GetZoneName = function() return "Zone" .. zi end }, { __index = Z })
+	local zone = setmetatable({ GetName = function() return "R" .. zi end }, { __index = Z })
 	savedOrders[I] = FakeUnits[I].Order
 	FakeUnits[I].Order = { Type = "capture", Zone = zone }
 end
@@ -411,7 +407,7 @@ for _ = 1, nm do
 	if um.ops[o + 8][2] == 0 and um.ops[o + 9][2] == 0 then blank = blank + 1 end -- a vehicle (no count) with no order word
 	o = o + 12 + (tacOn and 1 or 0)
 end
-Check(nw >= 40 and blank == 0, "wire: 40 different zone orders all reach the HUD (" .. nw .. " words, " .. blank .. " markers without one)")
+Check(nw >= 40 and blank == 0, "wire: 40 different region orders all reach the HUD (" .. nw .. " words, " .. blank .. " markers without one)")
 Check(Deliver("pb_units") == 1, "wire: a units message with 40 order words is read back by cl_hud without a format mismatch")
 for I = 1, 120 do FakeUnits[I].Order = savedOrders[I] end
 -- Hold until change (PLAN.md): a picture that did not change is not sent again, a jitter under the marker's precision
@@ -453,6 +449,7 @@ dofile(Rel("lua/pb/sv_banter.lua"))
 PB.Banter.LastAny, PB.Banter.State = nil, {}
 PB.BasesHostile = PB.BasesHostile or function() return true end
 MsgC = MsgC or function() end
+math.Rand = math.Rand or function(a, b) return a + (b - a) * math.random() end -- a reply is scheduled at random
 PB.Banter.Intent(Bases[1], "took", "Bravo")
 Check(Deliver("pb_say") >= 1, "wire: a general's banter line is sent to HUD players and read back by cl_hud")
 
@@ -489,8 +486,8 @@ do -- a repeat paint of unchanged text measures nothing: widths are remembered p
 	rawset(surface, "GetTextSize", nil)
 	Check(n == 0, "client: a repeat HUD paint measures no text (" .. n .. " GetTextSize calls)")
 end
-local Ok2, Err2 = pcall(Hooks.PostDrawTranslucentRenderables.PB_ZoneRings, false, false, false)
-Check(Ok2, "client: zone rings drew (" .. tostring(Err2) .. ")")
+local Ok2, Err2 = pcall(Hooks.PostDrawTranslucentRenderables.PB_RegionRings, false, false, false)
+Check(Ok2, "client: region rings drew (" .. tostring(Err2) .. ")")
 
 -- state snapshot -> menu
 dofile(Rel("lua/pb/cl_style.lua"))
@@ -565,9 +562,9 @@ end
 net.ReadUInt = function() return 100 end
 net.ReadString = function() return "state" end
 State({ Live = { Nav = { Source = "grid", Count = 10, Ready = true }, Perf = { Avg = 0.1, Peak = 0.4, Queue = 0 }, UnitCount = 3, HasACF = true, HasAD2 = true, HasSweps = false, NPCs = 0, Squads = 0 },
-	Bases = { { ID = "a", Name = "Alpha", Color = { x = 1, y = 0, z = 0 }, Units = 2, MaxUnits = 6, Points = 50, ZonesHeld = 1, Stats = { Kills = 4, Lost = 1 }, Difficulty = 3, AutoDiff = true, Roster = {} },
-		{ ID = "b", Name = "Bravo", Color = { x = 0, y = 0, z = 1 }, Units = 1, MaxUnits = 6, Points = 10, ZonesHeld = 0, Stats = { Kills = 1, Lost = 4 }, Difficulty = 3, AutoDiff = false, DiffNote = "eased to keep the war close", Roster = {} } },
-	Zones = { { Ent = 5, Name = "Alpha", Owner = "Neutral", Progress = 0, Radius = 600, Manual = false } }, Vehicles = {} })
+	Bases = { { ID = "a", Name = "Alpha", Color = { x = 1, y = 0, z = 0 }, Units = 2, MaxUnits = 6, Points = 50, RegionsHeld = 1, Stats = { Kills = 4, Lost = 1 }, Difficulty = 3, AutoDiff = true, Roster = {} },
+		{ ID = "b", Name = "Bravo", Color = { x = 0, y = 0, z = 1 }, Units = 1, MaxUnits = 6, Points = 10, RegionsHeld = 0, Stats = { Kills = 1, Lost = 4 }, Difficulty = 3, AutoDiff = false, DiffNote = "eased to keep the war close", Roster = {} } },
+	Regions = { { Id = 1, Name = "A1", Owner = "Neutral", Contested = false } }, Vehicles = {} })
 State({ Mine = { CanEdit = true, MyFaction = "",
 	Problems = { { Id = "no_sweps", Sev = 1, Text = "The ACF weapon pack is not installed.", Link = "https://x", LinkLabel = "Copy link" },
 		{ Id = "nav_missing", Sev = 2, Text = "Navigation is not ready.", Fix = "nav_rebuild", FixLabel = "Build it now" } } } })

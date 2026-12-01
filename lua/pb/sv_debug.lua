@@ -51,9 +51,9 @@ local function Snapshot(reason, unitId)
 	local meta = { map = game.GetMap(), reason = reason, time = os.date("%Y-%m-%d %H:%M:%S"), curtime = CurTime(), t0 = Dbg.T0 or 0,
 		version = PB.Version, events_total = Dbg.Ring.Seq, ring = Dbg.Ring.Size, unit = unitId }
 	local zones, bases = {}, {}
-	for _, zone in ipairs(Safe(PB.Zones.All) or {}) do
+	for _, zone in ipairs(Safe(PB.Regions.All) or {}) do
 		local owner = Safe(zone.GetOwnerBase, zone)
-		zones[#zones + 1] = { name = Safe(zone.GetZoneName, zone), pos = XY(zone:GetPos()), r = Safe(zone.GetRadius, zone), owner = Dbg.BaseName(owner) }
+		zones[#zones + 1] = { name = Safe(zone.GetName, zone), pos = XY(zone:GetPos()), r = Safe(zone.GetRadius, zone), owner = Dbg.BaseName(owner) }
 	end
 	for _, base in ipairs(Safe(PB.ActiveBases) or {}) do
 		local color = Safe(base.GetFactionColor, base)
@@ -188,11 +188,11 @@ hook.Add("PB_UnitRecycled", "PB_Debug", function(unit)
 	Track(unit).Dead = true
 end)
 
-hook.Add("PB_ZoneCaptured", "PB_Debug", function(zone, base)
-	if Dbg.On then Log("capture", nil, base, "captured " .. tostring(IsValid(zone) and Safe(zone.GetZoneName, zone)), { pos = IsValid(zone) and XY(zone:GetPos()) }) end
+hook.Add("PB_RegionTaken", "PB_Debug", function(zone, base)
+	if Dbg.On then Log("capture", nil, base, "captured " .. tostring(IsValid(zone) and Safe(zone.GetName, zone)), { pos = IsValid(zone) and XY(zone:GetPos()) }) end
 end)
-hook.Add("PB_ZoneLost", "PB_Debug", function(zone, owner)
-	if Dbg.On then Log("lost", nil, owner, "lost " .. tostring(IsValid(zone) and Safe(zone.GetZoneName, zone)), { pos = IsValid(zone) and XY(zone:GetPos()) }) end
+hook.Add("PB_RegionLost", "PB_Debug", function(zone, owner)
+	if Dbg.On then Log("lost", nil, owner, "lost " .. tostring(IsValid(zone) and Safe(zone.GetName, zone)), { pos = IsValid(zone) and XY(zone:GetPos()) }) end
 end)
 hook.Add("PB_SquadSpawned", "PB_Debug", function(squad)
 	if Dbg.On and squad then Log("squad", nil, squad.Base, string.format("squad %s (%s) spawned, %d men", tostring(squad.Id), tostring(squad.Kind), squad.Members and #squad.Members or 0)) end
@@ -245,7 +245,7 @@ local Cursor, NextPlan, PlanSig, NextTrack = 1, 0, {}, 0
 
 local function OrderText(order)
 	if not order then return "none" end
-	local zoneName = IsValid(order.Zone) and Safe(order.Zone.GetZoneName, order.Zone)
+	local zoneName = IsValid(order.Zone) and Safe(order.Zone.GetName, order.Zone)
 	return tostring(order.Type) .. (zoneName and (" " .. zoneName) or "")
 end
 
