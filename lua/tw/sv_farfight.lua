@@ -12,7 +12,9 @@ local FF = TW.FarFight
 FF.FAR, FF.NEAR = 5200, 3600     -- u: beyond FAR from every player a unit may become a marker; within NEAR a marker is made real
 FF.MEET = 700                    -- u: markers of hostile sides this close are fighting
 FF.RATE = 0.06                   -- the square-law rate: a marker's damage per second per unit of enemy strength opposing it
-FF.DETOUR = 1.35                 -- route length over straight line (no navigation graph is walked for a marker)
+FF.DETOUR = 1.35                 -- route length over straight line, for a marker with no route (pending, or the map has none)
+FF.ROUTE_REQUESTS = 4            -- new route requests a step at most (hundreds of markers must not flood the solver)
+FF.REROUTE = 500                 -- u: a goal that moved this far is a new goal (the old route is dropped)
 FF.SPEED = 140                   -- u/s when a unit does not report its own
 
 --- A marker's strength: health times how much each point of it is worth (the unit's weight; 1 until the ledger knows better).
@@ -95,13 +97,50 @@ function FF.Thaw(marker)
 	return unit
 end
 
---- Moves a marker toward a point at its speed for dt seconds, along a route DETOUR times the straight line.
+--- Moves a marker toward a point at its speed for dt seconds. With a route (marker.Route, waypoints from the navigation
+--- graph) it walks the waypoints at full speed, the distance left at a corner carried on to the next; without one, it goes
+--- straight at speed / DETOUR (the route it would really take is that much longer).
 function FF.Advance(marker, target, dt)
-	local dx, dy = target.x - marker.Pos.x, target.y - marker.Pos.y
-	local len = math.sqrt(dx * dx + dy * dy)
-	if len < 1 then return end
-	local step = math.min(len, marker.Speed / FF.DETOUR * dt)
-	marker.Pos = Vector(marker.Pos.x + dx / len * step, marker.Pos.y + dy / len * step, marker.Pos.z)
+	local route = marker.Route
+	if not route then
+		local dx, dy = target.x - marker.Pos.x, target.y - marker.Pos.y
+		local len = math.sqrt(dx * dx + dy * dy)
+		if len < 1 then return end
+		local step = math.min(len, marker.Speed / FF.DETOUR * dt)
+		marker.Pos = Vector(marker.Pos.x + dx / len * step, marker.Pos.y + dy / len * step, marker.Pos.z)
+		return
+	end
+	local budget = marker.Speed * dt
+	while budget > 0 do
+		local point = route[marker.RouteAt]
+		if not point then marker.Route = nil return end -- arrived: the goal's last leg is the route's end
+		local dx, dy, dz = point.x - marker.Pos.x, point.y - marker.Pos.y, point.z - marker.Pos.z
+		local len = math.sqrt(dx * dx + dy * dy)
+		if len <= budget then
+			marker.Pos = Vector(point.x, point.y, point.z)
+			marker.RouteAt = marker.RouteAt + 1
+			budget = budget - len
+		else
+			local part = budget / len
+			marker.Pos = Vector(marker.Pos.x + dx * part, marker.Pos.y + dy * part, marker.Pos.z + dz * part)
+			budget = 0
+		end
+	end
+end
+
+--- Asks the navigation graph for Marker's route to Goal when it has none for that goal (held until the goal changes).
+--- Returns true when a request was made. A failed search is remembered for that goal: the marker goes straight.
+function FF.Plan(marker, goal)
+	local asked = marker.RouteGoal
+	if asked and (asked.x - goal.x) ^ 2 + (asked.y - goal.y) ^ 2 < FF.REROUTE * FF.REROUTE then return false end
+	local nav = TW.Nav
+	if not (nav and nav.Ready and nav.Request) then return false end -- asked again once the graph is built
+	local wanted = Vector(goal.x, goal.y, goal.z)
+	marker.RouteGoal, marker.Route, marker.RouteAt = wanted, nil, 1
+	nav.Request(marker, marker.Pos, goal, nil, function(path)
+		if path and marker.RouteGoal == wanted and marker.Hp > 0 then marker.Route, marker.RouteAt = path, 1 end
+	end)
+	return true
 end
 
 --- One step (dt seconds): freeze far units, advance and fight markers, thaw those near a player. `target` gives a base's
@@ -135,10 +174,16 @@ function FF.Step(dt, target)
 			live = live - 1
 		end
 	end
-	-- markers advance
+	-- markers ask for routes (a few a step) and advance
+	local requests = 0
 	for base, list in pairs(FF.Markers) do
 		local goal = IsValid(base) and target and target(base)
-		if goal then for _, marker in ipairs(list) do FF.Advance(marker, goal, dt) end end
+		if goal then
+			for _, marker in ipairs(list) do
+				if requests < FF.ROUTE_REQUESTS and FF.Plan(marker, goal) then requests = requests + 1 end
+				FF.Advance(marker, goal, dt)
+			end
+		end
 	end
 	-- hostile markers that meet fight (each marker is in at most one pairing a step: the first hostile side near it)
 	local bases = {}

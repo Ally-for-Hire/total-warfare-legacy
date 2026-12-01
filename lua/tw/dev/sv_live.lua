@@ -320,6 +320,15 @@ Probes.libadd = function(ply, args)
 	MsgN("[TW-live] libadd: " .. tostring(args[2]) .. " -> " .. (ok and "added" or tostring(err)))
 end
 
+-- libremove <library id>: takes a test entry out of the library again (bundled ones are only switched off) and republishes
+-- the arsenal, whose designs of a chassis that is gone are no longer offered.
+Probes.libremove = function(ply, args)
+	local id = tostring(args[2] or "")
+	local known = TW.Vehicles.Library[id] ~= nil
+	if known then TW.Vehicles.Remove(id) TW.Vehicles.PublishDesigns() end
+	MsgN("[TW-live] libremove: " .. id .. " -> " .. (known and "removed" or "not in the library"))
+end
+
 -- livery: every live vehicle, its side and how many visual-mesh controllers its livery tinted (sv_unit_render.lua).
 Probes.livery = function()
 	for _, unit in ipairs(TW.Units.List) do
