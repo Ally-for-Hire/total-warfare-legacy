@@ -66,6 +66,18 @@ return function(check, root)
 	check(f.SetField(swarm, "look", { "combine" }) and f.SetField(swarm, "look", { "pirates" }) == nil, "faction builder: a known infantry look is set, an unknown one refused")
 	TW.InfantryKinds = savedKinds
 	check(f.SetField(swarm, "hp", { "5" }) == nil and f.SetField(swarm, "name", {}) == nil, "faction builder: an unknown field or a missing value is refused")
+	-- Make and AddRow (the menu's faction_make and faction_row): a new id only, a known provider, no duplicate row.
+	local savedProviders = TW.Providers
+	TW.Providers = { ByName = { soldier = {}, spawnmenu = {} }, Get = function(name) return TW.Providers.ByName[name] end }
+	local made = f.Make("Pirates!", "Pirates", "rebels", "guerrilla", nil)
+	check(made and made.Id == "pirates" and made.Doctrine == "guerrilla" and #made.Roster == 1 and disk["tw_bases/factions/pirates.json"],
+		"faction builder: a new faction is made from a look with one line row, and saved")
+	check(f.Make("pirates", "Again", "rebels") == nil and f.Make("", "x", "rebels") == nil and f.Make("navy", "Navy", "rebels", "banana") == nil,
+		"faction builder: a taken id, an empty id or an unknown doctrine is refused")
+	local withNpc = f.AddRow(made, "spawnmenu", "npc_vortigaunt", "support")
+	check(withNpc and #withNpc.Roster == 2 and f.AddRow(withNpc, "spawnmenu", "npc_vortigaunt") == nil and f.AddRow(withNpc, "nosuch", "x") == nil,
+		"faction builder: a spawn-menu unit is added once; a duplicate or an unknown provider is refused")
+	TW.Providers = savedProviders
 	TW._decode = { Id = "big", Name = "Big", Roster = {} }
 	for i = 1, 65 do TW._decode.Roster[i] = { Provider = "soldier", Entry = "rebels" } end
 	local big, why = f.LoadText("x")

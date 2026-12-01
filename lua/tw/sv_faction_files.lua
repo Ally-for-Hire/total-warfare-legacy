@@ -54,14 +54,11 @@ end
 --- are added by editing the faction file (EXTENDING.md). The file is saved, and tw_factions <id> fields it.
 local function MakeFromWords(ply, _, args)
 	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
-	local id, name, look = Safe(args[1]), tostring(args[2] or ""):gsub("_", " "), args[3]
-	if id == "" or not look then print("[TW] usage: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]") return end
-	local roster = { { Provider = "soldier", Entry = look, Role = "line" } }
-	local color = args[5] and Color(Byte(args[5]), Byte(args[6]), Byte(args[7])) or Color(200, 200, 200)
-	local faction, why = F.Register({ Id = id, Name = name ~= "" and name:sub(1, 40) or id, Look = look, Doctrine = args[4] or "standard", Color = color, Roster = roster })
+	if not args[3] then print("[TW] usage: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]") return end
+	local color = args[5] and Color(Byte(args[5]), Byte(args[6]), Byte(args[7])) or nil
+	local faction, why = F.Make(args[1], (tostring(args[2] or ""):gsub("_", " ")), args[3], args[4], color)
 	if not faction then print("[TW] faction not made: " .. tostring(why)) return end
-	F.Save(id)
-	print("[TW] faction " .. id .. " made and saved: " .. faction.Name .. " (" .. look .. ", " .. faction.Doctrine .. ")")
+	print("[TW] faction " .. faction.Id .. " made and saved: " .. faction.Name .. " (" .. faction.Look .. ", " .. faction.Doctrine .. ")")
 end
 -- A faction's definition to change and register again: its fields, and a roster list of its own.
 local function Copy(faction)
@@ -107,6 +104,31 @@ local function IsLook(id)
 	for _, kind in ipairs(TW.InfantryKinds) do if kind.Id == id then return true end end
 	return false
 end
+
+--- A new faction of Look's soldiers or creatures (one line row), saved. Refuses an id already in use, so a shipped or
+--- shared faction is never overwritten by accident. Returns the faction, or nil and why.
+function F.Make(id, name, look, doctrine, color)
+	id, look, doctrine = Safe(id), tostring(look or ""), doctrine or "standard"
+	if id == "" then return nil, "give an id (letters, digits, _)" end
+	if F.Get(id) then return nil, "there is already a faction " .. id end
+	if not IsLook(look) then return nil, "no infantry look " .. look end
+	if not F.DOCTRINES[doctrine] then return nil, "the doctrines are standard, guerrilla and swarm" end
+	name = tostring(name or ""):sub(1, 40)
+	local faction, why = F.Register({ Id = id, Name = name ~= "" and name or id, Look = look, Doctrine = doctrine, Color = color or Color(200, 200, 200),
+		Roster = { { Provider = "soldier", Entry = look, Role = "line" } } })
+	if faction then F.Save(id) end
+	return faction, why
+end
+
+--- Faction with the row (Provider, Entry) added and saved: the provider must be registered and the row new.
+--- Returns the faction, or nil and why.
+function F.AddRow(faction, provider, entry, role)
+	if TW.Providers and not TW.Providers.Get(provider) then return nil, "no provider " .. provider .. " (there are: " .. F.ProviderNames() .. ")" end
+	if F.HasRow(faction, provider, entry) then return nil, faction.Name .. " already fields " .. entry end
+	local made, result = F.ToggleRow(faction, provider, entry, role)
+	if made then F.Save(made.Id) end
+	return made, made and nil or result
+end
 function F.SetField(faction, field, words)
 	if not F.SETTABLE[field] then return nil, "the fields are name, look, doctrine and color" end
 	local def = Copy(faction)
@@ -124,8 +146,8 @@ function F.SetField(faction, field, words)
 	return F.Register(def)
 end
 
--- The registered provider names, for a message.
-local function ProviderNames()
+--- The registered provider names, for a message.
+function F.ProviderNames()
 	local names = {}
 	for name in pairs(TW.Providers and TW.Providers.ByName or {}) do names[#names + 1] = name end
 	table.sort(names)
@@ -138,11 +160,8 @@ local function AddFromWords(ply, _, args)
 	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
 	local faction, provider, entry = F.Get(Safe(args[1])), tostring(args[2] or ""), tostring(args[3] or "")
 	if not faction or provider == "" or entry == "" then print("[TW] usage: tw_faction_add <id> <provider> <entry> [role]") return end
-	if TW.Providers and not TW.Providers.Get(provider) then print("[TW] no provider " .. provider .. " (there are: " .. ProviderNames() .. ")") return end
-	if F.HasRow(faction, provider, entry) then print("[TW] faction " .. faction.Id .. " already fields " .. provider .. " " .. entry) return end
-	local made, result = F.ToggleRow(faction, provider, entry, args[4])
-	if not made then print("[TW] row not added: " .. tostring(result)) return end
-	F.Save(made.Id)
+	local made, why = F.AddRow(faction, provider, entry, args[4])
+	if not made then print("[TW] row not added: " .. tostring(why)) return end
 	print(string.format("[TW] faction %s: added %s %s (%d rows)", made.Id, provider, entry, #made.Roster))
 end
 concommand.Add("tw_faction_add", AddFromWords, nil, "Add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role]")

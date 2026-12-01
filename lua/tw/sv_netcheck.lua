@@ -120,6 +120,7 @@ NC.CmdSpec = {
 	war_start = { Cost = 8, Cool = 4 }, war_end = { Tier = "destructive", Cost = 6, Cool = 4 }, fix = { Cost = 5, Cool = 2 },
 	veh_reseed = { Tier = "destructive", Cost = 6, Cool = 10 }, veh_files = { Cost = 4, Cool = 2 }, veh_add = { Cost = 4, Cool = 1 },
 	veh_update = { Cost = 2 }, veh_faction = { Cost = 3, Cool = 0.5 }, veh_remove = { Tier = "destructive", Cost = 2, Cool = 0.5 }, veh_test = { Cost = 8, Cool = 5 },
+	faction_make = { Cost = 4, Cool = 2 }, faction_update = { Cost = 3, Cool = 1 }, faction_row = { Cost = 3, Cool = 0.5 },
 	nav_rebuild = { Tier = "destructive", Cost = 8, Cool = 10 }, cvar = { Cost = 2 }, save = { Cost = 3, Cool = 2 }, layer = { Cost = 4, Cool = 3 },
 }
 

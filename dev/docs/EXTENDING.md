@@ -179,7 +179,10 @@ not installed are skipped, so one faction file works on every server.
 
 Without writing a file: `tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]` makes and saves one from an
 infantry look (combine, rebels, police, zombies, antlions), e.g. `tw_faction_make plague Plague_Swarm zombies swarm 90 200 60`;
-`tw_faction_list` lists them. `tw_factions` wins over the campaign's returning sides when a war starts.
+`tw_faction_list` lists them. `tw_factions` wins over the campaign's returning sides when a war starts. A taken id is refused
+(never overwrites a shipped or shared faction); change one with `tw_faction_set <id> <name|look|doctrine|color> <value>`, see it with
+`tw_faction_show <id>`, take a row out with `tw_faction_remove <id> <provider> <entry>`. In the menu the **Factions** page does
+all of this: make, name, look, doctrine, colour, and add any soldier kind or spawn-menu NPC with a role.
 
 A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clear` removes them). An entry is a pack (its folder or
 pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction can field one ACF bundled pack, a few chosen

@@ -41,8 +41,8 @@ armour material, ammunition mix). Designs that die are reworked from where they 
 debrief names the best and worst.
 [*]Your vehicles in the war: give any library vehicle to any faction from the Garage ([b]Give to faction...[/b]). Your
 own dupes keep their look; bundled and designed vehicles wear their faction's colour.
-[*]Make your own faction: [b]tw_faction_make[/b] (soldiers or creatures, a doctrine, a colour), saved as a file you can
-edit and share. Units from other mods in the spawn menu's NPC list can join a faction's roster.
+[*]Make your own faction on the [b]Factions[/b] page (or [b]tw_faction_make[/b]): soldiers or creatures, a doctrine, a colour
+and a roster, saved as a file you can edit and share. Units from other mods in the spawn menu's NPC list can join a faction's roster.
 [*]A proving ground: [b]tw_trial[/b] fights two infantry kinds or two vehicles (or one against the other), sides
 swapped each round, and ranks them.
 [*]Big wars stay cheap: units far from every player fight as light markers that move at real speed along the map's
