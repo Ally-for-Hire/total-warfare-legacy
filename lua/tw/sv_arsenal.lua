@@ -186,6 +186,7 @@ end
 
 -- Designs (A7) ---------------------------------------------------------------------------------------------------------
 Ar.FACINGS = { "Front", "Side", "Rear", "Top" } -- the facing genes; Bottom plates are left alone
+Ar.FACING_SET = { Front = true, Side = true, Rear = true, Top = true }
 
 --- A deep copy of a decoded table: engine vectors and angles are copied by value, test tables keep their metatables.
 --- A live decode holds cycles and shared tables (an entity referenced from two places): each table is copied once
@@ -211,7 +212,33 @@ function Ar.ValidGenome(genome)
 		if gene ~= nil and (type(gene) ~= "number" or gene ~= gene) then return false end
 	end
 	local ammo = genome.Ammo
-	return ammo == nil or type(ammo) == "number" and ammo >= 0 and ammo <= 1
+	if not (ammo == nil or type(ammo) == "number" and ammo >= 0 and ammo <= 1) then return false end
+	local mat = genome.Mat
+	if mat == nil then return true end
+	if type(mat) ~= "table" then return false end
+	for facing, name in pairs(mat) do
+		if not (Ar.FACING_SET[facing] and (name == "RHA" or Ar.MATERIALS[name])) then return false end
+	end
+	return true
+end
+
+-- The material gene (A5): Mat = { [facing] = "HHRHA" | "NERA" }. On the external plates of that facing, convexes of
+-- plain RHA become that material at the same thickness (HHRHA: same mass, harder, brittle; NERA: a third of the mass,
+-- as good against HEAT, weak against kinetic rounds). Materials a builder chose on purpose stay; ACF rebuilds the mesh
+-- and its mass from the new densities.
+Ar.MATERIALS = { HHRHA = true, NERA = true }
+Ar.MAT_ALLOWED = { hunter = { HHRHA = true, NERA = true }, prober = { HHRHA = true, NERA = true }, raider = { NERA = true } }
+
+--- Sets every RHA convex of Ent's armour mesh to Material. Returns how many changed.
+function Ar.SetMaterial(ent, material)
+	local mesh = ent.EntityMods and ent.EntityMods.ACF_ArmorMesh
+	if not (mesh and type(mesh.Materials) == "table" and Ar.MATERIALS[material]) then return 0 end
+	local changed = 0
+	for convex, name in pairs(mesh.Materials) do
+		if name == "RHA" then mesh.Materials[convex], changed = material, changed + 1 end
+	end
+	if changed > 0 then ent.ACF_Volumetric_Mesh = nil end
+	return changed
 end
 
 -- The ammo gene (A6): Ammo is the kinetic share, 0 to 1. A gun fires from the lowest AmmoStage crate that still has
@@ -258,6 +285,8 @@ function Ar.Apply(dupe, genome)
 	for _, plate in ipairs(Ar.Plates(dupe)) do
 		local gene = plate.External and genome[plate.Facing]
 		if gene and gene ~= 1 and Ar.Thicken(dupe.Entities[plate.Id], plate, gene) ~= 0 then changed = changed + 1 end
+		local material = plate.External and genome.Mat and genome.Mat[plate.Facing]
+		if material and Ar.SetMaterial(dupe.Entities[plate.Id], material) > 0 then changed = changed + 1 end
 	end
 	if genome.Ammo then changed = changed + Ar.SetAmmo(dupe, genome.Ammo) end
 	return changed
@@ -318,6 +347,10 @@ function Ar.Mutate(genome, rand, scale)
 	local out = {}
 	for _, facing in ipairs(Ar.FACINGS) do out[facing] = Clamp((genome[facing] or 1) + (rand() * 2 - 1) * Ar.MUTATE_STEP * (scale or 1)) end
 	out.Ammo = Share((genome.Ammo or 0.5) + (rand() * 2 - 1) * Ar.MUTATE_STEP * (scale or 1))
+	if genome.Mat then
+		out.Mat = {}
+		for facing, name in pairs(genome.Mat) do out.Mat[facing] = name end -- materials change only by a directed step
+	end
 	return out
 end
 
@@ -327,7 +360,8 @@ end
 -- amount (Front pays for the rest; Side pays for Front), all within the doctrine's bounds.
 Ar.EVOLVE_JITTER, Ar.DIRECT_STEP, Ar.DIRECT_SHARE = 0.25, 0.1, 0.4
 Ar.EVOLVE_DEATHS, Ar.DAY_DEATHS = 6, 2
-Ar.AMMO_STEP, Ar.DRY_SHARE = 0.2, 0.5 -- at least DRY_SHARE of deaths without a kill: Ammo steps toward the other class
+Ar.AMMO_STEP, Ar.DRY_SHARE = 0.2, 0.5
+Ar.HEAT_SHARE = 0.5 -- the directed facing's lethal hits from chemical rounds: NERA at or above, a kinetic answer at 1 - it or below -- at least DRY_SHARE of deaths without a kill: Ammo steps toward the other class
 
 --- The facing a shot came from, given the unit direction toward the shooter as (forward, right, up) components.
 function Ar.FacingOf(forward, right, up)
@@ -337,7 +371,8 @@ function Ar.FacingOf(forward, right, up)
 end
 
 --- Adds one death to Record[doctrine]: each facing gains its share of Hits ({ [facing] = count }). A death with no
---- recorded hits counts as a death only; KilledNothing also counts it as dry (it died without a kill).
+--- recorded hits counts as a death only; KilledNothing also counts it as dry (it died without a kill). Hits.CE
+--- ({ [facing] = count }) are the hits by chemical rounds; Rec.CE[facing] gains their share the same way.
 function Ar.RecordDeath(record, doctrine, hits, killedNothing)
 	local rec = record[doctrine] or { Deaths = 0 }
 	record[doctrine] = rec
@@ -346,13 +381,18 @@ function Ar.RecordDeath(record, doctrine, hits, killedNothing)
 	local total = 0
 	for _, facing in ipairs(Ar.FACINGS) do total = total + (hits and hits[facing] or 0) end
 	if total > 0 then
-		for _, facing in ipairs(Ar.FACINGS) do rec[facing] = (rec[facing] or 0) + (hits[facing] or 0) / total end
+		rec.CE = rec.CE or {}
+		for _, facing in ipairs(Ar.FACINGS) do
+			rec[facing] = (rec[facing] or 0) + (hits[facing] or 0) / total
+			rec.CE[facing] = (rec.CE[facing] or 0) + (hits.CE and hits.CE[facing] or 0) / total
+		end
 	end
 	return rec
 end
 
 --- Evolves List (a doctrine's designs) from Rec (its record): new genomes, N up by one. Returns the facing that took the
---- directed step and its share, or nil; third, true when the ammo stepped toward the other class.
+--- directed step and its share, or nil; third, true when the ammo stepped toward the other class; fourth, the material
+--- the directed facing changed to, if any.
 function Ar.Evolve(list, doctrine, rec, rand)
 	local top, share = nil, 0
 	for _, facing in ipairs(Ar.FACINGS) do
@@ -362,6 +402,14 @@ function Ar.Evolve(list, doctrine, rec, rand)
 	local directed = share >= Ar.DIRECT_SHARE and top or nil
 	local payer = directed == "Front" and "Side" or "Front"
 	local dry = (rec.Dry or 0) / math.max(rec.Deaths, 1) >= Ar.DRY_SHARE
+	-- The directed facing's material: mostly HEAT -> NERA; NERA losing to kinetic rounds -> HHRHA (or back to RHA).
+	local material, allowed = nil, Ar.MAT_ALLOWED[doctrine] or {}
+	if directed then
+		local heat = (rec.CE and rec.CE[directed] or 0) / math.max(rec[directed] or 0, 1e-9)
+		if heat >= Ar.HEAT_SHARE and allowed.NERA then material = "NERA"
+		elseif heat <= 1 - Ar.HEAT_SHARE then material = allowed.HHRHA and "HHRHA" or "RHA" end
+	end
+	local changedMat
 	for _, design in ipairs(list) do
 		local genome = Ar.Mutate(design.Genome, rand, Ar.EVOLVE_JITTER)
 		if directed then
@@ -370,9 +418,31 @@ function Ar.Evolve(list, doctrine, rec, rand)
 		end
 		for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(genome[facing], doctrine, facing) end
 		if dry then genome.Ammo = Share(genome.Ammo + (genome.Ammo >= 0.5 and -1 or 1) * Ar.AMMO_STEP) end
+		local current = genome.Mat and genome.Mat[directed]
+		if material and (material == "NERA" or current == "NERA") and material ~= current then
+			genome.Mat = genome.Mat or {}
+			genome.Mat[directed] = material ~= "RHA" and material or nil
+			changedMat = material
+		end
 		design.Genome, design.N = genome, design.N + 1
 	end
-	return directed, share, dry
+	return directed, share, dry, changedMat
+end
+
+local MAT_WORDS = { Front = "front", Side = "sides", Rear = "rear", Top = "roof" }
+
+--- ", front NERA" style text for the materials most of List's designs carry ("" for none).
+function Ar.MaterialText(list)
+	local counts, parts = {}, {}
+	for _, design in ipairs(list) do
+		for facing, name in pairs(design.Genome.Mat or {}) do
+			local key = MAT_WORDS[facing] .. " " .. name
+			counts[key] = (counts[key] or 0) + 1
+		end
+	end
+	for key, count in pairs(counts) do if count * 2 > #list then parts[#parts + 1] = key end end
+	table.sort(parts)
+	return #parts > 0 and (", " .. table.concat(parts, ", ")) or ""
 end
 
 Ar.LastChange = Ar.LastChange or {} -- [doctrine] = short text of its last evolution, for Ar.Summary
@@ -390,7 +460,7 @@ function Ar.Summary(book, doctrine)
 	end
 	local function Avg(facing) return sum[facing] / #list end
 	local text = string.format("%s arsenal mk%d: front %.2f, sides %.2f, rear %.2f, roof %.2f", doctrine, mark, Avg("Front"), Avg("Side"), Avg("Rear"), Avg("Top"))
-		.. (kinetic / #list >= 0.5 and ", kinetic first" or ", HEAT first")
+		.. (kinetic / #list >= 0.5 and ", kinetic first" or ", HEAT first") .. Ar.MaterialText(list)
 	return Ar.LastChange[doctrine] and (text .. " (" .. Ar.LastChange[doctrine] .. ")") or text
 end
 
@@ -410,6 +480,10 @@ function Ar.Validate(data)
 					local genome = {}
 					for _, facing in ipairs(Ar.FACINGS) do genome[facing] = Clamp(tonumber(design.Genome[facing]) or 1, doctrine, facing) end
 					genome.Ammo = Share(tonumber(design.Genome.Ammo) or Ar.SEED[doctrine].Ammo) -- older books had no ammo gene
+					local allowed = Ar.MAT_ALLOWED[doctrine] or {}
+					for facing, name in pairs(type(design.Genome.Mat) == "table" and design.Genome.Mat or {}) do
+						if Ar.FACING_SET[facing] and allowed[name] then genome.Mat = genome.Mat or {} genome.Mat[facing] = name end
+					end
 					kept[#kept + 1] = { Chassis = chassis, Genome = genome, N = math.floor(tonumber(design.N) or #kept + 1) }
 				end
 			end

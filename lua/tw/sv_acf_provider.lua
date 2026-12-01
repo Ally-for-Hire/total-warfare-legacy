@@ -120,8 +120,13 @@ hook.Add("ACF_OnDamageEntity", "TW_ArsenalHit", function(ent, _, dmgInfo)
 	toShooter:Normalize()
 	unit.ArsenalHitAt = now
 	local facing = TW.Arsenal.FacingOf(toShooter:Dot(plate:GetForward()), toShooter:Dot(plate:GetRight()), toShooter:Dot(plate:GetUp()))
-	unit.ArsenalHits = unit.ArsenalHits or {}
-	unit.ArsenalHits[facing] = (unit.ArsenalHits[facing] or 0) + 1
+	local hits = unit.ArsenalHits or { CE = {} }
+	unit.ArsenalHits = hits
+	hits[facing] = (hits[facing] or 0) + 1
+	-- A chemical hit (HEAT): the firing gun's loaded round, the best ACF tells (its damage type is only bullet or blast).
+	local gun = dmgInfo.GetInflictor and dmgInfo:GetInflictor()
+	local round = IsValid(gun) and gun.BulletData and gun.BulletData.AmmoType
+	if TW.Arsenal.AmmoClass(round) == "CE" then hits.CE[facing] = (hits.CE[facing] or 0) + 1 end
 end)
 
 local FACING_WORDS = { Front = "front", Side = "side", Rear = "rear", Top = "roof" }
@@ -131,14 +136,15 @@ local function EvolveDoctrine(doctrine)
 	local list = arsenal.Book and arsenal.Book[doctrine]
 	if not (rec and list and #list > 0) then return end
 	ArsenalRecord[doctrine] = nil
-	local facing, share, ammo = arsenal.Evolve(list, doctrine, rec, math.random)
+	local facing, share, ammo, material = arsenal.Evolve(list, doctrine, rec, math.random)
 	arsenal.Save()
 	if TW.Vehicles and TW.Vehicles.PublishDesigns then TW.Vehicles.PublishDesigns() end
 	local what = facing and string.format("thickened the %s armour after losing %d vehicles, %d%% of the hits from the %s", FACING_WORDS[facing], rec.Deaths, math.floor(share * 100), FACING_WORDS[facing])
 		or string.format("reworked their designs after losing %d vehicles", rec.Deaths)
+	if material then what = what .. string.format(", and refaced the %s in %s", FACING_WORDS[facing], material == "RHA" and "plain steel" or material) end
 	if ammo then what = what .. ", and changed which rounds load first" end
 	local line = string.format("%s engineers %s.", doctrine:sub(1, 1):upper() .. doctrine:sub(2), what)
-	arsenal.LastChange[doctrine] = (facing and (FACING_WORDS[facing] .. " up after " .. rec.Deaths .. " losses") or ("reworked after " .. rec.Deaths .. " losses")) .. (ammo and ", ammo swapped" or "")
+	arsenal.LastChange[doctrine] = (facing and (FACING_WORDS[facing] .. " up after " .. rec.Deaths .. " losses") or ("reworked after " .. rec.Deaths .. " losses")) .. (material and (", " .. FACING_WORDS[facing] .. " " .. material) or "") .. (ammo and ", ammo swapped" or "")
 	print("[TW] arsenal: " .. line)
 	if TW.Notify then TW.Notify(line, Color(200, 220, 255)) end
 end

@@ -128,6 +128,31 @@ return function(check, root)
 	local _, _, swapped = ar.Evolve(dryList, "hunter", dryRec.hunter, Rand)
 	check(swapped and dryList[1].Genome.Ammo < 0.8 - 0.1, "arsenal ammo: dying without kills steps toward the other class")
 
+	-- The material gene (A5): RHA convexes of a facing's plates change; other materials stay; HEAT deaths bring NERA,
+	-- kinetic deaths on NERA bring HHRHA (raiders: back to RHA); files cannot smuggle a forbidden material.
+	local plateEnt = { EntityMods = { ACF_ArmorMesh = { OriginalMass = 40, Materials = { "RHA", "Textolite", "RHA" } } }, ACF_Volumetric_Mesh = {} }
+	check(ar.SetMaterial(plateEnt, "NERA") == 2 and plateEnt.EntityMods.ACF_ArmorMesh.Materials[2] == "Textolite" and plateEnt.ACF_Volumetric_Mesh == nil,
+		"arsenal material: RHA convexes change, a chosen material stays, the mesh rebuilds")
+	check(ar.SetMaterial(plateEnt, "DU") == 0 and not ar.ValidGenome({ Mat = { Front = "DU" } }) and ar.ValidGenome({ Mat = { Side = "NERA" } }),
+		"arsenal material: only the offered materials")
+	local matList = { { Chassis = "t", Genome = { Front = 1.3, Side = 1, Rear = 1, Top = 1, Ammo = 0.7 }, N = 1 } }
+	local heatRec = {}
+	for _ = 1, 6 do ar.RecordDeath(heatRec, "hunter", { Side = 4, Front = 1, CE = { Side = 4 } }) end
+	local _, _, _, newMat = ar.Evolve(matList, "hunter", heatRec.hunter, Rand)
+	check(newMat == "NERA" and matList[1].Genome.Mat.Side == "NERA", "arsenal material: side deaths to HEAT reface the sides in NERA")
+	local keRec = {}
+	for _ = 1, 6 do ar.RecordDeath(keRec, "hunter", { Side = 4 }) end
+	_, _, _, newMat = ar.Evolve(matList, "hunter", keRec.hunter, Rand)
+	check(newMat == "HHRHA" and matList[1].Genome.Mat.Side == "HHRHA", "arsenal material: kinetic deaths on NERA bring maraging steel")
+	_, _, _, newMat = ar.Evolve(matList, "hunter", keRec.hunter, Rand)
+	check(newMat == nil and matList[1].Genome.Mat.Side == "HHRHA", "arsenal material: steel stays until HEAT returns")
+	local raidList = { { Chassis = "j", Genome = { Front = 0.8, Side = 0.7, Rear = 0.7, Top = 0.8, Ammo = 0.3, Mat = { Side = "NERA" } }, N = 1 } }
+	_, _, _, newMat = ar.Evolve(raidList, "raider", keRec.hunter, Rand)
+	check(newMat == "RHA" and raidList[1].Genome.Mat.Side == nil, "arsenal material: raiders fall back to plain steel")
+	check(ar.Validate({ raider = { { Chassis = "j", Genome = { Mat = { Front = "HHRHA", Side = "NERA" } } } } }).raider[1].Genome.Mat.Front == nil,
+		"arsenal material: a file cannot give raiders steel they may not use")
+	check(ar.MaterialText(matList) == ", sides HHRHA", "arsenal material: the side-row text names the material")
+
 	ar.LastChange.hunter = "sides up after 6 losses"
 	local summary = ar.Summary({ hunter = designs }, "hunter")
 	check(summary and summary:find("hunter arsenal mk5", 1, true) and summary:find("sides up after 6 losses", 1, true) and ar.Summary({}, "standard") == nil,

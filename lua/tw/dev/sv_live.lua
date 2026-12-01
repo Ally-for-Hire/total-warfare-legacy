@@ -422,7 +422,8 @@ Probes.design = function(ply, args)
 	local chassis = pick and TW.Vehicles.Decode(pick)
 	if not chassis then MsgN("[TW-live] design: no chassis") return end
 	local factor = tonumber(args[3]) or 1.6
-	local design = TW.Arsenal.Design(chassis, { Front = factor, Ammo = tonumber(args[4]) }) -- args[4]: the kinetic share (A6), else stages untouched
+	-- args[4]: the kinetic share (A6), else stages untouched; args[5]: a front material (A5), e.g. NERA
+	local design = TW.Arsenal.Design(chassis, { Front = factor, Ammo = tonumber(args[4]), Mat = args[5] and { Front = args[5] } or nil })
 	local front
 	for _, plate in ipairs(TW.Arsenal.Plates(chassis.Dupe)) do if plate.External and plate.Facing == "Front" then front = plate break end end
 	if not front or design.Fallback then MsgN("[TW-live] design: no front plate or fallback " .. tostring(design.Fallback)) return end
@@ -438,16 +439,17 @@ Probes.design = function(ply, args)
 		for name, created in pairs(made) do
 			local ent = created and created[front.Id]
 			if IsValid(ent) then
-				local mesh, convexes, default = ent.ACF_Volumetric_Mesh, 0, 0
+				local mesh, convexes, default, material = ent.ACF_Volumetric_Mesh, 0, 0, "?"
 				for _, convex in ipairs(mesh and mesh.Convexes or {}) do
 					convexes = convexes + 1
+					material = tostring(convex.Material)
 					if convex.Material == nil or convex.Material == "Default" then default = default + 1 end
 				end
 				local size = ent.GetPrimSIZE and ent:GetPrimSIZE()
 				local phys = ent:GetPhysicsObject()
 				local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
-				MsgN(string.format("[TW-live] design %s: front plate size %s, obb %.1f x %.1f x %.1f, convexes %d (%d Default), mass %.1f", name,
-					tostring(size), maxs.x - mins.x, maxs.y - mins.y, maxs.z - mins.z, convexes, default, IsValid(phys) and phys:GetMass() or -1))
+				MsgN(string.format("[TW-live] design %s: front plate size %s, obb %.1f x %.1f x %.1f, convexes %d (%d Default, last %s), mass %.1f", name,
+					tostring(size), maxs.x - mins.x, maxs.y - mins.y, maxs.z - mins.z, convexes, default, material, IsValid(phys) and phys:GetMass() or -1))
 			else
 				MsgN("[TW-live] design " .. name .. ": front plate did not paste")
 			end
