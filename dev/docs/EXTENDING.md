@@ -186,6 +186,23 @@ pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction 
 dupes, or your own saved vehicles (an old clan's pack against another's). A base that becomes the faction may buy only those
 (`TW.Providers.Roster`, the provider's `Roster` op); rows matching nothing leave the whole library.
 
+### A faction's own troops
+
+A faction file may carry `Troops`: its own infantry, built on a base kind (`Base`, default the faction's `Look`) with any of
+`Weapons`, `Special`, `Cover`, `Models` (.mdl paths), `Health` (1-5000), `SquadMult` (0.5-3) and `Swarm` replaced
+(`sv_infantry.lua` `Inf.DeriveKind`; lists capped at 16, bad entries dropped). A weapon name that is an archetype
+(`sh_arch.lua`) makes that slot a creature, so a faction can mix men and creatures. Example
+(`data/tw_bases/factions/xen_pact.json`, then `tw_factions xen_pact resistance` and `tw_war_start`):
+
+```json
+{"Id":"xen_pact","Name":"Xen Pact","Look":"combine","Doctrine":"swarm","Color":{"r":150,"g":60,"b":200},
+ "Roster":[{"Provider":"soldier","Entry":"combine","Role":"line"}],
+ "Troops":{"Base":"combine","Weapons":["weapon_ar2","antlionguard","weapon_smg1","antlion"],"Health":70,
+  "Special":{"3":{"Name":"crab","Arch":"headcrab"}},"Cover":["models/props_wasteland/barricade001a.mdl"]}}
+```
+
+Live (60 s against the Resistance): squads of combine soldiers, antlions, antlion guards and headcrabs, its own cover.
+
 ## Creatures and their specials
 Creatures are archetypes on the soldier body (`sh_arch.lua`: model, hull, speeds, melee or spit, senses, animations), so a
 horde costs what soldiers cost. A creature kind is `Swarm` (no cover, grenades, officer or anti-tank team). Specials are

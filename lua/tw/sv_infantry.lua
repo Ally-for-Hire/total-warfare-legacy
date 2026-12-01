@@ -119,10 +119,68 @@ end)
 
 -- Spawning -------------------------------------------------------------------------------------
 
+-- A faction's own troops (its file's Troops block): a base kind (Base, default the faction's Look) with any of these
+-- replaced. Files are untrusted: lists are capped, numbers clamped, strings only; an archetype name in Weapons or a
+-- Special's Arch makes that slot a creature body (sh_arch.lua), so a faction can mix men and creatures.
+local TROOP_MAX = 16
+local function Strings(list, suffix)
+	if type(list) ~= "table" then return nil end
+	local out = {}
+	for _, value in ipairs(list) do
+		if type(value) == "string" and #value <= 128 and (not suffix or value:sub(-#suffix) == suffix) then out[#out + 1] = value end
+		if #out >= TROOP_MAX then break end
+	end
+	return #out > 0 and out or nil
+end
+local function Num(value, lo, hi) value = tonumber(value) return value and math.Clamp(value, lo, hi) or nil end
+
+--- Registers infantry kind Id as kind Troops.Base (or Fallback) with Troops' fields replaced. Returns Id, or nil and why.
+function Inf.DeriveKind(id, troops, fallback)
+	local baseId = type(troops.Base) == "string" and troops.Base or fallback or "combine"
+	local base = Inf.Kinds[baseId]
+	if not base then return nil, "no infantry kind " .. baseId end
+	local kind = {}
+	for key, value in pairs(base) do kind[key] = value end
+	kind.Base = base.Base or baseId
+	kind.Weapons = Strings(troops.Weapons) or base.Weapons
+	kind.Cover = Strings(troops.Cover, ".mdl") or base.Cover
+	kind.Models = Strings(troops.Models, ".mdl") or base.Models
+	kind.Health = Num(troops.Health, 1, 5000) or base.Health
+	kind.SquadMult = Num(troops.SquadMult, 0.5, 3) or base.SquadMult
+	if type(troops.Swarm) == "boolean" then kind.Swarm = troops.Swarm or nil end
+	if type(troops.Special) == "table" then
+		kind.Special = {}
+		for slot, spec in pairs(troops.Special) do
+			slot = math.floor(tonumber(slot) or 0)
+			if slot >= 1 and slot <= TROOP_MAX and type(spec) == "table" then
+				kind.Special[slot] = { Name = type(spec.Name) == "string" and spec.Name:sub(1, 32) or nil,
+					Model = type(spec.Model) == "string" and spec.Model:sub(-4) == ".mdl" and spec.Model or nil,
+					Arch = type(spec.Arch) == "string" and spec.Arch or nil, Medic = spec.Medic == true or nil, Health = Num(spec.Health, 0.1, 10) }
+			end
+		end
+	end
+	Inf.Kinds[id] = kind
+	return id
+end
+
+--- The infantry kind of a faction with its own Troops, derived on first use and again when the faction is replaced.
+function Inf.FactionKind(faction)
+	local id = "faction_" .. faction.Id
+	local kind = Inf.Kinds[id]
+	if kind and kind.Source == faction.Troops then return id end
+	if not Inf.DeriveKind(id, faction.Troops, Inf.Kinds[faction.Look] and faction.Look) then return nil end
+	Inf.Kinds[id].Source = faction.Troops
+	return id
+end
+
 function Inf.KindFor(base)
 	local kind = base.GetInfantryKind and base:GetInfantryKind() or ""
 	if Inf.Kinds[kind] then return kind end
 	local faction = TW.FactionData and base.GetFactionName and TW.FactionData.ByName(base:GetFactionName())
+	if faction and faction.Troops then
+		local own = Inf.FactionKind(faction)
+		if own then return own end
+	end
 	if faction and Inf.Kinds[faction.Look] then return faction.Look end -- a faction's own look (sh_factions.lua)
 	local idx = 0
 	for i, activeBase in ipairs(TW.ActiveBases()) do if activeBase == base then idx = i end end
@@ -237,7 +295,9 @@ function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	if arch then
 		npc.TWArch, npc.TWModel, npc.TWHealth = weapon, arch.Models[math.random(#arch.Models)], arch.Health
 	elseif bot then
-		npc.TWModel, npc.TWHealth, npc.TWWeapon = (BOT_MODELS[kind] or BOT_MODELS.combine)(), kindDef.Health, weapon
+		local models = kindDef.Models
+		local model = models and models[math.random(#models)] or (BOT_MODELS[kind] or BOT_MODELS[kindDef.Base] or BOT_MODELS.combine)()
+		npc.TWModel, npc.TWHealth, npc.TWWeapon = model, kindDef.Health, weapon
 	end
 	Inf.ShimOwner(npc)
 	return npc

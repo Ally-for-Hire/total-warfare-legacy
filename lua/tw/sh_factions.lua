@@ -2,7 +2,8 @@
 -- and sounds, and its doctrine. Shipped factions use only our own soldier engine with Half-Life 2 looks (owner decision,
 -- dev/docs/TOTAL_WARFARE.md); a player-built or file-loaded faction may name any provider's entries. The war engine reads
 -- factions through TW.FactionData only.
---   { Id, Name, Look (infantry kind, sh_config TW.InfantryKinds), Color, Voice, Doctrine, Roster = { { Provider, Entry, Role } } }
+--   { Id, Name, Look (infantry kind, sh_config TW.InfantryKinds), Color, Voice, Doctrine, Roster = { { Provider, Entry, Role } },
+--     Troops (optional: the faction's own infantry, a base kind with fields replaced; sv_infantry.lua Inf.DeriveKind) }
 -- Roles: line, assault, heavy, armor, support, scout, air, static (how a general understands an entry).
 TW = TW or {}
 local F = TW.FactionData or { List = {}, ById = {} }
@@ -20,7 +21,8 @@ function F.Register(def)
 		if row.Role ~= nil and not F.ROLES[row.Role] then return nil, "faction " .. def.Id .. " roster row " .. i .. " has an unknown Role" end
 		roster[#roster + 1] = { Provider = row.Provider, Entry = row.Entry, Role = row.Role or "line" }
 	end
-	local faction = { Id = def.Id, Name = def.Name, Look = def.Look, Color = def.Color, Voice = def.Voice, Doctrine = def.Doctrine or "standard", Roster = roster, Optional = def.Optional }
+	local faction = { Id = def.Id, Name = def.Name, Look = def.Look, Color = def.Color, Voice = def.Voice, Doctrine = def.Doctrine or "standard", Roster = roster, Optional = def.Optional,
+		Troops = type(def.Troops) == "table" and def.Troops or nil }
 	if F.ById[def.Id] then
 		for i, old in ipairs(F.List) do if old.Id == def.Id then F.List[i] = faction end end
 	else

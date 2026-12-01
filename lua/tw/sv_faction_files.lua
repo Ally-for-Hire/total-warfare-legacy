@@ -23,7 +23,7 @@ function F.Save(id)
 	file.CreateDir("tw_bases")
 	file.CreateDir(F.DIR)
 	local col = faction.Color or { r = 255, g = 255, b = 255 }
-	file.Write(path, util.TableToJSON({ Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine,
+	file.Write(path, util.TableToJSON({ Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine, Troops = faction.Troops,
 		Color = { r = col.r, g = col.g, b = col.b }, Roster = faction.Roster }))
 	return true
 end
@@ -36,7 +36,7 @@ function F.LoadText(text)
 	if type(data.Roster) == "table" and #data.Roster > F.MAX_ROSTER then return nil, "roster too long" end
 	local col = type(data.Color) == "table" and data.Color or nil
 	return F.Register({ Id = Safe(data.Id), Name = type(data.Name) == "string" and data.Name:sub(1, 40) or nil, Look = data.Look, Voice = data.Voice,
-		Doctrine = data.Doctrine, Roster = data.Roster, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
+		Doctrine = data.Doctrine, Roster = data.Roster, Troops = data.Troops, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
 end
 
 --- Loads every faction file. Returns how many were loaded.
