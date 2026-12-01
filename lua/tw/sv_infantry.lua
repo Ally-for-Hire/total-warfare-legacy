@@ -233,9 +233,9 @@ function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	return npc
 end
 
-local function SpawnSoldier(squad, kind, pos, slot)
+local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	local kindDef = Inf.Kinds[kind]
-	local weapon = kindDef.Weapons[(slot - 1) % #kindDef.Weapons + 1]
+	local weapon = chosen or kindDef.Weapons[(slot - 1) % #kindDef.Weapons + 1] -- chosen: an archetype or weapon by name
 	local arch = kindDef.Swarm and TW.Arch.Get(weapon)
 	local atValue = not kindDef.Swarm and slot <= Inf.ATCount(squad)
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and TW
@@ -309,6 +309,17 @@ function Inf.SpawnSquad(base, atPos, role, count)
 	for _, member in ipairs(squad.Members) do RelateAll(member, base) end
 	hook.Run("TW_SquadSpawned", squad)
 	return squad
+end
+
+--- Adds one member with Weapon (an archetype name for creature kinds) at Pos to a living squad, within the NPC cap.
+--- Returns it, or nil (the squad is gone, the cap is reached, or it could not spawn). Infection uses it (sv_infection.lua).
+function Inf.AddMember(squad, weapon, pos)
+	if not (squad and IsValid(squad.Base) and #squad.Members > 0) or Inf.NPCCount() >= Inf.NPCCap() then return end
+	local npc = SpawnSoldier(squad, squad.Kind, pos, #squad.Members + 1, weapon)
+	if not npc then return end
+	squad.Members[#squad.Members + 1] = npc
+	RelateAll(npc, squad.Base)
+	return npc
 end
 
 function Inf.OnMemberGone(npc)

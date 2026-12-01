@@ -49,6 +49,11 @@ A.Register("zombine", { Models = { "models/zombie/zombie_soldier.mdl" }, Health 
 	Anims = { run = { "ACT_RUN", "ACT_WALK" }, walk = { "ACT_WALK" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "Zombine.Attack", pain = "Zombine.Pain", idle = "Zombine.Idle" } })
 
+A.Register("headcrab", { Models = { "models/headcrabclassic.mdl" }, Health = 15, Bounds = { Vector(-12, -12, 0), Vector(12, 12, 24) }, Walk = 60, Run = 170,
+	Attack = "melee", Dmg = 8, Gap = 1.0, Range = 44, View = 1200,
+	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_RANGE_ATTACK1", "ACT_MELEE_ATTACK1" } },
+	Sound = { attack = "NPC_HeadCrab.Attack", pain = "NPC_HeadCrab.Pain", idle = "NPC_HeadCrab.Idle" } })
+
 -- Antlions: fast, light, and they come from everywhere at once; guards are the hive's armour.
 A.Register("antlion", { Models = { "models/antlion.mdl" }, Health = 120, Bounds = { Vector(-18, -18, 0), Vector(18, 18, 52) }, Walk = 160, Run = 330,
 	Attack = "melee", Dmg = 22, Gap = 0.5, Range = 72, View = 2800,

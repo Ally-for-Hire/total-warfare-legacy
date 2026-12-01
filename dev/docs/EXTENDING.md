@@ -172,6 +172,13 @@ pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction 
 dupes, or your own saved vehicles (an old clan's pack against another's). A base that becomes the faction may buy only those
 (`TW.Providers.Roster`, the provider's `Roster` op); rows matching nothing leave the whole library.
 
+## Creatures and their specials
+Creatures are archetypes on the soldier body (`sh_arch.lua`: model, hull, speeds, melee or spit, senses, animations), so a
+horde costs what soldiers cost. A creature kind is `Swarm` (no cover, grenades, officer or anti-tank team). Specials are
+small event-driven files: `sv_infection.lua` makes a man a zombie kills rise in the killer's squad (Combine as zombines)
+and lets a dead zombie's headcrab go (`TW.Infection`, chances at its top); new members go through `Inf.AddMember`, which
+keeps the NPC cap. Add an archetype with `TW.Arch.Register(name, def)` (checked by `TW.Arch.Check`).
+
 ## Fight NPCs that are not TW's (zombie-survival maps)
 `sv_foreign.lua` tracks every NPC and NextBot TW did not spawn (a map's own, a survival wave, the spawn menu). An engine NPC
 that hates the players, or any NextBot, is hostile: TW soldiers and rifle-armed vehicles target it through the grid (kind 4),
