@@ -1,7 +1,7 @@
 -- Paste line sampler (sv_paste.lua P.Sampled): test-only attribution of a slow factory's time to source lines.
 return function(check, root)
-	local p = PB.Paste
-	if not p.Sampled then dofile(root .. "lua/pb/dev/sv_paste_prof.lua") end
+	local p = TW.Paste
+	if not p.Sampled then dofile(root .. "lua/tw/dev/sv_paste_prof.lua") end
 	local function Busy(n)
 		local x = 0
 		for i = 1, n do x = x + math.sin(i) end -- the slow line

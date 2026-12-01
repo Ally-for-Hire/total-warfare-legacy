@@ -1,4 +1,4 @@
--- Soldier visuals (lua/entities/pb_soldier.lua): animated while a human could see it (near, or far but in their view
+-- Soldier visuals (lua/entities/tw_soldier.lua): animated while a human could see it (near, or far but in their view
 -- cone), and the weapon aims at the enemy through the model's aim pose parameters.
 return function(check, root)
 	local saved = { ENT = ENT, CLIENT = CLIENT, ACS = AddCSLuaFile, Pre = util.PrecacheModel, GH = player.GetHumans, TL = util.TraceLine }
@@ -13,14 +13,14 @@ return function(check, root)
 		"ACT_RUN_PISTOL", "ACT_WALK_PISTOL", "ACT_IDLE_PISTOL", "ACT_RUN_AIM_PISTOL", "ACT_WALK_AIM_PISTOL", "ACT_IDLE_ANGRY_PISTOL",
 		"ACT_GESTURE_RANGE_ATTACK_PISTOL", "ACT_RUN_RPG", "ACT_WALK_RPG", "ACT_IDLE_RPG", "ACT_IDLE_ANGRY_RPG" }, {}
 	for i, n in ipairs(actNames) do if _G[n] == nil then _G[n] = 5000 + i madeActs[#madeActs + 1] = n end end
-	dofile(root .. "lua/entities/pb_soldier.lua")
+	dofile(root .. "lua/entities/tw_soldier.lua")
 	local e = ENT
 	local function Human(pos, aim)
 		return { Alive = function() return true end, EyePos = function() return pos end, GetAimVector = function() return aim end }
 	end
 	local humans = { Human(Vector(0, 0, 0), Vector(1, 0, 0)) }
 	player.GetHumans = function() return humans end
-	local w = PB.SoldierWatched
+	local w = TW.SoldierWatched
 	check(w(Vector(3000, 0, 0)) and w(Vector(0, 4000, 0)), "soldier anim: animated near a human, whichever way they look")
 	check(w(Vector(20000, 2000, 0)) == true, "soldier anim: animated far away while in front of a human")
 	check(w(Vector(-20000, 0, 0)) == false and w(Vector(0, 20000, 0)) == false, "soldier anim: not animated far away behind or beside every human")
@@ -29,28 +29,28 @@ return function(check, root)
 	check(w(Vector(20000, 2000, 0)) == false and w(Vector(0, 4000, 0)) == false, "soldier lod: a building between the human and the soldier hides it")
 	check(w(Vector(2000, 0, 0)) == true, "soldier lod: a soldier right next to a human is always watched")
 	wall = false
-	PB.WatchAll = true
-	check(w(Vector(-20000, 0, 0)) == true, "soldier anim: a test run that watches everything (PB.WatchAll) animates every soldier")
-	PB.WatchAll = nil
-	local src = io.open(root .. "lua/entities/pb_soldier.lua", "rb") local s = src:read("*a") src:close()
-	check(s:find("PB.HumanSees(", 1, true) and not s:find("util.TraceLine(WatchData)", 1, true), "soldier lod: one human-sight test shared with the vehicle LOD")
+	TW.WatchAll = true
+	check(w(Vector(-20000, 0, 0)) == true, "soldier anim: a test run that watches everything (TW.WatchAll) animates every soldier")
+	TW.WatchAll = nil
+	local src = io.open(root .. "lua/entities/tw_soldier.lua", "rb") local s = src:read("*a") src:close()
+	check(s:find("TW.HumanSees(", 1, true) and not s:find("util.TraceLine(WatchData)", 1, true), "soldier lod: one human-sight test shared with the vehicle LOD")
 	-- The body follows what the legs do: a soldier with a goal that stands still (blocked, arrived, waiting on its path)
 	-- plays its stance, not a run on the spot (selftest --watch-all: soldiers treadmilled up to 35 s).
 	local acts = {}
 	local walker = setmetatable({ GoalRun = true, Wep = { Act = "smg" }, SelectWeightedSequence = function() return 1 end,
 		StartActivity = function(_, a) acts[#acts + 1] = a end }, { __index = e })
 	walker:MotionAnim(0, 200 * 200)
-	check(walker.PB_Moving == true, "soldier motion: moving plays the run")
+	check(walker.TW_Moving == true, "soldier motion: moving plays the run")
 	walker:MotionAnim(1, 0)
-	check(walker.PB_Moving == true, "soldier motion: a moment's stop (turning, a bump) keeps the run")
+	check(walker.TW_Moving == true, "soldier motion: a moment's stop (turning, a bump) keeps the run")
 	walker:MotionAnim(1.5, 0)
-	check(walker.PB_Moving == false and walker.CurAct == walker.AnimSet.idle, "soldier motion: standing still 0.4 s with a goal plays the stance")
+	check(walker.TW_Moving == false and walker.CurAct == walker.AnimSet.idle, "soldier motion: standing still 0.4 s with a goal plays the stance")
 	walker:MotionAnim(1.7, 200 * 200)
-	check(walker.PB_Moving == true and walker.CurAct == walker.AnimSet.run, "soldier motion: moving again plays the run again")
+	check(walker.TW_Moving == true and walker.CurAct == walker.AnimSet.run, "soldier motion: moving again plays the run again")
 	-- Re-ordered every second while it cannot move (on a cliff face, no path), it keeps standing; 4 s stuck, it is nudged.
 	walker:MotionAnim(2, 0) walker:MotionAnim(2.5, 0)
 	walker:NewGoalAnim(2.6)
-	check(walker.PB_Moving == false, "soldier motion: a new order while standing still does not start a run on the spot")
+	check(walker.TW_Moving == false, "soldier motion: a new order while standing still does not start a run on the spot")
 	local nudged = 0
 	walker.HandleStuck = function() nudged = nudged + 1 end
 	walker:MotionAnim(6.1, 0)
@@ -61,7 +61,7 @@ return function(check, root)
 	walker.HandleStuck = nil
 	local idleOne = setmetatable({ GoalRun = true, Wep = { Act = "smg" }, SelectWeightedSequence = function() return 1 end, StartActivity = function() end }, { __index = e })
 	idleOne:NewGoalAnim(10)
-	check(idleOne.PB_Moving == true, "soldier motion: a new order to a soldier that was not standing stuck starts its run")
+	check(idleOne.TW_Moving == true, "soldier motion: a new order to a soldier that was not standing stuck starts its run")
 	-- A new soldier stands in its stance from its first frame (it showed the reference T-pose until its first think).
 	local started
 	local function Any() return function() return -1 end end
@@ -79,17 +79,17 @@ return function(check, root)
 	local armed = setmetatable({ SetNW2String = function(_, k, v) nw[k] = v end }, { __index = e })
 	armed:SelectWeapon("weapon_ar2")
 	ents.Create = savedCreate
-	check(nw.PBWep == "models/weapons/w_irifle.mdl" and created == 0, "soldier weapon: the server names the model for the client and makes no prop")
-	-- One weapon-range table (owner STATE 155, review P1-7): a PB soldier sees as far as the infantry code says
+	check(nw.TWWep == "models/weapons/w_irifle.mdl" and created == 0, "soldier weapon: the server names the model for the client and makes no prop")
+	-- One weapon-range table (owner STATE 155, review P1-7): a TW soldier sees as far as the infantry code says
 	-- (Inf.WeaponRange, then SetMaxLookDistance on arming or running dry), not a copy of its own.
-	if not (PB.Infantry and PB.Infantry.WeaponRange) then PB.Infantry = PB.Infantry or {} dofile(root .. "lua/pb/sv_infantry.lua") end
-	check(armed.ViewRange and armed:ViewRange() == PB.Infantry.WeaponRange("weapon_ar2"), "soldier range: by Inf.WeaponRange for its weapon")
+	if not (TW.Infantry and TW.Infantry.WeaponRange) then TW.Infantry = TW.Infantry or {} dofile(root .. "lua/tw/sv_infantry.lua") end
+	check(armed.ViewRange and armed:ViewRange() == TW.Infantry.WeaponRange("weapon_ar2"), "soldier range: by Inf.WeaponRange for its weapon")
 	armed:SetMaxLookDistance(1234)
 	check(armed:ViewRange() == 1234, "soldier range: what the infantry code set (an AT soldier armed or out of missiles)")
-	check(PB.Infantry.WeaponRange("weapon_rpg") == PB.Infantry.WeaponRange("at"), "soldier range: the launcher prop sees as far as an AT soldier")
+	check(TW.Infantry.WeaponRange("weapon_rpg") == TW.Infantry.WeaponRange("at"), "soldier range: the launcher prop sees as far as an AT soldier")
 	local savedEnt = ENT
 	ENT, CLIENT = {}, true
-	dofile(root .. "lua/entities/pb_soldier.lua")
+	dofile(root .. "lua/entities/tw_soldier.lua")
 	check(type(ENT.Draw) == "function", "soldier weapon: the client draws the weapon itself")
 	ENT, CLIENT = savedEnt, false
 
@@ -97,8 +97,8 @@ return function(check, root)
 	-- straight line to it does not cut the corner (soldiers ran into corners). An L: 0..100 along x, then along y.
 	local l = { GetPositionOnPath = function(_, d) return d <= 100 and Vector(d, 0, 0) or Vector(100, d - 100, 0) end }
 	local straight = { GetPositionOnPath = function(_, d) return Vector(d, 0, 0) end }
-	check(PB.SoldierAim(straight, 0, Vector(0, 0, 0)).x == 150, "soldier steer: on a straight path it aims well ahead")
-	local aim = PB.SoldierAim(l, 60, Vector(60, 0, 0))
+	check(TW.SoldierAim(straight, 0, Vector(0, 0, 0)).x == 150, "soldier steer: on a straight path it aims well ahead")
+	local aim = TW.SoldierAim(l, 60, Vector(60, 0, 0))
 	check(aim.y <= 50, "soldier steer: before a corner it aims short, not across it (aim " .. aim.x .. "," .. aim.y .. ")")
 
 	check(e.FakeWalk == nil, "soldier lod: unseen soldiers walk on the engine (no faked walk: it floated or sank them)")

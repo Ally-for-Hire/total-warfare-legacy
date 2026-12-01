@@ -2,8 +2,8 @@
 -- at most six (deaths first, then the biggest), coordinates packed to 16 bits.
 return function(check, root)
 	player.GetHumans = player.GetHumans or function() return {} end
-	dofile(root .. "lua/pb/sv_ambience.lua")
-	local a = PB.Amb
+	dofile(root .. "lua/tw/sv_ambience.lua")
+	local a = TW.Amb
 	check(a.SizeOf(30) == 0 and a.SizeOf(75) == 1 and a.SizeOf(105) == 2 and a.SizeOf(152) == 3, "ambience: calibre classes")
 	check(a.Q16(1000) == 500 and a.Q16(-70000) == -32768 and a.Q16(70000) == 32767, "ambience: coordinates pack at 2 u, clamped")
 	a.Flush()
@@ -29,16 +29,16 @@ return function(check, root)
 	a.Flush()
 	-- Capture stingers: what a region changing hands means to each player.
 	local sent = {}
-	local savedNet, savedHumans, savedPB, savedHostile, savedNames = net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net
-	PB.Net = PB.Net or { Zone = "pb_zone" }
+	local savedNet, savedHumans, savedPB, savedHostile, savedNames = net, player.GetHumans, TW.PlayerBase, TW.BasesHostile, TW.Net
+	TW.Net = TW.Net or { Zone = "tw_zone" }
 	local cur
 	net = { Start = function() cur = {} end, WriteUInt = function(v) cur.K = v end, Send = function(p) sent[p] = cur.K end }
 	local function Ply(base, x) return { Base = base, GetInfoNum = function(_, _, d) return d end, GetPos = function() return Vector(x, 0, 0) end } end
 	local ba, bb = { Valid = true }, { Valid = true }
 	local mine, theirs, nearN, farN = Ply(ba, 0), Ply(bb, 0), Ply(nil, 1000), Ply(nil, 20000)
 	player.GetHumans = function() return { mine, theirs, nearN, farN } end
-	PB.PlayerBase = function(p) return p.Base end
-	PB.BasesHostile = function(x, y) return x ~= y end
+	TW.PlayerBase = function(p) return p.Base end
+	TW.BasesHostile = function(x, y) return x ~= y end
 	local zn = { Valid = true, GetPos = function() return Vector(0, 0, 0) end }
 	a.Sting(zn, ba, false)
 	check(sent[mine] == 1 and sent[theirs] == nil and sent[nearN] == 3 and sent[farN] == nil,
@@ -47,7 +47,7 @@ return function(check, root)
 	a.Sting(zn, ba, true)
 	check(sent[mine] == 2 and sent[theirs] == nil and sent[nearN] == nil, "stinger: losing a region is a loss stinger for that side only")
 	-- Radio barks: only the side's own players, at most one per side and kind every 20 s.
-	PB.Net.Bark = PB.Net.Bark or "pb_bark"
+	TW.Net.Bark = TW.Net.Bark or "tw_bark"
 	sent = {}
 	check(a.Bark(ba, 1) == true and sent[mine] == 1 and sent[theirs] == nil and sent[nearN] == nil, "radio: a contact bark reaches only that side's players")
 	sent = {}
@@ -58,7 +58,7 @@ return function(check, root)
 	check(a.Action({ cheap, dear, old }, 100) == dear, "battle cam: the dearest vehicle under fire now is the action")
 	check(a.Action({ old, { Alive = false, LastHit = 100, Price = 999 } }, 100) == nil, "battle cam: old hits and wrecks are not")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/pb/sv_ambience.lua"):find('SetGlobal2Entity("PB_Action"', 1, true) and Src("lua/pb/cl_ambience.lua"):find('hook.Add("CalcView"', 1, true)
-		and Src("lua/pb/cl_ambience.lua"):find('"pb_battlecam"', 1, true), "battle cam: clients orbit the action on pb_battlecam (and while dead)")
-	net, player.GetHumans, PB.PlayerBase, PB.BasesHostile, PB.Net = savedNet, savedHumans, savedPB, savedHostile, savedNames
+	check(Src("lua/tw/sv_ambience.lua"):find('SetGlobal2Entity("TW_Action"', 1, true) and Src("lua/tw/cl_ambience.lua"):find('hook.Add("CalcView"', 1, true)
+		and Src("lua/tw/cl_ambience.lua"):find('"tw_battlecam"', 1, true), "battle cam: clients orbit the action on tw_battlecam (and while dead)")
+	net, player.GetHumans, TW.PlayerBase, TW.BasesHostile, TW.Net = savedNet, savedHumans, savedPB, savedHostile, savedNames
 end

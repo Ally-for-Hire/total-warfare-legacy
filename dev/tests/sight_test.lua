@@ -2,7 +2,7 @@
 -- blocked however far away it is (it counted as clear within the last 3 % of the distance: 300 u at 10 000 u), and a
 -- target out of sight keeps the point where it was last seen instead of being tracked live through the building.
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	check(units.Unblocked(1, 10000) and units.Unblocked(0.998, 10000), "sight: a trace that reaches the aim point (within 40 u) is clear")
 	check(not units.Unblocked(0.975, 10000), "sight: a wall 250 u in front of a target 10 000 u away blocks the view")
 	check(not units.Unblocked(0.5, 400), "sight: a wall halfway blocks the view")
@@ -25,7 +25,7 @@ return function(check, root)
 	hidden.Unit.Pos = Vector(3000, 2000, 0)
 	check(not units.MayAcquire(me, hidden, false, 10), "sight: once it moves off from where it fired, it is no longer heard")
 	check(units.Heard ~= nil, "sight: Units.Heard is the one rule")
-	local src = io.open(root .. "lua/pb/sv_unit_drive.lua"):read("*a")
+	local src = io.open(root .. "lua/tw/sv_unit_drive.lua"):read("*a")
 	check(not src:find("HIT_MEMORY", 1, true), "sight: turning to fight uses no hit-memory timer")
 	check(units.MayAcquire(me, { Unit = {} }, true, 10), "sight: a visible enemy always may be")
 
@@ -41,7 +41,7 @@ return function(check, root)
 		foe.Pos = Vector(5000, 900, 0)
 		check(units.Lost(t) == true, "sight: one that has moved off its last-seen point is lost")
 	end
-	local sensesrc = io.open(root .. "lua/pb/sv_unit_sense.lua"):read("*a")
+	local sensesrc = io.open(root .. "lua/tw/sv_unit_sense.lua"):read("*a")
 	check(not sensesrc:find("now - (cur.LastSeen or 0) > 5", 1, true) and sensesrc:find("not cur.Visible and Units.Lost(cur)", 1, true) ~= nil,
 		"sight: no 5 s target-drop clock; an unseen target is dropped once it is lost")
 	check(units.ThreatAt ~= nil, "threat: Units.ThreatAt exists")
@@ -61,7 +61,7 @@ return function(check, root)
 		check(units.ThreatAt(v) == nil, "threat: once the unit moves off that spot, an unknown gun's point is stale")
 	end
 	for _, f in ipairs({ "sv_unit_drive.lua", "sv_unit_sense.lua", "sv_unit_tactics.lua", "sv_infantry_brain.lua" }) do
-		local src = io.open(root .. "lua/pb/" .. f):read("*a")
+		local src = io.open(root .. "lua/tw/" .. f):read("*a")
 		check(not src:find("ThreatDir and now - (self.ThreatTime", 1, true) and not src:find("ThreatDir and CurTime() - (unit.ThreatTime", 1, true)
 			and not src:find("dir and now - (self.ThreatTime", 1, true), "threat: " .. f .. " reads the threat point, not a timed direction")
 	end

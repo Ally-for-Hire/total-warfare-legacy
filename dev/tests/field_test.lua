@@ -1,8 +1,8 @@
 -- The field (sv_field.lua): decaying weights on map cells, one channel per kind of event. Deposits add, every channel
 -- halves over its half-life, weights are capped, faded cells are dropped, and a deposit covers its radius.
 return function(check, root)
-	dofile(root .. "lua/pb/sv_field.lua")
-	local f = PB.Field
+	dofile(root .. "lua/tw/sv_field.lua")
+	local f = TW.Field
 	f.Reset()
 	local half = f.HalfOf("stuck")
 	f.Deposit("stuck", 100, 100, 4, 0, 100)
@@ -17,6 +17,6 @@ return function(check, root)
 	check(f.At("loss:a", 500, 0, 100) > 0 and f.At("loss:a", 0, 1000, 100) == 0, "field: a deposit covers its radius and no more")
 	f.Prune(100 + 20 * f.HalfOf("loss:a"))
 	check(f.Count() == 0, "field: faded cells are dropped")
-	local nav = io.open(root .. "lua/pb/sv_nav.lua"):read("*a")
+	local nav = io.open(root .. "lua/tw/sv_nav.lua"):read("*a")
 	check(not nav:find("PenW", 1, true), "field: the nav graph keeps no stuck memory of its own")
 end

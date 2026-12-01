@@ -26,7 +26,7 @@ return function(check, root)
 
 	local function Make(diff)
 		return setmetatable({ Alive = true, Pos = Vector(0, 0, 20), InHold = true, Arrived = true, Diff = diff or { HullDown = true },
-			Order = { Type = "defend", Pos = Vector(0, 0, 0) }, Target = { Visible = true, Point = Vector(3000, 0, 100) }, Ents = {} }, PB.Units.Meta)
+			Order = { Type = "defend", Pos = Vector(0, 0, 0) }, Target = { Visible = true, Point = Vector(3000, 0, 100) }, Ents = {} }, TW.Units.Meta)
 	end
 
 	local u = Make()
@@ -79,9 +79,9 @@ return function(check, root)
 	u:SetOrder(nil)
 	check(u.HdI == nil and u.HdYaw == nil and u.HullDownSpot == nil, "hull-down: a new order clears the search")
 
-	-- Tactic labels (pb_hud_tactics): the most specific state wins; the vocabulary fits its 4-bit wire field.
-	check(#PB.Tactics <= 31, "tactics: the vocabulary fits its 5-bit field")
-	local function Tac(f) return PB.Tactics[setmetatable(f, PB.Units.Meta):Tactic(100)] end
+	-- Tactic labels (tw_hud_tactics): the most specific state wins; the vocabulary fits its 4-bit wire field.
+	check(#TW.Tactics <= 31, "tactics: the vocabulary fits its 5-bit field")
+	local function Tac(f) return TW.Tactics[setmetatable(f, TW.Units.Meta):Tactic(100)] end
 	check(Tac({ Target = { Visible = true }, Overwatch = true }) == "engaging", "tactics: a visible target beats everything")
 	check(Tac({ Order = { Relocated = true } }) == "breaking contact", "tactics: a relocation under way is breaking contact")
 	check(Tac({ Overwatch = true, Order = { Task = "assault" } }) == "overwatch", "tactics: halted covering is overwatch")
@@ -102,7 +102,7 @@ return function(check, root)
 		local h = setmetatable({ Alive = true, Pos = Vector(0, 0, 0), Vel = Vector(0, 0, 0), Fwd = Vector(1, 0, 0), InHold = true,
 			WantsMove = true, Casemate = false, HaltUntil = 0, YieldUntil = 0, RecoverUntil = 0, AvoidUntil = 0, Actions = {}, Diff = { Angling = false },
 			Traits = { Angle = 0 }, Target = { Visible = true, Point = Vector(0, 3000, 0) }, Order = { Type = "defend", Pos = Vector(0, 0, 0) },
-			Baseplate = { GetForward = function() return Vector(1, 0, 0) end } }, PB.Units.Meta)
+			Baseplate = { GetForward = function() return Vector(1, 0, 0) end } }, TW.Units.Meta)
 		local ok, err = pcall(h.Drive, h, 50)
 		check(ok and h.WantsMove == false, "hold: turning to face a threat while holding is not a wish to move (" .. tostring(err) .. ")")
 	end
@@ -110,17 +110,17 @@ return function(check, root)
 	-- Body-shielding (Unit:UpdateFire): a friendly player in the line of fire stops the shot, and after 4 s of it the
 	-- vehicle sidesteps for a new angle instead of waiting forever; it never fires through the friendly.
 	do
-		if not PB.Friendly then pcall(dofile, root .. "lua/pb/sv_factions.lua") end -- the fire veto asks PB.Friendly
-		local savedPHT, savedSZ, savedCT2 = PB.PlayerHostileTo, PB.CV.SafeZone, CurTime
+		if not TW.Friendly then pcall(dofile, root .. "lua/tw/sv_factions.lua") end -- the fire veto asks TW.Friendly
+		local savedPHT, savedSZ, savedCT2 = TW.PlayerHostileTo, TW.CV.SafeZone, CurTime
 		local friend = { Valid = true, IsPlayer = function() return true end }
-		PB.PlayerHostileTo = function() return false end
-		PB.CV.SafeZone = PB.CV.SafeZone or { GetBool = function() return true end }
+		TW.PlayerHostileTo = function() return false end
+		TW.CV.SafeZone = TW.CV.SafeZone or { GetBool = function() return true end }
 		TestTrace = function(t, o) o.Hit, o.HitWorld, o.Fraction, o.Entity, o.HitPos, o.StartSolid = true, false, 0.5, friend, t.endpos, false return o end
 		local t0 = 300
 		CurTime = function() return t0 end
 		local s = setmetatable({ Alive = true, Pos = Vector(0, 0, 0), AimValid = true, AimPoint = Vector(3000, 0, 0), Diff = { Reaction = 0 },
 			Traits = {}, T = { Filter = {} }, Actions = {}, NextMissile = 0, HaltUntil = 0, SmokeUntil = 0, Order = { Type = "defend", Pos = Vector(0, 0, 0) },
-			Target = { Visible = true, Acquired = 0, Unit = { Alive = true } }, Ents = {} }, PB.Units.Meta)
+			Target = { Visible = true, Acquired = 0, Unit = { Alive = true } }, Ents = {} }, TW.Units.Meta)
 		local moved = false
 		s.Sidestep = function(u, dx, dy, now) moved = dx > 0 and math.abs(dy) < 1e-6 return true end
 		local ok, err = pcall(s.UpdateFire, s, t0)
@@ -130,6 +130,6 @@ return function(check, root)
 		t0 = 304.1 pcall(s.UpdateFire, s, t0)
 		check(moved and s.ShieldSince == nil, "shield: after 4 s of being body-blocked it sidesteps across its line of fire")
 		TestTrace = nil
-		PB.PlayerHostileTo, PB.CV.SafeZone, CurTime = savedPHT, savedSZ, savedCT2
+		TW.PlayerHostileTo, TW.CV.SafeZone, CurTime = savedPHT, savedSZ, savedCT2
 	end
 end

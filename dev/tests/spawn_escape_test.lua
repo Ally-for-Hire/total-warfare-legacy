@@ -1,9 +1,9 @@
 -- Spawn spots vehicles cannot leave (owner, bigcity: generation after generation spawned in the same walled-in spots
--- before PB gave up). A vehicle that has wanted to move for 45 s and is still near its spawn reports the spot bad at
+-- before TW gave up). A vehicle that has wanted to move for 45 s and is still near its spawn reports the spot bad at
 -- once (Unit:SpawnEscape), and a spot with that evidence is shunned (Adapt Shunned): the spot search then looks
 -- further out instead of offering it again among only five candidates.
 return function(check, root)
-	local meta = PB.Units.Meta
+	local meta = TW.Units.Meta
 	local function U()
 		local u = setmetatable({ Pos = Vector(0, 0, 0), SpawnPos = Vector(0, 0, 0), WantsMove = true, Spots = {} }, { __index = meta })
 		u.ReportSpot = function(self, o) if not self.SpotDone then self.SpotDone = true self.Spots[#self.Spots + 1] = o end end
@@ -33,7 +33,7 @@ return function(check, root)
 	wet:SpawnEscape(21)
 	check(wet.Spots[1] == 1, "spawn escape: the same vehicle back on dry ground reports it good")
 
-	local s = PB.Adapt.New({ Name = "spot test" })
+	local s = TW.Adapt.New({ Name = "spot test" })
 	check(not s:Shunned("c", "a", 0.9, 0.5), "shunned: a spot with no evidence is not shunned")
 	s:Report("c", "a", 0, "unit:1")
 	s:Report("c", "a", 0, "unit:2")
@@ -43,10 +43,10 @@ return function(check, root)
 	check(not s:Shunned("c", "b", 0.9, 0.5), "shunned: a spot that also worked is not")
 
 	-- Hot reload: selectors kept across a reload of sv_adapt.lua get the methods the new load adds.
-	local kept = PB.Adapt.New({ Name = "kept" })
-	local savedShunned = PB.Adapt.Meta.Shunned
-	PB.Adapt.Meta.Shunned = nil -- an older load without it
-	dofile(root .. "lua/pb/sv_adapt.lua")
+	local kept = TW.Adapt.New({ Name = "kept" })
+	local savedShunned = TW.Adapt.Meta.Shunned
+	TW.Adapt.Meta.Shunned = nil -- an older load without it
+	dofile(root .. "lua/tw/sv_adapt.lua")
 	check(kept.Shunned ~= nil, "adapt reload: a selector made before the reload has the methods added by it")
-	PB.Adapt.Meta.Shunned = PB.Adapt.Meta.Shunned or savedShunned
+	TW.Adapt.Meta.Shunned = TW.Adapt.Meta.Shunned or savedShunned
 end

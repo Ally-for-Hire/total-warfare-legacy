@@ -1,10 +1,10 @@
 -- No contact is special: what a contact has cost a side (its toll: the cost of ours it killed, fading) is what makes
 -- it worth hunting. A deadly contact is hunted even cheap, worth more the more it took, and one on a rampage (RampageToll) is taken up at once; a player who has killed nothing is just a
--- contact of his cost. Intel books the toll on the killer's key whoever killed (a PB vehicle, a squad, a player).
+-- contact of his cost. Intel books the toll on the killer's key whoever killed (a TW vehicle, a squad, a player).
 -- No hunt clock: a contact stays a hunt while what Intel believes of it (its cost fading unseen, its toll fading) is
 -- worth one, and Intel:Sweep forgets it once we look where it was and it is gone.
 return function(check, root)
-	local gen, intel = PB.General, PB.Intel
+	local gen, intel = TW.General, TW.Intel
 	local function World(threat)
 		local units = {}
 		for i = 1, 4 do units[i] = { Id = i, Cost = 120, Class = "MBT", Pos = Vector(i * 100, 0, 0) } end
@@ -32,7 +32,7 @@ return function(check, root)
 	stale = { W = World({ Key = "u5", Cls = "armor", Cost = 60, Pos = Vector(3000, 0, 0), Age = 20 }), Cfg = stale.Cfg, ZById = {} }
 	gen.New({ Name = "hunt test" }):PhaseHunts(stale)
 	check(#stale.Hunts == 0, "toll hunt: one whose belief has faded under HuntMin is not")
-	local src = io.open(root .. "lua/pb/sv_general_think.lua"):read("*a") .. io.open(root .. "lua/pb/sv_general.lua"):read("*a")
+	local src = io.open(root .. "lua/tw/sv_general_think.lua"):read("*a") .. io.open(root .. "lua/tw/sv_general.lua"):read("*a")
 	check(not src:find("HuntAge", 1, true) and not src:find("TollAge", 1, true), "toll hunt: no hunt age clocks")
 	-- A fresh contact worth a hunt is a candidate on its cost and competes on utility (no toll: a free zone may win).
 	local g = gen.New({ Name = "hunt test" })

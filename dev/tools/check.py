@@ -1,4 +1,4 @@
-"""One command for "is PB shippable". The gate a contributor must pass is five general checks:
+"""One command for "is TW shippable". The gate a contributor must pass is five general checks:
   1. every Lua file compiles;
   2. a headless war (dev/tools/bench/chaos.lua: vehicles fighting under throwing calls, vanishing parts and NaN
      positions) runs with no escaped Lua error;
@@ -84,15 +84,15 @@ def main():
         fails = [l for l in out.splitlines() if l.startswith("FAIL")]
         results.append(step("net smoke + fuzz", ok, (m.group(0) if m else "no summary") + ("; " + "; ".join(fails[:3]) if fails else "")))
 
-        # 2c. Chaos gate: PB's tick under throwing AIO calls, vanishing parts and NaN positions (dev/tools/bench/chaos.lua).
+        # 2c. Chaos gate: TW's tick under throwing AIO calls, vanishing parts and NaN positions (dev/tools/bench/chaos.lua).
         r = subprocess.run([luajit, "dev/tools/bench/chaos.lua", "--seconds", "60", "--n", "8"], cwd=ROOT, capture_output=True, text=True)
         out = (r.stdout + r.stderr).strip().splitlines()
         results.append(step("chaos gate", r.returncode == 0, "; ".join(l for l in out if l.startswith("chaos:"))[:300]))
 
         if internal:
-            # 2d. Bench smoke: every pb_bench scenario at the smallest army runs without a Lua error (the bench's mock engine
+            # 2d. Bench smoke: every tw_bench scenario at the smallest army runs without a Lua error (the bench's mock engine
             # rots silently otherwise: soldier scenarios errored for a day before anyone ran it).
-            r = subprocess.run([luajit, "dev/tools/bench/pb_bench.lua", "--sizes", "2", "--seconds", "10"], cwd=ROOT, capture_output=True, text=True)
+            r = subprocess.run([luajit, "dev/tools/bench/tw_bench.lua", "--sizes", "2", "--seconds", "10"], cwd=ROOT, capture_output=True, text=True)
             out = (r.stdout + r.stderr).strip().splitlines()
             errs = [l.strip() for l in out if "ERROR" in l]
             # The park scenario has nothing to do, so no unit may have a target: otherwise it measures something else (it
@@ -124,8 +124,8 @@ def main():
         results.append(step("naming scheme", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]
                             + ("" if r.returncode == 0 else " (fix: python dev/tools/rename_locals.py lua dev/tests dev/tools/bench)")))
 
-        # 3e. Static cross-checks (dev/tools/static_scan.py): every call into a PB module has a definition, every setting,
-        # net message, hook and networked name that is used exists, and no shipped file writes a global but PB.
+        # 3e. Static cross-checks (dev/tools/static_scan.py): every call into a TW module has a definition, every setting,
+        # net message, hook and networked name that is used exists, and no shipped file writes a global but TW.
         r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "static_scan.py")] + (["--luajit", luajit] if luajit else []),
                            cwd=ROOT, capture_output=True, text=True)
         out = r.stdout.strip().splitlines() or ["?"]
@@ -153,7 +153,7 @@ def main():
         if not os.path.exists(gmad):
             results.append(step("gma build", False, "gmad.exe not found next to the game"))
         else:
-            out_dir = tempfile.mkdtemp(prefix="pb_gma_")
+            out_dir = tempfile.mkdtemp(prefix="tw_gma_")
             out = os.path.join(out_dir, "pb_npc_bases.gma")
             r = subprocess.run([gmad, "create", "-folder", ROOT, "-out", out], capture_output=True, text=True)
             ok = r.returncode == 0 and os.path.exists(out)

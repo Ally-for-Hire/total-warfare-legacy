@@ -5,13 +5,13 @@ return function(check, root)
 	-- sides for them).
 	local savedCreate = timer.Create
 	timer.Create = function() end
-	dofile(root .. "lua/pb/sv_campaign.lua")
-	dofile(root .. "lua/pb/sv_contract.lua")
+	dofile(root .. "lua/tw/sv_campaign.lua")
+	dofile(root .. "lua/tw/sv_contract.lua")
 	timer.Create = savedCreate
-	local ct, camp = PB.Contract, PB.Campaign
+	local ct, camp = TW.Contract, TW.Campaign
 	local mine, foe, ally = { Valid = true }, { Valid = true }, { Valid = true }
-	local savedHostile = PB.BasesHostile
-	PB.BasesHostile = function(a, b) return a ~= b and not (a == mine and b == ally) and not (a == ally and b == mine) end
+	local savedHostile = TW.BasesHostile
+	TW.BasesHostile = function(a, b) return a ~= b and not (a == mine and b == ally) and not (a == ally and b == mine) end
 	local cheap = { Alive = true, Activated = true, Base = foe, Price = 100 }
 	local rich = { Alive = true, Activated = true, Base = foe, Price = 900 }
 	local friend = { Alive = true, Activated = true, Base = ally, Price = 2000 }
@@ -25,10 +25,10 @@ return function(check, root)
 	check(rec.CK == 1 and rec.Score == camp.VEHICLE_SCORE + camp.CONTRACT_SCORE, "contract: a contract kill counts on the career on top of the vehicle")
 	check(camp.Clean({ Players = { ["1"] = { Name = "A", CK = 2 } } }).Players["1"].Score == 2 * camp.CONTRACT_SCORE, "contract: contract kills survive the save")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/pb/cl_hud.lua"):find('GetNW2Vector("PB_Contract"', 1, true) and Src("lua/pb/cl_warmap.lua"):find('GetNW2Vector("PB_Contract"', 1, true),
+	check(Src("lua/tw/cl_hud.lua"):find('GetNW2Vector("TW_Contract"', 1, true) and Src("lua/tw/cl_warmap.lua"):find('GetNW2Vector("TW_Contract"', 1, true),
 		"contract: the target is marked on the HUD and the war map")
 	-- No vehicle worth it: the officer of the enemy's biggest squad is the contract.
-	local function Officer() return { Valid = true, PB_Officer = true, GetPos = function() return Vector(1, 2, 3) end, Health = function() return 50 end } end
+	local function Officer() return { Valid = true, TW_Officer = true, GetPos = function() return Vector(1, 2, 3) end, Health = function() return 50 end } end
 	local small = { Base = foe, Members = { 1, 2 }, Officer = Officer() }
 	local big = { Base = foe, Members = { 1, 2, 3, 4 }, Officer = Officer() }
 	local allied = { Base = ally, Members = { 1, 2, 3, 4, 5 }, Officer = Officer() }
@@ -39,9 +39,9 @@ return function(check, root)
 	check(ct.PickOfficer(mine, { allied, headless }) == nil, "contract: never an ally's officer or a squad that lost its own")
 	-- A squad that surrendered is prisoners (sv_infantry_ride.lua Inf.Surrender): its officer is no bounty.
 	local caught = { Base = foe, Members = { 1, 2, 3, 4, 5, 6, 7 }, Officer = Officer(), Captive = true }
-	caught.Officer.PB_Squad = caught
+	caught.Officer.TW_Squad = caught
 	check(ct.PickOfficer(mine, { small, caught }).Npc == small.Officer, "contract: never the officer of a squad that surrendered")
-	big.Officer.PB_Squad = big
+	big.Officer.TW_Squad = big
 	big.Captive = true
 	check(ct.Live and ct.Live(t).Alive == false, "contract: an officer whose squad surrenders stops being the target")
 	local pts = 0
@@ -51,5 +51,5 @@ return function(check, root)
 	check(pts == 0, "contract: shooting a prisoner pays no bounty")
 	ct.Of[mine], mine.GetPoints, mine.SetPoints = nil, nil, nil
 	big.Captive = nil
-	PB.BasesHostile = savedHostile
+	TW.BasesHostile = savedHostile
 end

@@ -2,7 +2,7 @@
 -- between his squad and it; the smoke rises where it comes to rest. Also how a smoke call with no launcher vehicle near
 -- gets laid (sv_strike.lua).
 return function(check, root)
-	local inf = PB.Infantry
+	local inf = TW.Infantry
 	local from, to, g = Vector(0, 0, 64), Vector(300, 100, 0), 600
 	local v = inf.NadeVel(from, to, inf.NADE_FLIGHT, g)
 	local t = inf.NADE_FLIGHT
@@ -25,7 +25,7 @@ return function(check, root)
 		return e
 	end
 	local foe = Ent(600, 0)
-	local rifle, at = Ent(0, 0, { GetEnemy = function() return foe end }), Ent(0, 50, { PB_AT = true, GetEnemy = function() return foe end })
+	local rifle, at = Ent(0, 0, { GetEnemy = function() return foe end }), Ent(0, 50, { TW_AT = true, GetEnemy = function() return foe end })
 	local squad = {}
 	check(inf.FragTarget ~= nil, "frag grenade: thrower picker exists")
 	local who, mark = inf.FragTarget(squad, { at, rifle }, 100)
@@ -44,7 +44,7 @@ return function(check, root)
 	-- Launcher pickup: the AT soldier falls, the nearest rifleman runs to his body and takes up the launcher with the
 	-- missiles left in it; nobody in reach or too long: the launcher is lost.
 	local savedArm = inf.ArmAT
-	inf.ArmAT = function(n) n.PB_AT, n.PB_ATAmmo = true, 9 end
+	inf.ArmAT = function(n) n.TW_AT, n.TW_ATAmmo = true, 9 end
 	local function Runner(x)
 		local m = Ent(x, 0)
 		function m:SetLastPosition(p) self.Goal = p end
@@ -55,7 +55,7 @@ return function(check, root)
 	local team = { Members = { r2, r1 }, Launcher = { Pos = Vector(0, 0, 0), Ammo = 2, Until = 200 } }
 	check(inf.Pickup and inf.Pickup(team, 100) == "going" and r1.Goal == team.Launcher.Pos and r2.Goal == nil, "launcher: the nearest rifleman runs to it")
 	r1.P = Vector(30, 0, 0)
-	check(inf.Pickup(team, 101) == r1 and r1.PB_AT and r1.PB_ATAmmo == 2 and team.Launcher == nil, "launcher: taken up with the missiles left in it")
+	check(inf.Pickup(team, 101) == r1 and r1.TW_AT and r1.TW_ATAmmo == 2 and team.Launcher == nil, "launcher: taken up with the missiles left in it")
 	local lone = { Members = { Runner(5000) }, Launcher = { Pos = Vector(0, 0, 0), Until = 200 } }
 	check(inf.Pickup(lone, 100) == nil and lone.Launcher == nil, "launcher: lost when nobody is in reach")
 	local late = { Members = { Runner(400) }, Launcher = { Pos = Vector(0, 0, 0), Until = 200 } }
@@ -68,7 +68,7 @@ return function(check, root)
 	local friend = { Ent = tankEnt, Pos = Vector(200, 0, 0), Base = "blue", Speed = 0 }
 	local hostileTo = function(base, e) return e.Base ~= base end
 	local sapperSquad = { Base = "blue", Pos = Vector(0, 0, 0), Members = { Runner(0), Runner(20) } }
-	sapperSquad.Members[1].PB_AT = true
+	sapperSquad.Members[1].TW_AT = true
 	local who2, tgt = inf.SatchelTarget(sapperSquad, { moving, friend, still }, 100, hostileTo)
 	check(who2 == sapperSquad.Members[2] and tgt == still, "satchel: a rifleman goes for the enemy vehicle standing still")
 	check(inf.SatchelTarget(sapperSquad, { still }, 110, hostileTo) == nil, "satchel: one charge per squad per cooldown")
@@ -77,9 +77,9 @@ return function(check, root)
 	check(inf.SatchelTarget({ Base = "blue", Pos = Vector(0, 0, 0), Members = { Runner(0) }, Bailed = true }, { still }, 100, hostileTo) == nil, "satchel: not crews going home or prisoners")
 	-- Tearing a charge off: a player who uses a planted charge pulls it off before it goes.
 	local removed = 0
-	local charge = { PB_Satchel = true, IsValid = function() return true end, Remove = function() removed = removed + 1 end }
+	local charge = { TW_Satchel = true, IsValid = function() return true end, Remove = function() removed = removed + 1 end }
 	check(inf.TearOff and inf.TearOff(charge) == true and removed == 1 and inf.TearOff({ IsValid = function() return true end }) == false, "satchel: a player can tear a planted charge off (nothing else)")
-	-- Players plant charges too (pb_satchel): on foot, right at a hostile vehicle, for side supply, one every while.
+	-- Players plant charges too (tw_satchel): on foot, right at a hostile vehicle, for side supply, one every while.
 	check(inf.CanSatchel and inf.CanSatchel(80, true, 100, 50, 0) == true, "satchel: a player can plant one at a hostile vehicle")
 	check(not inf.CanSatchel(400, true, 100, 50, 0) and not inf.CanSatchel(80, false, 100, 50, 0) and not inf.CanSatchel(80, true, 5, 50, 0)
 		and not inf.CanSatchel(80, true, 100, 50, 60), "satchel: not from afar, not on a friend, not without supply, not again at once")
@@ -95,9 +95,9 @@ return function(check, root)
 	cl, close = inf.ChargeClearer(chg, { mates }, hostileB)
 	check(cl == mates.Members[2] and close == true, "charge: close enough, he tears it off")
 	check(inf.ChargeClearer(chg, { { Base = "blue", Members = { Runner(3000) } } }, hostileB) == nil, "charge: nobody near, nobody goes")
-	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
+	local function Src(f) local h = io.open(root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_cover.lua"):find('ents.Create("prop_physics")', 1, true) and Src("sv_infantry_cover.lua"):find("Inf.ThrowSmoke(", 1, true)
-		and Src("sv_strike.lua"):find("PB.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")
-	check(Src("sv_infantry_cover.lua"):find('"PlayerUse", "PB_Satchel"', 1, true) and Src("sv_infantry_cover.lua"):find("e.PB_Satchel = true", 1, true), "satchel: planted charges can be used")
-	check(Src("sv_infantry_brain.lua"):find("Inf.FragTarget(", 1, true) and Src("sv_infantry_cover.lua"):find("PB.Boom(", 1, true), "frag grenade: thrown in firefights and goes off as a real blast")
+		and Src("sv_strike.lua"):find("TW.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")
+	check(Src("sv_infantry_cover.lua"):find('"PlayerUse", "TW_Satchel"', 1, true) and Src("sv_infantry_cover.lua"):find("e.TW_Satchel = true", 1, true), "satchel: planted charges can be used")
+	check(Src("sv_infantry_brain.lua"):find("Inf.FragTarget(", 1, true) and Src("sv_infantry_cover.lua"):find("TW.Boom(", 1, true), "frag grenade: thrown in firefights and goes off as a real blast")
 end

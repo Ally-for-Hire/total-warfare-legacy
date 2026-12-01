@@ -1,4 +1,4 @@
--- Headless test of PB's incremental paster (lua/pb/sv_paste.lua, task P1) against mocked entities.
+-- Headless test of TW's incremental paster (lua/tw/sv_paste.lua, task P1) against mocked entities.
 -- Loaded by run_tests.lua: dofile(...)(Check, Root). Proves the properties that broke the P1 yield attempt (dev/docs/PASTE.md 3b).
 return function(check, root)
 	local log, step = {}, 0
@@ -84,9 +84,9 @@ return function(check, root)
 	table.Copy = function(t) if t == nil then return nil end return Copy(t) end
 	math.Clamp = math.Clamp or function(v, a, b) return math.max(a, math.min(b, v)) end
 
-	dofile(root .. "lua/pb/sv_paste.lua")
-	dofile(root .. "lua/pb/sv_paste_constraints.lua")
-	local p = PB.Paste
+	dofile(root .. "lua/tw/sv_paste.lua")
+	dofile(root .. "lua/tw/sv_paste_constraints.lua")
+	local p = TW.Paste
 
 	local function Bone(x) return { [0] = { Pos = Vector(x, 0, 0), Angle = Angle(0, 0, 0) } } end
 	local function Dupe()
@@ -111,8 +111,8 @@ return function(check, root)
 	-- Incremental build: every part and constraint gets its own tick.
 	local src = Dupe()
 	local result, err
-	local savedJobMs = PB.JOB_MS
-	PB.JOB_MS = -1 -- no share of the tick: every part and constraint yields
+	local savedJobMs = TW.JOB_MS
+	TW.JOB_MS = -1 -- no share of the tick: every part and constraint yields
 	check(p.Start(src, Vector(100, 0, 0), Angle(0, 0, 0), { Alive = function() return true end, Done = function(l, e) result, err = l, e end }), "paste: starts")
 	check(p.Start(src, Vector(), Angle(0, 0, 0), {}) == false, "paste: one paste at a time")
 	local finalStep
@@ -179,7 +179,7 @@ return function(check, root)
 		for _ in pairs(d[1].CreatedEntities) do c = c + 1 end
 		per[#per + 1] = { Step = step, Count = c }
 	end)
-	PB.JOB_MS = -1
+	TW.JOB_MS = -1
 	p.Start(Dupe(), Vector(), Angle(0, 0, 0), { Done = function(l, e) result, err, doneAt = l, e, step end })
 	for i = 1, 60 do
 		step = i
@@ -193,7 +193,7 @@ return function(check, root)
 	check(not table.concat(log, ","):find("finish", 1, true), "paste: listeners are called one by one, not through hook.Call")
 	hook.GetTable = nil
 	hook.Hooks.AdvDupe_FinishPasting = nil
-	PB.JOB_MS = savedJobMs
+	TW.JOB_MS = savedJobMs
 
 	-- WarmPart: one part built through the paste path and removed in the same call; the cached table is not modified.
 	local src, n0 = Dupe().Entities[2], #all
@@ -224,15 +224,15 @@ return function(check, root)
 		p.Missing = {}
 	end
 
-	-- Release paster: the factory profiler and line sampler are dev tools (lua/pb/dev/sv_paste_prof.lua, never shipped),
+	-- Release paster: the factory profiler and line sampler are dev tools (lua/tw/dev/sv_paste_prof.lua, never shipped),
 	-- so the shipped file swaps no engine or ACF function and sets no debug hook.
 	do
-		local h = io.open(root .. "lua/pb/sv_paste.lua", "rb") local s = h:read("*a") h:close()
+		local h = io.open(root .. "lua/tw/sv_paste.lua", "rb") local s = h:read("*a") h:close()
 		check(p.Profiled == nil and p.Sampled == nil and p.DevCreate == nil, "paste: the release paster has no profiler")
 		check(not s:find("sethook", 1, true) and not s:find("jit.off", 1, true) and not s:find("FindMetaTable", 1, true),
 			"paste: the release paster touches no debug hook, JIT switch or engine metatable")
 	end
-	dofile(root .. "lua/pb/dev/sv_paste_prof.lua")
+	dofile(root .. "lua/tw/dev/sv_paste_prof.lua")
 	check(type(p.DevCreate) == "function" and type(p.Profiled) == "function", "paste: the dev profiler plugs into the paster")
 	-- Factory profiler: every target is timed by its name while fn runs (nested calls counted in each), and every
 	-- original is back afterwards, also when fn throws; a target whose function is missing is skipped.

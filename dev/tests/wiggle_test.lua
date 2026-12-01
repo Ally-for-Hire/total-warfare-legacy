@@ -2,7 +2,7 @@
 -- the smallest correction a 0.3 s pivot (about 12 degrees at 40 deg/s), more than twice the 5 degree deadband: every
 -- correction overshot past it and the hull swung left and right. Releasing is immediate; only starting is held.
 return function(check)
-	local units = PB.Units
+	local units = TW.Units
 	local dwell = units.Dwell
 	check(dwell(1, 10, 0, 10.1, 0.3) == 0, "wiggle: a turn is released at once when steering lets go")
 	check(dwell(0, 10, 1, 10.1, 0.3) == 0 and dwell(0, 10, 1, 10.4, 0.3) == 1, "wiggle: a new turn starts only after the dwell")

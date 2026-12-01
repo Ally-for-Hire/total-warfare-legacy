@@ -1,15 +1,15 @@
-"""Run PB's GLuaTest suite (lua/tests/pb, helpers in lua/gluatest/extensions/pb.lua) on a swarm clone of the server.
+"""Run TW's GLuaTest suite (lua/tests/tw, helpers in lua/gluatest/extensions/tw.lua) on a swarm clone of the server.
 
 The clone (dev/tools/swarm.py: links to the dedicated server, owning only addons/, data/, lua/, cfg/, settings/ and its
 log) gets swarm's addon set (ACF-3, CFW, ...), a snapshot of this checkout with the GLuaTest suite copied in (swarm's
-snapshot skips folders named tests), GLuaTest itself junctioned from the main server, and a driver that runs only PB's
-groups, writes data/pb_gluatest/results.json and quits. Swarm's scenario probe is removed from the clone. The main
+snapshot skips folders named tests), GLuaTest itself junctioned from the main server, and a driver that runs only TW's
+groups, writes data/tw_gluatest/results.json and quits. Swarm's scenario probe is removed from the clone. The main
 server is never written (project rule, CLAUDE.md "Server runs"); the clone is reset by the next swarm run that uses it.
 The server starts minimized without taking focus and is stopped by its own PID (tree) only if it does not quit itself.
 
 Usage: python dev/tools/gluatest_ds.py [--map gm_flatgrass] [--instance 40] [--timeout 400]
 Results and the server log are copied to dev/tools/runs/gluatest-<map>/. Exit code 0 only when every spec file ran as a
-group and every PB case passed (none failed or empty).
+group and every TW case passed (none failed or empty).
 """
 import json
 import os
@@ -25,15 +25,15 @@ import swarm as W  # noqa: E402 - clone build, reset and launch
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-DRIVER = r'''-- Written by dev/tools/gluatest_ds.py into its staged copy only; never part of PB.
+DRIVER = r'''-- Written by dev/tools/gluatest_ds.py into its staged copy only; never part of TW.
 if not SERVER then return end
-local OUT = "pb_gluatest/results.json"
-hook.Add("GLuaTest_RunTestFiles", "PB_GLuaTestDriver", function(files)
+local OUT = "tw_gluatest/results.json"
+hook.Add("GLuaTest_RunTestFiles", "TW_GLuaTestDriver", function(files)
 	for i = #files, 1, -1 do
-		if files[i].project ~= "pb" then table.remove(files, i) end
+		if files[i].project ~= "tw" then table.remove(files, i) end
 	end
 end)
-hook.Add("GLuaTest_Finished", "PB_GLuaTestDriver", function(groups, results, duration)
+hook.Add("GLuaTest_Finished", "TW_GLuaTestDriver", function(groups, results, duration)
 	local out = { Duration = duration, Groups = #groups, Cases = {} }
 	for _, g in ipairs(groups) do -- a file that failed to load has no case results: report it as a failed case
 		if g.includeError then
@@ -51,7 +51,7 @@ hook.Add("GLuaTest_Finished", "PB_GLuaTestDriver", function(groups, results, dur
 			Line = e and e.lineNumber or nil,
 		}
 	end
-	file.CreateDir("pb_gluatest")
+	file.CreateDir("tw_gluatest")
 	file.Write(OUT, util.TableToJSON(out, true))
 	timer.Simple(1, function() game.ConsoleCommand("quit\n") end)
 end)
@@ -71,24 +71,24 @@ def main():
         print(f"FAIL GLuaTest is not installed in {S.ADDONS}")
         return 1
     if not S.ACF3.is_dir():
-        print(f"FAIL ACF-3 not found at {S.ACF3} (set PB_ACF3)")
+        print(f"FAIL ACF-3 not found at {S.ACF3} (set TW_ACF3)")
         return 1
 
     W.wait_for_capacity(1, 0)
     root = W.ensure_instance(n)
     W.reset_instance(root, "", map_name=map_name)
     gm = root / "garrysmod"
-    (gm / "lua" / "autorun" / "server" / "pb_selftest.lua").unlink(missing_ok=True)  # swarm's scenario probe: not here
-    shutil.rmtree(gm / "data" / "pb_selftest", ignore_errors=True)
+    (gm / "lua" / "autorun" / "server" / "tw_selftest.lua").unlink(missing_ok=True)  # swarm's scenario probe: not here
+    shutil.rmtree(gm / "data" / "tw_selftest", ignore_errors=True)
     S.make_junction(gm / "addons" / "GLuaTest", W.real_target(gluatest))
     snap = gm / "addons" / "pb_npc_bases"
     shutil.copytree(os.path.join(ROOT, "lua", "tests"), snap / "lua" / "tests")
     (snap / "lua" / "autorun" / "server").mkdir(parents=True, exist_ok=True)
-    (snap / "lua" / "autorun" / "server" / "pb_gluatest_driver.lua").write_text(DRIVER, encoding="utf-8", newline=chr(10))
+    (snap / "lua" / "autorun" / "server" / "tw_gluatest_driver.lua").write_text(DRIVER, encoding="utf-8", newline=chr(10))
 
     log = gm / "console.log"
     log_start = 0
-    out = gm / "data" / "pb_gluatest" / "results.json"
+    out = gm / "data" / "tw_gluatest" / "results.json"
     result = None
     proc = W.launch(root, map_name, n)
     try:
@@ -125,7 +125,7 @@ def main():
                 # deliberate "pbtest" failures and their frames are expected.
                 if re.match(r"\s+\d+\. ", line) or "pbtest" in line:
                     continue
-                if "lua/pb/" in line or "[PB]" in line or "dev/tests/pb/" in line or "gluatest/extensions/pb" in line:
+                if "lua/tw/" in line or "[TW]" in line or "dev/tests/tw/" in line or "gluatest/extensions/tw" in line:
                     errors.append(line.rstrip())
     if result is None:
         print(f"FAIL no results from the server (timeout {timeout:.0f} s or it exited)")
@@ -140,12 +140,12 @@ def main():
             line += f"  ({c.get('Reason') or ''}{' line ' + str(c['Line']) if c.get('Line') else ''})"
         print(line)
     if errors:
-        print(f"PB lines in the server log ({len(errors)}):")
+        print(f"TW lines in the server log ({len(errors)}):")
         for line in errors[:30]:
             print("  " + line)
-    specs = sum(1 for _, _, names in os.walk(os.path.join(ROOT, "lua", "tests", "pb")) for n in names if n.endswith(".lua"))
+    specs = sum(1 for _, _, names in os.walk(os.path.join(ROOT, "lua", "tests", "tw")) for n in names if n.endswith(".lua"))
     if result.get("Groups", 0) != specs:  # every spec file must have been run as a group
-        print(f"FAIL {result.get('Groups', 0)} groups ran, {specs} spec files in lua/tests/pb")
+        print(f"FAIL {result.get('Groups', 0)} groups ran, {specs} spec files in lua/tests/tw")
     ok = bool(cases) and not bad and result.get("Groups", 0) == specs
     print(f"{'PASS' if ok else 'FAIL'} gluatest: {len(cases) - len(bad)}/{len(cases)} cases, "
           f"{result.get('Groups', 0)} groups, {result.get('Duration', 0):.1f} s")

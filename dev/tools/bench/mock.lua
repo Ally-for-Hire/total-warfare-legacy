@@ -1,4 +1,4 @@
--- Counting GMod engine for dev/tools/bench/pb_bench.lua (dev/docs/BENCH.md). Not a game: just enough of the API for PB's server
+-- Counting GMod engine for dev/tools/bench/tw_bench.lua (dev/docs/BENCH.md). Not a game: just enough of the API for TW's server
 -- code to run, with every engine call counted by name and every Vector/Angle (a userdata in GMod, the objects whose
 -- number drives LuaJIT's atomic GC pause) counted where it would be created.
 local M = { Calls = {}, UD = {}, Now = 0, Timers = {}, Hooks = {} }
@@ -273,10 +273,10 @@ Def("BodyMoveXY", function() end)
 Def("FrameAdvance", function() end)
 Def("SelectWeightedSequence", function() return 1 end)
 Def("LookupSequence", function() return 1 end)
-Def("LookupPoseParameter", function() return 0 end) -- soldiers aim through aim_yaw / aim_pitch (pb_soldier.lua)
+Def("LookupPoseParameter", function() return 0 end) -- soldiers aim through aim_yaw / aim_pitch (tw_soldier.lua)
 Def("GetPoseParameterRange", function() return -60, 60 end)
 Def("SetPoseParameter", function() end)
-Def("PhysicsInitShadow", function() end) -- soldiers carry a physics shadow for ACF damage (pb_soldier.lua)
+Def("PhysicsInitShadow", function() end) -- soldiers carry a physics shadow for ACF damage (tw_soldier.lua)
 Def("BecomeRagdoll", function() end)
 Def("SetNW2String", function() end)
 Def("SetNW2Bool", function() end)

@@ -3,7 +3,7 @@
 -- the cause that cost the most there (the killer class: inf, at, light, armor, heavy, arty, air; "held" when nothing
 -- of ours died); taken at a ruinous price = failed "costly". Against a problem the remedies for its cause come first.
 return function(check, root)
-	local gen = PB.General
+	local gen = TW.General
 	check(gen.Remedies and gen.New({}).StartTry and gen.New({}).NoteLoss, "general brain: remedies, G:StartTry and G:NoteLoss exist")
 	if not (gen.Remedies and gen.New({}).StartTry) then return end
 	local roles = { "INF", "LT", "IFV", "MBT", "SPG" }
@@ -42,8 +42,8 @@ return function(check, root)
 	g.Stats.KilledCost, g.Stats.LostCost = 600, 450
 	g:EndAssault(main, true)
 	check(g.Brain:Problem("take:Z4") == nil and g.Brain.Rec["take:Z4"] ~= nil, "general brain: a fair capture is a success")
-	local think = io.open(root .. "lua/pb/sv_general_think.lua"):read("*a")
+	local think = io.open(root .. "lua/tw/sv_general_think.lua"):read("*a")
 	check(think:find("StartTry(", 1, true) and think:find("self.Try", 1, true), "general brain: objectives start attempts and the purchase follows the attempt's force")
-	local intel = io.open(root .. "lua/pb/sv_intel.lua"):read("*a")
+	local intel = io.open(root .. "lua/tw/sv_intel.lua"):read("*a")
 	check(intel:find("NoteLoss", 1, true) ~= nil, "general brain: the books tell the general what killed its units")
 end

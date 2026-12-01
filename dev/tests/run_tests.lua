@@ -1,4 +1,4 @@
--- Headless tests for PB's pure logic (pathfinding, capture simulation) under plain LuaJIT.
+-- Headless tests for TW's pure logic (pathfinding, capture simulation) under plain LuaJIT.
 -- Run from the addon root:  luajit dev/tests/run_tests.lua
 -- GMod APIs are mocked just far enough to load sv_tick.lua and sv_nav.lua.
 
@@ -60,7 +60,7 @@ NULL = setmetatable({ Valid = false }, {})
 -- A scheduled job or task that throws is reported, never silent: an unexpected one fails the run (tests expecting one
 -- swap these out).
 JobErrors = 0
-local JOB_ERRORS = { "[PB] job ", "[PB] timer " }
+local JOB_ERRORS = { "[TW] job ", "[TW] timer " }
 local function Reported(m)
 	print(m)
 	m = tostring(m)
@@ -90,41 +90,41 @@ MASK_SOLID_BRUSHONLY, MASK_PLAYERSOLID_BRUSHONLY, CONTENTS_WATER, CONTENTS_SOLID
 MASK_SOLID, CONTENTS_MONSTER = MASK_SOLID or 33570827, CONTENTS_MONSTER or 33554432
 
 local function CV(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end, GetString = function() return tostring(v) end } end
-PB = { CV = { Enabled = CV(1) } }
-PB.ActiveBases = function() return {} end
+TW = { CV = { Enabled = CV(1) } }
+TW.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "dev/tests/run_tests.lua"):gsub("dev[/\\]tests[/\\]run_tests%.lua$", "")
-dofile(Root .. "lua/pb/sv_patches.lua") -- the patch registry every guard and swap goes through
-dofile(Root .. "lua/pb/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
-dofile(Root .. "lua/pb/sv_tick.lua")
-dofile(Root .. "lua/pb/sv_adapt.lua")
-dofile(Root .. "lua/pb/sv_graph.lua") -- before the nav files, as in autorun
-dofile(Root .. "lua/pb/sv_field.lua")
-dofile(Root .. "lua/pb/sv_nav.lua")
-dofile(Root .. "lua/pb/sv_route.lua")
-dofile(Root .. "lua/pb/sv_netcheck.lua")
+dofile(Root .. "lua/tw/sv_patches.lua") -- the patch registry every guard and swap goes through
+dofile(Root .. "lua/tw/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
+dofile(Root .. "lua/tw/sv_tick.lua")
+dofile(Root .. "lua/tw/sv_adapt.lua")
+dofile(Root .. "lua/tw/sv_graph.lua") -- before the nav files, as in autorun
+dofile(Root .. "lua/tw/sv_field.lua")
+dofile(Root .. "lua/tw/sv_nav.lua")
+dofile(Root .. "lua/tw/sv_route.lua")
+dofile(Root .. "lua/tw/sv_netcheck.lua")
 
 -- Bundled ACF public dupe packs -----------------------------------------------------------------
 isstring = function(v) return type(v) == "string" end
 isnumber = function(v) return type(v) == "number" end
 istable = function(v) return type(v) == "table" end
 do -- load the real type table from sh_config.lua with just enough mocks
-	local SavedPB = PB
+	local SavedPB = TW
 	FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER = 1, 2, 4, false
 	CreateConVar = function(_, def) return CV(tonumber(def) or 0) end
-	PB = {}
-	dofile(Root .. "lua/pb/sh_config.lua")
-	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = PB.Types, PB.TypeOrder, PB.NormalizeType, PB.TypeTraits
-	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = PB.Tactics, PB.TacticIdx, PB.L, PB.LSlug, PB.LT
-	SavedPB.DiffOf, SavedPB.Difficulty = PB.DiffOf, SavedPB.Difficulty or PB.Difficulty
+	TW = {}
+	dofile(Root .. "lua/tw/sh_config.lua")
+	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = TW.Types, TW.TypeOrder, TW.NormalizeType, TW.TypeTraits
+	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = TW.Tactics, TW.TacticIdx, TW.L, TW.LSlug, TW.LT
+	SavedPB.DiffOf, SavedPB.Difficulty = TW.DiffOf, SavedPB.Difficulty or TW.Difficulty
 	-- A setting a test does not mock reads as its registry default (sh_config.lua), as on a fresh server.
-	SavedPB.CVInfo, SavedPB.InfantryKinds, SavedPB.BaseLimits = PB.CVInfo, PB.InfantryKinds, PB.BaseLimits
-	setmetatable(SavedPB.CV, { __index = PB.CV })
-	-- Permission tiers: pb_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
-	local Allowed = PB.Allowed
+	SavedPB.CVInfo, SavedPB.InfantryKinds, SavedPB.BaseLimits = TW.CVInfo, TW.InfantryKinds, TW.BaseLimits
+	setmetatable(SavedPB.CV, { __index = TW.CV })
+	-- Permission tiers: tw_menu_admin_only 0 opens edit to everyone but never destructive or debug tools.
+	local Allowed = TW.Allowed
 	local SavedGame, SavedCAMI, AdminOnly = game, CAMI, 0
 	game, CAMI = { SinglePlayer = function() return false end }, nil
-	PB.CV.AdminOnly = { GetBool = function() return AdminOnly ~= 0 end }
+	TW.CV.AdminOnly = { GetBool = function() return AdminOnly ~= 0 end }
 	local function Ply(admin, super, host) return { Valid = true, IsAdmin = function() return admin end, IsSuperAdmin = function() return super end,
 		IsListenServerHost = function() return host end } end
 	local Pleb, Admin, Super, Host = Ply(false, false, false), Ply(true, false, false), Ply(true, true, false), Ply(false, false, true)
@@ -135,12 +135,12 @@ do -- load the real type table from sh_config.lua with just enough mocks
 		and Allowed(Super, "debug") and Allowed(Host, "destructive") and Allowed(Host, "debug") and Allowed(nil, "debug") and not Allowed(Admin, "bogus"),
 		"permissions: admins destroy, superadmins and the listen host debug, the console does anything, unknown tiers are refused")
 	game, CAMI = SavedGame, SavedCAMI
-	SavedPB.Allowed, SavedPB.CanEdit = PB.Allowed, PB.CanEdit
-	PB = SavedPB
+	SavedPB.Allowed, SavedPB.CanEdit = TW.Allowed, TW.CanEdit
+	TW = SavedPB
 end
-dofile(Root .. "lua/pb/sv_packs.lua")
+dofile(Root .. "lua/tw/sv_packs.lua")
 
-local Parsed = PB.Packs.ParseSQL([[
+local Parsed = TW.Packs.ParseSQL([[
 -- comment with 'quote'
 INSERT INTO PackData (packid, packname, author, contact) VALUES ('p1', 'Pack One', 'Len', '');
 INSERT INTO DupeData (path, name, cost, weight, type, mobility, packid, description) VALUES
@@ -151,20 +151,20 @@ Check(Parsed.PackData and Parsed.PackData[1].author == "Len", "pack row parsed")
 local A, B = Parsed.DupeData and Parsed.DupeData[1], Parsed.DupeData and Parsed.DupeData[2]
 Check(A and A.description == "it's fast, (really)" and A.cost == 12.5, "escaped quotes, commas and parens inside strings")
 Check(B and B.description == nil and B.mobility == "Aircraft", "NULL and second tuple parsed")
-Check(PB.NormalizeType("Light Tank") == "LT" and PB.NormalizeType("LT") == "LT" and PB.NormalizeType("Fighter") == nil, "ACF type spellings normalize")
+Check(TW.NormalizeType("Light Tank") == "LT" and TW.NormalizeType("LT") == "LT" and TW.NormalizeType("Fighter") == nil, "ACF type spellings normalize")
 
--- Against the real ACF-3 checkout when present (path override: PB_ACF_ROOT env var).
-local AcfRoot = os.getenv("PB_ACF_ROOT") or "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/addons/ACF-3/"
+-- Against the real ACF-3 checkout when present (path override: TW_ACF_ROOT env var).
+local AcfRoot = os.getenv("TW_ACF_ROOT") or "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/addons/ACF-3/"
 local function ReadReal(path) local f = io.open(AcfRoot .. path, "rb") if not f then return end local t = f:read("*a") f:close() return t end
 if ReadReal("data_static/acf_public_dupes/schema.txt") then
 	local Dirs = {}
 	local P = io.popen('dir /b /ad "' .. (AcfRoot .. "data_static/acf_public_dupes"):gsub("/", "\\") .. '" 2>nul')
 	for L in P:lines() do Dirs[#Dirs + 1] = L end
 	P:close()
-	local List = PB.Packs.Scan(ReadReal, function() return Dirs end)
+	local List = TW.Packs.Scan(ReadReal, function() return Dirs end)
 	local Ground, Air, Untyped, Missing = 0, 0, 0, 0
 	for _, E in ipairs(List) do
-		if E.Mobility == "Aircraft" or E.Mobility == "Other" then Air = Air + 1 -- not ground vehicles (PB lists them disabled)
+		if E.Mobility == "Aircraft" or E.Mobility == "Other" then Air = Air + 1 -- not ground vehicles (TW lists them disabled)
 		elseif E.Type then Ground = Ground + 1 else Untyped = Untyped + 1 print("  untyped: " .. E.File) end
 		if not ReadReal(E.File) then Missing = Missing + 1 print("  missing file " .. E.File) end
 		Check(E.WeightT < 500, E.Name .. " weight normalized to tonnes (" .. E.WeightT .. ")")
@@ -178,7 +178,7 @@ end
 
 local function Guarded(name, fn)
 	local ok, err = pcall(fn)
-	if not ok then ErrorNoHalt("[PB] timer " .. name .. ": " .. tostring(err)) end
+	if not ok then ErrorNoHalt("[TW] timer " .. name .. ": " .. tostring(err)) end
 end
 local function Tick()
 	Now = Now + 0.015
@@ -200,7 +200,7 @@ local function Tick()
 end
 
 -- Build a 20x20 grid graph with a wall at x = 10 except a gap at y = 18 ---------------------------
-local Nav = PB.Nav
+local Nav = TW.Nav
 local Pos, Adj, Comp, Hash = {}, {}, {}, {}
 local function Id(x, y) return x * 20 + y + 1 end
 for X = 0, 19 do
@@ -339,49 +339,49 @@ Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized 
 local function MockBase(alliance)
 	return { Alliance = alliance, GetAlliance = function(s) return s.Alliance end, GetFactionName = function() return "B" end }
 end
-PB.BasesHostile = function(a, b) if a == b then return false end return a.Alliance == 0 or a.Alliance ~= b.Alliance end
-PB.PlayerBase = function() end
-PB.Units = { All = function() return {} end }
+TW.BasesHostile = function(a, b) if a == b then return false end return a.Alliance == 0 or a.Alliance ~= b.Alliance end
+TW.PlayerBase = function() end
+TW.Units = { All = function() return {} end }
 local function PosBase(p) local b = MockBase(0) b.GetPos = function() return p end b.GetExclusion = function() return 2500 end return b end
 local B1, B2 = PosBase(Vector(0, 0, 0)), PosBase(Vector(7600, 7600, 0))
-PB.ActiveBases = function() return { B1, B2 } end
+TW.ActiveBases = function() return { B1, B2 } end
 
 -- A unit whose baseplate or controller was removed mid-run must die cleanly, not throw "NULL entity"
 -- (found by fail-fast in swarm runs sw2-gm_construct and sw2-gm_flatgrass, sv_unit.lua Fast) -----------
-dofile(Root .. "lua/pb/sv_grid.lua")
-dofile(Root .. "lua/pb/sv_carry.lua")
-dofile(Root .. "lua/pb/sv_ground.lua")
-dofile(Root .. "lua/pb/sv_unit.lua")
-dofile(Root .. "lua/pb/sv_unit_spawn.lua")
-dofile(Root .. "lua/pb/sv_unit_rescue.lua")
-dofile(Root .. "lua/pb/sv_unit_render.lua")
-dofile(Root .. "lua/pb/sv_unit_sense.lua")
-dofile(Root .. "lua/pb/sv_unit_drive.lua")
-dofile(Root .. "lua/pb/sv_unit_route.lua")
-dofile(Root .. "lua/pb/sv_unit_tactics.lua")
-dofile(Root .. "lua/pb/sv_unit_health.lua")
-dofile(Root .. "lua/pb/sv_unit_stall.lua")
+dofile(Root .. "lua/tw/sv_grid.lua")
+dofile(Root .. "lua/tw/sv_carry.lua")
+dofile(Root .. "lua/tw/sv_ground.lua")
+dofile(Root .. "lua/tw/sv_unit.lua")
+dofile(Root .. "lua/tw/sv_unit_spawn.lua")
+dofile(Root .. "lua/tw/sv_unit_rescue.lua")
+dofile(Root .. "lua/tw/sv_unit_render.lua")
+dofile(Root .. "lua/tw/sv_unit_sense.lua")
+dofile(Root .. "lua/tw/sv_unit_drive.lua")
+dofile(Root .. "lua/tw/sv_unit_route.lua")
+dofile(Root .. "lua/tw/sv_unit_tactics.lua")
+dofile(Root .. "lua/tw/sv_unit_health.lua")
+dofile(Root .. "lua/tw/sv_unit_stall.lua")
 local LiveBase = { GetPos = function() return Vector() end, GetVelocity = function() return Vector() end }
 for _, Case in ipairs({ { "baseplate", NULL, {} }, { "controller", LiveBase, NULL } }) do
 	local Died = 0
 	local Ghost = { Baseplate = Case[2], Ctrl = Case[3], Die = function() Died = Died + 1 end }
-	local Ok, Err = pcall(PB.Units.Meta.Fast, Ghost, 0)
+	local Ok, Err = pcall(TW.Units.Meta.Fast, Ghost, 0)
 	Check(Ok and Died == 1, "Unit:Fast with a removed " .. Case[1] .. " dies cleanly (" .. tostring(Err) .. ")")
 end
 
 -- A new vehicle must never be unfrozen inside another unit: that stalled VPhysics for good (dev/docs/HANG.md) ------
 do
-	local function Part(lo, hi, owner) return { PB_Unit = owner, WorldSpaceAABB = function() return lo, hi end } end
+	local function Part(lo, hi, owner) return { TW_Unit = owner, WorldSpaceAABB = function() return lo, hi end } end
 	local Other = { Id = 7 }
 	local Points, Removed, Activated = 100, 0, false
 	local Base = { GetPoints = function() return Points end, SetPoints = function(_, p) Points = p end }
 	local Mine = Part(Vector(0, 0, 0), Vector(400, 300, 150))
-	local U = setmetatable({ Id = 9, Ents = { Mine }, Base = Base, Price = 40, Entry = { Name = "T" }, Controllers = {}, Spawned = 0 }, PB.Units.Meta)
+	local U = setmetatable({ Id = 9, Ents = { Mine }, Base = Base, Price = 40, Entry = { Name = "T" }, Controllers = {}, Spawned = 0 }, TW.Units.Meta)
 	local InBox = {}
-	local OldEnts, OldRemove, OldMsg = ents, PB.Vehicles and PB.Vehicles.RemoveEnts, MsgN
+	local OldEnts, OldRemove, OldMsg = ents, TW.Vehicles and TW.Vehicles.RemoveEnts, MsgN
 	ents = { FindInBox = function() return InBox end, FindByClass = function() return {} end }
-	PB.Vehicles = PB.Vehicles or {}
-	PB.Vehicles.RemoveEnts = function() Removed = Removed + 1 end
+	TW.Vehicles = TW.Vehicles or {}
+	TW.Vehicles.RemoveEnts = function() Removed = Removed + 1 end
 	MsgN = function() end
 	U.Shutdown = function() end
 	local Inside = Part(Vector(100, 100, 20), Vector(200, 200, 90), Other)
@@ -399,7 +399,7 @@ do
 	U:Activate(120)
 	Check(Removed == 1 and Points == 140, "after 20 s blocked the vehicle is despawned with a full refund (points " .. Points .. ")")
 	ents, MsgN = OldEnts, OldMsg
-	PB.Vehicles.RemoveEnts = OldRemove
+	TW.Vehicles.RemoveEnts = OldRemove
 end
 
 -- Pure-Lua AdvDupe2 v5 decoder against the Python oracle (task P4) -----------------------------------------
@@ -416,8 +416,8 @@ local IndexText = ReadFile(Root .. "dev/tests/fixtures/index.txt")
 if not IndexText then
 	print("SKIPPED decoder fixtures: run  python dev/tests/gen_fixtures.py")
 else
-	dofile(Root .. "lua/pb/sv_dupecodec.lua")
-	local Codec = PB.Codec
+	dofile(Root .. "lua/tw/sv_dupecodec.lua")
+	local Codec = TW.Codec
 	local JUNK = { OnDieFunctions = true, ImprovedWeight = true, SolidMod = true, ClassData = true }
 	local function Skip(k) return type(k) == "table" or (type(k) == "string" and (k:sub(1, 1) == "_" or JUNK[k] or false)) end
 	local function Same(a, b, path)
@@ -450,7 +450,7 @@ else
 			Check(Ok, Name .. " matches the Python oracle (" .. tostring(Why) .. ")")
 			-- Classification by parts (task mobility-2): the Bandidi rotorcraft (pack metadata: Tracked MBT) and the Porjee boat
 			-- (one airfoil, no wheels or tracks; already unsupported as 'Other') read Air, no ground vehicle does.
-			local Mob = PB.Packs.PartsMobility(Dupe.Entities)
+			local Mob = TW.Packs.PartsMobility(Dupe.Entities)
 			Check((Mob == "Air") == (Name:find("bandidi", 1, true) ~= nil or Name:find("porjee", 1, true) ~= nil), Name .. " classified by its parts as " .. tostring(Mob))
 		end
 	end
@@ -535,7 +535,7 @@ do
 	Nav.Wid = nil
 
 	-- a spot marked bad is steered around, and forgotten once the memory has faded
-	PB.Field.Reset()
+	TW.Field.Reset()
 	local Bad = Vector(3800, 4000, 0)
 	Nav.MarkBad(Bad, 20, 450)
 	local Around = Route({ Mode = 1 }, From, To)
@@ -543,14 +543,14 @@ do
 	Now = Now + 400
 	local Healed = Route({ Mode = 1 }, From, To)
 	Check(Healed and MinDistTo(Healed, Bad) < 500, "the stuck-spot penalty fades away")
-	PB.Field.Reset()
+	TW.Field.Reset()
 	-- a side routes around where it lost troops; another side's losses are not its concern
-	PB.Field.Deposit("loss:1", Bad.x, Bad.y, 20, 450, Now)
+	TW.Field.Deposit("loss:1", Bad.x, Bad.y, 20, 450, Now)
 	local Mine = Route({ Mode = 1, Loss = "loss:1" }, From, To)
 	local Theirs = Route({ Mode = 1, Loss = "loss:2" }, From, To)
 	Check(Mine and MinDistTo(Mine, Bad) >= 400, "a side routes around its own losses")
 	Check(Theirs and MinDistTo(Theirs, Bad) < 500, "another side's losses do not bend a route")
-	PB.Field.Reset()
+	TW.Field.Reset()
 
 	-- mode 3 offers a different route than mode 1 for some seeds
 	local Base = Route({ Mode = 1 }, From, To)
@@ -564,14 +564,14 @@ do
 end
 
 -- Adaptive choice (R2): finds the best option, recovers when it fails, resists a flooding reporter -------------
-dofile(Root .. "lua/pb/sv_adapt.lua")
+dofile(Root .. "lua/tw/sv_adapt.lua")
 do
 	local Seed = 12345
 	local function Rand() Seed = (Seed * 1103515245 + 12345) % 2147483648 return Seed / 2147483648 end
 	local Chance = { good = 0.8, mid = 0.5, bad = 0.2 }
 	local Opts = { { Key = "good", Prior = 0.5 }, { Key = "mid", Prior = 0.5 }, { Key = "bad", Prior = 0.5 } }
 
-	local S = PB.Adapt.New({ Rand = Rand })
+	local S = TW.Adapt.New({ Rand = Rand })
 	local function Run(sel, n, src)
 		local picks = {}
 		for i = 1, n do
@@ -592,7 +592,7 @@ do
 	Check((R2.mid or 0) > (R2.good or 0), "adaptive: recovers when the best option fails (mid " .. (R2.mid or 0) .. " vs good " .. (R2.good or 0) .. ")")
 
 	-- A single source flooding fake successes for a bad option cannot make it the favourite.
-	local T = PB.Adapt.New({ Rand = Rand })
+	local T = TW.Adapt.New({ Rand = Rand })
 	Chance.good = 0.8
 	Run(T, 300)
 	local Counted = 0
@@ -604,25 +604,26 @@ do
 	-- Hostile inputs and persistence
 	Check(S:Report("c", "good", 0 / 0, "x") == false and S:Report(nil, "good", 1) == false, "adaptive: NaN outcome and nil context are ignored")
 	Check(S:Choose("c", {}) == nil and S:Choose("c", { { Key = "only" } }) == "only", "adaptive: empty and single option lists")
-	local U = PB.Adapt.New({ Rand = Rand })
+	local U = TW.Adapt.New({ Rand = Rand })
 	Check(U:Import(S:Export()) and math.abs(U:Estimate("c", "mid", 0.5) - S:Estimate("c", "mid", 0.5)) < 0.01, "adaptive: export then import keeps the estimates")
 	Check(U:Import({ c = { good = { 1e308 * 10, 0 }, evil = "x" }, [5] = {} }) == true and U:Estimate("c", "good", 0.5) <= 1, "adaptive: import rejects non-finite and mistyped data")
-	local Small = PB.Adapt.New({ MaxContexts = 3 })
+	local Small = TW.Adapt.New({ MaxContexts = 3 })
 	for I = 1, 10 do Small:Report("ctx" .. I, "k", 1, "s") end
 	Check(Small.Count == 3, "adaptive: context count is bounded (" .. Small.Count .. ")")
 end
 
 -- General and intel (R6, dev/docs/GENERAL.md): behaviour on hand-built worlds, then two generals in a toy war ---------
-dofile(Root .. "lua/pb/sv_quota.lua")
-dofile(Root .. "lua/pb/sv_intel.lua")
-dofile(Root .. "lua/pb/sv_general.lua")
-dofile(Root .. "lua/pb/sv_general_think.lua")
+dofile(Root .. "lua/tw/sv_quota.lua")
+dofile(Root .. "lua/tw/sv_intel.lua")
+dofile(Root .. "lua/tw/sv_general.lua")
+dofile(Root .. "lua/tw/sv_general_think.lua")
 dofile(Root .. "dev/tests/general_phases_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/doctrine_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/frontier_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/nav_stale_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/sectors_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/regions_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/migrate_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/warmap_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/platoon_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/strike_test.lua")(Check, Root)
@@ -633,26 +634,26 @@ dofile(Root .. "dev/tests/contract_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/veteran_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/drop_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/officer_test.lua")(Check, Root)
-Check(PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
-	and PB.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
-	and PB.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")
+Check(TW.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
+	and TW.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
+	and TW.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")
 do -- one income formula; a difficulty out of range is clamped instead of indexing nil
-	local SavedD = PB.Difficulty
-	PB.Difficulty = { { Income = 0.5 }, { Income = 1 }, { Income = 1.5 }, { Income = 2 } }
+	local SavedD = TW.Difficulty
+	TW.Difficulty = { { Income = 0.5 }, { Income = 1 }, { Income = 1.5 }, { Income = 2 } }
 	local function B(d, m) return { GetDifficulty = function() return d end, GetIncomeMult = function() return m end } end
-	local SavedS = PB.Sectors
-	PB.Sectors = nil
-	Check(PB.BaseIncome(B(2, 1)) == 5 and PB.BaseIncome(B(9, 1)) == 10 and PB.BaseIncome(B(0, 2)) == 5,
+	local SavedS = TW.Sectors
+	TW.Sectors = nil
+	Check(TW.BaseIncome(B(2, 1)) == 5 and TW.BaseIncome(B(9, 1)) == 10 and TW.BaseIncome(B(0, 2)) == 5,
 		"income: 5 x difficulty x multiplier before there is territory, difficulty clamped to 1..4")
-	PB.Sectors = { Total = 100, Share = function() return 0.5 end }
-	Check(PB.BaseIncome(B(2, 1)) == 12.5, "income: with territory, 5 + 15 x its share of the map's worth")
-	PB.Difficulty, PB.Sectors = SavedD, SavedS
+	TW.Sectors = { Total = 100, Share = function() return 0.5 end }
+	Check(TW.BaseIncome(B(2, 1)) == 12.5, "income: with territory, 5 + 15 x its share of the map's worth")
+	TW.Difficulty, TW.Sectors = SavedD, SavedS
 end
 do
-	local Gen, Intel = PB.General, PB.Intel
+	local Gen, Intel = TW.General, TW.Intel
 	local Seed = 777
 	local function Rand() Seed = (Seed * 1103515245 + 12345) % 2147483648 return Seed / 2147483648 end
-	Gen.Counter = PB.Adapt.New({ Decay = 0.97, Rand = Rand })
+	Gen.Counter = TW.Adapt.New({ Decay = 0.97, Rand = Rand })
 	local function Pt(x, y) return { x = x, y = y, z = 0 } end
 	local function Zn(id, x, y, owner, enemy, cls)
 		enemy = enemy or 0
@@ -728,7 +729,7 @@ do
 	for K = 1, 80 do Gen.Learn(nil, 1500, "air", "AA", 150, "light", "victim" .. K) end
 	local After = Wants(60)
 	Check((After.IFV or 0) > (After.AA or 0), "general: switches composition when AA keeps losing (IFV " .. (After.IFV or 0) .. " vs AA " .. (After.AA or 0) .. ")")
-	Gen.Counter = PB.Adapt.New({ Decay = 0.97, Rand = Rand })
+	Gen.Counter = TW.Adapt.New({ Decay = 0.97, Rand = Rand })
 
 	-- Intel: unseen contacts fade and are forgotten, seen-again players do not, looking at an empty spot clears it.
 	local I = Intel.New()
@@ -748,7 +749,7 @@ do
 	-- one that needed the unstick hop (0.1); the roster drops a dupe whose estimate falls under 0.35 from a 0.6 prior).
 	do
 		local function Estimate(reports)
-			local d = PB.Adapt.New({ Name = "drive test" })
+			local d = TW.Adapt.New({ Name = "drive test" })
 			for i, o in ipairs(reports) do d:Report("drive", "dupe", o, "unit:" .. i) end
 			return d:Estimate("drive", "dupe", 0.6)
 		end
@@ -764,42 +765,42 @@ do
 		local function P(f) return setmetatable({ Valid = true }, { __index = {
 			Alive = function() return f.Alive ~= false end, GetMoveType = function() return f.Noclip and MOVETYPE_NOCLIP or 2 end,
 			GetObserverMode = function() return f.Spec and 6 or OBS_MODE_NONE end, HasGodMode = function() return f.God == true end } }) end
-		local fightable = PB.Sectors.Fightable
+		local fightable = TW.Sectors.Fightable
 		Check(fightable(P({})), "territory presence: a normal player counts")
 		Check(not fightable(P({ Noclip = true })) and not fightable(P({ Spec = true })) and not fightable(P({ God = true }))
 			and not fightable(P({ Alive = false })), "territory presence: noclip, spectator, god mode and dead players do not")
 	end
 
-	-- Player-facing text (PB.L): a translation is used when the language file has the phrase, English otherwise, and a
+	-- Player-facing text (TW.L): a translation is used when the language file has the phrase, English otherwise, and a
 	-- translation whose placeholders do not fit falls back to English instead of erroring.
 	do
 		local SavedLang, SavedClient = language, CLIENT
 		CLIENT = true
-		local Phrases = { ["pb.hud.zones"] = "Zonen", ["pb.hud.infantry"] = "Infanterie x%d", ["pb.hud.hostile"] = "%d feindlich" }
+		local Phrases = { ["tw.hud.zones"] = "Zonen", ["tw.hud.infantry"] = "Infanterie x%d", ["tw.hud.hostile"] = "%d feindlich" }
 		language = { GetPhrase = function(n) return Phrases[n] or n end }
-		Check(PB.L("hud.zones", "Zones") == "Zonen" and PB.L("hud.infantry", "Infantry x%d", 4) == "Infanterie x4", "text: a translated phrase is used and filled in")
-		Check(PB.L("hud.missing", "Hello %s", "you") == "Hello you", "text: no phrase, the English default")
-		Check(PB.L("hud.hostile", "%s hostile", "Red") == "Red hostile", "text: a translation with the wrong placeholders falls back to English")
+		Check(TW.L("hud.zones", "Zones") == "Zonen" and TW.L("hud.infantry", "Infantry x%d", 4) == "Infanterie x4", "text: a translated phrase is used and filled in")
+		Check(TW.L("hud.missing", "Hello %s", "you") == "Hello you", "text: no phrase, the English default")
+		Check(TW.L("hud.hostile", "%s hostile", "Red") == "Red hostile", "text: a translation with the wrong placeholders falls back to English")
 		-- Menu keys come from the English text by the same rule dev/tools/l10n.py uses (the generated file must match).
-		Check(PB.LSlug("Add zone where I'm aiming") == "add_zone_where_i_m_aiming" and PB.LSlug("  End the war?  ") == "end_the_war"
-			and PB.LSlug("Adjust difficulty by itself to keep the war close (recommended)") == "adjust_difficulty_by_itself_to_keep_the_war_close_recommende",
+		Check(TW.LSlug("Add zone where I'm aiming") == "add_zone_where_i_m_aiming" and TW.LSlug("  End the war?  ") == "end_the_war"
+			and TW.LSlug("Adjust difficulty by itself to keep the war close (recommended)") == "adjust_difficulty_by_itself_to_keep_the_war_close_recommende",
 			"text: menu keys are the English text's slug, the same rule as dev/tools/l10n.py")
-		Phrases["pb.menu.leave_s"] = "Verlassen: %s"
-		Check(PB.LT("Leave %s", "Red") == "Verlassen: Red", "text: a menu phrase is found by its English wording")
+		Phrases["tw.menu.leave_s"] = "Verlassen: %s"
+		Check(TW.LT("Leave %s", "Red") == "Verlassen: Red", "text: a menu phrase is found by its English wording")
 		-- The war map paints its labels every frame: a phrase is looked up once per language, not slugged and fetched each time.
 		local SavedGCV, Lang, Asked = GetConVar, "en", 0
 		GetConVar = function(n) return n == "gmod_language" and { GetString = function() return Lang end } or nil end
 		language = { GetPhrase = function(n) Asked = Asked + 1 return Phrases[n] or n end }
-		PB.LT("Fire mission") PB.LT("Fire mission") PB.LT("Fire mission")
+		TW.LT("Fire mission") TW.LT("Fire mission") TW.LT("Fire mission")
 		Check(Asked == 1, "text: a menu phrase is looked up once per language (" .. Asked .. " lookups)")
 		Asked = 0
-		PB.L("hud.card_dist", "%d m away", 5) PB.L("hud.card_dist", "%d m away", 9)
-		Check(Asked == 1 and PB.L("hud.card_dist", "%d m away", 7) == "7 m away", "text: a HUD phrase drawn every frame is looked up once per language (" .. Asked .. ")")
-		Phrases["pb.menu.fire_mission"], Lang = "Feuerauftrag", "de"
-		Check(PB.LT("Fire mission") == "Feuerauftrag" and PB.LT("Leave %s", "Blue") == "Verlassen: Blue", "text: a language change looks phrases up again")
+		TW.L("hud.card_dist", "%d m away", 5) TW.L("hud.card_dist", "%d m away", 9)
+		Check(Asked == 1 and TW.L("hud.card_dist", "%d m away", 7) == "7 m away", "text: a HUD phrase drawn every frame is looked up once per language (" .. Asked .. ")")
+		Phrases["tw.menu.fire_mission"], Lang = "Feuerauftrag", "de"
+		Check(TW.LT("Fire mission") == "Feuerauftrag" and TW.LT("Leave %s", "Blue") == "Verlassen: Blue", "text: a language change looks phrases up again")
 		GetConVar, language = SavedGCV, { GetPhrase = function(n) return Phrases[n] or n end }
 		CLIENT = false
-		Check(PB.L("hud.zones", "Zones") == "Zones", "text: the server always uses the English default")
+		Check(TW.L("hud.zones", "Zones") == "Zones", "text: the server always uses the English default")
 		language, CLIENT = SavedLang, SavedClient
 	end
 
@@ -857,7 +858,7 @@ do
 			for Seed = 1, 6 do
 				Sim.MaxUnits = 4
 				-- both passes start from the same learners: what one pass learned must not decide the other
-				Gen.Counter, Gen.Assault = PB.Adapt.New({ Name = "counter", Decay = 0.97 }), PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
+				Gen.Counter, Gen.Assault = TW.Adapt.New({ Name = "counter", Decay = 0.97 }), TW.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
 				math.randomseed(Seed)
 				local X = Sim.New()
 				Sim.Run(X, 1200)
@@ -872,24 +873,24 @@ do
 		Check(Result[false].Forced == 0 and Result[true].Assaults >= Result[false].Assaults, "no progress: forced launches only with the rule on, and never fewer assaults")
 	end
 
-	-- A/B of general features (dev/docs/GENERAL.md): PB_GEN_AB=Formations,Scout [PB_GEN_OFF=...] runs each named Cfg flag off and on over
-	-- seeds 1-8 (PB_GEN_AB_SEEDS=N for more), every game from fresh learned state (the counter and assault-ratio records are global and would
+	-- A/B of general features (dev/docs/GENERAL.md): TW_GEN_AB=Formations,Scout [TW_GEN_OFF=...] runs each named Cfg flag off and on over
+	-- seeds 1-8 (TW_GEN_AB_SEEDS=N for more), every game from fresh learned state (the counter and assault-ratio records are global and would
 	-- otherwise carry one game's lessons into the next and confound the comparison).
-	local AB = os.getenv("PB_GEN_AB")
+	local AB = os.getenv("TW_GEN_AB")
 	if AB then
 		local SavedC, SavedA = Gen.Counter, Gen.Assault
-		local Off = {} -- PB_GEN_OFF=Scout holds those flags off for the whole A/B (to measure combinations)
-		for F in (os.getenv("PB_GEN_OFF") or ""):gmatch("[%w_]+") do Off[F] = Gen.Cfg[F] Gen.Cfg[F] = false end
+		local Off = {} -- TW_GEN_OFF=Scout holds those flags off for the whole A/B (to measure combinations)
+		for F in (os.getenv("TW_GEN_OFF") or ""):gmatch("[%w_]+") do Off[F] = Gen.Cfg[F] Gen.Cfg[F] = false end
 		local function Fresh()
-			Gen.Counter = PB.Adapt.New({ Name = "counter", Decay = 0.97 })
-			Gen.Assault = PB.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
+			Gen.Counter = TW.Adapt.New({ Name = "counter", Decay = 0.97 })
+			Gen.Assault = TW.Adapt.New({ Name = "assault ratio", Decay = 0.9 })
 		end
 		for Flag in AB:gmatch("[%w_]+") do
 			local Saved = Gen.Cfg[Flag]
 			for _, On in ipairs({ false, true }) do
 				Gen.Cfg[Flag] = On
 				local K, L, Zn, D = 0, 0, 0, 0
-				for Seed = 1, tonumber(os.getenv("PB_GEN_AB_SEEDS") or 8) do
+				for Seed = 1, tonumber(os.getenv("TW_GEN_AB_SEEDS") or 8) do
 					Fresh() math.randomseed(Seed)
 					local X = Sim.New({ Naive = 2 }) Sim.Run(X, 1200)
 					K, L, Zn = K + X.Sides[1].Killed, L + X.Sides[1].Lost, Zn + Sim.Held(X, 1) - Sim.Held(X, 2)
@@ -920,10 +921,10 @@ do
 end
 
 
--- Net validation, rate limits, placement, diagnosis, auto difficulty (lua/pb/sv_netcheck.lua) -----------------------
+-- Net validation, rate limits, placement, diagnosis, auto difficulty (lua/tw/sv_netcheck.lua) -----------------------
 do
-	dofile(Root .. "lua/pb/sv_netcheck.lua")
-	local NC = PB.NetCheck
+	dofile(Root .. "lua/tw/sv_netcheck.lua")
+	local NC = TW.NetCheck
 	local inf, nan = math.huge, 0 / 0
 
 	-- scalars
@@ -974,13 +975,13 @@ do
 	Check(#NC.CleanConfig({ Roster = BigRoster }).Roster == 64, "net: CleanConfig roster is capped")
 	Check(NC.CleanConfig({ Infantry = "combine" }, function(k) return k == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
 	do -- the base form's sliders and the server clamp read one table, so Apply never silently cuts a saved value
-		local L = PB.BaseLimits or {}
+		local L = TW.BaseLimits or {}
 		local Hi = NC.CleanConfig({ Alliance = 1e9, Difficulty = 99, MaxUnits = 1e9, Exclusion = 1e9, Income = 1e9 })
 		local ok = L.Exclusion ~= nil
 		for K, R in pairs(L) do ok = ok and Hi[K] == R[2] end
-		local H = io.open(Root .. "lua/pb/cl_menu.lua", "rb") local Src = H:read("*a") H:close()
-		Check(ok and Src:find("PB.BaseLimits", 1, true) and not Src:find("Slider(500, 12000)", 1, true),
-			"net: base form sliders and CleanConfig share PB.BaseLimits")
+		local H = io.open(Root .. "lua/tw/cl_menu.lua", "rb") local Src = H:read("*a") H:close()
+		Check(ok and Src:find("TW.BaseLimits", 1, true) and not Src:find("Slider(500, 12000)", 1, true),
+			"net: base form sliders and CleanConfig share TW.BaseLimits")
 	end
 
 	-- convars
@@ -990,7 +991,7 @@ do
 	Check(NC.CvarValue("nav_source", Fake, "grid") == "grid" and NC.CvarValue("nav_source", Fake, "rm -rf") == nil and NC.CvarValue("nav_source", Fake, 3) == nil, "net: string convars are whitelisted")
 
 	-- every command in sv_net.lua has a spec row and the other way round
-	local F = io.open(Root .. "lua/pb/sv_net.lua", "rb")
+	local F = io.open(Root .. "lua/tw/sv_net.lua", "rb")
 	if F then
 		local Src = F:read("*a") F:close()
 		local Seen, Missing = {}, {}
@@ -1028,15 +1029,15 @@ do
 		Check(math.abs(NC.RouteLeft({ x = 500, y = 0 }, p, 2, goal) - 2500) < 1, "route left: shrinks while driving away from the goal")
 		Check(math.abs(NC.RouteLeft({ x = 0, y = 0 }, nil, 1, goal) - 1000) < 1 and math.abs(NC.RouteLeft({ x = 0, y = 0 }, p, 9, goal) - 1000) < 1,
 			"route left: no route (or past its end) is the straight line")
-		Check(io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("NetCheck.RouteLeft(", 1, true) ~= nil and io.open(Root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("Basis = function() return me.Path end", 1, true) ~= nil, "route left: the reach probe uses it, measured along the current route")
+		Check(io.open(Root .. "lua/tw/sv_unit_route.lua", "rb"):read("*a"):find("NetCheck.RouteLeft(", 1, true) ~= nil and io.open(Root .. "lua/tw/sv_unit_route.lua", "rb"):read("*a"):find("Basis = function() return me.Path end", 1, true) ~= nil, "route left: the reach probe uses it, measured along the current route")
 	end
-	Check(io.open(Root .. "lua/pb/sv_tick.lua", "rb"):read("*a"):find("PB.Battle and", 1, true) ~= nil, "battle: pb_status says when a battle is on")
+	Check(io.open(Root .. "lua/tw/sv_tick.lua", "rb"):read("*a"):find("TW.Battle and", 1, true) ~= nil, "battle: tw_status says when a battle is on")
 	Check(NC.BattleStart(true, false, 2) == "new" and NC.BattleStart(true, false, 0) == "running" and NC.BattleStart(false, false, 0) == nil
 		and NC.BattleStart(true, true, 1) == nil, "battle: a running war becomes the battle; adding a side is not one")
-	Check(io.open(Root .. "lua/pb/sv_war.lua", "rb"):read("*a"):find('NC.BattleStart(', 1, true) ~= nil, "battle: War.Start asks it")
+	Check(io.open(Root .. "lua/tw/sv_war.lua", "rb"):read("*a"):find('NC.BattleStart(', 1, true) ~= nil, "battle: War.Start asks it")
 	-- An event battle keeps the map's own separation: the armies start far apart and drive to the fight (the approach
 	-- is part of the battle), so nothing shortens it.
-	Check(NC.BattleSeparation == nil and not io.open(Root .. "lua/pb/sv_war_place.lua", "rb"):read("*a"):find("PB.Battle", 1, true), "battle: armies start as far apart as in any war")
+	Check(NC.BattleSeparation == nil and not io.open(Root .. "lua/tw/sv_war_place.lua", "rb"):read("*a"):find("TW.Battle", 1, true), "battle: armies start as far apart as in any war")
 	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(2000, 2500) == 600, "war: safe radius shrinks on small maps")
 	-- On a tiny map (bases a few hundred units apart) a 600 u radius covered the whole map: no zone fitted between the
 	-- bases and, with nobody ever outside their own base, nobody fired. The radius stays under half the gap.
@@ -1044,7 +1045,7 @@ do
 		and NC.ExclusionFor(1500, 2500) == 600, "war: on a tiny map the safe radius leaves ground between the bases (" .. NC.ExclusionFor(400, 2500) .. ")")
 	Check(NC.Extent({}) == 0 and NC.Extent({ { x = 0, y = 0 }, { x = 300, y = 100 } }) == 300, "war: extent of no or two points")
 	do
-		-- Soldiers on a map linked on foot walk PB's path node by node (links a soldier's box passed), from close by:
+		-- Soldiers on a map linked on foot walk TW's path node by node (links a soldier's box passed), from close by:
 		-- a 450 u straight leg left the deck of ttt_roy_the_ship and nobody moved. A waypoint is still farther off
 		-- than the 200 u a soldier counts as arrived.
 		local Done, Near = NC.PathStep(true, 450)
@@ -1100,21 +1101,21 @@ do
 			"infantry: no launch onto a friend or from inside the blast")
 		-- A soldier is not crushed by a vehicle of a side his is not at war with (awm_bigcity: all 19 soldiers lost in
 		-- five minutes went under their own side's tracks where vehicles and squads form up). An enemy vehicle still
-		-- runs him over, and anything that is not a PB vehicle crushes as the game decides.
+		-- runs him over, and anything that is not a TW vehicle crushes as the game decides.
 		Check(NC.FriendlyCrush(true, true, false) == true and NC.FriendlyCrush(true, true, true) == false
 			and NC.FriendlyCrush(true, false, false) == false and NC.FriendlyCrush(false, true, false) == false, "infantry: no crushing by a friendly vehicle")
-		Check(io.open(Root .. "lua/pb/sv_factions.lua", "rb"):read("*a"):find("NetCheck.FriendlyCrush(", 1, true) ~= nil, "infantry: the soldier damage hook asks it")
+		Check(io.open(Root .. "lua/tw/sv_factions.lua", "rb"):read("*a"):find("NetCheck.FriendlyCrush(", 1, true) ~= nil, "infantry: the soldier damage hook asks it")
 		Top, Bottom = NC.LegProbe(225, nil)
 		Check(Top == 225 + 200 and Bottom == 225 - 400, "infantry: open sky or a slope keeps the tall probe, about the leg's own height")
 		-- A base site is probed the same way: from 160 u up the probe began inside an indoor ceiling and every site in
 		-- a building read "no ground" (ttt_clue_se, md_ironsky_a6: no war could start).
 		Top, Bottom = NC.LegProbe(0, 120, 160)
 		local OpenTop = NC.LegProbe(0, nil, 160)
-		Check(Top == 116 and Bottom == -400 and OpenTop == 160 and io.open(Root .. "lua/pb/sv_war_place.lua", "rb"):read("*a"):find("NC.LegProbe(", 1, true) ~= nil,
+		Check(Top == 116 and Bottom == -400 and OpenTop == 160 and io.open(Root .. "lua/tw/sv_war_place.lua", "rb"):read("*a"):find("NC.LegProbe(", 1, true) ~= nil,
 			"war: a base site's ground is probed from under the ceiling")
 		-- And a vehicle spawn spot: from 300 u up the ray began above a mall's ceiling and landed on its roof, outside the
 		-- world, so every vehicle was recycled at once (gm_mall: out_of_world at z 225 by a base at z 2).
-		Check(io.open(Root .. "lua/pb/sv_vehicles.lua", "rb"):read("*a"):find("NetCheck.LegProbe(", 1, true) ~= nil,
+		Check(io.open(Root .. "lua/tw/sv_vehicles.lua", "rb"):read("*a"):find("NetCheck.LegProbe(", 1, true) ~= nil,
 			"vehicles: a spawn spot's ground is probed from under the ceiling")
 	end
 
@@ -1165,25 +1166,25 @@ do
 	do -- review P1-2: one turret switch (Unit:SetTurrets), like SetEngines
 		local n = 0
 		for _, f in ipairs({ "sv_unit.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_rescue.lua" }) do
-			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			local h = io.open(Root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close()
 			for _ in s:gmatch('"Turrets", function%(turret%) turret:TriggerInput%("Active"') do n = n + 1 end
 		end
 		Check(n == 1, "units: turrets are switched in one place (" .. n .. ")")
 	end
-	do -- review P2-4: pb_debug_draw only draws; the recorder (poller, invariants, 30 s disk autosave) is pb_debug_record alone
-		local h = io.open(Root .. "lua/pb/sv_debug.lua", "rb") local s = h:read("*a") h:close()
-		Check(not s:find('AddChangeCallback("pb_debug_draw"', 1, true) and not s:find("CV%.Debug[%s:%)]"), "debug: drawing does not start the flight recorder")
+	do -- review P2-4: tw_debug_draw only draws; the recorder (poller, invariants, 30 s disk autosave) is tw_debug_record alone
+		local h = io.open(Root .. "lua/tw/sv_debug.lua", "rb") local s = h:read("*a") h:close()
+		Check(not s:find('AddChangeCallback("tw_debug_draw"', 1, true) and not s:find("CV%.Debug[%s:%)]"), "debug: drawing does not start the flight recorder")
 	end
 	Check(P and P.Link and P.Text:find("HL2 RPG") and not P.Fix, "problems: no SWEP pack says the HL2 RPG fallback is active and offers the link")
-	do -- AdvDupe2 is optional (PB pastes vehicles itself; only pb_enlist copies with it): never a problem, and the menu says so
+	do -- AdvDupe2 is optional (TW pastes vehicles itself; only tw_enlist copies with it): never a problem, and the menu says so
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
-		Check(#NC.Diagnose(With("HasPaste", false)) == 0 and not Src("lua/pb/sv_netcheck.lua"):find("no_paste", 1, true), "problems: a missing AdvDupe2 blocks nothing")
-		Check(not Src("lua/pb/sv_netcheck.lua"):find("cannot build vehicles yet", 1, true), "problems: no sentence anywhere says AdvDupe2 is needed to build vehicles")
+		Check(#NC.Diagnose(With("HasPaste", false)) == 0 and not Src("lua/tw/sv_netcheck.lua"):find("no_paste", 1, true), "problems: a missing AdvDupe2 blocks nothing")
+		Check(not Src("lua/tw/sv_netcheck.lua"):find("cannot build vehicles yet", 1, true), "problems: no sentence anywhere says AdvDupe2 is needed to build vehicles")
 		-- The AdvDupe2 paste path (V.PasteAD2) is a dev tool: the shipped mod has no fallback to it, and the README must not promise one.
-		Check(not Src("README.md"):find("falls back to AdvDupe2", 1, true) and Src("README.md"):find("pb_enlist", 1, true) ~= nil
-			and not Src("lua/pb/sv_vehicles.lua"):find("function V.PasteAD2", 1, true), "docs: the README promises no AdvDupe2 fallback (the shipped mod has none)")
-		Check(Src("lua/pb/sv_net.lua"):find("HasAD2 = AdvDupe2 ~= nil,", 1, true) ~= nil, "status: AdvDupe2 is reported as installed only when it is")
-		Check(Src("lua/pb/cl_menu.lua"):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
+		Check(not Src("README.md"):find("falls back to AdvDupe2", 1, true) and Src("README.md"):find("tw_enlist", 1, true) ~= nil
+			and not Src("lua/tw/sv_vehicles.lua"):find("function V.PasteAD2", 1, true), "docs: the README promises no AdvDupe2 fallback (the shipped mod has none)")
+		Check(Src("lua/tw/sv_net.lua"):find("HasAD2 = AdvDupe2 ~= nil,", 1, true) ~= nil, "status: AdvDupe2 is reported as installed only when it is")
+		Check(Src("lua/tw/cl_menu.lua"):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
 	end
 	P = Find(With("NavReady", false), "nav_missing")
 	Check(P and P.Fix == "nav_rebuild" and P.FixLabel, "problems: no navigation offers Build it now")
@@ -1193,11 +1194,11 @@ do
 	Check(Find(With("Bases", 1), "one_base").Fix == "add_enemy", "problems: one army has a fix")
 	Check(Find(With("Enabled", false), "paused").Fix == "resume" and Find(With("LibraryEnabled", 0), "no_vehicles").Fix == "veh_reseed", "problems: paused and empty library have fixes")
 	Check(Find(With("HasACF", false), "no_acf").Link ~= nil, "problems: no ACF explains and links")
-	do -- PB's vehicles belong to no player, so a base keeps no record of who placed it (OwnerSID was written in three
+	do -- TW's vehicles belong to no player, so a base keeps no record of who placed it (OwnerSID was written in three
 		-- places and read nowhere: a stored player identifier with no use)
 		local n = 0
 		for _, f in ipairs({ "sv_net.lua", "sv_vehicles.lua", "sv_war_place.lua", "sv_paste.lua", "sv_persist.lua" }) do
-			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			local h = io.open(Root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close()
 			for _ in s:gmatch("OwnerSID") do n = n + 1 end
 		end
 		local h = io.open(Root .. "README.md", "rb") local readme = h:read("*a") h:close()
@@ -1205,44 +1206,44 @@ do
 	end
 	do -- review P1-10: cl_hud.lua is the HUD only; a soldier's client-side corpse cleanup lives with the soldier entity
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
-		local hud, sol = Src("lua/pb/cl_hud.lua"), Src("lua/entities/pb_soldier.lua")
+		local hud, sol = Src("lua/tw/cl_hud.lua"), Src("lua/entities/tw_soldier.lua")
 		Check(not hud:find("CreateClientsideRagdoll", 1, true) and not hud:find("Corpses", 1, true), "hud: no corpse cleanup in the HUD file")
-		Check(sol:find('hook.Add("CreateClientsideRagdoll", "PB_Corpses"', 1, true) ~= nil and sol:find("CLIENT_CORPSE_TIME", 1, true) ~= nil and sol:find("CLIENT_MAX_CORPSES", 1, true) ~= nil,
+		Check(sol:find('hook.Add("CreateClientsideRagdoll", "TW_Corpses"', 1, true) ~= nil and sol:find("CLIENT_CORPSE_TIME", 1, true) ~= nil and sol:find("CLIENT_MAX_CORPSES", 1, true) ~= nil,
 			"soldier: the client corpse cleanup is in the soldier entity, with its limits named")
 	end
 	do -- review P3 "one chip class set": which classes are code chips is said once (Packs.CHIPS); the paster and the chip stripper share it
 		local n, all = 0, {}
 		for _, f in ipairs({ "sv_packs.lua", "sv_paste.lua", "sv_chips.lua", "sv_vehicles.lua", "sv_paste_constraints.lua" }) do
-			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			local h = io.open(Root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close()
 			all[f] = s
 			for _ in s:gmatch("gmod_wire_expression2 = true") do n = n + 1 end
 		end
-		Check(n == 1 and PB.Packs.CHIPS and PB.Packs.CHIPS.starfall_processor == true and all["sv_paste.lua"]:find("local CHIPS = PB.Packs.CHIPS", 1, true) ~= nil
-			and all["sv_chips.lua"]:find("Chips.Classes = PB.Packs.CHIPS", 1, true) ~= nil, "chips: one class set, shared (" .. n .. " definitions)")
+		Check(n == 1 and TW.Packs.CHIPS and TW.Packs.CHIPS.starfall_processor == true and all["sv_paste.lua"]:find("local CHIPS = TW.Packs.CHIPS", 1, true) ~= nil
+			and all["sv_chips.lua"]:find("Chips.Classes = TW.Packs.CHIPS", 1, true) ~= nil, "chips: one class set, shared (" .. n .. " definitions)")
 	end
-	do -- review P3 "PB.KMH": the units-per-second to km/h factor is written once (Units.K.KMH, sv_unit.lua)
+	do -- review P3 "TW.KMH": the units-per-second to km/h factor is written once (Units.K.KMH, sv_unit.lua)
 		local n, where = 0, ""
 		for _, f in ipairs({ "sh_config.lua", "sv_chips.lua", "sv_debug_cmd.lua", "sv_unit.lua", "sv_unit_drive.lua", "sv_unit_stall.lua" }) do
-			local h = io.open(Root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close()
+			local h = io.open(Root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close()
 			for _ in s:gmatch("0%.09144") do n, where = n + 1, where .. " " .. f end
 		end
 		Check(n == 1 and where == " sv_unit.lua", "units: the km/h factor is written once, in sv_unit.lua (" .. n .. ":" .. where .. ")")
 	end
-	do -- the controller methods PB drives vehicles with: an ACF-3 whose controller lacks one is named, and blocks a war
+	do -- the controller methods TW drives vehicles with: an ACF-3 whose controller lacks one is named, and blocks a war
 		local Full = {}
 		for _, Name in ipairs(NC.CONTROLLER_METHODS) do Full[Name] = function() end end
-		Check(#NC.CONTROLLER_METHODS >= 6 and NC.ControllerLacks(Full) == nil, "problems: a controller with every method PB needs is fine (missile guidance is optional)")
+		Check(#NC.CONTROLLER_METHODS >= 6 and NC.ControllerLacks(Full) == nil, "problems: a controller with every method TW needs is fine (missile guidance is optional)")
 		Full.LaseTarget = nil
 		Check(NC.ControllerLacks(Full) == "LaseTarget" and NC.ControllerLacks({}) == NC.CONTROLLER_METHODS[1] and NC.ControllerLacks(nil) == nil,
 			"problems: the first missing controller method is named (no controller at all is the other row)")
 		local L = Find(With("ControllerLacks", "LaseTarget"), "old_acf")
 		Check(L and L.Sev == 3 and L.Link and L.Text:find("LaseTarget", 1, true) ~= nil, "problems: a controller of another ACF-3 version blocks with the method's name")
 		Check(Find(With("HasController", false), "old_acf").Text:find("LaseTarget", 1, true) == nil, "problems: a missing controller keeps its own sentence")
-		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		local h = io.open(Root .. "lua/tw/sv_problems.lua", "rb") local s = h:read("*a") h:close()
 		Check(s:find("NC.ControllerLacks(", 1, true) ~= nil, "problems: the facts check the installed controller")
 		local unit = ""
 		for _, f in ipairs({ "sv_unit.lua", "sv_unit_sense.lua", "sv_unit_spawn.lua", "sv_unit_stall.lua", "sv_unit_drive.lua", "sv_unit_rescue.lua", "sv_unit_tactics.lua" }) do
-			h = io.open(Root .. "lua/pb/" .. f, "rb") unit = unit .. h:read("*a") h:close()
+			h = io.open(Root .. "lua/tw/" .. f, "rb") unit = unit .. h:read("*a") h:close()
 		end
 		local Listed, Unlisted = {}, nil
 		for _, Name in ipairs(NC.CONTROLLER_METHODS) do Listed[Name] = true end
@@ -1266,33 +1267,33 @@ do
 		for I = 1, 30 do Many[I] = "class_" .. I end
 		Check(#Find(With("Missing", Many), "missing_parts").Text < 400, "problems: a long list of missing classes stays one readable sentence")
 	end
-	do -- release audit pass 9: nothing in the shipped Lua reaches for server-wide state that is not PB's own
+	do -- release audit pass 9: nothing in the shipped Lua reaches for server-wide state that is not TW's own
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
-		Check(not Src("lua/pb/sv_debug_cmd.lua"):find("SetTimeScale", 1, true) and Src("lua/pb/dev/sv_debug_dev.lua"):find("game.SetTimeScale(", 1, true) ~= nil,
+		Check(not Src("lua/tw/sv_debug_cmd.lua"):find("SetTimeScale", 1, true) and Src("lua/tw/dev/sv_debug_dev.lua"):find("game.SetTimeScale(", 1, true) ~= nil,
 			"scope: the time-scale debug command is a dev tool, not shipped")
-		Check(not Src("lua/pb/sv_tick.lua"):find('collectgarbage("setpause"', 1, true), "scope: PB never sets the garbage collector's pause")
-		Check(not Src("lua/pb/sv_unit_spawn.lua"):find("debug.traceback", 1, true) and not Src("lua/pb/sv_unit_spawn.lua"):find("PB_EarlyRemove", 1, true),
+		Check(not Src("lua/tw/sv_tick.lua"):find('collectgarbage("setpause"', 1, true), "scope: TW never sets the garbage collector's pause")
+		Check(not Src("lua/tw/sv_unit_spawn.lua"):find("debug.traceback", 1, true) and not Src("lua/tw/sv_unit_spawn.lua"):find("TW_EarlyRemove", 1, true),
 			"scope: no leftover stack-trace diagnostic on vehicle removal")
 	end
-	do -- release audit pass 2: what the edit tier can reach when pb_menu_admin_only is 0
+	do -- release audit pass 2: what the edit tier can reach when tw_menu_admin_only is 0
 		Check(NC.CvarTier("max_units") == "edit" and NC.CvarTier("battle_mass") == "edit", "net: war rules stay with whoever may edit")
 		Check(NC.CvarTier("debug_record") == "destructive"
 			and NC.CvarTier("compat_patches") == "destructive" and NC.CvarTier("menu_admin_only") == "destructive",
 			"net: performance, debug, maintenance settings and the admin switch itself need an admin")
-		local roots = { "pb_vehicles", "advdupe2" }
-		Check(NC.DupePath("advdupe2/tanks/t72.txt", roots) == "advdupe2/tanks/t72.txt" and NC.DupePath("pb_vehicles/enlisted/1_2.txt", roots) ~= nil, "net: a dupe file inside the dupe folders is accepted")
+		local roots = { "tw_vehicles", "advdupe2" }
+		Check(NC.DupePath("advdupe2/tanks/t72.txt", roots) == "advdupe2/tanks/t72.txt" and NC.DupePath("tw_vehicles/enlisted/1_2.txt", roots) ~= nil, "net: a dupe file inside the dupe folders is accepted")
 		Check(NC.DupePath("ulx/bans.txt", roots) == nil and NC.DupePath("advdupe2x/a.txt", roots) == nil and NC.DupePath("advdupe2/../ulx/a.txt", roots) == nil
 			and NC.DupePath("advdupe2/a.json", roots) == nil and NC.DupePath("/advdupe2/a.txt", roots) == nil and NC.DupePath("C:" .. string.char(92) .. "a.txt", roots) == nil and NC.DupePath(5, roots) == nil,
 			"net: any other file of the server's data folder is refused")
-		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
-		Check(not s:find("nav_generate", 1, true), "problems: PB runs no engine command of its own accord (the unreachable navmesh fix is gone)")
-		h = io.open(Root .. "lua/pb/sv_net.lua", "rb") s = h:read("*a") h:close()
-		Check(s:find("PB.Allowed(ply, NC.CvarTier(name))", 1, true) ~= nil and s:find("NC.DupePath(args.path, V.SEARCH_ROOTS)", 1, true) ~= nil, "net: the commands use both checks")
+		local h = io.open(Root .. "lua/tw/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		Check(not s:find("nav_generate", 1, true), "problems: TW runs no engine command of its own accord (the unreachable navmesh fix is gone)")
+		h = io.open(Root .. "lua/tw/sv_net.lua", "rb") s = h:read("*a") h:close()
+		Check(s:find("TW.Allowed(ply, NC.CvarTier(name))", 1, true) ~= nil and s:find("NC.DupePath(args.path, V.SEARCH_ROOTS)", 1, true) ~= nil, "net: the commands use both checks")
 	end
 	P = Find(With("HasController", false), "old_acf") -- an ACF build without the All-In-One controller: nothing could drive
 	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasACF", false), "old_acf"), "problems: an ACF without the controller is named, once")
 	do
-		local h = io.open(Root .. "lua/pb/sv_problems.lua", "rb") local s = h:read("*a") h:close()
+		local h = io.open(Root .. "lua/tw/sv_problems.lua", "rb") local s = h:read("*a") h:close()
 		Check(s:find('local controller = scripted_ents.GetStored("acf_controller")', 1, true) ~= nil and s:find("HasController = controller ~= nil", 1, true) ~= nil,
 			"problems: the controller fact is read from the entity list")
 	end
@@ -1319,9 +1320,9 @@ do
 end
 
 -- Debugger (sh_debuglog.lua, sv_debug.lua, sv_debug_cmd.lua): ring, filters, dump format, arg checks, invariants ------
-dofile(Root .. "lua/pb/sh_debuglog.lua")
+dofile(Root .. "lua/tw/sh_debuglog.lua")
 do
-	local D = PB.DebugLog
+	local D = TW.DebugLog
 	local JNULL = {}
 	local function ParseJSON(s) -- strict enough to prove the encoder emits valid JSON
 		local i = 1
@@ -1485,28 +1486,28 @@ do
 	ents = { FindByClass = function() return {} end }
 	HUD_PRINTCONSOLE = 2
 	game.GetTimeScale = function() return 1 end
-	PB.Units.List = {}
-	PB.CV.SafeZone = CV(1)
-	PB.CV.DebugRecord = CreateConVar("pb_debug_record", "0") -- the recorder switch, settable below (CVs.pb_debug_record)
-	dofile(Root .. "lua/pb/sv_debug.lua")
-	local Dbg = PB.Debug
+	TW.Units.List = {}
+	TW.CV.SafeZone = CV(1)
+	TW.CV.DebugRecord = CreateConVar("tw_debug_record", "0") -- the recorder switch, settable below (CVs.tw_debug_record)
+	dofile(Root .. "lua/tw/sv_debug.lua")
+	local Dbg = TW.Debug
 	Dbg.Apply()
-	hook.Run("PB_UnitDied", { Id = 99 }, nil)
-	Check(not Dbg.On and Timers.PB_DebugPoll == nil and Dbg.Ring.Seq == 0, "debug recorder off: no timers running, hooks record nothing")
-	CVs.pb_debug_record:Set(1)
+	hook.Run("TW_UnitDied", { Id = 99 }, nil)
+	Check(not Dbg.On and Timers.TW_DebugPoll == nil and Dbg.Ring.Seq == 0, "debug recorder off: no timers running, hooks record nothing")
+	CVs.tw_debug_record:Set(1)
 	Dbg.Apply()
-	Check(Dbg.On and Timers.PB_DebugPoll and Timers.PB_DebugInvariants, "debug recorder on: poller and invariant timers running")
+	Check(Dbg.On and Timers.TW_DebugPoll and Timers.TW_DebugInvariants, "debug recorder on: poller and invariant timers running")
 	local U = { Id = 7, Alive = true, Activated = true, Pos = Vector(10, 20, 0), Vel = Vector(), Role = "MBT", Entry = { Name = "T-1", ID = "t1" }, Spawned = Now,
 		Order = { Type = "capture", Pos = Vector(500, 0, 0) }, Path = { Vector(0, 0, 0), Vector(500, 0, 0) }, PathIdx = 1, StuckCount = 0, Ents = {} }
-	PB.Units.List = { U }
-	hook.Run("PB_UnitReady", U)
-	Timers.PB_DebugPoll.Fn()
+	TW.Units.List = { U }
+	hook.Run("TW_UnitReady", U)
+	Timers.TW_DebugPoll.Fn()
 	U.StuckCount = 1
 	Now = Now + 0.5
-	Timers.PB_DebugPoll.Fn()
+	Timers.TW_DebugPoll.Fn()
 	U.LastDmg = { Class = "acf_gun", Type = 1, Amount = 50, At = Now }
-	hook.Run("PB_UnitDied", U, { Id = 3 })
-	PB.Units.List = {} -- the real unit pump (sv_unit.lua) must not run the fake unit
+	hook.Run("TW_UnitDied", U, { Id = 3 })
+	TW.Units.List = {} -- the real unit pump (sv_unit.lua) must not run the fake unit
 	for _ = 1, 20 do Tick() end
 	local DeathFile
 	for N, Str in pairs(Written) do if N:find("_death_u7_", 1, true) then DeathFile = Str end end
@@ -1519,21 +1520,21 @@ do
 	local Death
 	Dbg.Ring:Each(function(e) if e.K == "death" then Death = e end end)
 	Check(Death and Death.M:find("acf_gun") and Death.M:find("killer unit 3"), "debug recorder: death names its cause and killer (" .. tostring(Death and Death.M) .. ")")
-	hook.Run("OnLuaError", "lua/pb/sv_unit.lua:10: boom", "server", {}, "pb_npc_bases")
+	hook.Run("OnLuaError", "lua/tw/sv_unit.lua:10: boom", "server", {}, "pb_npc_bases")
 	hook.Run("OnLuaError", "addons/acf/lua/x.lua:1: bad", "server", {}, "ACF")
 	hook.Run("OnLuaError", "addons/acf/lua/x.lua:1: bad", "server", {}, "ACF")
 	for _ = 1, 20 do Tick() end
 	local ErrFile, Faults = false, 0
 	for N in pairs(Written) do if N:find("_error_", 1, true) then ErrFile = true end end
 	Dbg.Ring:Each(function(e) if e.K == "fault" then Faults = Faults + 1 end end)
-	Check(ErrFile and Faults == 1, "debug recorder: PB error -> black-box dump; outside fault recorded once (" .. Faults .. ")")
+	Check(ErrFile and Faults == 1, "debug recorder: TW error -> black-box dump; outside fault recorded once (" .. Faults .. ")")
 
 	-- Commands: validation messages from the console, superadmin gate, rate limit
 	local Cmds = {}
 	concommand.Add = function(name, fn) Cmds[name] = fn end
 	print = function(line) Prints[#Prints + 1] = tostring(line) end
-	dofile(Root .. "lua/pb/sv_debug_cmd.lua")
-	dofile(Root .. "lua/pb/dev/sv_debug_dev.lua")
+	dofile(Root .. "lua/tw/sv_debug_cmd.lua")
+	dofile(Root .. "lua/tw/dev/sv_debug_dev.lua")
 	local function Run(name, argStr, ply)
 		local args = {}
 		for w2 in argStr:gmatch("%S+") do args[#args + 1] = w2 end
@@ -1542,39 +1543,39 @@ do
 		return table.concat(Prints, "\n")
 	end
 	local function CountActions() local n = 0 Dbg.Ring:Each(function(e) if e.K == "action" then n = n + 1 end end) return n end
-	PB.Units.List = { U }
-	local Out = { Run("pb_debug_events", "bogus=1"), Run("pb_debug_timescale", "9"), Run("pb_debug_unit", "look"), Run("pb_debug_kill", "abc"), Run("pb_debug_why", "7"),
-		Run("pb_debug_order", "7 fly"), Run("pb_debug_events", "kind=death"), Run("pb_debug_status", "") }
-	PB.Units.List = {}
+	TW.Units.List = { U }
+	local Out = { Run("tw_debug_events", "bogus=1"), Run("tw_debug_timescale", "9"), Run("tw_debug_unit", "look"), Run("tw_debug_kill", "abc"), Run("tw_debug_why", "7"),
+		Run("tw_debug_order", "7 fly"), Run("tw_debug_events", "kind=death"), Run("tw_debug_status", "") }
+	TW.Units.List = {}
 	print = SavedPrint
-	do -- pb_debug_course scoring: arrived, recycled, killed and timed-out runs; done once every queued vehicle is accounted for
+	do -- tw_debug_course scoring: arrived, recycled, killed and timed-out runs; done once every queued vehicle is accounted for
 		local C = { N = 4, Failed = 1, Start = 0, Runs = {
 			{ T0 = 0, Ordered = true, U = { Alive = true, Arrived = true, StuckTotal = 2 } },
 			{ T0 = 0, U = { Alive = false, CourseRecycled = true, WaterEsc = 3 } },
 			{ T0 = 0, U = { Alive = true, Arrived = false } } } }
-		Check(Dbg.CourseStep(C, 50) == false, "pb_debug_course: a vehicle still driving keeps the course open")
-		Check(C.Runs[1].Result == "arrived" and C.Runs[1].T == 50 and C.Runs[2].Result == "recycled", "pb_debug_course: arrival time and a recycle are scored")
-		Check(Dbg.CourseStep(C, 700) == true and C.Runs[3].Result == "timeout", "pb_debug_course: a vehicle past the timeout ends the course")
+		Check(Dbg.CourseStep(C, 50) == false, "tw_debug_course: a vehicle still driving keeps the course open")
+		Check(C.Runs[1].Result == "arrived" and C.Runs[1].T == 50 and C.Runs[2].Result == "recycled", "tw_debug_course: arrival time and a recycle are scored")
+		Check(Dbg.CourseStep(C, 700) == true and C.Runs[3].Result == "timeout", "tw_debug_course: a vehicle past the timeout ends the course")
 		local S = Dbg.CourseSummary(C)
 		Check(S.Arrived == 1 and S.Recycled == 1 and S.Timeout == 1 and S.Failed == 1 and S.Stalls == 2 and S.Water == 3 and S.MedianS == 50,
-			"pb_debug_course: the summary counts every outcome")
+			"tw_debug_course: the summary counts every outcome")
 		local K = { N = 1, Failed = 0, Start = 0, Runs = { { T0 = 0, U = { Alive = false } } } }
 		Dbg.CourseStep(K, 10)
-		Check(K.Runs[1].Result == "killed", "pb_debug_course: a vehicle that died without a recycle was killed")
+		Check(K.Runs[1].Result == "killed", "tw_debug_course: a vehicle that died without a recycle was killed")
 		local O = { N = 1, Failed = 0, Start = 0, Runs = { { T0 = 0, U = { Alive = true, Arrived = true } } } }
-		Check(Dbg.CourseStep(O, 30) == false and O.Runs[1].Result == nil, "pb_debug_course: arrival before the course order (not ready yet) does not count")
+		Check(Dbg.CourseStep(O, 30) == false and O.Runs[1].Result == nil, "tw_debug_course: arrival before the course order (not ready yet) does not count")
 	end
-	do -- pb_debug_mem's walk: second-level subtables ranked by size, shared tables counted once, a node budget
+	do -- tw_debug_mem's walk: second-level subtables ranked by size, shared tables counted once, a node budget
 		local Big, Shared = {}, { 1, 2, 3 }
 		for I = 1, 200 do Big[I] = { I } end
 		local Root = { A = { Big = Big, Small = { 1 } }, B = { Again = Shared, Same = Shared } }
 		local Sizes, Total, _, Nodes = Dbg.MemWalk(Root, 1e6)
-		Check(Sizes[1][1] == "A.Big" and Total > 200 * 72 and Nodes > 400, "pb_debug_mem: the largest subtable ranks first, all reachable nodes counted")
+		Check(Sizes[1][1] == "A.Big" and Total > 200 * 72 and Nodes > 400, "tw_debug_mem: the largest subtable ranks first, all reachable nodes counted")
 		local Once = 0
 		for _, S in ipairs(Sizes) do if S[1] == "B.Again" or S[1] == "B.Same" then Once = Once + 1 end end
-		Check(Once == 1, "pb_debug_mem: a table reachable twice is counted once")
+		Check(Once == 1, "tw_debug_mem: a table reachable twice is counted once")
 		local _, _, _, N2 = Dbg.MemWalk(Root, 50)
-		Check(N2 < 120, "pb_debug_mem: the walk stops near its node budget")
+		Check(N2 < 120, "tw_debug_mem: the walk stops near its node budget")
 	end
 	Check(Out[1]:find("unknown filter key") and Out[2]:find("between") and Out[3]:find("needs a player") and Out[4]:find("id number") and Out[6]:find("order type"),
 		"debug commands: bad arguments get one clear line")
@@ -1582,17 +1583,17 @@ do
 	Check(CountActions() == 0, "debug commands: rejected actions are not logged as actions")
 	local Msgs = {}
 	local Ply = { IsSuperAdmin = function() return false end, SteamID = function() return "S1" end, Nick = function() return "p" end, PrintMessage = function(_, _, m2) Msgs[#Msgs + 1] = m2 end }
-	Cmds.pb_debug_status(Ply, "pb_debug_status", {}, "")
+	Cmds.tw_debug_status(Ply, "tw_debug_status", {}, "")
 	Check(Msgs[1] and Msgs[1]:find("superadmin only"), "debug commands: non-superadmins are refused")
 	Ply.IsSuperAdmin = function() return true end
 	Msgs = {}
-	for _ = 1, 30 do Cmds.pb_debug_status(Ply, "pb_debug_status", {}, "") end
+	for _ = 1, 30 do Cmds.tw_debug_status(Ply, "tw_debug_status", {}, "") end
 	local Limited = 0
 	for _, M2 in ipairs(Msgs) do if M2:find("rate limit") then Limited = Limited + 1 end end
 	Check(Limited >= 15, "debug commands: a flooding superadmin is rate-limited (" .. Limited .. " of 30 refused)")
-	CVs.pb_debug_record:Set(0)
+	CVs.tw_debug_record:Set(0)
 	Dbg.Apply()
-	Check(not Dbg.On and Timers.PB_DebugPoll == nil, "debug recorder off again: timers removed")
+	Check(not Dbg.On and Timers.TW_DebugPoll == nil, "debug recorder off again: timers removed")
 	CreateConVar = SavedCreate
 	concommand.Add = function() end
 end
@@ -1700,7 +1701,7 @@ dofile(Root .. "dev/tests/general_brain_test.lua")(Check, Root)
 -- The general holds its last order per unit (hold until change), but only while the unit still holds it: a unit whose
 -- order was cleared elsewhere (a rearm, an errand's end, a sidestep) gets the general's next order again.
 do
-	local g = PB.General.New({ Name = "resend_t" })
+	local g = TW.General.New({ Name = "resend_t" })
 	local ent = {}
 	local zone = { Id = 9, Ent = ent }
 	local p = Vector(100, 100, 0)
@@ -1718,7 +1719,7 @@ do
 	u.Errand = true
 	g:Order(out, u, "retreat", zone, p, 0, nil)
 	Check(#out == 2, "general order: a unit on an errand is not sent orders (the commander does not take them)")
-	Check(PB.Units.Commandable({}) and not PB.Units.Commandable({ WingPly = true }) and not PB.Units.Commandable({ Errand = {} }), "units: one rule for who the commander orders")
+	Check(TW.Units.Commandable({}) and not TW.Units.Commandable({ WingPly = true }) and not TW.Units.Commandable({ Errand = {} }), "units: one rule for who the commander orders")
 	u.Errand = nil
 end
 dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)
@@ -1738,9 +1739,9 @@ dofile(Root .. "dev/tests/peek_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/trap_field_test.lua")(Check, Root)
 
 -- Infantry anti-armour / anti-air aim (F1): intercept lead, top-attack waypoints, lone-big-unit focus -----------------
-dofile(Root .. "lua/pb/sv_infantry_aim.lua")
+dofile(Root .. "lua/tw/sv_infantry_aim.lua")
 do
-	local Aim = PB.ATAim
+	local Aim = TW.ATAim
 	local S = 1900
 	local From = Vector(0, 0, 0)
 	local P, T = Aim.LeadPoint(From, Vector(3800, 0, 0), Vector(0, 0, 0), S, 5)
@@ -1785,11 +1786,11 @@ do
 	Check(Aim.Score({ Value = 400, Dist = 3300, Range = R }) == 0, "aim: out of launch range scores zero")
 end
 
--- Infantry AT targets: players' contraptions (seated vehicle, owned big ACF builds), never PB's own pastes ------------
+-- Infantry AT targets: players' contraptions (seated vehicle, owned big ACF builds), never TW's own pastes ------------
 do
-	PB.Infantry = PB.Infantry or {}
-	dofile(Root .. "lua/pb/sv_infantry_targets.lua")
-	local Inf = PB.Infantry
+	TW.Infantry = TW.Infantry or {}
+	dofile(Root .. "lua/tw/sv_infantry_targets.lua")
+	local Inf = TW.Infantry
 	local function Ent(con, owner, parent) local e = { Con = con } function e:GetParent() return parent end function e:CFW_GetContraption() return self.Con end function e:CPPIGetOwner() return owner end return e end
 	local Ply = { Valid = true } function Ply:Alive() return true end function Ply:IsPlayer() return true end
 	local Heli = { totalMass = 6000, ents = {}, entsbyclass = { acf_engine = {} } }
@@ -1802,16 +1803,16 @@ do
 	Tank.ents[Ent(Tank, Ply)] = true
 	local Junk = { totalMass = 500, ents = {}, entsbyclass = { acf_gun = {} } }
 	Junk.ents[Ent(Junk, Ply)] = true
-	local PBCon = { totalMass = 50000, ents = {}, entsbyclass = { acf_gun = {} } }
-	local PBE = Ent(PBCon, Ply) PBE.PB_Unit = {}
-	PBCon.ents[PBE] = true
-	CFW = { Contraptions = { [Heli] = true, [Tank] = true, [Junk] = true, [PBCon] = true } }
+	local TWCon = { totalMass = 50000, ents = {}, entsbyclass = { acf_gun = {} } }
+	local TWE = Ent(TWCon, Ply) TWE.TW_Unit = {}
+	TWCon.ents[TWE] = true
+	CFW = { Contraptions = { [Heli] = true, [Tank] = true, [Junk] = true, [TWCon] = true } }
 	local OldAll = player.GetAll
 	player.GetAll = function() return { Ply } end
 	local L = Inf.PlayerTargets(100)
 	local By = {}
 	for _, T in ipairs(L) do By[T.Con] = T end
-	Check(#L == 2 and By[Heli] and By[Tank], "targets: the seated aircraft and the owned tank are targets; props and PB pastes are not (" .. #L .. ")")
+	Check(#L == 2 and By[Heli] and By[Tank], "targets: the seated aircraft and the owned tank are targets; props and TW pastes are not (" .. #L .. ")")
 	Check(By[Heli] and By[Heli].Ent == Root and By[Heli].Value > By[Tank].Value * 0 and By[Tank].Role == "MBT", "targets: aims at the root entity; heavy builds count as armour")
 	Check(By[Heli] and By[Heli].Value == math.Clamp(6000 / 100, 40, 500) * 1.5, "targets: a manned contraption is worth more")
 	Check(Inf.PlayerTargets(101) == L, "targets: rescans at most every 2 s")
@@ -1820,9 +1821,9 @@ end
 
 -- Hunting: a spare squad goes for the lone hostile vehicle and stops at standoff range ----------------------------------
 do
-	local Inf = PB.Infantry
-	local OldCV = PB.CV
-	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local Inf = TW.Infantry
+	local OldCV = TW.CV
+	TW.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
 	local Friend, Foe = {}, {}
 	local Lone = { Key = 1, P = Vector(2500, 0, 0), Escorts = 0, Value = 400, Side = Foe }
 	local Escorted = { Key = 2, P = Vector(1500, 0, 0), Escorts = 3, Value = 400, Side = Foe }
@@ -1839,12 +1840,12 @@ do
 	Check(Orders == 1, "hunt: an unchanged hunt does not reissue the order")
 	Inf.ATTargets = function() return { Escorted, Own } end
 	Check(not Inf.Hunt({ Pos = Vector(0, 0, 0) }, 2, 3000), "hunt: nothing lone and hostile in reach means no hunt")
-	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
+	TW.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
 end
 
 -- Infantry AT survival and the ACF launcher (combat-2): SWEP aim, cost-aware cadence, ambush, cover spots ---------------
 do
-	local Inf = PB.Infantry
+	local Inf = TW.Infantry
 	local Rad, Deg = math.rad, math.deg
 	local AMeta = {}
 	AMeta.__index = AMeta
@@ -1856,10 +1857,10 @@ do
 	function VMeta:Normalize() local l = self:Length() if l > 0 then self.x, self.y, self.z = self.x / l, self.y / l, self.z / l end end
 	VMeta.__unm = function(a) return Vector(-a.x, -a.y, -a.z) end
 	GetConVar = function() return nil end
-	dofile(Root .. "lua/pb/sv_infantry_swep.lua")
-	dofile(Root .. "lua/pb/sv_infantry_cover.lua")
+	dofile(Root .. "lua/tw/sv_infantry_swep.lua")
+	dofile(Root .. "lua/tw/sv_infantry_cover.lua")
 
-	-- The pack's dumb rocket (82 m/s, falls at sv_gravity): PB's aim lands it on a crossing target.
+	-- The pack's dumb rocket (82 m/s, falls at sv_gravity): TW's aim lands it on a crossing target.
 	local Speed, G = 82 * 39.37, 600
 	for _, Case in ipairs({ { Vector(1800, 0, 0), Vector(0, 0, 0), "still" }, { Vector(1500, 600, 0), Vector(0, 500, 0), "crossing" } }) do
 		local Dir = Inf.SwepAim(Vector(0, 0, 0), Case[1], Case[2], Speed, G):Forward()
@@ -1872,13 +1873,13 @@ do
 		Check(Best < 40, "swep: aimed rocket meets the " .. Case[3] .. " target (" .. math.floor(Best) .. " u miss)")
 	end
 	-- Cost-aware cadence: an expensive target is fired at sooner than a cheap one; the factor is bounded.
-	local Cd = PB.ATAim.Cooldown
+	local Cd = TW.ATAim.Cooldown
 	Check(Cd(5, "normal", 600) < Cd(5, "normal", 60) and math.abs(Cd(5, "quick", 150) - 3) < 1e-9, "cadence: dear targets sooner, quick = 0.6x")
 	Check(Cd(5, "patient", 1) <= 5 * 1.6 * 1.3 + 1e-9 and Cd(5, "?", 1e9) >= 5 * 0.75 - 1e-9, "cadence: bounded")
 
 	-- Ambush: a moving lone vehicle is met beside its predicted path, on the squad's side, not chased.
-	local OldCV = PB.CV
-	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local OldCV = TW.CV
+	TW.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
 	local Mover = { Key = 9, P = Vector(2000, 0, 0), V = Vector(0, 400, 0), Escorts = 0, Value = 300 }
 	Inf.ATTargets = function() return { Mover } end
 	Inf.ATHostile = function() return true end
@@ -1913,14 +1914,14 @@ do
 	Check(Traces == 68, "cover: refreshed after 15 s")
 	-- Posture: riflemen go to hidden spots, the AT soldier is left to the AT job.
 	local Moves = {}
-	local function NPC(at) local n = { PB_AT = at, P = Vector(0, 0, 0) } function n:GetPos() return self.P end function n:SetLastPosition(p) Moves[self] = p end function n:SetSchedule() end return n end
+	local function NPC(at) local n = { TW_AT = at, P = Vector(0, 0, 0) } function n:GetPos() return self.P end function n:SetLastPosition(p) Moves[self] = p end function n:SetSchedule() end return n end
 	local R1, R2, AT = NPC(false), NPC(false), NPC(true)
 	Inf.TakeCover(Sq2, { R1, AT, R2 }, Vector(0, 0, 0), Threat, 16)
 	Check(Moves[R1] and Moves[R1].x < -250 and Moves[R2] and Moves[R2].x < -250 and not Moves[AT], "cover: riflemen hide behind the wall, the AT soldier is not moved")
 
 	Angle, GetConVar, MASK_SOLID_BRUSHONLY = OldAngle, OldGCV, OldMask
 	VMeta.Angle, VMeta.Cross, VMeta.Normalize, VMeta.__unm = nil, nil, nil, nil
-	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder, util.TraceLine = OldCV, nil, nil, nil, nil
+	TW.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder, util.TraceLine = OldCV, nil, nil, nil, nil
 end
 dofile(Root .. "dev/tests/cover_cause_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/nade_test.lua")(Check, Root)
@@ -1931,15 +1932,15 @@ dofile(Root .. "dev/tests/tips_test.lua")(Check, Root)
 
 -- Light/fast vehicles (combat-3): launch from the light reach, hunt from it, armour unchanged; intel threat mix ----------
 do
-	local Aim, Inf = PB.ATAim, PB.Infantry
+	local Aim, Inf = TW.ATAim, TW.Infantry
 	Check(Aim.LaunchRange(3200, "IFV", 0.55) == 4800 and Aim.LaunchRange(3200, "LT", 1) == 4800, "reach: light vehicles are engaged at the light reach whatever the adaptive range")
 	Check(math.abs(Aim.LaunchRange(3200, "MBT", 0.55) - 1760) < 1e-6 and math.abs(Aim.LaunchRange(3200, nil, 0.8) - 2560) < 1e-6, "reach: armour and unknown keep the adaptive range factor")
 	Check(Aim.Standoff(3200, "IFV") > Aim.LaunchRange(3200, "MBT", 1) and Aim.Standoff(3200, "IFV") < 4800 and Aim.Standoff(3200, "MBT") == 1600, "reach: hunt standoff inside the light reach, half range against armour")
 	Check(Aim.SpeedCtx(Vector(300, 0, 0)) == "fast" and Aim.SpeedCtx(Vector(100, 100, 900)) == "slow" and Aim.SpeedCtx(nil) == "slow", "reach: speed bucket uses ground speed")
 	Check(Aim.ThreatMix({ { Cls = "light", Cost = 200 }, { Cls = "armor", Cost = 150 }, { Cls = "inf", Cost = 900 } }) == "light", "mix: light vehicles most of the vehicle cost (infantry ignored)")
 	Check(Aim.ThreatMix({ { Cls = "light", Cost = 100 }, { Cls = "heavy", Cost = 450 } }) == "armor" and Aim.ThreatMix({ { Cls = "inf", Cost = 45 } }) == nil and Aim.ThreatMix(nil) == nil, "mix: armour-heavy, or nothing known")
-	local OldCV = PB.CV
-	PB.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
+	local OldCV = TW.CV
+	TW.CV = setmetatable({ ATRange = { GetFloat = function() return 3200 end } }, { __index = OldCV })
 	local IFV = { Key = 7, P = Vector(5000, 0, 0), Escorts = 0, Value = 300, Role = "IFV" }
 	Inf.ATTargets = function() return { IFV } end
 	Inf.ATHostile = function() return true end
@@ -1948,13 +1949,13 @@ do
 	Inf.Hunt(Sq, 0, 8000)
 	local D = Sq.Order and Sq.Order.Pos:Distance(IFV.P) or -1
 	Check(math.abs(D - Aim.Standoff(3200, "IFV")) < 1, "hunt: a still light vehicle is hunted from the light standoff (" .. math.floor(D) .. " u)")
-	PB.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
+	TW.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
 end
 
 -- Choke learning (mobility-3): wedge cells per hull width class steer A* and spawn spots ---------------------------------
 do
-	local U = PB.Units
-	U.Choke = PB.Adapt.New({ Name = "choke", Decay = 0.9 })
+	local U = TW.Units
+	U.Choke = TW.Adapt.New({ Name = "choke", Decay = 0.9 })
 	local Cell, Ctx = U.ChokeKey(Vector(8500, 7400, 0)), U.ChokeCtx(300)
 	local Avoid = {}
 	U.ChokeAvoid(300, Avoid)
@@ -1973,9 +1974,9 @@ end
 
 -- Vehicle style genome (VEHICLE_GEN.md G1): the port gives the prototype's control points for every school at every tier
 -- (dev/tests/style_fixture.lua, generated from the prototype), and a mix is a plausible, repeatable design.
-dofile(Root .. "lua/pb/dev/sv_style.lua")
+dofile(Root .. "lua/tw/dev/sv_style.lua")
 do
-	local Style = PB.Style
+	local Style = TW.Style
 	local Fixture = dofile(Root .. "dev/tests/style_fixture.lua")
 	local function Near(a, b) return type(a) == "number" and type(b) == "number" and math.abs(a - b) < 1e-9 end
 	local function SameList(a, b)
@@ -2041,9 +2042,9 @@ do
 end
 
 -- Mount validator (VEHICLE_GEN.md G2): each refusal names its reason, and a part that passes is kept.
-dofile(Root .. "lua/pb/dev/sv_mount.lua")
+dofile(Root .. "lua/tw/dev/sv_mount.lua")
 do
-	local Mount = PB.Mount
+	local Mount = TW.Mount
 	local function V(x, y, z) return { x = x, y = y, z = z } end
 	local hullTop = { min = { x = -60, y = -60, z = -100 }, max = { x = 60, y = 10, z = 100 } }
 	local lowBox = { min = { x = -60, y = -60, z = -100 }, max = { x = 60, y = -40, z = 100 } }
@@ -2088,7 +2089,7 @@ end
 
 -- Silhouette distance (VEHICLE_GEN.md G3): side, top and front masks compared by shared over covered cells.
 do
-	local Style = PB.Style
+	local Style = TW.Style
 	local slab = Style.Silhouette(Style.DATA.slab, 2)
 	Check(Style.Distance(slab, Style.Silhouette(Style.DATA.slab, 2)) == 0, "silhouette: the same design is distance 0")
 	local masks, lowest, pair = {}, 1, ""
@@ -2127,11 +2128,11 @@ do
 			for _, v in ipairs(s.vols) do
 				if not (v.z1 - v.z0 >= 3 and v.y1 - v.y0 >= 3 and v.xOut - v.xIn >= 3) then refused[#refused + 1] = label .. tier .. " " .. v.name end
 			end
-			local ctx = PB.Mount.Context(Style.Boxes(s))
-			local why = PB.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = s.T.zc } }, { x = 0, y = -1, z = 0 })
+			local ctx = TW.Mount.Context(Style.Boxes(s))
+			local why = TW.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = s.T.zc } }, { x = 0, y = -1, z = 0 })
 			if why then refused[#refused + 1] = label .. tier .. " hatch: " .. why end
 			-- several picks in order, as the generator gives a part (a long bustle box can cover the first)
-			why = PB.Mount.Place(ctx, stowage, { { x = s.W * 0.4, y = 300, z = s.z0 + 25 }, { x = s.W * 0.6, y = 300, z = s.z0 + 25 },
+			why = TW.Mount.Place(ctx, stowage, { { x = s.W * 0.4, y = 300, z = s.z0 + 25 }, { x = s.W * 0.6, y = 300, z = s.z0 + 25 },
 				{ x = s.W * 0.6, y = 300, z = s.z0 + 40 } }, { x = 0, y = -1, z = 0 })
 			if why then refused[#refused + 1] = label .. tier .. " stowage: " .. why end
 		end
@@ -2149,9 +2150,9 @@ do
 end
 
 -- Components-first fit (VEHICLE_GEN.md G5): the armour grows around the crew, gun, powerpack and ammunition.
-dofile(Root .. "lua/pb/dev/sv_layout.lua")
+dofile(Root .. "lua/tw/dev/sv_layout.lua")
 do
-	local Style, Layout = PB.Style, PB.Layout
+	local Style, Layout = TW.Style, TW.Layout
 	local function Names(parts)
 		local t = {}
 		for _, p in ipairs(parts) do t[p.name] = (t[p.name] or 0) + 1 end
@@ -2291,10 +2292,10 @@ do
 		for seed = 1, N do
 			local g, shape, parts, why = Layout.Fit(Style.Vehicle(seed, { class = c }), 2)
 			if why then classBad[#classBad + 1] = c .. seed .. " " .. why end
-			local ctx = PB.Mount.Context(Style.Boxes(shape))
+			local ctx = TW.Mount.Context(Style.Boxes(shape))
 			local down = { x = 0, y = -1, z = 0 }
-			local w1 = PB.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = shape.T.zc } }, down)
-			local w2 = PB.Mount.Place(ctx, stowage, { { x = shape.W * 0.4, y = 300, z = shape.z0 + 25 },
+			local w1 = TW.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = shape.T.zc } }, down)
+			local w2 = TW.Mount.Place(ctx, stowage, { { x = shape.W * 0.4, y = 300, z = shape.z0 + 25 },
 				{ x = shape.W * 0.6, y = 300, z = shape.z0 + 25 }, { x = shape.W * 0.6, y = 300, z = shape.z0 + 40 },
 				{ x = shape.W * 0.8, y = 300, z = shape.z0 + 25 } }, down) -- out on the deck, past a wide bustle
 			if w1 or w2 then classBad[#classBad + 1] = c .. seed .. " " .. (w1 or w2) end
@@ -2341,10 +2342,10 @@ end
 
 -- Plates (VEHICLE_GEN.md G8, step 1): every body of every design is sealed, faces outward, is flat face by face, and holds
 -- the volume its cross-sections say.
-dofile(Root .. "lua/pb/dev/sv_plates.lua")
+dofile(Root .. "lua/tw/dev/sv_plates.lua")
 -- Bodies cut from planes: a box's six planes give the box; a slanted plane takes off the right volume; all stay sealed.
 do
-	local Plates = PB.Plates
+	local Plates = TW.Plates
 	local function Plane(nx, ny, nz, px, py, pz) return Plates.Plane({ x = nx, y = ny, z = nz }, { x = px, y = py, z = pz }) end
 	local box = { x0 = -10, x1 = 10, y0 = -10, y1 = 10, z0 = -10, z1 = 10 }
 	local cube = Plates.Convex("cube", { Plane(1, 0, 0, 1, 0, 0), Plane(-1, 0, 0, -1, 0, 0), Plane(0, 1, 0, 0, 1, 0), Plane(0, -1, 0, 0, -1, 0),
@@ -2383,7 +2384,7 @@ do
 	Check(Sealed(leaning, 6, 6), "plates: a front outline narrower at the top leans both sides in")
 end
 do
-	local Style, Layout, Plates = PB.Style, PB.Layout, PB.Plates
+	local Style, Layout, Plates = TW.Style, TW.Layout, TW.Plates
 	local abs = math.abs
 	local function OutlineArea(outline)
 		local area = 0
@@ -2461,9 +2462,9 @@ end
 
 -- Slabs (VEHICLE_GEN.md G8, step 2): plates thickened inward with mitred corners, packed into custom props that a
 -- starfall_prop dupe accepts.
-dofile(Root .. "lua/pb/dev/sv_slabs.lua")
+dofile(Root .. "lua/tw/dev/sv_slabs.lua")
 do
-	local Style, Layout, Plates, Slabs = PB.Style, PB.Layout, PB.Plates, PB.Slabs
+	local Style, Layout, Plates, Slabs = TW.Style, TW.Layout, TW.Plates, TW.Slabs
 	local ratios, backwards, tooClose, outOfRange, tooManyProps, overfullProp, mixedProp = {}, 0, 0, 0, 0, 0, 0
 	local minSpacingSqr = Slabs.MIN_SPACING ^ 2
 	local function TooClose(points)
@@ -2540,10 +2541,10 @@ do
 end
 
 -- Chassis (VEHICLE_GEN.md G8, step 3b): baseplate, four Axis wheels and a fitted track around the armour.
-dofile(Root .. "lua/pb/dev/sv_chassis.lua")
-Check(PB.Chassis.GROUND == PB.Style.GROUND, "chassis: the style's ground (tank clearance) is where the chassis stands the vehicle")
+dofile(Root .. "lua/tw/dev/sv_chassis.lua")
+Check(TW.Chassis.GROUND == TW.Style.GROUND, "chassis: the style's ground (tank clearance) is where the chassis stands the vehicle")
 do
-	local Style, Layout, Plates, Slabs, Chassis = PB.Style, PB.Layout, PB.Plates, PB.Slabs, PB.Chassis
+	local Style, Layout, Plates, Slabs, Chassis = TW.Style, TW.Layout, TW.Plates, TW.Slabs, TW.Chassis
 	-- ACF-3's calibre limits (acf/entities/guns/*.lua CaliberLimits)
 	local CALIBER_LIMITS = { ["ACF.Guns.Cannon"] = { 20, 170 }, ["ACF.Guns.Autocannon"] = { 20, 60 }, ["ACF.Guns.Machinegun"] = { 5.56, 15 },
 		["ACF.Guns.Howitzer"] = { 75, 203 }, ["ACF.Guns.RotaryAutocannon"] = { 7.62, 37 } }
@@ -2696,14 +2697,14 @@ do
 end
 
 -- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
-dofile(Root .. "lua/pb/dev/sv_look.lua")
-dofile(Root .. "lua/pb/dev/sv_kit.lua")
+dofile(Root .. "lua/tw/dev/sv_look.lua")
+dofile(Root .. "lua/tw/dev/sv_kit.lua")
 do -- a tank's engine grows with its era, and its CVT is scaled to carry the engine's whole torque (ACF caps it at the rating)
 	local underRated, lastTorque, shrinking = 0, 0, 0
 	for tier = 0, 3 do
-		local engine = PB.Chassis.Engine("tank", tier)
+		local engine = TW.Chassis.Engine("tank", tier)
 		local parts = { { name = "powerpack", min = { x = -30, y = 0, z = 0 }, max = { x = 30, y = 38, z = 62 } } }
-		local scale = PB.Chassis.Drivetrain(parts, { z0 = -200, z1 = 200 }, engine).gearbox.scale
+		local scale = TW.Chassis.Drivetrain(parts, { z0 = -200, z1 = 200 }, engine).gearbox.scale
 		if math.floor(700 * 0.95 ^ 2 * scale ^ 3 / 10) * 10 < engine.torque or scale > 3 then underRated = underRated + 1 end
 		if engine.torque <= lastTorque and tier > 0 then shrinking = shrinking + 1 end
 		lastTorque = engine.torque
@@ -2712,22 +2713,22 @@ do -- a tank's engine grows with its era, and its CVT is scaled to carry the eng
 	Check(shrinking == 0, "chassis: a tank's engine gains torque with each tier (" .. shrinking .. " not)")
 end
 do -- the gun's depression: the shallower of the breech under the roof and the hull under the barrel
-	local Style, Layout, Chassis, depthless, blocked = PB.Style, PB.Layout, PB.Chassis, 0, 0
+	local Style, Layout, Chassis, depthless, blocked = TW.Style, TW.Layout, TW.Chassis, 0, 0
 	for seed = 1, 12 do
 		for _, tier in ipairs({ 0, 3 }) do
 			local design = Layout.Fit(Style.Vehicle(seed, { class = "tank" }), 2)
 			local shape = Style.Shape(design, tier)
-			local plates = PB.Plates.Mesh(shape)
+			local plates = TW.Plates.Mesh(shape)
 			local dip = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape), "tank", plates).trunnion.depression
 			if dip > -3 or dip < -10 then depthless = depthless + 1 end
-			if PB.Kit.Depression(shape, plates) > dip then blocked = blocked + 1 end
+			if TW.Kit.Depression(shape, plates) > dip then blocked = blocked + 1 end
 		end
 	end
 	Check(depthless == 0, "chassis: every tank gun dips between 3 and 10 degrees (" .. depthless .. " outside)")
 	Check(blocked == 0, "chassis: the hull never meets the barrel inside its depression over the front arc (" .. blocked .. " blocked)")
 end
 do
-	local Style, Layout, Plates, Look, Kit = PB.Style, PB.Layout, PB.Plates, PB.Look, PB.Kit
+	local Style, Layout, Plates, Look, Kit = TW.Style, TW.Layout, TW.Plates, TW.Look, TW.Kit
 	local inward, badFace, badOrder, badPart, noGun, belowGround, largest = 0, 0, 0, 0, 0, 0, 0
 	local placed, vehicles, unknownPaint = 0, 0, 0
 	-- An OBJ text read back: its vertices and its faces (vertex numbers).
@@ -2759,7 +2760,7 @@ do
 					if not Look.PAINTS[body.paint] then unknownPaint = unknownPaint + 1 end
 					for _, face in ipairs(body.faces) do
 						for _, p in ipairs(face.corners) do
-							if p.y < PB.Chassis.GROUND then belowGround = belowGround + 1 end
+							if p.y < TW.Chassis.GROUND then belowGround = belowGround + 1 end
 						end
 					end
 				end
@@ -2800,7 +2801,7 @@ end
 
 -- Livery (FACTIONS.md F7): every plate takes a palette paint; the finish follows the research tier.
 do
-	local Style, Layout, Plates, Look = PB.Style, PB.Layout, PB.Plates, PB.Look
+	local Style, Layout, Plates, Look = TW.Style, TW.Layout, TW.Plates, TW.Look
 	local unpainted, notPrimer, camoAtOne, noCamoAtTwo, lowAbove, moved = 0, 0, 0, 0, 0, 0
 	local function Same(a, b) return a.r == b.r and a.g == b.g and a.b == b.b end
 	local primer, bare = Look.Paints("woodland", 0).paint.colour, Look.Paints("woodland", 0).low.colour
@@ -2851,9 +2852,9 @@ do
 end
 
 -- Markings (FACTIONS.md F8): anchors found on the plates, sent as one short string per look entity.
-dofile(Root .. "lua/pb/dev/sh_marks.lua")
+dofile(Root .. "lua/tw/dev/sh_marks.lua")
 do
-	local Style, Layout, Plates, Marks = PB.Style, PB.Layout, PB.Plates, PB.Marks
+	local Style, Layout, Plates, Marks = TW.Style, TW.Layout, TW.Plates, TW.Marks
 	local designs, noSides, noGlacis, noRear, badTier0, noInsignia, badRoundTrip, tooLong = 0, 0, 0, 0, 0, 0, 0, 0
 	local NW2_MAX = 511
 	for _, class in ipairs(Style.CLASS_ORDER) do
@@ -2897,6 +2898,6 @@ do
 	Check(tooLong == 0, "marks: each look entity's string fits a networked string (" .. tooLong .. " too long)")
 end
 
-Check(JobErrors == 0, "no PB job, task or tick error was reported (" .. JobErrors .. ")")
+Check(JobErrors == 0, "no TW job, task or tick error was reported (" .. JobErrors .. ")")
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

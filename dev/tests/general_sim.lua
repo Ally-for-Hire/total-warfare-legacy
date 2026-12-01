@@ -1,8 +1,8 @@
 -- Toy war for the headless general tests (dev/tests/run_tests.lua): two sides on a zone graph, combat in cost units.
--- Each side sees the enemy only through its own PB.Intel memory (fog with decay); a player side is seen exactly.
+-- Each side sees the enemy only through its own TW.Intel memory (fog with decay); a player side is seen exactly.
 -- Combat uses a hidden "true" effectiveness table (Sim.True), so the learned counter table has something real to find.
 
-local Gen, Intel = PB.General, PB.Intel
+local Gen, Intel = TW.General, TW.Intel
 local sqrt, max, min = math.sqrt, math.max, math.min
 local Sim = {}
 
@@ -31,7 +31,7 @@ function Sim.New(opts)
 		w.Sides[s] = { Home = home, Points = opts.Points or 600, Intel = Intel.New(), Killed = 0, Lost = 0, Buys = {}, LostBy = {},
 			Naive = opts.Naive == s, Gen = Gen.New({ Name = "side" .. s, LossCh = "loss:" .. s }), Think = 0 }
 	end
-	PB.Field.Reset()
+	TW.Field.Reset()
 	return w
 end
 
@@ -143,9 +143,9 @@ function Sim.Step(w)
 			local me = w.Sides[u.Side]
 			if me then me.Lost, me.LostBy[u.Task or "none"] = me.Lost + u.Cost, (me.LostBy[u.Task or "none"] or 0) + u.Cost end
 			if w.Sides[k.Side] then w.Sides[k.Side].Killed = w.Sides[k.Side].Killed + u.Cost end
-			-- the exchange book the engine keeps in sv_intel.lua's PB_UnitDied hook (feeds the learned assault threshold)
+			-- the exchange book the engine keeps in sv_intel.lua's TW_UnitDied hook (feeds the learned assault threshold)
 			if me then me.Gen.Stats.LostCost = me.Gen.Stats.LostCost + u.Cost end
-			if me then PB.Field.Deposit(me.Gen.LossCh, u.Pos.x, u.Pos.y, u.Cost / PB.Field.COST, 500, w.T) end -- sv_intel.lua's loss field
+			if me then TW.Field.Deposit(me.Gen.LossCh, u.Pos.x, u.Pos.y, u.Cost / TW.Field.COST, 500, w.T) end -- sv_intel.lua's loss field
 			if me and me.Gen.NoteLoss then me.Gen:NoteLoss(k.Cls, u.Cost) end -- the engine's sv_intel.lua books (G:NoteLoss)
 			if me and me.Intel.Toll then me.Intel:Toll(k.Id, u.Cost, w.T) end -- and the killer's toll
 			if w.Sides[k.Side] then w.Sides[k.Side].Gen.Stats.KilledCost = w.Sides[k.Side].Gen.Stats.KilledCost + u.Cost end
@@ -160,9 +160,9 @@ function Sim.Step(w)
 		local step = min(l, Sim.Speed * (u.Target and 0.4 or 1) * (u.Player and 1.5 or 1))
 		if l > 1 then u.Pos.x, u.Pos.y = u.Pos.x + x / l * step, u.Pos.y + y / l * step end
 		-- a cell left unhit is a safe passage (Unit:SlowField)
-		local k = PB.Field.Key(u.Pos.x, u.Pos.y)
+		local k = TW.Field.Key(u.Pos.x, u.Pos.y)
 		if k ~= u.Cell then
-			if u.Cell and (u.HitAt or -1) < u.CellIn and w.Sides[u.Side] then PB.Field.Pass(w.Sides[u.Side].Gen.LossCh, u.Cell) end
+			if u.Cell and (u.HitAt or -1) < u.CellIn and w.Sides[u.Side] then TW.Field.Pass(w.Sides[u.Side].Gen.LossCh, u.Cell) end
 			u.Cell, u.CellIn = k, w.T
 		end
 	end

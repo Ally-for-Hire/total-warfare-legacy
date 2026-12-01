@@ -3,7 +3,7 @@
 Usage: python dev/tools/map_report.py <tag> [--json]
 
 Reads dev/tools/runs/<tag>-<map>/result.json (and console.log for the war_start line). A map is OK when the war
-started (two bases), something fought for it (a vehicle or a squad at the end), and no PB error was recorded.
+started (two bases), something fought for it (a vehicle or a squad at the end), and no TW error was recorded.
 """
 import glob
 import json
@@ -25,8 +25,8 @@ def row(folder, tag):
         return out
     d = json.load(open(res, encoding="utf-8"))
     c = d.get("counters") or {}
-    # PB's own errors only: a clone loads other addons too, and theirs are not this sweep's business.
-    errors = [e for e in d.get("errors") or [] if re.search(r"lua/pb/|pb_npc_bases|entities/pb_|\[PB", str(e))]
+    # TW's own errors only: a clone loads other addons too, and theirs are not this sweep's business.
+    errors = [e for e in d.get("errors") or [] if re.search(r"lua/tw/|pb_npc_bases|entities/tw_|\[TW", str(e))]
     out.update(extent=c.get("map_extent", -1), scale=c.get("map_scale", -1), vehicles=c.get("map_vehicles", 1), nav=c.get("nav_source", "?"),
                nodes=c.get("nav_nodes", 0), cap_units=c.get("cap_units", -1), cap_squads=c.get("cap_squads", -1), bases=c.get("end_bases", 0),
                zones=c.get("end_zones", 0), units=c.get("end_units", 0), squads=c.get("end_squads", 0), npcs=c.get("end_npcs", 0),
@@ -35,7 +35,7 @@ def row(folder, tag):
     started = m and m.group(1) == "placed"
     why = []
     if not started:
-        f = re.search(r"\[PB\] war: no base spot.*", text)
+        f = re.search(r"\[TW\] war: no base spot.*", text)
         why.append("war did not start" + (": " + f.group(0)[:110] if f else ""))
     elif out["bases"] < 2:
         why.append("fewer than two bases at the end")

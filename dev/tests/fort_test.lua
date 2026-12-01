@@ -1,10 +1,10 @@
 -- Fortifications (sv_fort.lua): a side's held zones and its bases grow concrete cover, one piece at a time from spare
 -- supply, on an arc facing the nearest enemy base with gaps to drive through. Each piece is a low sight blocker
--- (PB.Strike.Block), so hull-down search, infantry cover and vehicle sight all use it.
+-- (TW.Strike.Block), so hull-down search, infantry cover and vehicle sight all use it.
 return function(check, root)
-	dofile(root .. "lua/pb/sv_strike.lua")
-	dofile(root .. "lua/pb/sv_fort.lua")
-	local fValue, sValue = PB.Fort, PB.Strike
+	dofile(root .. "lua/tw/sv_strike.lua")
+	dofile(root .. "lua/tw/sv_fort.lua")
+	local fValue, sValue = TW.Fort, TW.Strike
 	local x1, y1 = fValue.Slot(1, 0, 0, 500, 0)
 	check(math.abs(x1 - 500) < 1e-6 and math.abs(y1) < 1e-6, "fort: the first piece stands in the middle of the arc, toward the enemy")
 	local x2, y2 = fValue.Slot(2, 0, 0, 500, 0)
@@ -24,64 +24,64 @@ return function(check, root)
 	check(not sValue.Blocks(Vector(-80, 0, 40), Vector(3000, 0, 40), 1) and #sValue.Screens == 0, "fort: a destroyed piece stops covering")
 
 	local function Src(f) local h = io.open(root .. f, "rb") local s = h:read("*a") h:close() return s end
-	check(Src("lua/pb/sv_unit_tactics.lua"):find("Strike.Blocks", 1, true) and Src("lua/pb/sv_infantry_cover.lua"):find("Strike.Blocks", 1, true),
+	check(Src("lua/tw/sv_unit_tactics.lua"):find("Strike.Blocks", 1, true) and Src("lua/tw/sv_infantry_cover.lua"):find("Strike.Blocks", 1, true),
 		"fort: hull-down search and infantry cover count placed cover")
 	sValue.Screens = {}
-	-- Blasts wreck cover: every barrier within BREAK_R of a PB explosion is thrown and goes.
+	-- Blasts wreck cover: every barrier within BREAK_R of a TW explosion is thrown and goes.
 	local function Piece(x) return { Valid = true, GetPos = function() return Vector(x, 0, 0) end } end
 	local near1, near2, far = Piece(50), Piece(-120), Piece(900)
-	local hit = PB.Fort.Hit({ near1, far, near2 }, Vector(0, 0, 0), PB.Fort.BREAK_R)
+	local hit = TW.Fort.Hit({ near1, far, near2 }, Vector(0, 0, 0), TW.Fort.BREAK_R)
 	check(#hit == 2 and hit[1] == near1 and hit[2] == near2, "fort: a blast wrecks the barriers within reach, not the rest")
-	local h = io.open(root .. "lua/pb/sv_strike.lua", "rb") local strike = h:read("*a") h:close()
-	check(strike:find("PB.Fort.Wreck(pos", 1, true), "fort: every PB explosion can wreck cover")
+	local h = io.open(root .. "lua/tw/sv_strike.lua", "rb") local strike = h:read("*a") h:close()
+	check(strike:find("TW.Fort.Wreck(pos", 1, true), "fort: every TW explosion can wreck cover")
 	-- Engineers (BF6): a friendly squad inside a site is its work crew; cover goes up faster and rises out of the ground.
 	local ours, ally, foe = {}, {}, {}
 	local function Hostile(x, y) return x ~= y and not ((x == ours and y == ally) or (x == ally and y == ours)) end
 	local function Sq(x, base) return { Pos = Vector(x, 0, 0), Base = base, Members = { 1 } } end
-	check(PB.Fort.Crew({ Sq(50, foe), Sq(900, ours) }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: no friendly squad on site, no crew")
+	check(TW.Fort.Crew({ Sq(50, foe), Sq(900, ours) }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: no friendly squad on site, no crew")
 	local crew = Sq(100, ally)
-	check(PB.Fort.Crew({ Sq(50, foe), crew }, ours, Vector(0, 0, 0), 300, Hostile) == crew, "engineers: an allied squad on site is the crew")
+	check(TW.Fort.Crew({ Sq(50, foe), crew }, ours, Vector(0, 0, 0), 300, Hostile) == crew, "engineers: an allied squad on site is the crew")
 	local walking = Sq(100, ally)
 	walking.Bailed = true
-	check(PB.Fort.Crew({ walking }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: prisoners and crews walking home build nothing and defuse nothing")
-	local fsrc = io.open(root .. "lua/pb/sv_fort.lua", "rb") local ftext = fsrc:read("*a") fsrc:close()
+	check(TW.Fort.Crew({ walking }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: prisoners and crews walking home build nothing and defuse nothing")
+	local fsrc = io.open(root .. "lua/tw/sv_fort.lua", "rb") local ftext = fsrc:read("*a") fsrc:close()
 	check(ftext:find("if not crew then return end", 1, true) and not ftext:find("F.Every", 1, true), "engineers: cover only goes up where a squad is on site to build it")
-	local src = io.open(root .. "lua/pb/sv_fort.lua", "rb") local fs = src:read("*a") src:close()
+	local src = io.open(root .. "lua/tw/sv_fort.lua", "rb") local fs = src:read("*a") src:close()
 	check(fs:find("RISE", 1, true) and fs:find("util.Effect", 1, true), "engineers: cover rises out of the ground in dust")
 	-- Minefields: crews bury AT mines on the approach once a zone's cover is complete; a hostile vehicle over one sets it off.
 	local mines = { { Base = ours, X = 0, Y = 0, Z = 0 }, { Base = ours, X = 1000, Y = 0, Z = 0 } }
-	check(PB.Fort.Tripped(mines, 1050, 20, 0, foe, PB.Fort.MINE_R, Hostile) == 2, "mines: a hostile vehicle over a mine sets it off")
-	check(PB.Fort.Tripped(mines, 1050, 20, 0, ally, PB.Fort.MINE_R, Hostile) == nil, "mines: friendly and allied vehicles pass safely")
-	check(PB.Fort.Tripped(mines, 500, 0, 0, foe, PB.Fort.MINE_R, Hostile) == nil, "mines: a vehicle between mines is safe")
-	check(PB.Fort.Tripped(mines, 0, 0, 400, foe, PB.Fort.MINE_R, Hostile) == nil, "mines: a vehicle on a bridge above is safe")
-	check(PB.Fort.Want(0, PB.Fort.MINES, PB.Fort.MINE_COST + PB.Fort.RESERVE, 100, 0, PB.Fort.MINE_COST)
-		and not PB.Fort.Want(0, PB.Fort.MINES, PB.Fort.MINE_COST + PB.Fort.RESERVE - 1, 100, 0, PB.Fort.MINE_COST), "mines: laid only from supply a side can spare")
-	check(ftext:find("PB_Mine", 1, true) and ftext:find("COLLISION_GROUP_DEBRIS", 1, true), "mines: real props vehicles drive over")
+	check(TW.Fort.Tripped(mines, 1050, 20, 0, foe, TW.Fort.MINE_R, Hostile) == 2, "mines: a hostile vehicle over a mine sets it off")
+	check(TW.Fort.Tripped(mines, 1050, 20, 0, ally, TW.Fort.MINE_R, Hostile) == nil, "mines: friendly and allied vehicles pass safely")
+	check(TW.Fort.Tripped(mines, 500, 0, 0, foe, TW.Fort.MINE_R, Hostile) == nil, "mines: a vehicle between mines is safe")
+	check(TW.Fort.Tripped(mines, 0, 0, 400, foe, TW.Fort.MINE_R, Hostile) == nil, "mines: a vehicle on a bridge above is safe")
+	check(TW.Fort.Want(0, TW.Fort.MINES, TW.Fort.MINE_COST + TW.Fort.RESERVE, 100, 0, TW.Fort.MINE_COST)
+		and not TW.Fort.Want(0, TW.Fort.MINES, TW.Fort.MINE_COST + TW.Fort.RESERVE - 1, 100, 0, TW.Fort.MINE_COST), "mines: laid only from supply a side can spare")
+	check(ftext:find("TW_Mine", 1, true) and ftext:find("COLLISION_GROUP_DEBRIS", 1, true), "mines: real props vehicles drive over")
 	-- A blown mine marks its field: hostile routes steer around the spot for KNOWN_LIFE s; the layer's own side does not care.
 	local known = { { X = 100, Y = 0, Base = ours, Until = 50 }, { X = 900, Y = 0, Base = ours, Until = 5 } }
 	local av = {}
-	PB.Fort.MineAvoid(known, foe, av, 10, Hostile)
-	check(#av == 1 and av[1][1].x == 100 and av[1][4] == true and av[1][2] == PB.Fort.KNOWN_R ^ 2, "mines: a hostile route avoids a fresh blast spot, not an old one")
+	TW.Fort.MineAvoid(known, foe, av, 10, Hostile)
+	check(#av == 1 and av[1][1].x == 100 and av[1][4] == true and av[1][2] == TW.Fort.KNOWN_R ^ 2, "mines: a hostile route avoids a fresh blast spot, not an old one")
 	av = {}
-	PB.Fort.MineAvoid(known, ally, av, 10, Hostile)
+	TW.Fort.MineAvoid(known, ally, av, 10, Hostile)
 	check(#av == 0, "mines: the laying side's routes ignore its own fields")
-	check(io.open(root .. "lua/pb/sv_unit_route.lua", "rb"):read("*a"):find("Fort.MineAvoid", 1, true), "mines: vehicle routes use known minefields")
+	check(io.open(root .. "lua/tw/sv_unit_route.lua", "rb"):read("*a"):find("Fort.MineAvoid", 1, true), "mines: vehicle routes use known minefields")
 	-- Counterplay: a hostile squad on a mine defuses it; shooting one sets it off where it lies.
 	local mine = { Base = ours, X = 0, Y = 0, Z = 0 }
 	local sapper = Sq(150, foe)
-	check(PB.Fort.Sapper({ Sq(100, ally), sapper }, mine, Hostile) == sapper, "mines: a hostile squad on a mine is its sapper")
-	check(PB.Fort.Sapper({ Sq(100, ally), Sq(900, foe) }, mine, Hostile) == nil, "mines: friendly squads and distant foes do not defuse")
-	local f2 = io.open(root .. "lua/pb/sv_fort.lua", "rb") local ft2 = f2:read("*a") f2:close()
-	check(ft2:find('"EntityTakeDamage", "PB_Mines"', 1, true), "mines: shooting a mine sets it off")
+	check(TW.Fort.Sapper({ Sq(100, ally), sapper }, mine, Hostile) == sapper, "mines: a hostile squad on a mine is its sapper")
+	check(TW.Fort.Sapper({ Sq(100, ally), Sq(900, foe) }, mine, Hostile) == nil, "mines: friendly squads and distant foes do not defuse")
+	local f2 = io.open(root .. "lua/tw/sv_fort.lua", "rb") local ft2 = f2:read("*a") f2:close()
+	check(ft2:find('"EntityTakeDamage", "TW_Mines"', 1, true), "mines: shooting a mine sets it off")
 	-- Players lay mines too: on the ground within reach, from their side's supply, up to PLAYER_MINES each.
-	local F = PB.Fort
+	local F = TW.Fort
 	check(F.CanPlace(100, true, F.MINE_COST, 0) == true, "mines: a player buries one on the ground at their feet")
 	check(select(2, F.CanPlace(F.PLACE_R + 1, true, 999, 0)):find("closer"), "mines: not out of reach")
 	check(select(2, F.CanPlace(100, false, 999, 0)):find("ground"), "mines: only on the ground")
 	check(select(2, F.CanPlace(100, true, F.MINE_COST - 1, 0)):find("supply"), "mines: paid from the side's supply")
 	check(select(2, F.CanPlace(100, true, 999, F.PLAYER_MINES)):find("already"), "mines: a few per player")
-	check(Src("lua/pb/sv_fort.lua"):find("PB.Boom(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)", 1, true), "mines: a player's mine credits its kills to them")
-	check(ft2:find('"pb_mine"', 1, true) and Src("lua/pb/cl_menu.lua"):find('"pb_mine"', 1, true), "mines: pb_mine and a menu button")
+	check(Src("lua/tw/sv_fort.lua"):find("TW.Boom(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)", 1, true), "mines: a player's mine credits its kills to them")
+	check(ft2:find('"tw_mine"', 1, true) and Src("lua/tw/cl_menu.lua"):find('"tw_mine"', 1, true), "mines: tw_mine and a menu button")
 	-- A war's cover goes with it: when a base or zone is removed (war end, a zone regenerated), its pieces are removed
 	-- too instead of standing on the map into the next war.
 	local gone = 0
@@ -92,11 +92,11 @@ return function(check, root)
 	check(gone == 1 and fValue.Pieces[site] == nil, "fort: a removed base or zone takes its cover with it")
 	-- A dead player digs no mine (the trace and the distance check would run from the death camera).
 	do
-		local sPB = PB.PlayerBase
-		PB.PlayerBase = function() return { Valid = true, GetPoints = function() return 1e6 end } end
+		local sPB = TW.PlayerBase
+		TW.PlayerBase = function() return { Valid = true, GetPoints = function() return 1e6 end } end
 		local dead = { Valid = true, Alive = function() return false end, InVehicle = function() return false end }
 		local ok, why = fValue.PlayerMine(dead)
 		check(ok == false and type(why) == "string", "mines: a dead player cannot bury one (" .. tostring(why) .. ")")
-		PB.PlayerBase = sPB
+		TW.PlayerBase = sPB
 	end
 end

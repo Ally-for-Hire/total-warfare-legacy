@@ -2,15 +2,15 @@
 -- one could win picks the same target as scoring the six best pre-scored, with fewer line-of-sight traces.
 -- Randomized: 300 trials of 2-9 enemy vehicles at random distances, powers and visibility.
 return function(check, root)
-	local saved = { Grid = PB.Grid, Hostile = PB.BasesHostile, CV = PB.CV, Amb = PB.Amb, Inf = PB.Infantry }
+	local saved = { Grid = TW.Grid, Hostile = TW.BasesHostile, CV = TW.CV, Amb = TW.Amb, Inf = TW.Infantry }
 	local slots, visible = {}, {}
 	local grid = { Kind = {}, Ref = {}, Aux = {}, X = {}, Y = {}, Z = {} }
 	function grid.Build() end
 	function grid.MaxRange() return 9000 end
 	function grid.Near(_, _, _, out) for i = 1, #slots do out[i] = i end return #slots end
-	PB.Grid, PB.Amb, PB.Infantry = grid, nil, nil
-	PB.BasesHostile = function(a, b) return a ~= b end
-	PB.CV = setmetatable({ EngageRange = { GetFloat = function() return 9000 end }, SafeZone = { GetBool = function() return false end } }, { __index = saved.CV })
+	TW.Grid, TW.Amb, TW.Infantry = grid, nil, nil
+	TW.BasesHostile = function(a, b) return a ~= b end
+	TW.CV = setmetatable({ EngageRange = { GetFloat = function() return 9000 end }, SafeZone = { GetBool = function() return false end } }, { __index = saved.CV })
 	local traces = 0
 	TestTrace = function(t, o)
 		traces = traces + 1
@@ -43,7 +43,7 @@ return function(check, root)
 			if s > bestS then best, bestS = c.O, s end
 		end
 		full = full + math.min(#cs, 6)
-		local u = setmetatable({ Alive = true, Pos = Vector(0, 0, 0), Base = "us", T = { Filter = {} }, Diff = { Weakspot = false }, Ents = {} }, PB.Units.Meta)
+		local u = setmetatable({ Alive = true, Pos = Vector(0, 0, 0), Base = "us", T = { Filter = {} }, Diff = { Weakspot = false }, Ents = {} }, TW.Units.Meta)
 		traces = 0
 		u:Sense(100)
 		used = used + traces
@@ -52,5 +52,5 @@ return function(check, root)
 	check(agree == trials, "sense bound: same target as scoring every candidate (" .. agree .. "/" .. trials .. ")")
 	check(used < full, string.format("sense bound: fewer line-of-sight traces (%d instead of %d)", used, full))
 	TestTrace = nil
-	PB.Grid, PB.BasesHostile, PB.CV, PB.Amb, PB.Infantry = saved.Grid, saved.Hostile, saved.CV, saved.Amb, saved.Inf
+	TW.Grid, TW.BasesHostile, TW.CV, TW.Amb, TW.Infantry = saved.Grid, saved.Hostile, saved.CV, saved.Amb, saved.Inf
 end

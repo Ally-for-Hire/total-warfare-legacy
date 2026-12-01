@@ -1,7 +1,7 @@
 -- A hull that rolls over on its wheels in a turn learns a tip speed (ws78 data: WTV-12 made 20 of 31 flip deaths in
 -- 318 spawns, most within 100 u of the height it drove at and at 30-79 km/h); its turns are then capped below it.
 return function(check, root)
-	local units, meta = PB.Units, PB.Units.Meta
+	local units, meta = TW.Units, TW.Units.Meta
 	check(type(meta.LearnTip) == "function" and type(meta.TurnCap) == "function", "tip: Unit:LearnTip and Unit:TurnCap exist")
 	if type(meta.LearnTip) ~= "function" or type(meta.TurnCap) ~= "function" then return end
 	local KMH = 0.09144 -- u/s to km/h (sv_unit.lua)
@@ -35,15 +35,15 @@ return function(check, root)
 	-- A flip marks the spot for every route (ws81 fuel: two WTV-12s flipped four times each on one side slope at 3-16
 	-- km/h, righted and routed back over it each time). Graph routes avoid it (Nav.MarkBad); lane routes trust its edge less.
 	local marks, wedges = {}, {}
-	local savedNav, savedVN = PB.Nav, PB.VNav
-	PB.Nav = { MarkBad = function(p, w, r) marks[#marks + 1] = { p, w, r } end }
-	PB.VNav = { Ready = true, Wedged = function(p, f) wedges[#wedges + 1] = p end }
+	local savedNav, savedVN = TW.Nav, TW.VNav
+	TW.Nav = { MarkBad = function(p, w, r) marks[#marks + 1] = { p, w, r } end }
+	TW.VNav = { Ready = true, Wedged = function(p, f) wedges[#wedges + 1] = p end }
 	local fu = setmetatable({ Entry = { ID = "tip-mark" }, FlipTime = 0, Pos = Vector(10, 20, 0), Vel = Vector(0, 0, 0), PreFlipZ = 0, PreFlipV = 0,
 		Fwd = Vector(1, 0, 0), Baseplate = { GetUp = function() return Vector(0, 0, -1) end } }, { __index = meta })
 	fu.Unobserved = function() return false end
 	fu:FlipStep(1)
 	fu:FlipStep(1.5)
 	check(#marks == 1 and marks[1][1].x == 10 and #wedges == 1, "tip: a flip marks its spot once, for graph and lane routes (" .. #marks .. ", " .. #wedges .. ")")
-	PB.Nav, PB.VNav = savedNav, savedVN
+	TW.Nav, TW.VNav = savedNav, savedVN
 	units.Hull["tip-mark"] = nil
 end

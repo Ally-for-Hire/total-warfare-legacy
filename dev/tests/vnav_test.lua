@@ -1,10 +1,10 @@
--- Vehicle lanes (lua/pb/sv_vnav.lua) on a synthetic lattice: routing by hull class, trust, smoothing, and floors.
+-- Vehicle lanes (lua/tw/sv_vnav.lua) on a synthetic lattice: routing by hull class, trust, smoothing, and floors.
 --   y=2  road (z 0): class-3 edges with one class-1 gap at x=5 -> x=6 (only a narrow hull fits)
 --   y=4  a detour row of class-3 edges, joined to row 2 at x=1 and x=9 by class-3 columns
 --   x=7  a bridge deck (z 300) from y=0 to y=5 over the road at (7, 2) and the detour at (7, 4)
 return function(check, root)
-	dofile(root .. "lua/pb/sv_vnav.lua")
-	local vn = PB.VNav
+	dofile(root .. "lua/tw/sv_vnav.lua")
+	local vn = TW.VNav
 	local w, h, step = 11, 6, 100
 	local dXs = { 1, 1, 0, -1, -1, -1, 0, 1 }
 	local dYs = { 0, 1, 1, 1, 0, -1, -1, -1 }

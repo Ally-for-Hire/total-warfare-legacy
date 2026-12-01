@@ -2,7 +2,7 @@
 -- held cell along the frontier, one cell each, never a strong point; anti-tank squads wait in our frontier cells where
 -- enemy ground touches ours; every third rifle squad stays with the general's push. Orders hold until their cell changes.
 return function(check, root)
-	local sectors, inf = PB.Sectors, PB.Infantry
+	local sectors, inf = TW.Sectors, TW.Infantry
 	check(sectors and sectors.PickRaid and inf and inf.Guerrilla, "guerrilla: the frontier pickers and Inf.Guerrilla exist")
 	if not (sectors and sectors.PickRaid and inf and inf.Guerrilla) then return end
 	-- A 5 x 5 block of 1500 u cells: A holds column 0, B column 4.
@@ -14,7 +14,7 @@ return function(check, root)
 		end
 	end
 	sectors.Build(block)
-	local a, b = { PBState = {} }, { PBState = {} }
+	local a, b = { TWState = {} }, { TWState = {} }
 	local function Cell(gx, gy) return sectors.At(gx * 1500 + 750, gy * 1500 + 750) end
 	for gy = 0, 4 do sectors.Owner[Cell(0, gy)], sectors.Owner[Cell(4, gy)] = a, b end
 	check(sectors.Frontier(Cell(0, 2), a) and not sectors.Frontier(Cell(2, 2), a), "guerrilla: our cells next to other ground are the frontier")
@@ -54,7 +54,7 @@ return function(check, root)
 	check(inf.Guerrilla(s1, {}) and s1.Order ~= order and s1.Order.Sector ~= Cell(1, 0), "guerrilla: a taken cell sends the raiders on")
 	sectors.Build(block)
 	check(inf.Guerrilla(at, {}) == false, "guerrilla: no frontier (all of it nobody's after a rebuild): no patrol")
-	local src = io.open(root .. "lua/pb/sv_general_think.lua", "rb") local text = src:read("*a") src:close()
+	local src = io.open(root .. "lua/tw/sv_general_think.lua", "rb") local text = src:read("*a") src:close()
 	check(text:find("w.Frontier", 1, true) ~= nil, "guerrilla: the general's reserve waits on the frontier when there is one")
 	sectors.Build({})
 end

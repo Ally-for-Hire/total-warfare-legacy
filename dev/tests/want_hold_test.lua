@@ -1,7 +1,7 @@
 -- The purchase want is drawn once and held WantHold s while the threat it answers (WantCls) stays the same, so a base
 -- does not cycle LT, AA, SPG, INF within minutes (live ws90); a new main threat re-draws at once.
 return function(check)
-	local gen = PB.General
+	local gen = TW.General
 	check(gen.Cfg.WantHold, "want hold: Gen.Cfg.WantHold exists")
 	if not gen.Cfg.WantHold then return end
 	local function World(now, cls)

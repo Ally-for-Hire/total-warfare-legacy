@@ -24,11 +24,11 @@ def metrics(run):
         def series(k):
             return [x.get(k) or 0 for x in rows]
         if rows:
-            pb, tick = series("pb_avg"), series("tick_avg")
-            m["PB ms/tick mean"] = sum(pb) / len(pb)
-            m["PB ms/tick max (avg)"] = max(pb)
-            m["PB p99 ms max"] = max(series("pb_p99"))
-            m["PB peak ms"] = max(series("pb_peak"))
+            pb, tick = series("tw_avg"), series("tick_avg")
+            m["TW ms/tick mean"] = sum(pb) / len(pb)
+            m["TW ms/tick max (avg)"] = max(pb)
+            m["TW p99 ms max"] = max(series("tw_p99"))
+            m["TW peak ms"] = max(series("tw_peak"))
             m["server tick mean ms"] = sum(tick) / len(tick)
             m["server worst tick ms"] = max(series("tick_max"))
             m["Lua KB last"] = series("lua_kb")[-1]

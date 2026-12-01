@@ -2,15 +2,15 @@
 -- that side's toll on it down (never below 0); a contact that is gone (a destroyed vehicle, a wiped squad) owes nothing.
 -- The half-life stays only as fading confidence in an old grudge.
 return function(check, root)
-	local i = PB.Intel
-	local savedGen, savedBy = PB.General, i.ByBase
+	local i = TW.Intel
+	local savedGen, savedBy = TW.General, i.ByBase
 	i.ByBase = {}
-	PB.General = setmetatable({ ThreatClass = function() return "mbt" end, Learn = function() end }, { __index = savedGen })
-	local function Base() return { PBState = {}, IsValid = function() return true end } end
+	TW.General = setmetatable({ ThreatClass = function() return "mbt" end, Learn = function() end }, { __index = savedGen })
+	local function Base() return { TWState = {}, IsValid = function() return true end } end
 	local a, b = Base(), Base()
 	local ia, ib = i.For(a), i.For(b)
 	check(ia.Pay ~= nil, "toll paid: Intel:Pay exists")
-	if not ia.Pay then i.ByBase, PB.General = savedBy, savedGen return end
+	if not ia.Pay then i.ByBase, TW.General = savedBy, savedGen return end
 	local now = CurTime()
 	ia:Toll(7, 300, now)
 	ia:Pay(7, 100, now)
@@ -24,12 +24,12 @@ return function(check, root)
 	i.UnitDied({ Id = 9, Base = b, Price = 1000, Role = "MBT", Tolled = 100, LastBy = 5, LastByBase = a }, nil)
 	check(ia:TollOf(9, now) == 0, "toll paid: a destroyed vehicle owes nothing")
 	ia:Toll("s4", 100, now)
-	local wiped = hook.GetTable().PB_SquadWiped
-	local fn = wiped and wiped.PB_Intel
+	local wiped = hook.GetTable().TW_SquadWiped
+	local fn = wiped and wiped.TW_Intel
 	check(fn ~= nil, "toll paid: a wiped squad is heard")
 	if fn then fn({ Id = 4 }) check(ia:TollOf("s4", now) == 0, "toll paid: a wiped squad owes nothing") end
-	local src = io.open(root .. "lua/pb/sv_intel.lua"):read("*a")
+	local src = io.open(root .. "lua/tw/sv_intel.lua"):read("*a")
 	check(src:find(':Pay("s" .. tostring(sq.Id)', 1, true) ~= nil and src:find(':Pay("p" .. ply:UserID()', 1, true) ~= nil,
 		"toll paid: killing a soldier or a player pays the killer's side's debt on its squad or player")
-	i.ByBase, PB.General = savedBy, savedGen
+	i.ByBase, TW.General = savedBy, savedGen
 end

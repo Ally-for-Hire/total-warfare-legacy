@@ -1,26 +1,26 @@
 -- Spatial grid (sv_grid.lua, dev/docs/MODEL.md G3): every query returns a superset of the brute-force answer, also after
 -- entities moved up to the margin since the build; and a query touches far fewer entries than there are.
 return function(check, root)
-	local g = PB.Grid
-	local savedList, savedInf, savedAll, savedCV = PB.Units.List, PB.Infantry, player.GetAll, PB.CV.EngageRange
-	PB.CV.EngageRange = { GetFloat = function() return 9000 end }
+	local g = TW.Grid
+	local savedList, savedInf, savedAll, savedCV = TW.Units.List, TW.Infantry, player.GetAll, TW.CV.EngageRange
+	TW.CV.EngageRange = { GetFloat = function() return 9000 end }
 	math.randomseed(7)
 	local items = {}
 	for i = 1, 300 do
 		items[i] = { Alive = true, Pos = Vector(math.random(-60000, 60000), math.random(-60000, 60000), 0) }
 	end
-	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
-	for i, u in ipairs(items) do PB.Units.List[i] = u end
-	PB.Infantry = { Squads = {} }
+	for i = #TW.Units.List, 1, -1 do TW.Units.List[i] = nil end
+	for i, u in ipairs(items) do TW.Units.List[i] = u end
+	TW.Infantry = { Squads = {} }
 	player.GetAll = function() return {} end
 	-- A unit whose position went NaN or infinite (a part ACF broke; the chaos gate injects them) is left out of the build
 	-- instead of throwing out of it ("table index is NaN" killed the whole build for everyone).
 	local nan = 0 / 0
-	PB.Units.List[#PB.Units.List + 1] = { Alive = true, Pos = Vector(nan, 5, 0) }
-	PB.Units.List[#PB.Units.List + 1] = { Alive = true, Pos = Vector(math.huge, 5, 0) }
+	TW.Units.List[#TW.Units.List + 1] = { Alive = true, Pos = Vector(nan, 5, 0) }
+	TW.Units.List[#TW.Units.List + 1] = { Alive = true, Pos = Vector(math.huge, 5, 0) }
 	check(pcall(g.Build, 999, true), "grid: a NaN or infinite position does not break the build")
-	PB.Units.List[#PB.Units.List] = nil
-	PB.Units.List[#PB.Units.List] = nil
+	TW.Units.List[#TW.Units.List] = nil
+	TW.Units.List[#TW.Units.List] = nil
 	g.Build(1000, true)
 	-- Move everything by up to 600 u (the margin) after the build: the superset must still hold.
 	for _, u in ipairs(items) do
@@ -58,7 +58,7 @@ return function(check, root)
 	g.Build(1000.1)
 	check(g.BuiltAt == 1000, "grid: no rebuild inside its period")
 	g.Invalidate()
-	for i = #PB.Units.List, 1, -1 do PB.Units.List[i] = nil end
-	PB.Units.List, PB.Infantry, player.GetAll, PB.CV.EngageRange = savedList, savedInf, savedAll, savedCV
-	for i, u in ipairs(savedList or {}) do PB.Units.List[i] = u end
+	for i = #TW.Units.List, 1, -1 do TW.Units.List[i] = nil end
+	TW.Units.List, TW.Infantry, player.GetAll, TW.CV.EngageRange = savedList, savedInf, savedAll, savedCV
+	for i, u in ipairs(savedList or {}) do TW.Units.List[i] = u end
 end

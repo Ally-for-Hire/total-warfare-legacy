@@ -2,7 +2,7 @@
 -- is a vehicle's size, and a shell passing 70 u over a soldier's chest clears his head. A soldier is aimed at low (a
 -- high miss still hits him, a low one bursts at his feet) and the gun waits until it is on a soldier-sized circle.
 return function(check)
-	local units = PB.Units
+	local units = TW.Units
 	local function Gun(dirZ)
 		local f = Vector(1, 0, dirZ)
 		f:Normalize()

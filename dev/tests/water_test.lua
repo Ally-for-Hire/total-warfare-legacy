@@ -1,6 +1,6 @@
 -- Units.Wet: point contents 24 u above the ground at (X, Y); water is not solid, so hull traces never report it.
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	local savedPC, savedCW, savedGA = util.PointContents, CONTENTS_WATER, units.GroundAt
 	CONTENTS_WATER = 32
 	local lastZ
@@ -20,36 +20,36 @@ return function(check, root)
 	units.Wet(150, 0, 5)
 	check("wet: no ground found falls back to the given height", lastZ == 29)
 	units.WetReset()
-	local savedHW = PB.Nav and PB.Nav.HasWater
-	if PB.Nav then
-		PB.Nav.HasWater = false
+	local savedHW = TW.Nav and TW.Nav.HasWater
+	if TW.Nav then
+		TW.Nav.HasWater = false
 		check("wet: a navmesh with no water skips the check", units.Wet(150, 0, 0) == false)
-		PB.Nav.HasWater = savedHW
+		TW.Nav.HasWater = savedHW
 	end
 	util.PointContents = nil
 	check("wet: no point contents means dry", units.Wet(150, 0, 0) == false)
 	util.PointContents, CONTENTS_WATER, units.GroundAt = savedPC, savedCW, savedGA
 
 	-- Water escape: the nearest dry nav node goes first, the rest of the route follows (on a copy), the repath is held.
-	local savedNav = PB.Nav
+	local savedNav = TW.Nav
 	local wet = false
-	PB.Nav = { Ready = true, Pos = { Vector(0, 500, 0) }, Water = {}, Nearest = function() return 1, 250000 end }
+	TW.Nav = { Ready = true, Pos = { Vector(0, 500, 0) }, Water = {}, Nearest = function() return 1, 250000 end }
 	local route = { Vector(1, 0, 0), Vector(2, 0, 0), Vector(3, 0, 0) }
 	local u = setmetatable({ Pos = Vector(0, 0, 0), Path = route, PathIdx = 2, RepathAt = 5 }, units.Meta)
 	check("escape: dry node first", u:DryFirst() == true and u.Path[1].y == 500 and u.Path[1].z == 8)
 	check("escape: then the rest of the route", #u.Path == 3 and u.Path[2].x == 2 and u.Path[3].x == 3 and u.PathIdx == 1)
 	check("escape: shared route untouched, repath held", #route == 3 and route[1].x == 1 and u.RepathAt == nil)
-	PB.Nav.Water[1] = true
+	TW.Nav.Water[1] = true
 	local v = setmetatable({ Pos = Vector(0, 0, 0), Path = route, PathIdx = 1 }, units.Meta)
 	check("escape: a wet nearest node is no way out", v:DryFirst() == false and v.Path == route)
 	local w2 = setmetatable({ Pos = Vector(0, 0, 0), Path = route, PathIdx = 1, LastDry = Vector(-300, 40, 5) }, units.Meta)
 	check("escape: back to where it last stood dry first", w2:DryFirst() == true and w2.Path[1].x == -300 and w2.Path[1].z == 13)
-	PB.Nav.Water[1] = nil
+	TW.Nav.Water[1] = nil
 	local q = units.DryNear(Vector(0, 0, 0))
 	check("dry near: the nearest dry node, lifted 8 u", q and q.y == 500 and q.z == 8)
-	PB.Nav.Water[1] = true
+	TW.Nav.Water[1] = true
 	check("dry near: none when that node is wet", units.DryNear(Vector(0, 0, 0)) == nil)
-	PB.Nav.Water[1] = nil
+	TW.Nav.Water[1] = nil
 	local spc, scw, sga = util.PointContents, CONTENTS_WATER, units.GroundAt
 	CONTENTS_WATER = 32
 	util.PointContents = function(p) return p.y > 100 and 32 or 0 end -- the node itself is in water (a wet beach node)
@@ -63,7 +63,7 @@ return function(check, root)
 	check("wet: a known ground height costs no ground trace", traced == 0)
 	util.PointContents, CONTENTS_WATER, units.GroundAt = spc, scw, sga
 	units.WetReset()
-	PB.Nav = savedNav
+	TW.Nav = savedNav
 	units.WetReset()
 
 	-- Probe direction (STATE 228): live, fighting vehicles rolled or backed into gm_construct's lake while the probe only
@@ -101,37 +101,37 @@ return function(check, root)
 	units.WetReset()
 	-- Shore nodes (STATE 228): a dry node with water within Nav.SHORE_R costs wide vehicles more, so routes keep off
 	-- lake edges when there is another way.
-	check("shore: Nav.Shore exists", type(PB.Nav.Shore) == "function")
-	if type(PB.Nav.Shore) == "function" then
+	check("shore: Nav.Shore exists", type(TW.Nav.Shore) == "function")
+	if type(TW.Nav.Shore) == "function" then
 		local spc3, scw3 = util.PointContents, CONTENTS_WATER
 		CONTENTS_WATER = 32
 		util.PointContents = function(p) return p.x > 50 and 32 or 0 end
-		check("shore: water beside the node", PB.Nav.Shore(Vector(0, 0, 0)) == true)
-		check("shore: dry all round", PB.Nav.Shore(Vector(-500, 0, 0)) == false)
+		check("shore: water beside the node", TW.Nav.Shore(Vector(0, 0, 0)) == true)
+		check("shore: dry all round", TW.Nav.Shore(Vector(-500, 0, 0)) == false)
 		util.PointContents = function(p) return (p.x > 50 and p.z < -30) and 32 or 0 end
-		check("shore: water below the node's height on a sloping shore", PB.Nav.Shore(Vector(0, 0, 0)) == true)
+		check("shore: water below the node's height on a sloping shore", TW.Nav.Shore(Vector(0, 0, 0)) == true)
 		-- HasWater means the map has water near the graph, not that a node is wet: on gm_construct no navmesh node is
 		-- in the lake, HasWater was false, and Units.Wet answered dry everywhere (vehicles drove in unwarned).
-		check("water near: Nav.WaterNear exists", type(PB.Nav.WaterNear) == "function")
-		if type(PB.Nav.WaterNear) == "function" then
+		check("water near: Nav.WaterNear exists", type(TW.Nav.WaterNear) == "function")
+		if type(TW.Nav.WaterNear) == "function" then
 			util.PointContents = function(p) return p.x > 400 and 32 or 0 end
-			check("water near: a lake 450 u off a node is near at 512", PB.Nav.WaterNear(Vector(0, 0, 0), 512) == true)
-			check("water near: not at 128", PB.Nav.WaterNear(Vector(0, 0, 0), 128) == false)
+			check("water near: a lake 450 u off a node is near at 512", TW.Nav.WaterNear(Vector(0, 0, 0), 512) == true)
+			check("water near: not at 128", TW.Nav.WaterNear(Vector(0, 0, 0), 128) == false)
 		end
 		util.PointContents, CONTENTS_WATER = spc3, scw3
 	end
-	local nf = io.open((root or "") .. "lua/pb/sv_nav.lua", "rb")
+	local nf = io.open((root or "") .. "lua/tw/sv_nav.lua", "rb")
 	if nf then
 		local ns = nf:read("*a") nf:close()
 		check("shore: A* charges shore nodes", ns:find("nShore", 1, true) ~= nil)
 		check("shore: centring never moves a waypoint onto water", ns:find("Nav.ShiftOk(out[i], out[i] + side * shift, half)", 1, true) ~= nil)
 	end
-	local f = io.open((root or "") .. "lua/pb/sv_unit_drive.lua", "rb")
+	local f = io.open((root or "") .. "lua/tw/sv_unit_drive.lua", "rb")
 	if f then
 		local src = f:read("*a") f:close()
 		check("coast: Drive brakes while WaterBrakeUntil holds", src:find("WaterBrakeUntil", 1, true) ~= nil)
 	end
-	local uf = io.open((root or "") .. "lua/pb/sv_unit.lua", "rb")
+	local uf = io.open((root or "") .. "lua/tw/sv_unit.lua", "rb")
 	if uf then
 		local us = uf:read("*a") uf:close()
 		-- Live (gm_construct pond): a vehicle in water skipped 5 waypoints in place; the cut's start was never sampled.

@@ -2,7 +2,7 @@
 -- (it died, was recycled, or was carried by a rescue) returns true, and Unit:Slow stops there. A dead vehicle used to
 -- rely on every exit being written as "return self:Die(...)" inside one 300-line function.
 return function(check, root)
-	local meta = PB.Units.Meta
+	local meta = TW.Units.Meta
 	local names = { "SlowHealth", "SlowRefresh", "SlowRetreat", "SlowStuck", "SlowReach", "SlowWatchdog", "SlowProbe", "SlowCalm" }
 	local missing = {}
 	for _, n in ipairs(names) do if type(meta[n]) ~= "function" then missing[#missing + 1] = n end end
@@ -16,7 +16,7 @@ return function(check, root)
 	died, sensed = nil, nil
 	u:Slow(1)
 	check(died == "removed" and not sensed, "slow steps: Slow stops after the step that removed the unit")
-	local src = io.open(root .. "lua/pb/sv_unit.lua"):read("*a")
+	local src = io.open(root .. "lua/tw/sv_unit.lua"):read("*a")
 	local body = src:match("function Unit:Slow%(now%)(.-)\nend\n")
 	local lines = 0
 	for _ in (body or ""):gmatch("\n") do lines = lines + 1 end

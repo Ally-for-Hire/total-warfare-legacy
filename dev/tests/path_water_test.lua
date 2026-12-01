@@ -2,7 +2,7 @@
 -- the next waypoint 300-900 u away: Simplify dropped a corner when the hull fit a -> c, and water is not solid, so the
 -- cut leg crossed the lake shore. Nav.LegDry samples the leg; Simplify keeps the corner when it is not dry.
 return function(check, root)
-	local nav = PB.Nav
+	local nav = TW.Nav
 	check(type(nav.LegDry) == "function", "path water: Nav.LegDry exists")
 	if type(nav.LegDry) ~= "function" then return end
 	local spc, scw, hw = util.PointContents, CONTENTS_WATER, nav.HasWater
@@ -24,11 +24,11 @@ return function(check, root)
 	nav.HasWater = false
 	check(nav.LegDry(Vector(0, 0, 0), Vector(1000, 0, 0)) == true, "path water: a dry map skips the samples")
 	util.PointContents, CONTENTS_WATER, nav.HasWater = spc, scw, hw
-	local f = io.open(root .. "lua/pb/sv_nav.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_nav.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("not Nav.LegDry(a, c)", 1, true) ~= nil, "path water: Simplify keeps a corner whose cut is wet")
 	check(not s:find("local function Wet(", 1, true), "path water: the planner has no second point-water test")
 	-- A settle spot is wet exactly when Units.Wet says so, the answer the drive probe brakes on.
-	local units = PB.Units
+	local units = TW.Units
 	if units and units.Meta and units.Meta.ClearAt and units.Wet then
 		local sw, stl2, sth, siw = units.Wet, util.TraceLine, util.TraceHull, util.IsInWorld
 		util.PointContents = function() return 0 end

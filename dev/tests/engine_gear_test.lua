@@ -2,7 +2,7 @@
 -- self-test, shutdown, sleep and wake all did it by hand; the self-test's copy forgot the end and intermediate gearboxes,
 -- so a vehicle whose gearbox chain was in neutral failed its test and was refunded.
 return function(check, root)
-	local meta = PB.Units.Meta
+	local meta = TW.Units.Meta
 	local function Part()
 		local p = { In = {} }
 		p.IsValid = function() return true end
@@ -23,8 +23,8 @@ return function(check, root)
 	local bare = setmetatable({ T = {} }, { __index = meta })
 	bare:SetEngines(true) bare:EngageGear1()
 	check(true, "engines: a vehicle with no engines or gearboxes is a no-op")
-	local src = io.open(root .. "lua/pb/sv_unit.lua"):read("*a") .. io.open(root .. "lua/pb/sv_unit_rescue.lua"):read("*a")
-		.. io.open(root .. "lua/pb/sv_unit_stall.lua"):read("*a") .. io.open(root .. "lua/pb/sv_unit_spawn.lua"):read("*a")
+	local src = io.open(root .. "lua/tw/sv_unit.lua"):read("*a") .. io.open(root .. "lua/tw/sv_unit_rescue.lua"):read("*a")
+		.. io.open(root .. "lua/tw/sv_unit_stall.lua"):read("*a") .. io.open(root .. "lua/tw/sv_unit_spawn.lua"):read("*a")
 	local _, loops = src:gsub('t%.Engines or {}%) do if IsValid', "")
 	check(loops == 0, "engines: no hand-written engine loops left in sv_unit.lua (" .. loops .. ")")
 end

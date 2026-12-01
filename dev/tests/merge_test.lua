@@ -1,7 +1,7 @@
 -- Squad merge (sv_infantry_ride.lua): two friendly squads both down to half strength or less, close together and free,
 -- join into one; the emptied squad leaves the list without counting as wiped.
 return function(check, root)
-	local inf = PB.Infantry
+	local inf = TW.Infantry
 	local function Man() return { SetSquad = function(s, n) s.Sq = n end, SetCurrentWeaponProficiency = function() end, GetActiveWeapon = function() end, SetColor = function() end } end
 	local blue, red = { GetDifficulty = function() return 2 end }, { GetDifficulty = function() return 2 end }
 	local function Sq(base, x, n, size, extra)
@@ -31,10 +31,10 @@ return function(check, root)
 	check(l2.Launcher == l1.Launcher and l2.LastLoss == 50, "merge: a dropped launcher is still picked up, and the squad is not quiet while either half was hit")
 	local c, d = Sq(blue, 0, 2, 4), Sq(blue, 300, 2, 4)
 	c.Officer, d.Officer = c.Members[1], d.Members[1]
-	c.Officer.PB_Officer, d.Officer.PB_Officer = true, true
+	c.Officer.TW_Officer, d.Officer.TW_Officer = true, true
 	inf.Squads = { c, d }
 	inf.Merge(c, d)
-	check(d.Officer.PB_Officer and not c.Members[1] and not d.Members[3].PB_Officer, "merge: one officer leads; the other is a soldier now (his death breaks nobody)")
+	check(d.Officer.TW_Officer and not c.Members[1] and not d.Members[3].TW_Officer, "merge: one officer leads; the other is a soldier now (his death breaks nobody)")
 	inf.Squads = savedSquads
 	-- Surrender: a broken squad down to its last men with a hostile player on foot close by gives up; disarmed, it
 	-- walks to the captor's base as prisoners and is worth supply there.
@@ -56,8 +56,8 @@ return function(check, root)
 	check(inf.SquadCaptor and inf.SquadCaptor(broke, { broke, friendSq, weak2, strong }, 100, hb) == strong, "surrender: a broken squad gives up to a strong hostile squad close by")
 	check(inf.SquadCaptor(broke, { Sq(blue, 2000, 4, 4) }, 100, hb) == nil and inf.SquadCaptor(broke, { strong }, 200, hb) == nil, "surrender: not to one far off, not once rallied")
 	check(inf.SquadCaptor(broke, { Sq(blue, 300, 4, 4, { Captive = true }) }, 100, hb) == nil, "surrender: never to prisoners")
-	local savedRelate, savedOrder2, savedNote = inf.RelateAll, inf.SetOrder, PB.NotifySide
-	PB.NotifySide = nil
+	local savedRelate, savedOrder2, savedNote = inf.RelateAll, inf.SetOrder, TW.NotifySide
+	TW.NotifySide = nil
 	Color = Color or function() end
 	local related = 0
 	inf.RelateAll = function() related = related + 1 end
@@ -68,10 +68,10 @@ return function(check, root)
 		"surrender: the prisoners change sides, disarmed, and walk to the captor's base")
 	local byAi = Sq(red, 0, 1, 4, { BrokenUntil = 150, Satchel = {}, Launcher = {} })
 	inf.Surrender(byAi, nil, blue)
-	check(byAi.Captive == true and byAi.Bailed, "surrender: prisoners of a PB squad are still prisoners (cashed in at the HQ, not kept as infantry)")
+	check(byAi.Captive == true and byAi.Bailed, "surrender: prisoners of a TW squad are still prisoners (cashed in at the HQ, not kept as infantry)")
 	check(byAi.Satchel == nil and byAi.Launcher == nil, "surrender: a charge run or a launcher pickup under way is dropped (no prisoner plants or re-arms)")
-	inf.RelateAll, inf.SetOrder, PB.NotifySide = savedRelate, savedOrder2, savedNote
-	local function Src(f) local h = io.open(root .. "lua/pb/" .. f, "rb") local s = h:read("*a") h:close() return s end
+	inf.RelateAll, inf.SetOrder, TW.NotifySide = savedRelate, savedOrder2, savedNote
+	local function Src(f) local h = io.open(root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_ride.lua"):find("CapabilitiesRemove(CAP_USE_WEAPONS)", 1, true) and Src("sv_infantry_brain.lua"):find("if not squad.Captive then -- prisoners", 1, true),
 		"surrender: prisoners pick up no guns and do not fight on the way in")
 end

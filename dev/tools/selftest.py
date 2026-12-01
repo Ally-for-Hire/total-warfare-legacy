@@ -1,7 +1,7 @@
-"""Headless PB self-test on the local GMod dedicated server.
+"""Headless TW self-test on the local GMod dedicated server.
 
 Temporarily reconfigures the DS addon set for ACF-3 (the DS is normally set up for ACE), deploys
-dev/tools/pb_selftest_probe.lua, boots srcds minimized without stealing focus, waits for the probe's
+dev/tools/tw_selftest_probe.lua, boots srcds minimized without stealing focus, waits for the probe's
 sentinel, kills srcds, ALWAYS restores the original addon set, then prints a verdict.
 
     python dev/tools/selftest.py --map gm_construct --duration 240 [--difficulty 3] [--units 3] [--nav auto]
@@ -11,19 +11,19 @@ import argparse, ctypes, json, os, pathlib, re, shutil, subprocess, sys, time
 DS = pathlib.Path(os.environ.get("GMODDS", r"C:\Users\owner\Dev\gmodds\server"))
 GM = DS / "garrysmod"
 ADDONS = GM / "addons"
-ACF3 = pathlib.Path(os.environ.get("PB_ACF3", r"C:\Program Files (x86)\Steam\steamapps\common\GarrysMod\garrysmod\addons\_disabled\ACF-3"))
+ACF3 = pathlib.Path(os.environ.get("TW_ACF3", r"C:\Program Files (x86)\Steam\steamapps\common\GarrysMod\garrysmod\addons\_disabled\ACF-3"))
 REPO = pathlib.Path(__file__).resolve().parents[2]
 # ACE-family addons that must not load alongside ACF-3.
 CONFLICTS = ["ArmoredCombatExtended", "ACE-Weapons-Plus", "ACE-ACF-Profiling", "ACF-Extras", "ACF-Extra-ClockEFFX"]
 AUTORUN = GM / "lua" / "autorun" / "server"
-PROBE_DST = AUTORUN / "pb_selftest.lua"
+PROBE_DST = AUTORUN / "tw_selftest.lua"
 # Set aside for a run, restored after: the base install's loose GLuaTest runs every test suite at boot (its deliberate
 # failures land in the run's errors); gluatest_ds.py runs the suites on its own clone.
 STALE = [AUTORUN / "sftool_serve_bench.lua", GM / "lua" / "autorun" / "gluatest.lua"]
 # Folders set aside the same way, moved out of addons/ (any folder there mounts): the GLuaTest addon copy.
 ASIDE = GM / "addons_set_aside"
 STALE_DIRS = [ADDONS / "GLuaTest"]
-OUT = GM / "data" / "pb_selftest"
+OUT = GM / "data" / "tw_selftest"
 
 
 def junction_target(p):
@@ -72,7 +72,7 @@ def restore(m):
 
 
 class Staging:
-    """Swaps ACE conflicts out and ACF-3 + PB in; restores everything on exit via the manifest."""
+    """Swaps ACE conflicts out and ACF-3 + TW in; restores everything on exit via the manifest."""
 
     def __enter__(self):
         self.m = {"probe": str(PROBE_DST), "removed": {}, "added": [], "moved": []}
@@ -109,7 +109,8 @@ class Staging:
                 self.m["moved"].append([str(d), str(s)])
                 save_manifest(self.m)
                 s.rename(d)
-        shutil.copyfile(REPO / "dev" / "tools" / "pb_selftest_probe.lua", PROBE_DST)
+        (PROBE_DST.parent / "pb_selftest.lua").unlink(missing_ok=True)  # the probe under its PB NPC Bases name
+        shutil.copyfile(REPO / "dev" / "tools" / "tw_selftest_probe.lua", PROBE_DST)
         return self
 
     def __exit__(self, *exc):
@@ -194,18 +195,18 @@ def add_job_args(ap):
     ap.add_argument("--swep-bench", action="store_true", help="probe whether an NPC can hold and fire the ACF SWEPs")
     ap.add_argument("--swep-shim", action="store_true", help="swep bench: give the NPC a Nick() method before the weapon")
     ap.add_argument("--seed", type=int, help="seed math.random in the probe (the seed used is always recorded in result.json)")
-    ap.add_argument("--inject", help="test-only: pb_error = make a PB task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md); flip = roll a vehicle onto its roof every 30 s from t=60, 4 in all (flip recovery)")
-    ap.add_argument("--cvar", action="append", metavar="pb_name=value", help="set a PB convar after the probe's defaults (repeatable; pb_* only)")
+    ap.add_argument("--inject", help="test-only: tw_error = make a TW task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md); flip = roll a vehicle onto its roof every 30 s from t=60, 4 in all (flip recovery)")
+    ap.add_argument("--cvar", action="append", metavar="tw_name=value", help="set a TW convar after the probe's defaults (repeatable; tw_* only)")
     ap.add_argument("--cpu", action="store_true", help="sample srcds CPU every second into runs/<tag>/cpu.json (no A/B)")
-    ap.add_argument("--phys-ab", action="store_true", help="from 120 s, 10 s windows of live / frozen PB vehicle parts; srcds CPU per second in runs/<tag>/cpu.json")
-    ap.add_argument("--alloc", action="store_true", help="60 s in, count PB's garbage per task for 60 s (pb_debug_alloc; report in console.log)")
-    ap.add_argument("--watch-all", action="store_true", help="every PB soldier counts as watched (animated), so the anim census judges them with no human")
+    ap.add_argument("--phys-ab", action="store_true", help="from 120 s, 10 s windows of live / frozen TW vehicle parts; srcds CPU per second in runs/<tag>/cpu.json")
+    ap.add_argument("--alloc", action="store_true", help="60 s in, count TW's garbage per task for 60 s (tw_debug_alloc; report in console.log)")
+    ap.add_argument("--watch-all", action="store_true", help="every TW soldier counts as watched (animated), so the anim census judges them with no human")
     ap.add_argument("--paste-sample", action="store_true", help="sample every factory call by source line (slow parts list their top lines in part_spikes)")
-    ap.add_argument("--infantry-engine", type=int, choices=[0, 1], help="0 = HL2 engine NPCs, 1 = PB NextBot soldiers (pb_infantry_engine)")
-    ap.add_argument("--gc-ms", type=float, help="PB idle-GC budget per tick in ms (0 = off; default 1)")
-    ap.add_argument("--war-start", action="store_true", help="no probe bases: a bot player presses 'Start a war here' (PB.War.Start)")
-    ap.add_argument("--battle", action="store_true", help="with --war-start: an event battle (pb_war_start battle)")
-    ap.add_argument("--watchdog", action="store_true", help="hang hunt: recorder on, JIT off, 1 s beat file + Lua-loop watchdog (data/pb_selftest/beat.txt, hang_lua.txt)")
+    ap.add_argument("--infantry-engine", type=int, choices=[0, 1], help="0 = HL2 engine NPCs, 1 = TW NextBot soldiers (tw_infantry_engine)")
+    ap.add_argument("--gc-ms", type=float, help="TW idle-GC budget per tick in ms (0 = off; default 1)")
+    ap.add_argument("--war-start", action="store_true", help="no probe bases: a bot player presses 'Start a war here' (TW.War.Start)")
+    ap.add_argument("--battle", action="store_true", help="with --war-start: an event battle (tw_war_start battle)")
+    ap.add_argument("--watchdog", action="store_true", help="hang hunt: recorder on, JIT off, 1 s beat file + Lua-loop watchdog (data/tw_selftest/beat.txt, hang_lua.txt)")
 
 
 def launch(map_name):
@@ -244,7 +245,7 @@ def main():
             sys.exit("preflight failed: " + ", ".join(c[0] for c in bad))
         return 0
 
-    shutil.rmtree(GM / "data" / "pb_bases", ignore_errors=True)  # no persisted bases from older runs
+    shutil.rmtree(GM / "data" / "tw_bases", ignore_errors=True)  # no persisted bases from older runs
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     (OUT / "job.txt").write_text(json.dumps(job_from_args(args)))
@@ -294,10 +295,10 @@ def main():
     if args.phys_ab or getattr(args, "cpu", False):
         (archive / "cpu.json").write_text(json.dumps(cpu))
     con = log.read_text(errors="replace") if log.exists() else ""
-    errs = [l for l in con.splitlines() if re.search(r"\[ERROR\]|lua/pb/|attempt to|stack traceback", l)]
-    pb_errs = [l for l in errs if "pb" in l.lower()]
-    print("console error lines:", len(errs), "pb-related:", len(pb_errs))
-    for l in pb_errs[:40]:
+    errs = [l for l in con.splitlines() if re.search(r"\[ERROR\]|lua/tw/|attempt to|stack traceback", l)]
+    tw_errs = [l for l in errs if "[tw]" in l.lower() or "lua/tw/" in l.lower()]
+    print("console error lines:", len(errs), "tw-related:", len(tw_errs))
+    for l in tw_errs[:40]:
         print("  ", l)
     if not res_path.exists():
         print("NO RESULT (probe never finished)")

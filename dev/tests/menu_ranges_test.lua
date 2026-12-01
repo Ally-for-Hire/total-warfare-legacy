@@ -1,9 +1,9 @@
 -- Menu ranges from the registry (review P2-2, owner STATE 156): a Tuning slider spans its setting's own bounds
--- (sh_config.lua PB.CVInfo), so no slider is narrower than its setting (max_units was 0-64 for a 0-128 setting: a value
+-- (sh_config.lua TW.CVInfo), so no slider is narrower than its setting (max_units was 0-64 for a 0-128 setting: a value
 -- set from the console above 64 snapped back on the next drag) and none names a setting that does not exist.
 return function(check, root)
-	local src = io.open(root .. "lua/pb/cl_menu.lua"):read("*a")
-	local info = PB.CVInfo or {}
+	local src = io.open(root .. "lua/tw/cl_menu.lua"):read("*a")
+	local info = TW.CVInfo or {}
 	local n, own, unknown = 0, {}, {}
 	for line in src:gmatch("[^\n]+") do
 		local args = line:match("^\tServer%((%w+, \"[%w_]+\".*)%)%s*$")

@@ -1,7 +1,7 @@
 -- Territory (STATE 202 slice 3): a zone whose nearest other zone we hold is the front and is worth FrontierBonus more,
 -- so the general grows a connected front instead of grabbing isolated deep zones (sim A/B, dev/docs/GENERAL.md).
 return function(check, root)
-	local gen = PB.General
+	local gen = TW.General
 	check(gen.Cfg.Frontier == true and gen.Cfg.FrontierBonus > 0, "frontier: on by default")
 	check(gen.Cfg.ZoneWorth == 300 and gen.Cfg.LocalFrac == 0.45, "general: zone worth 300, local defence up to 45 % (sim A/B 96 seeds; GENERAL.md)")
 	check(gen.Cfg.ReserveFrac == 0.15, "reserve: 15 % held back (sim A/B 96 seeds: 0.25 traded kills away, none traded zones; GENERAL.md)")

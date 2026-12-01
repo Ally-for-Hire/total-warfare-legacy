@@ -1,10 +1,10 @@
 -- Render trim is opt-in (sv_unit_render.lua): off by default every part draws, and switching it off draws again what
 -- it hid.
 return function(check)
-	local units = PB.Units
-	local savedCV = PB.CV
+	local units = TW.Units
+	local savedCV = TW.CV
 	local trim = false
-	PB.CV = setmetatable({ RenderTrim = { GetBool = function() return trim end } }, { __index = savedCV })
+	TW.CV = setmetatable({ RenderTrim = { GetBool = function() return trim end } }, { __index = savedCV })
 	local function Part(class)
 		local e = { Valid = true, NoDraw = false }
 		e.GetClass = function() return class end
@@ -26,5 +26,5 @@ return function(check)
 	trim = true
 	units.LodStep()
 	check(armour.NoDraw, "render lod: switching render trim back on trims the live vehicle again")
-	PB.CV, units.List = savedCV, savedList
+	TW.CV, units.List = savedCV, savedList
 end

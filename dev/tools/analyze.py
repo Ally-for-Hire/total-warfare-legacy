@@ -15,7 +15,7 @@ bad = [l for l in r["library"] if l.get("err")]
 print("library entries with errors:", len(bad))
 for l in bad:
     print("  ", l["name"], "->", l["err"])
-# Causes that are a decision, not a fault (Unit:Classify in lua/pb/sv_unit_stall.lua names every cause).
+# Causes that are a decision, not a fault (Unit:Classify in lua/tw/sv_unit_stall.lua names every cause).
 DELIBERATE = {"hold", "hulldown", "halt", "arrived", "yield", "recover", "noorder", "idle", "spawn", "moving", "selftest"}
 HELD = DELIBERATE - {"moving", "recover"}  # deliberately not travelling: these seconds do not count toward the travel gates
 # A sample is "under way" when the unit is meant to be driving: it has an order and is not holding it (garrison, staging,
@@ -72,17 +72,17 @@ def stationary(rows, min_s, skip_spg=True):
 
 
 def stall_report(run):
-    """Tallies the [PB-stall] lines the server printed: unstick-ladder events by named cause, and recycles."""
+    """Tallies the [TW-stall] lines the server printed: unstick-ladder events by named cause, and recycles."""
     con = run / "console.log"
     if not con.exists():
         return
     ev, rec = {}, {}
     for l in con.read_text(errors="replace").splitlines():
-        m = re.search(r"\[PB-stall\] RECYCLE unit \d+ .*? why=(\w+)", l)
+        m = re.search(r"\[TW-stall\] RECYCLE unit \d+ .*? why=(\w+)", l)
         if m:
             rec[m.group(1)] = rec.get(m.group(1), 0) + 1
             continue
-        m = re.search(r"\[PB-stall\] unit \d+ .*? rung (\d+) why=(\w+)", l)
+        m = re.search(r"\[TW-stall\] unit \d+ .*? rung (\d+) why=(\w+)", l)
         if m:
             ev[m.group(2)] = ev.get(m.group(2), 0) + 1
     print("unstick events by cause:", ev or "none", "| stall recycles by cause:", rec or "none")
@@ -91,23 +91,23 @@ def stall_report(run):
 if rows:
     def series(k):
         return [x.get(k) or 0 for x in rows]
-    pb = series("pb_avg"); p99 = series("pb_p99"); tick = series("tick_avg"); tmax = series("tick_max")
-    print(f"PB avg ms: mean {sum(pb)/len(pb):.3f} max {max(pb):.3f} | PB p99 max {max(p99):.3f} | PB peak {max(series('pb_peak')):.2f}")
+    pb = series("tw_avg"); p99 = series("tw_p99"); tick = series("tick_avg"); tmax = series("tick_max")
+    print(f"TW avg ms: mean {sum(pb)/len(pb):.3f} max {max(pb):.3f} | TW p99 max {max(p99):.3f} | TW peak {max(series('tw_peak')):.2f}")
     print(f"server tick interval: mean {sum(tick)/len(tick):.2f} ms, worst {max(tmax):.1f} ms (15.15 = on time)")
     last = rows[-1]
     seen = {(e["At"], e["Ms"]) for e in r.get("sched_slow") or []}
     for e in [x for x in r.get("sched_slow_first") or [] if (x["At"], x["Ms"]) not in seen] + (r.get("sched_slow") or []):
-        print(f"  slow PB tick at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms = task {e.get('Task')} {e.get('TaskMs',0):.0f} ms, units {e.get('UnitsMs',0):.0f} ms, job {e.get('Job')} {e.get('JobMs',0):.0f} ms, GC freed {e.get('GcFreedKb', '?')} KB, spans { {k: round(v) for k, v in (e.get('Spans') or {}).items()} }")
+        print(f"  slow TW tick at t={e['At'] - (r.get('start') or 0):.1f}: {e['Ms']:.0f} ms = task {e.get('Task')} {e.get('TaskMs',0):.0f} ms, units {e.get('UnitsMs',0):.0f} ms, job {e.get('Job')} {e.get('JobMs',0):.0f} ms, GC freed {e.get('GcFreedKb', '?')} KB, spans { {k: round(v) for k, v in (e.get('Spans') or {}).items()} }")
     for b in r.get("paste_bench") or []:
-        print(f"  paste {b['name']:<22} {b['type']:<9} read {b.get('read_ms', 0):5.1f} | decompress {b.get('decompress_ms', 0):6.1f} | AD2 decode {b['decode_ms']:6.1f} | PB codec {b.get('codec_ms', 0):6.1f} | pre-decoded load {b.get('pre_ms', 0):6.1f} ms (ok {b.get('pre_ok')}, {b.get('pre_bytes', 0)} B) | paste {b['paste_ms']:7.1f} ms | ents {b['ents']:>3} {b.get('err') or ''}")
-    for b in r.get("paste_bench") or []:  # task P1: AdvDupe2 one-tick paste vs PB's incremental paster
-        if "pb_max_ms" in b:
-            print(f"  P1 {b['name']:<22} AD2 one tick {b['paste_ms']:6.1f} ms ({b['ents']:>3} ents) | PB worst tick {b['pb_max_ms'] or 0:5.1f}, final {b['pb_final_ms'] or 0:5.1f}, wall {b['pb_wall_ms'] or 0:6.1f} ms over {b['pb_ticks']} ticks ({b['pb_ents']:>3} ents) {b.get('pb_err') or ''}")
-            sp = b.get("pb_split") or {}
-            if sp or b.get("pb_worst_ent"):
-                print(f"     final tick: chips {sp.get('Chips', 0):.1f} + PostEntityPaste {sp.get('Post', 0):.1f} + FinishPasting {sp.get('Finish', 0):.1f} ms | slowest part {b.get('pb_worst_ent')} {b.get('pb_worst_ent_ms') or 0:.1f} ms | PostEntityPaste by class: { {k: round(v, 1) for k, v in sorted((sp.get('PostBy') or {}).items(), key=lambda kv: -kv[1])[:4]} } | FinishPasting by listener: { {k: round(v, 1) for k, v in sorted((sp.get('FinishBy') or {}).items(), key=lambda kv: -kv[1])[:4]} }")
+        print(f"  paste {b['name']:<22} {b['type']:<9} read {b.get('read_ms', 0):5.1f} | decompress {b.get('decompress_ms', 0):6.1f} | AD2 decode {b['decode_ms']:6.1f} | TW codec {b.get('codec_ms', 0):6.1f} | pre-decoded load {b.get('pre_ms', 0):6.1f} ms (ok {b.get('pre_ok')}, {b.get('pre_bytes', 0)} B) | paste {b['paste_ms']:7.1f} ms | ents {b['ents']:>3} {b.get('err') or ''}")
+    for b in r.get("paste_bench") or []:  # task P1: AdvDupe2 one-tick paste vs TW's incremental paster
+        if "tw_max_ms" in b:
+            print(f"  P1 {b['name']:<22} AD2 one tick {b['paste_ms']:6.1f} ms ({b['ents']:>3} ents) | TW worst tick {b['tw_max_ms'] or 0:5.1f}, final {b['tw_final_ms'] or 0:5.1f}, wall {b['tw_wall_ms'] or 0:6.1f} ms over {b['tw_ticks']} ticks ({b['tw_ents']:>3} ents) {b.get('tw_err') or ''}")
+            sp = b.get("tw_split") or {}
+            if sp or b.get("tw_worst_ent"):
+                print(f"     final tick: chips {sp.get('Chips', 0):.1f} + PostEntityPaste {sp.get('Post', 0):.1f} + FinishPasting {sp.get('Finish', 0):.1f} ms | slowest part {b.get('tw_worst_ent')} {b.get('tw_worst_ent_ms') or 0:.1f} ms | PostEntityPaste by class: { {k: round(v, 1) for k, v in sorted((sp.get('PostBy') or {}).items(), key=lambda kv: -kv[1])[:4]} } | FinishPasting by listener: { {k: round(v, 1) for k, v in sorted((sp.get('FinishBy') or {}).items(), key=lambda kv: -kv[1])[:4]} }")
             if b.get("got") != b.get("got_pb"):
-                print(f"     class counts differ: AD2 {b.get('got')} PB {b.get('got_pb')}")
+                print(f"     class counts differ: AD2 {b.get('got')} TW {b.get('got_pb')}")
     for b in r.get("npc_bench") or []:
         print(f"  npc {b['kind']:<8} weapon {b['weapon'] or '(none)':<14} spawn ms (1st..4th): {b['ms']}")
     pb = r.get("paste_bench") or []
@@ -132,9 +132,9 @@ if rows:
         print("entity table growth (entries, t=20s -> end): " + ", ".join(
             f"{k} {a}->{b} (n {cf.get('N.' + k[2:], '-')}->{cl.get('N.' + k[2:], '-')})" for _, k, a, b in eg))
     if cf and pbg and pbg[0][0] > 0:
-        print("PB table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in pbg))
+        print("TW table growth (entries, t=20s -> end): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in pbg))
     og = [g for g in grown if g[1].startswith("G.")][:6]
-    if og:  # task P5: other addons' globals, to name a non-PB owner
+    if og:  # task P5: other addons' globals, to name a non-TW owner
         print(f"global table growth (census {cf.get('_census_ms')}/{cl.get('_census_ms')} ms): " + ", ".join(f"{k} {a}->{b}" for _, k, a, b in og))
     kb = [x["lua_kb"] for x in rows if x.get("lua_kb")]
     if kb:  # Lua heap: a steady climb over a long run is a leak; a sawtooth is normal GC
@@ -143,7 +143,7 @@ if rows:
         if n:  # task P5: the floor (per-fifth minimum) rising is retained memory, not GC sawtooth
             print("lua heap floor per fifth (MB):", [round(min(kb[i * n:(i + 1) * n]) / 1024, 1) for i in range(5)])
     if last.get("gc_idle_ms") is not None:  # scheduler idle GC: total ms spent and cycles it finished
-        print(f"idle GC: {last['gc_idle_ms']} ms over the run, {last['gc_idle_cycles']} cycles finished by PB steps, "
+        print(f"idle GC: {last['gc_idle_ms']} ms over the run, {last['gc_idle_cycles']} cycles finished by TW steps, "
               f"{last.get('gc_long', '?')} single steps over 5 ms (worst {last.get('gc_long_max', '?')} ms)")
     if r.get("gc_long_last"):  # the last long idle-GC steps: ms and heap freed in that step (0: mark or atomic phase)
         print("long idle-GC steps (ms, freed KB):", [(e["Ms"], e["FreedKb"]) for e in r["gc_long_last"]])
@@ -167,7 +167,7 @@ if rows:
         if bad:
             print("part warm-up not built:", bad)
     w = (last.get("paste") or {}).get("Worst")
-    if w:  # task P1: breakdown of the worst play-time PB paste
+    if w:  # task P1: breakdown of the worst play-time TW paste
         print("worst play paste:", w)
     print("paste:", last.get("paste"), "| queue:", last.get("queue"), "| ents:", last.get("ents"), "| npcs:", last.get("npcs"))
     print("bases:", last["bases"])
@@ -213,13 +213,13 @@ GATES = ["no_pb_errors", "all_spawned", "moved", "fired", "hit", "killed", "capt
 
 def verdict(r):
     c, rows = r["counters"], r["rows"]
-    pb_errs = [e for e in r["errors"] if re.search(r"pb_npc_bases|lua/pb/|\bpb_|\[pb\] ", e.lower())]
+    tw_errs = [e for e in r["errors"] if re.search(r"pb_npc_bases|lua/tw/|\bpb_|\[pb\] ", e.lower())]
     con = run / "console.log"  # the probe's list misses errors raised outside its hook; scan the server log too
     if con.exists():
-        pb_errs += [l.strip() for l in con.read_text(errors="replace").splitlines()
+        tw_errs += [l.strip() for l in con.read_text(errors="replace").splitlines()
                     if re.search(r"\[pb_npc_bases\]|addons/pb_npc_bases/lua", l, re.I) and re.search(r"attempt to|error", l, re.I)]
     want = r["job"].get("units", 0)
-    # The global cap (pb_max_units, shared fairly) can hold a base below its own MaxUnits: expect its fair share then.
+    # The global cap (tw_max_units, shared fairly) can hold a base below its own MaxUnits: expect its fair share then.
     if r.get("cap") is not None and rows and rows[-1]["bases"]:
         want = min(want, r["cap"] // len(rows[-1]["bases"]))
     most = {}
@@ -242,15 +242,15 @@ def verdict(r):
     # Redefined travel gate (task mobility-2): deliberate holds are excluded; a unit under way for 40 s or more must cover
     # 1500 u while under way or reach its objective; so must every stall-recycled unit. The old metric stays as moved_old.
     # Units the server recycled for stalling are always judged, however short their life.
-    stalled = {int(m) for m in re.findall(r"\[PB-stall\] RECYCLE unit (\d+)", con.read_text(errors="replace"))} if con.exists() else set()
+    stalled = {int(m) for m in re.findall(r"\[TW-stall\] RECYCLE unit (\d+)", con.read_text(errors="replace"))} if con.exists() else set()
     uw = {i: o for i, o in under_way(rows).items() if o[0] >= 40 or i in stalled}
     went = sum(1 for o in uw.values() if o[1] > 1500 or o[2])
-    benched = len(re.findall(r"\[PB-stall\] BENCH", con.read_text(errors="replace"))) if con.exists() else 0
+    benched = len(re.findall(r"\[TW-stall\] BENCH", con.read_text(errors="replace"))) if con.exists() else 0
     faults = [(i, round(dur), w[0][0], n) for i, dur, w, n, _ in stationary(rows, 30) if w[0][0] not in DELIBERATE]
-    recycled_stall = len(re.findall(r"\[PB-stall\] RECYCLE", con.read_text(errors="replace"))) if con.exists() else 0
-    now = {p.name for p in DS_ADDONS.iterdir() if re.search(r"ACF|ACE|Armored|pb_npc", p.name)}
+    recycled_stall = len(re.findall(r"\[TW-stall\] RECYCLE", con.read_text(errors="replace"))) if con.exists() else 0
+    now = {p.name for p in DS_ADDONS.iterdir() if re.search(r"ACF|ACE|Armored|tw_npc", p.name)}
     v = {
-        "no_pb_errors": not pb_errs,
+        "no_pb_errors": not tw_errs,
         "all_spawned": bool(last_bases) and all(not b.get("err") and most.get(b["n"], 0) >= want for b in last_bases),
         "moved": not uw or went / len(uw) >= 0.8,
         "moved_old": bool(far) and traveled / len(far) >= 0.8,
@@ -263,7 +263,7 @@ def verdict(r):
         "completed": not str(r["reason"]).startswith("early"),
         "restored": now == ORIGINAL_LINKS and not (pathlib.Path(__file__).resolve().parent / "runs" / ".staging.json").exists(),
     }
-    v["numbers"] = {"pb_errors": pb_errs[:5], "units_wanted_per_base": want, "max_units_per_base": most,
+    v["numbers"] = {"tw_errors": tw_errs[:5], "units_wanted_per_base": want, "max_units_per_base": most,
                     "base_errors": [b.get("err") for b in last_bases if b.get("err")], "outside_errors": r.get("outside", {}), "units_tracked": len(far),
                     "units_over_1500u": traveled, "under_way_units": len(uw), "under_way_went": went,
                     "under_way_stuck": sorted((i, o[0], round(o[1])) for i, o in uw.items() if not (o[1] > 1500 or o[2])), "selftest_benched": benched, "unexplained_stalls": faults, "stall_recycles": recycled_stall, "counters": c, "ds_addons_now": sorted(now), "reason": r["reason"]}

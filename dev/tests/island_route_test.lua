@@ -3,7 +3,7 @@
 -- off, so Solve took the island node nearest the goal, which was the start node itself. Nav.Ends joins the goal's piece
 -- at its node nearest the vehicle when the start's island does not reach the goal and that node is near.
 return function(check, root)
-	local nav = PB.Nav
+	local nav = TW.Nav
 	check(type(nav.Ends) == "function", "island route: Nav.Ends exists")
 	if type(nav.Ends) ~= "function" then return end
 	local keep = { nav.Ready, nav.Pos, nav.Comp, nav.Hash, nav.Count }
@@ -23,8 +23,8 @@ return function(check, root)
 	check(s == 3 and g ~= nil and nav.Comp[g] == 2, "island route: a far piece is not joined across the map")
 	nav.Ready, nav.Pos, nav.Comp, nav.Hash, nav.Count = keep[1], keep[2], keep[3], keep[4], keep[5]
 	-- A lane route of one cell (start and goal share it) smoothed to no waypoint at all: the goal went to out[0].
-	local vn = PB.VNav
-	check(vn and type(vn.Smooth) == "function", "island route: PB.VNav.Smooth is loaded")
+	local vn = TW.VNav
+	check(vn and type(vn.Smooth) == "function", "island route: TW.VNav.Smooth is loaded")
 	if vn and vn.Smooth then
 		local to = Vector(5, 5, 5)
 		local out = vn.Smooth({ 1 }, 1, to)

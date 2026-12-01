@@ -2,12 +2,12 @@
 -- large map a walking squad never catches a driving vehicle. It does not take that vehicle back while it is still out
 -- of the leash, but any vehicle in reach (or that one, come back) at once: no rest clock.
 return function(check, root)
-	local inf = PB.Infantry
+	local inf = TW.Infantry
 	check(inf.ESCORT_LEASH, "escort leash: Inf.ESCORT_LEASH exists")
 	if not inf.ESCORT_LEASH then return end
-	local savedHunt, savedSpare, savedCV = inf.Hunt, inf.AssignSpare, PB.CV
+	local savedHunt, savedSpare, savedCV = inf.Hunt, inf.AssignSpare, TW.CV
 	local function Num(v) return { GetInt = function() return v end, GetFloat = function() return v end, GetBool = function() return v ~= 0 end } end
-	PB.CV = setmetatable({ ATRange = Num(3000) }, { __index = savedCV })
+	TW.CV = setmetatable({ ATRange = Num(3000) }, { __index = savedCV })
 	inf.Hunt = function() return false end
 	local spare = 0
 	inf.AssignSpare = function() spare = spare + 1 end
@@ -44,5 +44,5 @@ return function(check, root)
 	inf.AssignEscorts(base, { c }, { tank, apc }, nil, 201)
 	check(c.Escort == tank, "carriers: but not one far beyond the tank")
 	inf.Attach(c, nil)
-	inf.Hunt, inf.AssignSpare, PB.CV = savedHunt, savedSpare, savedCV
+	inf.Hunt, inf.AssignSpare, TW.CV = savedHunt, savedSpare, savedCV
 end

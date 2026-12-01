@@ -3,7 +3,7 @@
 -- for UPGRADE_CALM s: live, war units are rarely asleep) no player is near when the best it can afford
 -- costs UPGRADE_GAIN times more; the freed slot buys the better one, so surplus supply is not wasted.
 return function(check, root)
-	local q = PB.Quota
+	local q = TW.Quota
 	check(type(q.Victim) == "function" and q.UPGRADE_RICH and q.UPGRADE_GAIN and q.UpgradeVictim == nil, "upgrade: one victim rule, Quota.Victim")
 	if type(q.Victim) ~= "function" then return end
 	local now = 1000
@@ -20,7 +20,7 @@ return function(check, root)
 	check(q.Victim(mine, now, price, near, 9e6, 600 / q.UPGRADE_GAIN) == nil, "upgrade: never one a player is near")
 	mine[3].Inserted = true
 	check(q.Victim(mine, now, price, far, 9e6, 600 / q.UPGRADE_GAIN) == mine[2], "upgrade: never a player-inserted vehicle")
-	local f = io.open(root .. "lua/pb/sv_commander.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_commander.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("Reassign(base, s, mine, now, r)", 1, true) ~= nil and not s:find("UPGRADE_EVERY", 1, true), "upgrade: one slot rule with yield and trade, on no timer")
 	check(s:find("if over then why = \"yield\"", 1, true) ~= nil,
 		"upgrade: a base over its share hands the slot back instead of upgrading it (live: one over its share upgraded and the rival took the slot)")

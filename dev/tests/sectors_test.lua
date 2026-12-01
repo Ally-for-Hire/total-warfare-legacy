@@ -1,10 +1,10 @@
 -- Territory (sv_sectors.lua): cells over the nav graph, taken by presence with no enemy there, held while nobody
 -- contests them.
 return function(check, root)
-	local saved = { AB = PB.ActiveBases, Inf = PB.Infantry, All = PB.Units.All, PlayerBase = PB.PlayerBase, Net = net }
+	local saved = { AB = TW.ActiveBases, Inf = TW.Infantry, All = TW.Units.All, PlayerBase = TW.PlayerBase, Net = net }
 	net = nil
-	dofile(root .. "lua/pb/sv_sectors.lua")
-	local sectors = PB.Sectors
+	dofile(root .. "lua/tw/sv_sectors.lua")
+	local sectors = TW.Sectors
 	local positions = {}
 	for x = -15000, 15000, 500 do for y = -15000, 15000, 500 do positions[#positions + 1] = Vector(x, y, 0) end end
 	sectors.Build(positions)
@@ -17,11 +17,11 @@ return function(check, root)
 			SetNW2Int = function() end, EntIndex = function() return idx end }
 	end
 	local a, b = MkBase(1, Vector(-12500, -12500, 0)), MkBase(2, Vector(12500, 12500, 0))
-	PB.ActiveBases = function() return { a, b } end
+	TW.ActiveBases = function() return { a, b } end
 	local squads, units = {}, {}
-	PB.Infantry = { Squads = squads }
-	PB.Units.All = function() return units end
-	PB.PlayerBase = nil
+	TW.Infantry = { Squads = squads }
+	TW.Units.All = function() return units end
+	TW.PlayerBase = nil
 	local function Squad(side, x, y)
 		local members = {}
 		for k = 1, 4 do members[k] = { GetPos = function() return Vector(x, y, 0) end } end
@@ -86,7 +86,7 @@ return function(check, root)
 		and sectors.FeatureKind("prop_door_rotating") == "building" and sectors.FeatureKind("prop_physics") == nil,
 		"sectors: objectives and doors are found by class")
 	local x = MkBase(3, Vector(0, 0, 0))
-	PB.ActiveBases = function() return { x } end
+	TW.ActiveBases = function() return { x } end
 	sectors.Owner[sectors.At(200, 200)] = x
 	sectors.Publish()
 	check(math.abs(sectors.Share(x) - 3 / 28) < 1e-9, "sectors: a side's share is the worth it holds over the map's")
@@ -106,7 +106,7 @@ return function(check, root)
 	sectors.Build(surface)
 	local cell = sectors.At(500, 500)
 	local side = MkBase(5, Vector(-12500, -12500, 0))
-	PB.ActiveBases = function() return { side } end
+	TW.ActiveBases = function() return { side } end
 	check(cell and sectors.Spot[cell].z == 0 and sectors.ZLo[cell] == 0 and sectors.ZHi[cell] == 0, "layers: a cell's ground and spot are the layer's")
 	local function SquadAt(side, x, y, z)
 		local members = {}
@@ -123,21 +123,21 @@ return function(check, root)
 
 	-- The piece: the one a base stands on, else the one with the most open sky, else the largest (gm_genesis: the biggest piece
 	-- is under the map).
-	local savedNav = PB.Nav
+	local savedNav = TW.Nav
 	local pos, comp = {}, {}
 	for n = 1, 300 do pos[n], comp[n] = Vector(n * 10, 0, -15000), 1 end    -- the largest piece, under the map, no sky
 	for n = 301, 340 do pos[n], comp[n] = Vector(n * 10, 0, 14000), 2 end   -- a smaller piece with open sky
-	PB.Nav = { Ready = true, Count = 340, Pos = pos, Comp = comp, Outdoors = function(p) return p.z > 0 end,
+	TW.Nav = { Ready = true, Count = 340, Pos = pos, Comp = comp, Outdoors = function(p) return p.z > 0 end,
 		Nearest = function(p) return p.z > 0 and 320 or 10 end }
-	PB.ActiveBases = function() return {} end
-	local piece, why = sectors.PickPiece(PB.Nav)
+	TW.ActiveBases = function() return {} end
+	local piece, why = sectors.PickPiece(TW.Nav)
 	check(piece == 2 and why == "sky", "layers: with no base the piece with open sky wins over the largest (" .. tostring(why) .. ")")
-	PB.Nav.Outdoors = function() return false end
-	piece, why = sectors.PickPiece(PB.Nav)
+	TW.Nav.Outdoors = function() return false end
+	piece, why = sectors.PickPiece(TW.Nav)
 	check(piece == 1 and why == "largest", "layers: an indoor map takes its largest piece")
 	local standing = MkBase(7, Vector(0, 0, 14000))
-	PB.ActiveBases = function() return { standing } end
-	piece, why = sectors.PickPiece(PB.Nav)
+	TW.ActiveBases = function() return { standing } end
+	piece, why = sectors.PickPiece(TW.Nav)
 	check(piece == 2 and why == "base", "layers: the piece a base stands on wins")
 	local rebuilt = 0
 	local laid = sectors.Rebuild
@@ -146,7 +146,7 @@ return function(check, root)
 	sectors.Step(2)
 	sectors.Step(2)
 	check(rebuilt == 1, "layers: a base standing off the cells lays them again once (" .. rebuilt .. ")")
-	sectors.Rebuild, PB.Nav = laid, savedNav
+	sectors.Rebuild, TW.Nav = laid, savedNav
 
-	PB.ActiveBases, PB.Infantry, PB.Units.All, PB.PlayerBase, net = saved.AB, saved.Inf, saved.All, saved.PlayerBase, saved.Net
+	TW.ActiveBases, TW.Infantry, TW.Units.All, TW.PlayerBase, net = saved.AB, saved.Inf, saved.All, saved.PlayerBase, saved.Net
 end

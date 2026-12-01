@@ -1,9 +1,9 @@
--- One way PB holds a vehicle still or moves it by hand (review P1-2, owner STATE 153): sleep, the unseen ghost and
+-- One way TW holds a vehicle still or moves it by hand (review P1-2, owner STATE 153): sleep, the unseen ghost and
 -- rescue, and fake drive freeze the free parts together and hand them back together. Only parts that were moving are
 -- handed back: fake drive used to unfreeze every part, waking ones the builder had frozen on purpose.
 return function(check, root)
-	dofile(root .. "lua/pb/sv_carry.lua")
-	local carry = PB.Carry
+	dofile(root .. "lua/tw/sv_carry.lua")
+	local carry = TW.Carry
 	local function Part(moving, parent)
 		local phys = { On = moving }
 		phys.IsValid = function() return true end
@@ -31,7 +31,7 @@ return function(check, root)
 	check(pinned.Phys.On and pinned.Phys.Woke, "carry: free wakes every free part (a pasted vehicle starts frozen)")
 	carry.End(nil) carry.Begin({})
 	check(true, "carry: an empty set is a no-op")
-	for _, f in ipairs({ "lua/pb/sv_unit.lua", "lua/pb/sv_unit_spawn.lua", "lua/pb/sv_unit_rescue.lua", "lua/pb/sv_unit_stall.lua" }) do
+	for _, f in ipairs({ "lua/tw/sv_unit.lua", "lua/tw/sv_unit_spawn.lua", "lua/tw/sv_unit_rescue.lua", "lua/tw/sv_unit_stall.lua" }) do
 		local src = io.open(root .. f):read("*a")
 		local _, n = src:gsub("EnableMotion%(", "")
 		check(n == 0, "carry: no hand-written freeze loops left in " .. f .. " (" .. n .. ")")

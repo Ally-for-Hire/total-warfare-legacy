@@ -1,9 +1,9 @@
 """Live TPS / FPS reads in 10 s windows, from the owner's running client (read-only: changes no settings).
 
-Every 10 s: one server row from PB's live report (pb_live 1 writes data/pb_live/report.json every 10 s) and one client
-frame sample (pb_live_cl_fps, 5 s of frame times). Prints a table and writes data/pb_live/tps_fps.csv.
+Every 10 s: one server row from TW's live report (tw_live 1 writes data/tw_live/report.json every 10 s) and one client
+frame sample (tw_live_cl_fps, 5 s of frame times). Prints a table and writes data/tw_live/tps_fps.csv.
 
-Usage: python dev/tools/tps_fps_live.py [--minutes 5] [--out data/pb_live/tps_fps.csv]
+Usage: python dev/tools/tps_fps_live.py [--minutes 5] [--out data/tw_live/tps_fps.csv]
 Server tick rate here is ticks counted in the window / window length; on a listen server the ticks run inside the host's
 frames, so client FPS below the tick rate batches ticks (see sv_governor.lua).
 """
@@ -17,7 +17,7 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GM = os.path.abspath(os.path.join(ROOT, "..", ".."))
-LIVE = os.path.join(GM, "data", "pb_live")
+LIVE = os.path.join(GM, "data", "tw_live")
 REPORT = os.path.join(LIVE, "report.json")
 
 
@@ -38,7 +38,7 @@ def main():
     ap.add_argument("--minutes", type=float, default=5)
     ap.add_argument("--out", default=os.path.join(LIVE, "tps_fps.csv"))
     a = ap.parse_args()
-    cols = ["t", "tps", "tick_avg_ms", "tick_max_ms", "over50", "over100", "pb_avg_ms", "pb_peak_ms", "units", "gov",
+    cols = ["t", "tps", "tick_avg_ms", "tick_max_ms", "over50", "over100", "tw_avg_ms", "tw_peak_ms", "units", "gov",
             "focused", "fps", "fps_low1", "frame_worst_ms"]
     print(" ".join(f"{c:>13}" for c in cols), flush=True)
     seen, n, end = 0, 0, time.time() + a.minutes * 60
@@ -48,14 +48,14 @@ def main():
         while time.time() < end:
             n += 1
             tag = f"tf{int(time.time())}"
-            send(f"pb_live_cl_fps {tag}")
+            send(f"tw_live_cl_fps {tag}")
             time.sleep(10)
             d = load(REPORT)
             if not d or os.stat(REPORT).st_mtime <= seen:
                 continue
             seen = os.stat(REPORT).st_mtime
             fp = load(os.path.join(LIVE, f"fps_{tag}.json")) or {}
-            tk, pb = d.get("Tick", {}), d.get("PB", {})
+            tk, pb = d.get("Tick", {}), d.get("TW", {})
             win = d.get("Window") or 10
             row = [d.get("Time"), round(tk.get("N", 0) / win, 1), round(tk.get("AvgMs", 0), 2), round(tk.get("MaxMs", 0), 1),
                    tk.get("Over50"), tk.get("Over100"), round(pb.get("AvgMs", 0), 3), round(pb.get("PeakMs", 0), 2),

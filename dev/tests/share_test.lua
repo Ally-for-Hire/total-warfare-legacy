@@ -2,27 +2,27 @@
 -- min(its own cap, ceil(cap / active bases)), never a rival's unused slots, and one over that hands back a calm,
 -- unwatched vehicle.
 return function(check, root)
-	local saved = { AB = PB.ActiveBases, Cmd = PB.Commander, V = PB.Vehicles, Gov = PB.Gov, All = PB.Units.All, NH = PB.Units.NearestHuman2,
+	local saved = { AB = TW.ActiveBases, Cmd = TW.Commander, V = TW.Vehicles, Gov = TW.Gov, All = TW.Units.All, NH = TW.Units.NearestHuman2,
 		Every = timer.Create }
 	local function MkBase(name, count, max)
-		return { N = count, PBState = {}, GetBaseActive = function() return true end, GetUnitCount = function(b) return b.N end,
+		return { N = count, TWState = {}, GetBaseActive = function() return true end, GetUnitCount = function(b) return b.N end,
 			GetMaxUnits = function() return max or 8 end, GetFactionName = function() return name end }
 	end
 	local a, b = MkBase("Crimson", 0), MkBase("Azure", 0)
 	local bases = { a, b }
-	PB.ActiveBases = function() return bases end
-	PB.Vehicles = PB.Vehicles or { Queue = {} }
-	PB.Vehicles.Queue = PB.Vehicles.Queue or {}
+	TW.ActiveBases = function() return bases end
+	TW.Vehicles = TW.Vehicles or { Queue = {} }
+	TW.Vehicles.Queue = TW.Vehicles.Queue or {}
 	local cap = 6
-	PB.Gov = { MaxUnits = function() return cap end }
-	PB.Commander = nil
+	TW.Gov = { MaxUnits = function() return cap end }
+	TW.Commander = nil
 	timer.Create = function() end
-	dofile(root .. "lua/pb/sv_quota.lua")
-	dofile(root .. "lua/pb/sv_commander.lua")
-	local cmd, q = PB.Commander, PB.Quota
-	PB.Units.All = function() return { 1 } end
+	dofile(root .. "lua/tw/sv_quota.lua")
+	dofile(root .. "lua/tw/sv_commander.lua")
+	local cmd, q = TW.Commander, TW.Quota
+	TW.Units.All = function() return { 1 } end
 	check("share: ceil(cap / bases)", q.Share(4, 2) == 2 and q.Share(5, 2) == 3 and q.Share(1, 3) == 1)
-	-- Live gm_desertdriving_2017, pb_max_units 6: Azure held 1 and Crimson's HUD read 5 (it could borrow Azure's unused
+	-- Live gm_desertdriving_2017, tw_max_units 6: Azure held 1 and Crimson's HUD read 5 (it could borrow Azure's unused
 	-- slots), 8 shown across the two sides.
 	check("share: two sides on a cap of 6 may field 3 each, however few the rival holds", q.CapNow(a) == 3 and q.CapNow(b) == 3)
 	check("share: a base at its share is at cap though the global cap has room", q.AtCap(a, 3) and not q.AtCap(b, 2))
@@ -46,9 +46,9 @@ return function(check, root)
 		for i = 1, 4 do all[i] = { Alive = true, Pos = Vector(i, 0, 0), Recycle = Recycle, Tag = i } end
 	end
 	local function Mine() local o = {} for _, u in ipairs(all) do if u.Alive then o[#o + 1] = u end end return o end
-	PB.Units.All = function() return Mine() end
+	TW.Units.All = function() return Mine() end
 	local near = math.huge
-	PB.Units.NearestHuman2 = function() return near end
+	TW.Units.NearestHuman2 = function() return near end
 	local s = { Stats = {}, Pending = 0 }
 	Fresh()
 	cmd.Reassign(a, s, Mine(), 100)
@@ -82,6 +82,6 @@ return function(check, root)
 	cmd.Reassign(a, s, Mine(), 610)
 	check("yield: never one just hit or threatened", recycled == 4)
 
-	PB.ActiveBases, PB.Commander, PB.Vehicles, PB.Gov, timer.Create = saved.AB, saved.Cmd, saved.V, saved.Gov, saved.Every
-	PB.Units.All, PB.Units.NearestHuman2 = saved.All, saved.NH
+	TW.ActiveBases, TW.Commander, TW.Vehicles, TW.Gov, timer.Create = saved.AB, saved.Cmd, saved.V, saved.Gov, saved.Every
+	TW.Units.All, TW.Units.NearestHuman2 = saved.All, saved.NH
 end

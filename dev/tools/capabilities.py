@@ -92,10 +92,10 @@ def main():
     shared = {h: d for h, d in seen_hash.items() if len(d) > 1}
     print("\n".join(f"- {h}: {len(d)} uses ({', '.join(sorted(set(d))[:4])})" for h, d in shared.items()) or "- none")
     print(f"\n## Chip purposes (guess), all dupes\n\n" + "\n".join(f"- {k}: {n}" for k, n in totals.most_common()))
-    print("\n## What PB can take over\n")
-    print("- Anything on the AIO controller (turrets, guns, drivetrain, guidance) is already driven by PB without chips; those dupes need no chip.")
+    print("\n## What TW can take over\n")
+    print("- Anything on the AIO controller (turrets, guns, drivetrain, guidance) is already driven by TW without chips; those dupes need no chip.")
     print("- Chips guessed as cosmetic or camera/HUD are not needed for fighting; they may be left running only if trusted by hash, else removed.")
-    print("- Chips guessed as aiming, engine control or fire control may be the vehicle's only way to move or shoot when it has no AIO controller; for those PB must read the source and inputs before deciding (open design question R2/R3).")
+    print("- Chips guessed as aiming, engine control or fire control may be the vehicle's only way to move or shoot when it has no AIO controller; for those TW must read the source and inputs before deciding (open design question R2/R3).")
 
 
 if __name__ == "__main__":

@@ -2,18 +2,18 @@
 -- ground, and a vehicle that gets through a cell unhit and unwedged is evidence the cell is safer (Field.Pass), on both
 -- the stuck and its side's loss channel. No timer decides anything here; time only fades confidence.
 return function(check, root)
-	local f = PB.Field
+	local f = TW.Field
 	check(f.Pass and f.LossOf and f.LOSS_K, "loss field: Field.Pass, Field.LossOf and Field.LOSS_K exist")
 	if not (f.Pass and f.LossOf) then return end
 	f.Reset()
-	local base = { PBState = {}, EntIndex = function() return 7 end }
+	local base = { TWState = {}, EntIndex = function() return 7 end }
 	local ch = f.LossOf(base)
 	check(ch == "loss:7" and f.LossOf(base) == ch, "loss field: one channel per side")
 	f.Deposit(ch, 0, 0, 10, 0, 0)
 	f.Pass(ch, f.Key(0, 0))
 	check(math.abs(f.At(ch, 0, 0, 0) - 10 * (1 - f.PASS)) < 1e-9, "loss field: a safe passage takes weight away")
 
-	local u = setmetatable({ Pos = Vector(0, 0, 0), Base = base, StuckTotal = 0 }, PB.Units.Meta)
+	local u = setmetatable({ Pos = Vector(0, 0, 0), Base = base, StuckTotal = 0 }, TW.Units.Meta)
 	f.Deposit("stuck", 0, 0, 10, 0, 0)
 	local before = f.At(ch, 0, 0, 0)
 	u:SlowField(1)
@@ -29,17 +29,17 @@ return function(check, root)
 	check(f.At(ch, 600, 0, 2) == before, "loss field: a cell left after a hit is no safe passage")
 
 	f.Reset()
-	PB.Intel.UnitDied({ Id = 99, Role = "MBT", Price = 400, Base = base, Pos = Vector(3000, 3000, 0) }, nil)
+	TW.Intel.UnitDied({ Id = 99, Role = "MBT", Price = 400, Base = base, Pos = Vector(3000, 3000, 0) }, nil)
 	check(f.At(ch, 3000, 3000, CurTime()) > 0, "loss field: a vehicle's death weighs its side's ground where it fell")
-	local intel = io.open(root .. "lua/pb/sv_intel.lua"):read("*a")
+	local intel = io.open(root .. "lua/tw/sv_intel.lua"):read("*a")
 	check(intel:find("Lost(sq.Base, npc:GetPos(), cost)", 1, true) ~= nil, "loss field: a soldier's death does too")
-	local nav = io.open(root .. "lua/pb/sv_nav.lua"):read("*a")
-	local vnav = io.open(root .. "lua/pb/sv_vnav.lua"):read("*a")
+	local nav = io.open(root .. "lua/tw/sv_nav.lua"):read("*a")
+	local vnav = io.open(root .. "lua/tw/sv_vnav.lua"):read("*a")
 	check(nav:find("LOSS_K", 1, true) and vnav:find("LOSS_K", 1, true), "loss field: both route planners pay for their side's losses")
 
 	-- Squads are movers too: a squad that crosses a cell losing nobody is safe-passage evidence for its side.
 	f.Reset()
-	check(f.Walk ~= nil, "loss field: PB.Field.Walk is the one mover rule")
+	check(f.Walk ~= nil, "loss field: TW.Field.Walk is the one mover rule")
 	if f.Walk then
 		f.Deposit(ch, 600, 0, 4, 300, 1)
 		local w0 = f.At(ch, 600, 0, 1)
@@ -53,8 +53,8 @@ return function(check, root)
 		f.Walk(sq, 1200, 0, 5, false, ch)
 		check(f.At(ch, 600, 0, 1) == w1, "loss field: leaving it after a loss there does not")
 	end
-	local brain = io.open(root .. "lua/pb/sv_infantry_brain.lua"):read("*a")
-	check(brain:find("PB.Field.Walk(squad", 1, true) ~= nil and intel:find("sq.LastLoss = ", 1, true) ~= nil,
+	local brain = io.open(root .. "lua/tw/sv_infantry_brain.lua"):read("*a")
+	check(brain:find("TW.Field.Walk(squad", 1, true) ~= nil and intel:find("sq.LastLoss = ", 1, true) ~= nil,
 		"loss field: squads walk the field and a soldier's death marks his squad's loss")
 	f.Reset()
 end

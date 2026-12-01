@@ -2,7 +2,7 @@
 -- escape put its last dry spot before the old route head 2000 u off, and that leg crossed the water again (nothing ever
 -- checked it; the route had been planned from the wet spot). DryFirst now plans on from the dry spot when that leg is wet.
 return function(check, root)
-	local units = PB.Units
+	local units = TW.Units
 	local m = units and units.Meta
 	if not (m and m.DryFirst) then check(false, "dry leg: Unit:DryFirst exists") return end
 	local legWet = units.LegWet
@@ -18,7 +18,7 @@ return function(check, root)
 	u = U()
 	check(u:DryFirst() == true and asked == nil, "dry leg: a dry leg on keeps the route")
 	units.LegWet = legWet
-	local f = io.open(root .. "lua/pb/sv_unit_route.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_unit_route.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("function Unit:Repath(from)", 1, true) ~= nil, "dry leg: Repath takes a start")
 	check(s:find("Units.Wet(p.x, p.y, p.z)", 1, true) ~= nil, "dry leg: a straight drive's water is sampled at the ground")
 end

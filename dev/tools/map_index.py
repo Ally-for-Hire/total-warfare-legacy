@@ -16,8 +16,8 @@ import pathlib
 import struct
 import sys
 
-WORKSHOP = pathlib.Path(os.environ.get("PB_WORKSHOP", "C:/Program Files (x86)/Steam/steamapps/workshop/content/4000"))
-MAPCACHE = pathlib.Path(os.environ.get("PB_MAPCACHE", r"C:/Users/owner/Dev/gmodds/mapcache"))
+WORKSHOP = pathlib.Path(os.environ.get("TW_WORKSHOP", "C:/Program Files (x86)/Steam/steamapps/workshop/content/4000"))
+MAPCACHE = pathlib.Path(os.environ.get("TW_MAPCACHE", r"C:/Users/owner/Dev/gmodds/mapcache"))
 HEAD_BYTES = 8 * 1024 * 1024  # compressed bytes read from a .bin: the file list sits at the start
 
 

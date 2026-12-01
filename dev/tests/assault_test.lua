@@ -1,9 +1,9 @@
 -- Assaults (sv_assault.lua; territory slice 4, replacing the hot zone): a general launches its main body at a region
 -- once it beats the enemy there and has the supply to rebuy what it expects to lose; the launch is announced, the region
--- is worth PB.Assault.VALUE to every general while it lasts, and it ends when the main body turns away.
+-- is worth TW.Assault.VALUE to every general while it lasts, and it ends when the main body turns away.
 return function(check, root)
-	if not PB.Assault then dofile(root .. "lua/pb/sv_assault.lua") end
-	local gen, assault = PB.General, PB.Assault
+	if not TW.Assault then dofile(root .. "lua/tw/sv_assault.lua") end
+	local gen, assault = TW.General, TW.Assault
 	check(gen and assault and assault.Note and assault.Value, "assault: the general and sv_assault.lua are loaded")
 	if not (gen and assault and assault.Note) then return end
 	local function Pt(x, y) return { x = x, y = y, z = 0 } end
@@ -25,12 +25,12 @@ return function(check, root)
 	result = g:Think(World(24, 5000))
 	check(g.Stats.Assaults == 1 and result.Assault and result.Assault.Ent == region, "assault: with the supply it launches, and names the region")
 
-	local saved = { Notify = PB.Notify, Drop = PB.CV.SupplyDrop }
-	PB.CV.SupplyDrop = { GetInt = function() return 0 end } -- crates: drop_test
+	local saved = { Notify = TW.Notify, Drop = TW.CV.SupplyDrop }
+	TW.CV.SupplyDrop = { GetInt = function() return 0 end } -- crates: drop_test
 	local said, launched, ended = {}, {}, {}
-	PB.Notify = function(text) said[#said + 1] = text end
-	hook.Add("PB_AssaultLaunched", "assault_test", function(b, r) launched[#launched + 1] = { b, r } end)
-	hook.Add("PB_AssaultEnded", "assault_test", function(b, r, taken) ended[#ended + 1] = { b, r, taken } end)
+	TW.Notify = function(text) said[#said + 1] = text end
+	hook.Add("TW_AssaultLaunched", "assault_test", function(b, r) launched[#launched + 1] = { b, r } end)
+	hook.Add("TW_AssaultEnded", "assault_test", function(b, r, taken) ended[#ended + 1] = { b, r, taken } end)
 	local base = { Valid = true, GetFactionName = function() return "Azure" end }
 	local owner
 	region.GetName, region.GetOwnerBase, region.GetPos = function() return "C3" end, function() return owner end, function() return Vector(1, 2, 3) end
@@ -44,10 +44,10 @@ return function(check, root)
 	assault.Note(base, nil, 40)
 	check(#ended == 1 and ended[1][3] == true and said[2] and said[2]:find("takes C3", 1, true), "assault: ends when the main body turns away; a taken region is announced")
 	check(assault.Value(region) == 1, "assault: an ended assault adds no worth")
-	local src = io.open(root .. "lua/pb/sv_war.lua", "rb") local text = src:read("*a") src:close()
-	check(not text:find("PB_HotZone", 1, true) and not text:find("NewHot", 1, true), "assault: the timer-picked hot zone is gone")
+	local src = io.open(root .. "lua/tw/sv_war.lua", "rb") local text = src:read("*a") src:close()
+	check(not text:find("TW_HotZone", 1, true) and not text:find("NewHot", 1, true), "assault: the timer-picked hot zone is gone")
 
-	hook.Remove("PB_AssaultLaunched", "assault_test")
-	hook.Remove("PB_AssaultEnded", "assault_test")
-	PB.Notify, PB.CV.SupplyDrop = saved.Notify, saved.Drop
+	hook.Remove("TW_AssaultLaunched", "assault_test")
+	hook.Remove("TW_AssaultEnded", "assault_test")
+	TW.Notify, TW.CV.SupplyDrop = saved.Notify, saved.Drop
 end

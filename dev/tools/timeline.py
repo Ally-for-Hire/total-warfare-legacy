@@ -2,7 +2,7 @@
 
   python dev/tools/timeline.py <run tag | path>  [--kind death,stall] [--unit 7] [--limit 400] [--no-html]
 
-Reads dev/tools/runs/<tag>/: debug/*.json (PB flight-recorder dumps, see dev/docs/DEBUGGING.md) and result.json
+Reads dev/tools/runs/<tag>/: debug/*.json (TW flight-recorder dumps, see dev/docs/DEBUGGING.md) and result.json
 (probe samples). Prints the merged event timeline and writes <run>/timeline.html: unit tracks, deaths,
 captures, zones and bases on a top-down map, plus a filterable event table. Works with either source alone.
 """
@@ -149,7 +149,7 @@ def write_html(run, data, path):
     rows = "\n".join(f'<tr data-k="{html.escape(str(e.get("k")))}"><td>{html.escape(fmt_event(e, t0))}</td></tr>' for e in data["events"])
     legend = " ".join(f'<span style="color:{c}">&#9632; {html.escape(str(n))}</span>' for n, c in cols.items())
     meta = data["meta"]
-    title = f"PB run {run.name}"
+    title = f"TW run {run.name}"
     page = f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{html.escape(title)}</title><style>
 :root{{--bg:#fff;--fg:#1f2328;--muted:#656d76;--panel:#f6f8fa}}

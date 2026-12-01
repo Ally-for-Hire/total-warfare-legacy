@@ -2,7 +2,7 @@
 -- a base on the lake rim lost 15 of its vehicles to the water within 1000 u of home. NC.YardOk samples two rings: any
 -- water fails, a drop past NC.YARD_DROP on the inner ring fails (a cliff edge), walls are neutral, hills further out pass.
 return function(check, root)
-	local nc = PB.NetCheck
+	local nc = TW.NetCheck
 	check(type(nc.YardOk) == "function", "yard: NC.YardOk exists")
 	if type(nc.YardOk) ~= "function" then return end
 	local function Flat() return 0, false end
@@ -19,7 +19,7 @@ return function(check, root)
 		"yard: a hillside on the outer ring passes")
 	check(nc.YardOk(0, 0, 0, function(x) if x < -300 then return 0, false, true end return 0, false end) == true,
 		"yard: a wall is neutral")
-	local f = io.open(root .. "lua/pb/sv_war_place.lua", "rb") local s = f:read("*a") f:close()
+	local f = io.open(root .. "lua/tw/sv_war_place.lua", "rb") local s = f:read("*a") f:close()
 	check(s:find("NC.YardOk", 1, true) ~= nil, "yard: war placement uses NC.YardOk")
 	-- Ground (STATE 230): emp_blackmountain's grid (normal z > 0.75) had no node at 0.9, so no base was placed at all.
 	check(type(nc.GroundWhy) == "function" and type(nc.GROUND_NZ) == "table", "ground: NC.GroundWhy and NC.GROUND_NZ exist")
