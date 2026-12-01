@@ -14,6 +14,11 @@
   buildings, high ground); the war map shows valuable ground faintly before anyone holds it. A side's share of the
   map's worth pays its income (half the map pays what all three zones did); zones no longer pay. Sealed rooms and
   rooftops off the main ground are no territory.
+- **Guerrilla war:** squads with no other job now work the frontier instead of all massing on one zone. Rifle squads
+  raid the best weakly held sector next to their side's ground, one sector each, and move on once it is taken; they
+  leave strong points (two vehicles or six soldiers around) alone. Anti-tank squads lie in wait on the frontier where
+  enemy ground touches theirs. One rifle squad in three still joins the general's push, and the general's reserve now
+  covers the frontier instead of waiting by the base.
 - The war uses the whole map. At map start a navmesh or AI-node graph that spans under 15% of the map (one that only
   covers a spawn room) is skipped for PB's own grid, which now covers the whole world and looks for open ground from
   the top down, skipping the 3D skybox: "Start battle", zones and soldiers no longer end up in a room under the map

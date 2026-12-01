@@ -300,7 +300,8 @@ function Intel.World(base, mine, roles)
 	if PB.Quota and base.GetUnitCount and base.GetMaxUnits then atCap = PB.Quota.AtCap(base, base:GetUnitCount()) end
 	local vn = PB.VNav
 	return { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
-		AtCap = atCap, Geo = vn and vn.Ready and vn.RoomyFrac and vn.RoomyFrac() or nil }
+		AtCap = atCap, Geo = vn and vn.Ready and vn.RoomyFrac and vn.RoomyFrac() or nil,
+		Frontier = PB.Sectors and PB.Sectors.FrontierSpots and PB.Sectors.FrontierSpots(base) or nil } -- sv_sectors.lua
 end
 
 -- A dead unit leaves every memory at once (its killer's side saw it die). The death also teaches the counter table

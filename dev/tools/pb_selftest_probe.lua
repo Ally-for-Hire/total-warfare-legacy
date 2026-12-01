@@ -332,11 +332,17 @@ local function Sample()
 		for _, B in ipairs(PB.ActiveBases()) do Aggro[B:GetFactionName()] = PB.PlayerHostileTo(Bot, B) end
 	end
 	if not PB.LiveAnim and file.Exists("pb/dev/sv_live_anim.lua", "LUA") then include("pb/dev/sv_live_anim.lua") end
+	local Held -- territory (sv_sectors.lua): each side's held worth, and the map's under "total"
+	local Sec = PB.Sectors
+	if Sec and Sec.N > 0 then
+		Held = { total = Sec.Total, cells = Sec.N }
+		for _, B in ipairs(PB.ActiveBases()) do Held[B:GetFactionName()] = Sec.Held(B) end
+	end
 	local TickAvg = TickN > 0 and TickSum / TickN or 0
 	local TickPeak = TickMax
 	TickMax, TickSum, TickN = 0, 0, 0
 	Rows[#Rows + 1] = {
-		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, bot_hostile = Aggro,
+		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, sectors = Held, bot_hostile = Aggro,
 		server_tick_avg = PB.TickTime.AvgMs, server_tick_peak = PB.TickTime.PeakMs,
 		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), tick_max = TickPeak, ents = #ents.GetAll(), npcs = PB.Infantry and PB.Infantry.NPCCount() or 0, paste = PB.Vehicles.PasteStats, queue = #PB.Vehicles.Queue,
 		nav = PB.Nav.Source, nav_n = PB.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),

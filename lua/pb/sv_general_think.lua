@@ -172,6 +172,14 @@ function G:PhaseReserve(t)
 			if self:ThreatAt(w, candPos) <= resSafe then resPos = candPos end
 		end
 	end
+	-- Territory (sv_sectors.lua, live; W.Frontier: our frontier cells' ground): the reserve covers our ground from the safest
+	-- frontier cell nearest home instead of parking behind a zone, and moves on when that cell turns unsafe or inland.
+	local frontierPos, frontierD
+	for _, spot in ipairs(w.Frontier or {}) do
+		local dist = D2(spot, w.Home)
+		if (not frontierPos or dist < frontierD) and self:ThreatAt(w, spot) <= resSafe then frontierPos, frontierD = spot, dist end
+	end
+	if frontierPos then resPos = frontierPos end
 	if res.Cost > resWant * 1.5 + 1 then
 		for _, unit in pairs(res.Members) do
 			if res.Cost <= resWant * 1.2 then break end

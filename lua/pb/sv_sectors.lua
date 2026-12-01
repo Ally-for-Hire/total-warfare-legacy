@@ -27,9 +27,14 @@ S.TAKE_S, S.VEHICLE_WEIGHT, S.RATE_MAX = 30, 3, 3
 -- Cells whose centre lies within HOME_R of a base are its home ground when it arrives.
 S.HOME_R = 2500
 S.STEP_S = 2
+-- The frontier (guerrilla orders, sv_infantry.lua; the general's reserve post): a cell with STRONG presence weight or more
+-- of enemies in or around it is a strong point raiders leave alone (two vehicles, or six soldiers). A raid on an enemy's
+-- cell scores RAID_ENEMY times a neutral one (it costs them too); distance halves a score every REACH u.
+S.STRONG, S.RAID_ENEMY, S.REACH = 6, 1.25, 6000
 
-S.N, S.Total, S.Size, S.X0, S.Y0 = S.N or 0, S.Total or 0, S.Size or S.SIZE_MIN, S.X0 or 0, S.Y0 or 0
-S.Gx, S.Gy, S.Index, S.Value = S.Gx or {}, S.Gy or {}, S.Index or {}, S.Value or {}
+S.N, S.Total, S.Size, S.X0, S.Y0, S.Gen = S.N or 0, S.Total or 0, S.Size or S.SIZE_MIN, S.X0 or 0, S.Y0 or 0, S.Gen or 0
+S.Gx, S.Gy, S.Index, S.Value, S.Spot = S.Gx or {}, S.Gy or {}, S.Index or {}, S.Value or {}, S.Spot or {}
+S.SeenSide, S.SeenW, S.SeenMixed = S.SeenSide or {}, S.SeenW or {}, S.SeenMixed or {}
 S.Owner, S.Prog, S.Taker = S.Owner or {}, S.Prog or {}, S.Taker or {}
 S.HeldBy = S.HeldBy or setmetatable({}, { __mode = "k" })
 S.Homed = S.Homed or setmetatable({}, { __mode = "k" })
@@ -46,14 +51,19 @@ function S.Build(positions, features)
 	local x0, y0, x1, y1 = math.huge, math.huge, -math.huge, -math.huge
 	for _, p in ipairs(positions) do x0, y0, x1, y1 = min(x0, p.x), min(y0, p.y), max(x1, p.x), max(y1, p.y) end
 	local size = math.Clamp(max(x1 - x0, y1 - y0, 0) / S.ACROSS, S.SIZE_MIN, S.SIZE_MAX)
-	local counts, sumZ, keys = {}, {}, {}
+	local counts, sumZ, keys, spot, spotD = {}, {}, {}, {}, {}
 	for _, p in ipairs(positions) do
-		local key = floor((p.x - x0) / size) * KEY_ROW + floor((p.y - y0) / size)
+		local gx, gy = floor((p.x - x0) / size), floor((p.y - y0) / size)
+		local key = gx * KEY_ROW + gy
 		if not counts[key] then counts[key], sumZ[key] = 0, 0 keys[#keys + 1] = key end
 		counts[key], sumZ[key] = counts[key] + 1, sumZ[key] + p.z
+		local d2 = (p.x - x0 - (gx + 0.5) * size) ^ 2 + (p.y - y0 - (gy + 0.5) * size) ^ 2
+		if not spot[key] or d2 < spotD[key] then spot[key], spotD[key] = p, d2 end -- the ground nearest the cell's centre
 	end
 	table.sort(keys)
-	S.Gx, S.Gy, S.Index, S.Value, S.Owner, S.Prog, S.Taker = {}, {}, {}, {}, {}, {}, {}
+	S.Gx, S.Gy, S.Index, S.Value, S.Spot, S.Owner, S.Prog, S.Taker = {}, {}, {}, {}, {}, {}, {}, {}
+	S.SeenSide, S.SeenW, S.SeenMixed = {}, {}, {}
+	S.Gen = S.Gen + 1
 	S.HeldBy, S.Homed = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	S.X0, S.Y0, S.Size = x0 == math.huge and 0 or x0, y0 == math.huge and 0 or y0, size
 	local n, groundZ = 0, {}
@@ -61,7 +71,7 @@ function S.Build(positions, features)
 		if counts[key] >= S.MIN_NODES then
 			n = n + 1
 			S.Gx[n], S.Gy[n], S.Index[key] = floor(key / KEY_ROW), key % KEY_ROW, n
-			S.Owner[n], S.Prog[n], S.Taker[n], S.Value[n] = false, 0, false, 1
+			S.Owner[n], S.Prog[n], S.Taker[n], S.Value[n], S.Spot[n] = false, 0, false, 1, spot[key]
 			groundZ[n] = sumZ[key] / counts[key]
 		end
 	end
@@ -140,8 +150,94 @@ end
 --- Base's share of the map's worth, 0..1: its domination.
 function S.Share(base) return S.Total > 0 and S.Held(base) / S.Total or 0 end
 
--- Presence this step, per touched cell: the first side seen, its weight, and whether another side is there too.
+-- The frontier ------------------------------------------------------------------------------------------------------
+
+--- Calls Fn(j) for each cell next to cell I (8 around).
+local function EachAround(i, fn)
+	local gx, gy = S.Gx[i], S.Gy[i]
+	for dx = -1, 1 do
+		for dy = -1, 1 do
+			local j = (dx ~= 0 or dy ~= 0) and gy + dy >= 0 and S.Index[(gx + dx) * KEY_ROW + gy + dy]
+			if j then fn(j) end
+		end
+	end
+end
+
+--- Presence weight of Base's enemies seen last step in cell I and the cells around it (a contested cell counts whole).
+function S.EnemyAround(i, base)
+	local function Seen(j)
+		local side = S.SeenSide[j]
+		return side and (side ~= base or S.SeenMixed[j]) and S.SeenW[j] or 0
+	end
+	local sum = Seen(i)
+	EachAround(i, function(j) sum = sum + Seen(j) end)
+	return sum
+end
+
+--- Is cell I Base's and next to ground that is not (its frontier)?
+function S.Frontier(i, base)
+	if S.Owner[i] ~= base then return false end
+	local edge = false
+	EachAround(i, function(j) if S.Owner[j] ~= base then edge = true end end)
+	return edge
+end
+
+--- Is cell I not Base's but next to Base's ground?
+function S.Borders(i, base)
+	if S.Owner[i] == base then return false end
+	local touches = false
+	EachAround(i, function(j) if S.Owner[j] == base then touches = true end end)
+	return touches
+end
+
+local function Reach(i, from)
+	local cx, cy = S.Center(i)
+	return 1 + math.sqrt((cx - from.x) ^ 2 + (cy - from.y) ^ 2) / S.REACH
+end
+
+--- The cell for Base's next raid from From: the best unclaimed (Claimed[i]) cell next to its ground that is not a
+--- strong point, worth over how well held and how far; nil when there is none.
+function S.PickRaid(base, from, claimed)
+	local best, bestScore
+	for i = 1, S.N do
+		if not claimed[i] and S.Borders(i, base) then
+			local enemy = S.EnemyAround(i, base)
+			if enemy < S.STRONG then
+				local score = S.Value[i] * (S.Owner[i] and S.RAID_ENEMY or 1) / (1 + enemy * 0.5) / Reach(i, from)
+				if not best or score > bestScore then best, bestScore = i, score end
+			end
+		end
+	end
+	return best
+end
+
+--- The frontier cell for Base's next patrol (an ambush where enemy ground touches ours) from From, unclaimed; nil when
+--- it has none.
+function S.PickPatrol(base, from, claimed)
+	local best, bestScore
+	for i = 1, S.N do
+		if not claimed[i] and S.Frontier(i, base) then
+			local hostile = 0
+			EachAround(i, function(j) local owner = S.Owner[j] if owner and owner ~= base then hostile = hostile + 1 end end)
+			local score = S.Value[i] * (1 + hostile) / Reach(i, from)
+			if not best or score > bestScore then best, bestScore = i, score end
+		end
+	end
+	return best
+end
+
+--- The ground spots of Base's frontier cells (the general's reserve post), or nil when there are no cells.
+function S.FrontierSpots(base)
+	if S.N == 0 then return nil end
+	local out = {}
+	for i = 1, S.N do if S.Frontier(i, base) then out[#out + 1] = S.Spot[i] end end
+	return out
+end
+
+-- Presence this step, per touched cell: the first side seen, its weight, and whether another side is there too. The
+-- last step's stays in SeenSide / SeenW / SeenMixed for the frontier.
 local Side, Weight, Mixed, Touched, TouchedN = {}, {}, {}, {}, 0
+local SeenList, SeenN = {}, 0
 local function Add(x, y, side, weight)
 	local i = S.At(x, y)
 	if not i then return end
@@ -198,8 +294,11 @@ function S.Step(dt)
 		local side = PB.PlayerBase and PB.PlayerBase(ply)
 		if Active(side) and ply:Alive() then local p = ply:GetPos() Add(p.x, p.y, side, 1) end
 	end
+	for k = 1, SeenN do local i = SeenList[k] S.SeenSide[i], S.SeenW[i], S.SeenMixed[i] = nil, nil, nil end
+	SeenN = TouchedN
 	for k = 1, TouchedN do
 		local i = Touched[k]
+		SeenList[k], S.SeenSide[i], S.SeenW[i], S.SeenMixed[i] = i, Side[i], Weight[i], Mixed[i]
 		if not Mixed[i] and S.Apply(i, Side[i], Weight[i], dt) then changed = true end
 		Side[i] = nil
 	end
@@ -243,4 +342,4 @@ end)
 timer.Create("PB_Sectors", S.STEP_S, 0, function()
 	if PB.CV.Enabled:GetBool() and #PB.ActiveBases() > 0 then S.Step(S.STEP_S) end
 end)
-if (S.N == 0 or not S.Value[1]) and PB.Nav and PB.Nav.Ready then S.Rebuild() end -- hot reload after the nav is built
+if (S.N == 0 or not S.Spot[1]) and PB.Nav and PB.Nav.Ready then S.Rebuild() end -- hot reload after the nav is built

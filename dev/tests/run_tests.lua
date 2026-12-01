@@ -1815,6 +1815,7 @@ do
 	u.Errand = nil
 end
 dofile(Root .. "dev/tests/escort_leash_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/guerrilla_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_context_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/want_hold_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/inf_trade_test.lua")(Check, Root)

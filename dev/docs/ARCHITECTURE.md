@@ -59,7 +59,9 @@ the first minute of the next session.
 - **Commander** (`sv_commander.lua`): per base; income, turns the general's plan into unit orders, buys vehicles.
 - **Sectors** (`sv_sectors.lua`): the map as territory: cells over the nav graph, taken by presence with no enemy,
   held while nobody contests them, worth more for map objectives, buildings and high ground; each side's share of the
-  worth is its income (`PB.BaseIncome`), drives the war's lead (`sv_war.lua`), the HUD and the war map.
+  worth is its income (`PB.BaseIncome`), drives the war's lead (`sv_war.lua`), the HUD and the war map. Its frontier
+  (`PickRaid`, `PickPatrol`, `FrontierSpots`) gives spare squads guerrilla orders (`Inf.Guerrilla`) and the general's
+  reserve its post (`W.Frontier`).
 - **Quota** (`sv_quota.lua`): the vehicle cap rules (own cap, the war-size global cap, an even share of it); the commander's
   purchases and the general's "at cap" both use `PB.Quota.AtCap`.
 - **Adapt / Brain** (`sv_adapt.lua`, `sv_brain.lua`): choices learned from outcomes (routes, assault ratio,

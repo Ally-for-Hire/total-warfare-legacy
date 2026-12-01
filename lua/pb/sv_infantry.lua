@@ -462,17 +462,53 @@ function Inf.EscortNeeds(units)
 	return Needy
 end
 
---- A squad with no other job joins the general's focus zone (its objective, else its rally zone), else sweeps to the
+-- Guerrilla (sv_sectors.lua frontier): spare squads work the frontier instead of all massing on the general's zone.
+-- Rifle squads raid: each takes the best weakly held cell along our ground (never a strong point, Sectors.STRONG), a
+-- different one per squad; every GUERRILLA_MAIN-th rifle squad stays with the general's push. Anti-tank squads lie in
+-- wait in our frontier cells where enemy ground touches ours. An order holds until its cell changes: taken, lost, turned
+-- strong, off the frontier, or the cells were laid again.
+Inf.GUERRILLA_MAIN = 3
+local function GuerrillaHolds(sectors, order, base)
+	local cell = order.Sector
+	if order.Gen ~= sectors.Gen or not cell or cell > sectors.N then return false end
+	if order.Type == "raid" then return sectors.Owner[cell] ~= base and sectors.EnemyAround(cell, base) < sectors.STRONG end
+	return sectors.Frontier(cell, base)
+end
+--- Gives Squad a guerrilla order (a cell not in Claimed, which it then claims), or keeps the one it has. False: the
+--- squad is one of the general's, or there is no cell for it.
+function Inf.Guerrilla(squad, claimed)
+	local sectors, base = PB.Sectors, squad.Base
+	if not (sectors and sectors.N > 0 and squad.Pos and base and base.PBState) then return false end
+	if not squad.Guerrilla then
+		local state = base.PBState
+		state.GuerrillaN = (state.GuerrillaN or 0) + 1
+		squad.Guerrilla = squad.Role == "at" and "patrol" or state.GuerrillaN % Inf.GUERRILLA_MAIN == 0 and "main" or "raid"
+	end
+	local role = squad.Guerrilla
+	if role == "main" then return false end
+	local order = squad.Order
+	if order and order.Type == role and GuerrillaHolds(sectors, order, base) then return true end
+	local pick
+	if role == "raid" then pick = sectors.PickRaid(base, squad.Pos, claimed) else pick = sectors.PickPatrol(base, squad.Pos, claimed) end
+	if not pick then return false end
+	claimed[pick] = true
+	local spot = sectors.Spot[pick]
+	Inf.SetOrder(squad, { Type = role, Sector = pick, Gen = sectors.Gen, Pos = Vector(spot.x, spot.y, spot.z) })
+	return true
+end
+
+--- A squad with no other job works the frontier (Inf.Guerrilla), else joins the general's focus zone (its objective, else its rally zone), else sweeps to the
 --- position the general hunts (At: a hunt objective has no zone entity; live ws69, an AT team stood idle through every
 --- hunt), re-aimed when the hunt moves SWEEP_MOVE; none while it holds.
 local SWEEP_MOVE2 = 500 * 500
 Inf.SALVAGE_DETOUR = 1500
-function Inf.AssignSpare(squad, zone, huntPos)
+function Inf.AssignSpare(squad, zone, huntPos, claimed)
 	local wreck = squad.Pos and PB.Drop and PB.Drop.NearWreck and PB.Drop.NearWreck(PB.Drop.Wrecks, squad.Pos, Inf.SALVAGE_DETOUR)
 	if wreck then -- a wreck close by: strip it first (sv_drop.lua salvage)
 		if not (squad.Order and squad.Order.Wreck == wreck) then Inf.SetOrder(squad, { Type = "sweep", Pos = Vector(wreck.Pos.x, wreck.Pos.y, wreck.Pos.z), Wreck = wreck }) end
 		return
 	end
+	if Inf.Guerrilla(squad, claimed or {}) then return end
 	if not IsValid(zone) then
 		if not huntPos then return end
 		local order = squad.Order
@@ -491,6 +527,8 @@ Inf.ESCORT_LEASH = 4000
 Inf.CARRIER_PULL = { Transport = 0.25, IFV = 0.4 }
 local LEASH2 = Inf.ESCORT_LEASH * Inf.ESCORT_LEASH
 function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
+	local claimed = {} -- frontier cells already given to a squad (Inf.Guerrilla)
+	for _, s in ipairs(squads) do local order = s.Order if order and order.Sector then claimed[order.Sector] = true end end
 	for _, s in ipairs(squads) do
 		if s.Escort and (not s.Escort.Alive or (s.Escort.Order and s.Escort.Order.Type == "retreat")) then Inf.Attach(s, nil) end
 		local escort = s.Escort
@@ -516,7 +554,7 @@ function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 				table.remove(needy, bestI)
 				Inf.Attach(s, best)
 			else
-				Inf.AssignSpare(s, focus, huntAt)
+				Inf.AssignSpare(s, focus, huntAt, claimed)
 			end
 		end
 	end

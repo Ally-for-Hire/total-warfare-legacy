@@ -1095,6 +1095,20 @@ Probes.sectors = function()
 	if not sectors then file.Write("pb_live/sectors.json", "{\"Loaded\":false}") return end
 	local out = { N = sectors.N, Size = sectors.Size, Worth = sectors.Total, Sides = {}, Taking = 0, ByValue = {} }
 	for i = 1, sectors.N do local v = tostring(sectors.Value[i]) out.ByValue[v] = (out.ByValue[v] or 0) + 1 end
+	out.Orders, out.Gen = {}, sectors.Gen
+	for _, squad in ipairs(PB.Infantry and PB.Infantry.Squads or {}) do
+		local name = IsValid(squad.Base) and squad.Base:GetFactionName() or "?"
+		local kind = squad.Escort and "escort" or squad.Order and squad.Order.Type or "none"
+		local side = out.Orders[name] or {}
+		side[kind] = (side[kind] or 0) + 1
+		out.Orders[name] = side
+	end
+	local reserve = {}
+	for _, unit in ipairs(PB.Units and PB.Units.All() or {}) do
+		local task = unit.Order and unit.Order.Task or unit.Order and unit.Order.Type or "none"
+		reserve[task] = (reserve[task] or 0) + 1
+	end
+	out.VehicleTasks = reserve
 	for _, base in ipairs(PB.ActiveBases()) do out.Sides[base:GetFactionName()] = sectors.Held(base) end
 	for i = 1, sectors.N do if sectors.Taker[i] then out.Taking = out.Taking + 1 end end
 	file.CreateDir("pb_live")
