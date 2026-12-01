@@ -598,6 +598,18 @@ function Inf.Guerrilla(squad, claimed)
 	local role = squad.Guerrilla
 	if role == "main" then return false end
 	local order = squad.Order
+	local supply, expand = TW.Supply, TW.Expand
+	if role == "raid" and supply and expand then -- a supply route its side has seen: lie in ambush on it (sv_supply.lua)
+		local now = CurTime()
+		if order and order.Type == "ambush" and supply.AmbushHolds(base, order.Post, expand.Posts, now) then claimed[order.Post] = true return true end
+		local post, x, y = supply.PickAmbush(base, squad.Pos, expand.Posts, claimed, now, TW.BasesHostile)
+		if post then
+			claimed[post] = true
+			local z = TW.Units.GroundAt(x, y, post.Pos.z) or post.Pos.z
+			Inf.SetOrder(squad, { Type = "ambush", Post = post, Pos = Vector(x, y, z) })
+			return true
+		end
+	end
 	if order and order.Type == role and GuerrillaHolds(sectors, order, base) then return true end
 	local pick
 	if role == "raid" then pick = sectors.PickRaid(base, squad.Pos, claimed) else pick = sectors.PickPatrol(base, squad.Pos, claimed) end

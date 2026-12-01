@@ -52,7 +52,7 @@ stay cheap by simulating whatever nobody is watching.
 
 | | Stroke | What it adds | First step |
 | --- | --- | --- | --- |
-| A | **The living war, rest** | AA emplacements and depots, emplacements from installed content (an ACF gun dupe as a nest), vehicle convoys for big loads, raiders that hunt supply runs on purpose, every applicable arm (engineers, recon). Done: resource sites, forward posts and garrisons (747), war events (748), manned MG nests and mortar pits per doctrine (750), supply runs on foot (751) | a general that sends raiders at the enemy's supply routes |
+| A | **The living war, rest** | AA emplacements and depots, emplacements from installed content (an ACF gun dupe as a nest), vehicle convoys for big loads, escorts for supply runs a side has lost before, every applicable arm (engineers, recon). Done: resource sites, forward posts and garrisons (747), war events (748), manned MG nests and mortar pits per doctrine (750), supply runs on foot (751), raiders ambushing seen supply routes (752) | emplacements from installed content: an ACF gun dupe as a post's nest |
 | B | **Faction depth** | Done (749): five doctrine profiles (standard, guerrilla, swarm, fortress, blitz) read by every system. Next: doctrine-specific unit mixes (a blitz buys fast vehicles, a fortress emplacements) and a doctrine that adapts over a campaign | the vehicle taste and squad mix per profile |
 | C | **HL2, more (phase 5)** | war map, HUD, announcers, arrivals to STYLE_HL2.md | needs screenshots from the owner's client |
 | D | **Generated vehicles (A11)** | spec -> legal dupe, the chassis standard | reduce a public Axis-wheeled dupe to the 4-wheel standard and drive it |

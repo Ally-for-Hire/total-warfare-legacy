@@ -513,6 +513,53 @@ Probes.supply = function()
 	end)
 end
 
+Probes.ambush = function()
+	-- Drives the ambush path once (sv_supply.lua, sv_infantry.lua Inf.Guerrilla): side A sends a supply run, a soldier of
+	-- side B sees the runner, B's raid squads plan; reports which took an ambush on that route and how close it gets.
+	local expand, sup, sectors = TW.Expand, TW.Supply, TW.Sectors
+	local sides = TW.ActiveBases()
+	if not (expand and sup and sectors and sectors.N > 0 and #sides >= 2) then MsgN("[TW-live] ambush: needs a war with two sides") return end
+	local a, b = sides[1], sides[2]
+	local home, cell, best = a:GetPos(), nil, math.huge
+	for i = 1, sectors.N do
+		local dist = sectors.Owner[i] == a and sectors.Spot[i]:Distance(home)
+		if dist and dist > 1500 and dist < best then cell, best = i, dist end
+	end
+	if not cell then MsgN("[TW-live] ambush: A holds no cell away from its HQ") return end
+	a:SetPoints(a:GetPoints() + expand.POST_COST)
+	expand.Build(a, cell)
+	local post = expand.Posts[#expand.Posts]
+	for _, squad in ipairs(TW.Infantry.Squads) do if squad.Base == a and expand.GarrisonFor(squad) == post then break end end
+	post.Stock = sup.RUN_AT
+	sup.Think(0)
+	local run = sup.Runs[#sup.Runs]
+	if not (run and run.Post == post) then MsgN("[TW-live] ambush: no run started") return end
+	local spotter
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		for _, member in ipairs(squad.Base == b and squad.Members or {}) do if IsValid(member) and not spotter then spotter = member end end
+	end
+	if not spotter then MsgN("[TW-live] ambush: B has no soldier") return end
+	spotter.Enemy = run.Runner
+	sup.Think(0)
+	local known = post.SeenBy and post.SeenBy[b] ~= nil
+	local ambusher
+	for _, squad in ipairs(TW.Infantry.Squads) do
+		if squad.Base == b and squad.Role ~= "at" and not ambusher then
+			squad.Guerrilla = "raid"
+			TW.Infantry.Guerrilla(squad, {})
+			if squad.Order and squad.Order.Type == "ambush" then ambusher = squad end
+		end
+	end
+	local spot = ambusher and ambusher.Order.Pos
+	MsgN(string.format("[TW-live] ambush: %s saw %s's runner: route known %s; ambush squad %s at %.0f u from its spot", b:GetFactionName(), a:GetFactionName(),
+		tostring(known), ambusher and tostring(ambusher.Id) or "none", ambusher and ambusher.Pos and ambusher.Pos:Distance(spot) or -1))
+	if not ambusher then return end
+	timer.Simple(20, function()
+		MsgN(string.format("[TW-live] ambush: after 20 s: order %s, squad %.0f u from its spot", ambusher.Order and ambusher.Order.Type or "none",
+			ambusher.Pos and ambusher.Pos:Distance(spot) or -1))
+	end)
+end
+
 Probes.watch = function(ply)
 	-- The spectator view on the first human: start, follow the next fight, report what the camera holds and whether
 	-- sides still count them hostile, then put them back (sv_watch.lua).

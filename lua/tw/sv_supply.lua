@@ -4,6 +4,9 @@
 -- the side's supply; if he is killed on the way, the killer's side takes PLUNDER of it and the rest is lost. A post
 -- nobody holds stocks until full and waits; a horde's post (creatures carry nothing) pays its side directly.
 -- Physical only: every point a post earns walks home through the map and can be cut on the way.
+-- Raiders (sv_infantry.lua Inf.Guerrilla): once a side's soldier has seen a runner, that side knows the post's route
+-- home for ROUTE_MEMORY s; its raid squads lie in ambush AMBUSH_FRAC of the way from the post to the enemy HQ, one
+-- squad per route, until the route is forgotten or the post falls.
 -- Cost: one 2 s timer over the posts and runs; no entity queries.
 TW = TW or {}
 local Sup = TW.Supply or {}
@@ -16,6 +19,7 @@ Sup.PLUNDER = 0.5
 Sup.EVERY = 2
 Sup.CRATE_MODEL = "models/items/item_item_crate.mdl"
 Sup.Runs = Sup.Runs or {} -- { Post, Side, Runner, Cargo, Started, Crate }
+Sup.ROUTE_MEMORY, Sup.AMBUSH_FRAC = 300, 0.4
 Sup.Stats = Sup.Stats or { Delivered = 0, Cut = 0, Lost = 0 } -- supply delivered, plundered and lost this server run
 
 --- Stock after Dt seconds at Rate, never above STOCK_MAX.
@@ -47,6 +51,54 @@ function Sup.KillerSide(attacker)
 	local owner = TW.TWOwner and TW.TWOwner(attacker)
 	if IsValid(owner) then return owner end
 	if attacker:IsPlayer() and TW.PlayerBase then return TW.PlayerBase(attacker) end
+end
+
+--- The ambush spot on a route from a post at From to its HQ at To: AMBUSH_FRAC of the way, on the post's side.
+function Sup.AmbushSpot(from, to)
+	local frac = Sup.AMBUSH_FRAC
+	return from.x + (to.x - from.x) * frac, from.y + (to.y - from.y) * frac
+end
+
+--- The post whose route Side's raid squad at Pos should ambush: an enemy post whose route Side saw within
+--- ROUTE_MEMORY of Now and no other squad holds (Claimed: { [post] = true }), nearest ambush spot first. Hostile(a, b).
+--- Returns the post and the spot's x, y, or nil.
+function Sup.PickAmbush(side, pos, posts, claimed, now, hostile)
+	local best, bestX, bestY, bestDist
+	for _, post in ipairs(posts) do
+		local seen = post.SeenBy and post.SeenBy[side]
+		if seen and now - seen < Sup.ROUTE_MEMORY and not claimed[post] and post.Owner ~= side and hostile(post.Owner, side) then
+			local home = post.Owner:GetPos()
+			local x, y = Sup.AmbushSpot(post.Pos, home)
+			local dist = (x - pos.x) ^ 2 + (y - pos.y) ^ 2
+			if not bestDist or dist < bestDist then best, bestX, bestY, bestDist = post, x, y, dist end
+		end
+	end
+	if best then return best, bestX, bestY end
+end
+
+--- True while an ambush order on Post still stands for Side: the post stands and its route is remembered.
+function Sup.AmbushHolds(side, post, posts, now)
+	local seen = post.SeenBy and post.SeenBy[side]
+	if not (seen and now - seen < Sup.ROUTE_MEMORY) then return false end
+	for _, other in ipairs(posts) do if other == post then return true end end
+	return false
+end
+
+-- Each run's runner: a soldier of another side who has him as his enemy has seen him, and his side learns the route.
+local function Sightings(now)
+	if #Sup.Runs == 0 then return end
+	local carrying = {}
+	for _, run in ipairs(Sup.Runs) do if IsValid(run.Runner) then carrying[run.Runner] = run end end
+	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+		for _, member in ipairs(squad.Members or {}) do
+			local run = IsValid(member) and member.Enemy and carrying[member.Enemy]
+			if run and run.Side ~= squad.Base then
+				local post = run.Post
+				post.SeenBy = post.SeenBy or {}
+				post.SeenBy[squad.Base] = now
+			end
+		end
+	end
 end
 
 local function Name(side) return IsValid(side) and side:GetFactionName() or "?" end
@@ -100,6 +152,7 @@ function Sup.Think(dt)
 		end
 	end
 	local now = CurTime()
+	Sightings(now)
 	for i = #Sup.Runs, 1, -1 do
 		local run = Sup.Runs[i]
 		local runner, side = run.Runner, run.Side
