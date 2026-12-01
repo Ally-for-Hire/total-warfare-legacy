@@ -2002,8 +2002,8 @@ end
 -- then ends the war and counts what it left behind (H25). Visual rows (looks, animation) need the client and are not here.
 -- -> data/tw_live/ledger.json
 Probes.ledger = function()
-	local restoreMinPlayers
-	local LEDGER_WAIT, buriedValue = 55, 8
+	local restoreMinPlayers, existing
+	local LEDGER_WAIT, buriedValue = 55, 10
 	local lines, out = {}, {}
 	local function Row(id, ok, detail)
 		local line = string.format("[TW-ledger] %s %s %s", id, ok and "PASS" or "FAIL", detail)
@@ -2011,9 +2011,12 @@ Probes.ledger = function()
 		out[id] = { Pass = ok, Detail = detail }
 		MsgN(line)
 	end
-	local function Buried(pos) -- solid world over the point: it is under the ground
-		local trace = util.TraceLine({ start = pos + Vector(0, 0, 4000), endpos = pos, mask = MASK_SOLID_BRUSHONLY })
-		return trace.Hit and not trace.StartSolid and trace.HitPos.z > pos.z + buriedValue
+	-- Under the ground: a point just over the origin is inside solid world or outside it. (World over the point is no
+	-- test: on a map with roofs, gm_construct, every soldier indoors was "buried".)
+	local function Buried(pos)
+		local probe = pos + Vector(0, 0, buriedValue)
+		local trace = util.TraceLine({ start = probe, endpos = probe - Vector(0, 0, 1), mask = MASK_SOLID_BRUSHONLY })
+		return trace.StartSolid or not util.IsInWorld(probe)
 	end
 	local function Check()
 		local bases = TW.ActiveBases()
@@ -2128,18 +2131,25 @@ Probes.ledger = function()
 		timer.Simple(3, function()
 			local left, soldiersLeft = 0, #ents.FindByClass("tw_soldier")
 			for _, ent in ipairs(ents.GetAll()) do if ent:GetNW2Bool("TW_Fort", false) then left = left + 1 end end
-			Row("H25", left == 0 and soldiersLeft == 0, string.format("%d fortifications before the war ended, %d left after; %d soldiers left", forts, left, soldiersLeft))
+			if existing then
+				MsgN(string.format("[TW-ledger] H25 SKIP the map's bases are hand-placed and kept when a war ends (%d fortifications)", left))
+			else Row("H25", left == 0 and soldiersLeft == 0, string.format("%d fortifications before the war ended, %d left after; %d soldiers left", forts, left, soldiersLeft)) end
 			file.CreateDir("tw_live")
 			file.Write("tw_live/ledger.json", util.TableToJSON({ Map = game.GetMap(), Rows = out, Lines = lines }, true))
 			if restoreMinPlayers then RunConsoleCommand("tw_min_players", restoreMinPlayers) end
 			MsgN("[TW-ledger] done")
 		end)
 	end
-	if #TW.ActiveBases() >= 2 then Check() return end
-	-- Bases buy vehicles only with tw_min_players humans on (sv_commander.lua); a bot host is no human, so the probe's war
+	-- Bases buy vehicles only with tw_min_players humans on (sv_commander.lua); the probe's host is a bot, no human, so it
 	-- lowers it to 0 and puts it back when done.
 	restoreMinPlayers = TW.CV.MinPlayers:GetString()
 	RunConsoleCommand("tw_min_players", "0")
+	if #TW.ActiveBases() >= 2 then -- a map with saved bases: check those (they are kept when a war ends: no H25)
+		existing = true
+		MsgN("[TW-ledger] " .. #TW.ActiveBases() .. " bases already on the map, checking in " .. LEDGER_WAIT .. " s")
+		timer.Simple(LEDGER_WAIT, Check)
+		return
+	end
 	RunConsoleCommand("bot")
 	timer.Simple(2, function()
 		local host = player.GetBots()[1]
