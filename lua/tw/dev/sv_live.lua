@@ -2037,6 +2037,21 @@ Probes.ledger = function()
 		for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do Look(soldier, "soldier") end
 		for _, unit in ipairs(TW.Units.All()) do if unit.Alive then Look(unit.Baseplate, "vehicle") end end
 		Row("H7/E5", total > 0 and buried == 0, string.format("%d of %d forts, soldiers and vehicles under the ground %s", buried, total, table.concat(examples, " ")))
+		-- E7: resource sites ("zones") under the map: a site must see the sky (gm_genesis has a whole walkable layer under
+		-- its ground, open and so not "buried", where the zones once went)
+		local roofed, siteCount, roofedAt = 0, 0, {}
+		for _, cell in ipairs(TW.Expand and TW.Expand.Sites or {}) do
+			local spot = TW.Sectors.Spot[cell]
+			if spot then
+				siteCount = siteCount + 1
+				local trace = util.TraceLine({ start = spot + Vector(0, 0, 60), endpos = spot + Vector(0, 0, 32000), mask = MASK_SOLID_BRUSHONLY })
+				if trace.Hit and not trace.HitSky then
+					roofed = roofed + 1
+					if #roofedAt < 4 then roofedAt[#roofedAt + 1] = tostring(math.floor(spot.z)) end
+				end
+			end
+		end
+		Row("E7", siteCount > 0 and roofed == 0, string.format("%d of %d resource sites without sky above (z %s)", roofed, siteCount, table.concat(roofedAt, ", ")))
 		-- H28: plain faction names, a force label, soldiers of a uniformed faction untinted
 		local names, tinted, soldiers = {}, 0, 0
 		for _, base in ipairs(bases) do names[#names + 1] = base:GetFactionName() .. " [" .. base:GetNW2String("TW_Force", "") .. "]" end
