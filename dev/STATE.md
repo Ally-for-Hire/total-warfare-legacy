@@ -1603,3 +1603,4 @@ into tasks is itself a task; if the expansion needs design judgment, escalate.
 - 2026-11-23: STATE 359 minefields: zone engineer crews bury AT mines on the enemy approach; hostile vehicles set them off.
 - 2026-11-23: STATE 358 design record: enlisted copies credit their designer per kill; Garage shows each design's kills and losses.
 - 2026-11-23: STATE 357 enlist: pb_enlist copies your own ACF vehicle into the library (AdvDupe2 Copy+Encode), bases field your design.
+| 714 | Faction-styled fortifications | Infantry kinds carry `Cover` model lists (combine barricades, rebel scrap barricades); `F.CoverModel` picks in turn with an installed-model fallback; swarm kinds build nothing. `tw_arena_status` also prints built cover by model. Live 60 s Combine vs Resistance: 14 pieces, both styles. |

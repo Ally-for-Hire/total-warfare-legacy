@@ -100,4 +100,12 @@ concommand.Add("tw_arena_status", function(ply)
 	for _, ent in ipairs(Arena.Foreign or {}) do if IsValid(ent) and ent:Health() > 0 then foreign = foreign + 1 end end
 	if foreign > 0 then parts[#parts + 1] = "foreign " .. foreign end
 	print("[TW] arena status: men " .. men .. (#parts > 0 and (" | " .. table.concat(parts, ", ")) or ""))
-end, nil, "Dev: living soldiers by kind (men, then creature archetypes).")
+	local cover = {}
+	for _, prop in ipairs(ents.FindByClass("prop_physics")) do
+		if prop.TW_Fort then local stem = string.GetFileFromFilename(prop:GetModel() or "") cover[stem] = (cover[stem] or 0) + 1 end
+	end
+	local built = {}
+	for stem, count in pairs(cover) do built[#built + 1] = stem .. " " .. count end
+	table.sort(built)
+	if #built > 0 then print("[TW] arena status: cover " .. table.concat(built, ", ")) end
+end, nil, "Dev: living soldiers by kind (men, then creature archetypes), and built cover by model.")

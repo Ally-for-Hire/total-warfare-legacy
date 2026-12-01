@@ -27,6 +27,9 @@ Inf.Kinds = {
 -- (a multiple of the kind's) for our soldier body; Medic heals squadmates (sv_medic.lua); Arch makes the slot a creature body
 -- (sh_arch.lua) fighting beside the men. Combine squads lead with an
 -- Elite, keep a prison-guard shotgunner and, at full strength, a hunter; rebel squads carry a vortigaunt and a medic.
+-- Cover each kind's engineers build (sv_fort.lua), in turn along a wall; a kind without Cover builds the plain barrier.
+Inf.Kinds.combine.Cover = { "models/props_combine/combine_barricade_med01a.mdl", "models/props_combine/combine_barricade_med02a.mdl", "models/props_combine/combine_barricade_med03a.mdl" }
+Inf.Kinds.rebels.Cover = { "models/props_wasteland/barricade001a.mdl", "models/props_c17/concrete_barrier001a.mdl", "models/props_wasteland/barricade002a.mdl" }
 Inf.Kinds.combine.Special = { [1] = { Name = "elite", Model = "models/combine_super_soldier.mdl", Health = 1.6 },
 	[4] = { Name = "shotgunner", Model = "models/combine_soldier_prisonguard.mdl", Health = 1.2 }, [6] = { Name = "hunter", Arch = "hunter" } }
 Inf.Kinds.rebels.Special = { [2] = { Name = "vortigaunt", Arch = "vortigaunt" }, [3] = { Name = "medic", Model = function() return string.format("models/humans/group03m/male_0%d.mdl", math.random(1, 9)) end, Medic = true } }
