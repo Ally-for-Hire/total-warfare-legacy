@@ -8,6 +8,8 @@
   fixed rates; the menu's Systems page shows the server's tick time instead of PB's own cost.
 - Vehicles always drive on real physics: parked-vehicle dormancy and the unseen fake drive are gone, with
   `pb_unit_sleep` and `pb_fake_drive_unseen`. Righting flipped vehicles and the unseen rescue (`pb_unseen_rescue`) stay.
+- The vehicle paster builds a little of the vehicle every tick (2 ms), with no skipped ticks or rest after a slow part:
+  vehicles appear sooner; a dupe with many heavy ACF parts can make a few ticks longer while it builds.
 - Fewer settings: `pb_fake_drive`, `pb_soldier_fake_walk`, `pb_ghost_travel` and `pb_detail_lod` are gone (unseen vehicles
   skip physics through `pb_fake_drive_unseen`, on by default). `pb_unseen_rescue` is now on: a stuck vehicle no player can see
   is carried to the next clear spot of its route instead of being re-pasted.

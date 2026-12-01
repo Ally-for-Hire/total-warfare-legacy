@@ -1,7 +1,7 @@
 -- Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0
 -- (text: lua/pb/licenses.lua, or http://www.apache.org/licenses/LICENSE-2.0). This file is PB's code written following
 -- AdvDupe2's paste procedure, and is treated as derived from it in part; it was changed for PB as described below.
--- PB's own vehicle paster (task P1): builds a PB.Codec-decoded dupe across several ticks inside a per-tick slice, so
+-- PB's own vehicle paster (task P1): builds a PB.Codec-decoded dupe across several ticks, a slice of each (PB.Yield), so
 -- spawning a vehicle never hitches the server, with no player and without AdvDupe2. It follows AdvDupe2's player-less
 -- Paste step for step (advdupe2 sv_clipboard.lua: CreateEntityFromTable :951, Paste :1165, CreateConstraintFromTable
 -- :526, ApplyEntityModifiers :736) with three deliberate differences, each needed because the vehicle now exists
@@ -18,20 +18,6 @@
 PB.Paste = PB.Paste or {}
 local P = PB.Paste
 
--- Entity and constraint work per paste step (one part can overshoot it; the probe reports the worst tick), and a step
--- every P.StepEvery ticks: a vehicle builds over several seconds at a small share of each tick instead of in a burst.
-P.SliceMs = 2.5
-P.StepEvery = 2
--- A tick that overran the slice (one part can cost 20-110 ms: an ACF crew seat or gearbox) is paid back: the paste rests
--- that many slices' worth of ticks (at most REST_MAX), so heavy parts never stack and a vehicle builds over seconds.
-local REST_MAX = 66
-P.Rest = 0
-
---- Rest ticks owed after a paste tick of Ms.
-function P.RestTicks(ms)
-	if ms <= P.SliceMs then return 0 end
-	return math.min(REST_MAX, math.floor((ms - P.SliceMs) / P.SliceMs))
-end
 P.Stats = P.Stats or { Count = 0, Fail = 0, MaxMs = 0, FinalMaxMs = 0, WallMaxMs = 0, TicksMax = 0, ModErrors = 0 }
 
 local SysTime, pairs, ipairs, pcall, IsValid = SysTime, pairs, ipairs, pcall, IsValid
@@ -55,10 +41,9 @@ function P.OwnerFor(class)
 	return nil
 end
 
-local Deadline = math.huge
-local function Pause()
-	if SysTime() > Deadline then coroutine.yield() end
-end
+-- Between parts the build pauses once it has had its share of this tick (PB.JOB_MS; one part can overshoot it: the
+-- probe reports the worst tick).
+local function Pause() PB.Yield() end
 
 local function Report(_, message)
 	P.Stats.ModErrors = P.Stats.ModErrors + 1
@@ -499,10 +484,10 @@ function P.Run(dupe, pos, ang)
 	local job = NewJob(dupe, pos, ang)
 	-- No spawn effect for PB parts while it builds (the previous value comes back afterwards).
 	local ok, err = pcall(PB.Patches.With, _G, "DisablePropCreateEffect", true, function()
-		-- Deadline is infinite outside Step: Pause never yields; skip the "final" yield
+		-- Build pauses between slices and before its final step; here it is resumed until it ends.
 		local co = coroutine.create(Build)
 		local resumed, result = coroutine.resume(co, job)
-		if resumed and coroutine.status(co) ~= "dead" then resumed, result = coroutine.resume(co) end
+		while resumed and coroutine.status(co) ~= "dead" do resumed, result = coroutine.resume(co) end
 		if not resumed then error(result, 0) end
 	end)
 	if not ok then Discard(job) return nil, tostring(err) end
@@ -550,29 +535,22 @@ local function Close(job, err)
 	if job.Opts.Done then job.Opts.Done(not err and Valid(job) or nil, err, job) end
 end
 
---- Advances the active paste by one slice. Runs every tick from the scheduler.
+--- Advances the active paste by one slice. Runs every tick (Tick hook PB_PasteStep).
 function P.Step()
 	local job = P.Active
 	if not job then return end
 	if job.Opts.Alive and not job.Opts.Alive() then return Close(job, "aborted: the owner is gone") end
 	local t0 = SysTime()
-	Deadline = t0 + P.SliceMs / 1000
-	local ok, res = PB.Patches.With(_G, "DisablePropCreateEffect", true, coroutine.resume, job.Co, job)
-	Deadline = math.huge
+	local ok, res = PB.Patches.With(_G, "DisablePropCreateEffect", true, PB.Resume, job.Co, job)
 	local ms = (SysTime() - t0) * 1000
 	job.Ticks = job.Ticks + 1
 	job.MaxMs = math.max(job.MaxMs, ms)
-	P.Rest = P.RestTicks(ms)
 	if job.InFinal then job.FinalMs, job.InFinal = ms, false end -- the tick after the "final" yield is the final tick
 	if res == "final" then job.InFinal = true end
 	if not ok then return Close(job, res) end
 	if coroutine.status(job.Co) == "dead" then Close(job) end
 end
 
-local StepTick = 0
 hook.Add("Tick", "PB_PasteStep", function()
-	if not PB.CV.Enabled:GetBool() then return end
-	StepTick = StepTick + 1
-	if P.Rest > 0 then P.Rest = P.Rest - 1 return end
-	if StepTick >= P.StepEvery then StepTick = 0 P.Step() end
+	if PB.CV.Enabled:GetBool() then P.Step() end
 end)

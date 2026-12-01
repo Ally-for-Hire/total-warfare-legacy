@@ -111,7 +111,8 @@ return function(check, root)
 	-- Incremental build: every part and constraint gets its own tick.
 	local src = Dupe()
 	local result, err
-	p.SliceMs = -1 -- deadline already passed: every part and constraint yields
+	local savedJobMs = PB.JOB_MS
+	PB.JOB_MS = -1 -- no share of the tick: every part and constraint yields
 	check(p.Start(src, Vector(100, 0, 0), Angle(0, 0, 0), { Alive = function() return true end, Done = function(l, e) result, err = l, e end }), "paste: starts")
 	check(p.Start(src, Vector(), Angle(0, 0, 0), {}) == false, "paste: one paste at a time")
 	local finalStep
@@ -178,7 +179,7 @@ return function(check, root)
 		for _ in pairs(d[1].CreatedEntities) do c = c + 1 end
 		per[#per + 1] = { Step = step, Count = c }
 	end)
-	p.SliceMs = -1
+	PB.JOB_MS = -1
 	p.Start(Dupe(), Vector(), Angle(0, 0, 0), { Done = function(l, e) result, err, doneAt = l, e, step end })
 	for i = 1, 60 do
 		step = i
@@ -192,7 +193,7 @@ return function(check, root)
 	check(not table.concat(log, ","):find("finish", 1, true), "paste: listeners are called one by one, not through hook.Call")
 	hook.GetTable = nil
 	hook.Hooks.AdvDupe_FinishPasting = nil
-	p.SliceMs = 5
+	PB.JOB_MS = savedJobMs
 
 	-- WarmPart: one part built through the paste path and removed in the same call; the cached table is not modified.
 	local src, n0 = Dupe().Entities[2], #all
@@ -222,13 +223,6 @@ return function(check, root)
 		check(#list == 1 and list[1] == "primitive_shape", "paste: the missing class is listed for the problem list")
 		p.Missing = {}
 	end
-
-	-- Spawn spreading: a tick that overran the slice is paid back with rest ticks, so heavy parts never stack.
-	p.SliceMs = 2.5
-	check(p.RestTicks(2) == 0 and p.RestTicks(2.5) == 0, "paste spread: a tick within the slice needs no rest")
-	check(p.RestTicks(27.5) == 10, "paste spread: a 27.5 ms tick rests 10 ticks (its overrun in slices)")
-	check(p.RestTicks(500) == 66, "paste spread: rest is capped at about a second")
-	p.SliceMs = 5
 
 	-- Release paster: the factory profiler and line sampler are dev tools (lua/pb/dev/sv_paste_prof.lua, never shipped),
 	-- so the shipped file swaps no engine or ACF function and sets no debug hook.

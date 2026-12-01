@@ -6,9 +6,16 @@ local SysTime = SysTime
 
 -- Jobs: long work (navigation builds, path solves, warm-ups) runs as a coroutine resumed once a tick by its own Tick
 -- hook, which removes itself when the work ends. Inside, PB.Yield() pauses it once it has run JOB_MS in this tick.
+-- PB.Resume starts that budget for any other coroutine PB resumes once a tick (the paster).
 PB.JOB_MS = 2
 PB.Jobs = PB.Jobs or {}
 local SliceStart = 0
+
+--- Resumes Co with its PB.Yield() budget starting now; returns what coroutine.resume returns.
+function PB.Resume(co, ...)
+	SliceStart = SysTime()
+	return coroutine.resume(co, ...)
+end
 
 function PB.Job(name, fn)
 	local co = coroutine.create(fn)
@@ -16,8 +23,7 @@ function PB.Job(name, fn)
 	PB.Jobs[name] = co
 	hook.Add("Tick", hookName, function()
 		if not PB.CV.Enabled:GetBool() then return end
-		SliceStart = SysTime()
-		local ok, err = coroutine.resume(co)
+		local ok, err = PB.Resume(co)
 		if not ok then ErrorNoHaltWithStack("[PB] job " .. name .. ": " .. tostring(err) .. "\n") end
 		if coroutine.status(co) == "dead" then
 			hook.Remove("Tick", hookName)
