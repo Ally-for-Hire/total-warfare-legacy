@@ -64,6 +64,20 @@ return function(check, root)
 	check(#crest > 0 and crest[1].Z >= 39 and math.sqrt(crest[1].X ^ 2 + crest[1].Y ^ 2) > 480, "fort wall: it is built on the crest when higher ground is near")
 	check(#fValue.PlanWall(0, 0, 0, 450, 0, len, Flat, function() return true end) == 0, "fort wall: a site the world already encloses builds none")
 
+	fValue.Spans["short.mdl"], fValue.Spans["long.mdl"], fValue.Spans["mid.mdl"] = { 37, -90 }, { 113, -90 }, { 65, 0 }
+	local walls = { Cover = { "short.mdl", "long.mdl", "mid.mdl" } }
+	check(fValue.WallModel(walls) == "long.mdl", "fort wall: built from the kind's longest piece, not a row of sawhorses")
+	check(fValue.WallModel(walls, function(m) return m ~= "long.mdl" end) == "mid.mdl" and fValue.WallModel(nil) == fValue.MODEL,
+		"fort wall: the longest installed piece, else the plain barrier")
+	-- Set down on the slope (owner: "the barriers being partly underground in the corners due to the slope")
+	local seat, rise, tilt = fValue.Footing(100, 0, 0, 100, 20, 0, function() return 5 end)
+	check(seat == 5 and rise == 0 and tilt == 0, "fort footing: on flat ground a piece stands level on it")
+	seat, rise, tilt = fValue.Footing(100, 0, 0, 100, 20, 0, function(x) return x * 0.2 end)
+	check(math.abs(seat - 20) < 1e-6 and math.abs(rise - 20) < 1e-6 and math.abs(tilt) < 1e-6,
+		"fort footing: on a slope along the wall it rises end to end with the ground, its centre on the ground")
+	seat, rise, tilt = fValue.Footing(100, 0, 0, 100, 20, 0, function(_, y) return y * 0.5 end)
+	check(math.abs(rise) < 1e-6 and math.abs(tilt - 10) < 1e-6, "fort footing: a slope across the wall leans it face to face")
+	check(fValue.Footing(100, 0, 0, 100, 20, 0, function(x) return x < 80 and 0 or nil end) == nil, "fort footing: an end over water: it stands level")
 	local kit = { Cover = { "a.mdl", "b.mdl" } }
 	check(fValue.CoverModel(kit, 1) == "a.mdl" and fValue.CoverModel(kit, 2) == "b.mdl" and fValue.CoverModel(kit, 3) == "a.mdl", "fort: a kind's cover models take turns along the wall")
 	check(fValue.CoverModel(nil, 1) == fValue.MODEL and fValue.CoverModel({}, 2) == fValue.MODEL, "fort: a kind without cover builds the plain barrier")

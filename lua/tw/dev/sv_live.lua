@@ -2194,6 +2194,98 @@ Probes.ledger = function()
 	end)
 end
 
+Probes.fortlight = function()
+	-- The client's light at each standing fortification piece (origin and 30 over it), and whether the origin is in solid:
+	-- a piece drawn black lights from a point under the ground. -> client console "[TW-light]".
+	local ply = player.GetHumans()[1]
+	if not IsValid(ply) then MsgN("[TW-light] no human player") return end
+	local list = {}
+	for _, ent in ipairs(ents.GetAll()) do
+		if ent.TW_Fort and IsValid(ent) then
+			local pos = ent:GetPos()
+			local solid = util.TraceLine({ start = pos + Vector(0, 0, 1), endpos = pos, mask = MASK_SOLID_BRUSHONLY }).StartSolid
+			list[#list + 1] = string.format("{%d,%.1f,%.1f,%.1f,%s}", ent:EntIndex(), pos.x, pos.y, pos.z, tostring(solid))
+			MsgN(string.format("[TW-light] server piece %d slot %s at %s origin in solid %s", ent:EntIndex(), tostring(ent.TW_Slot), tostring(pos), tostring(solid)))
+		end
+	end
+	ply:SendLua("for _,p in ipairs({" .. table.concat(list, ",") .. "}) do local v=Vector(p[2],p[3],p[4]) local e=Entity(p[1]) "
+		.. "print('[TW-light]',p[1],'origin',render.GetLightColor(v),'up30',render.GetLightColor(v+Vector(0,0,30)),'ent',IsValid(e) and render.GetLightColor(e:GetPos()) or '-') end")
+end
+
+Probes.ledgershots = function()
+	-- Client captures for the bug ledger rows a server cannot judge: the first human is moved (noclip) to look at the
+	-- longest standing wall from behind and above (H26, H1), at a rifleman's hands from close (H4), then back where he was
+	-- for the HUD (E2). Each frame -> the client's data/tw_shots/ledger_<name>.jpg. About 12 s.
+	local ply = player.GetHumans()[1]
+	if not IsValid(ply) then MsgN("[TW-shots] no human player") return end
+	if not ply:Alive() then ply:Spawn() end -- a dead player sees the battle cam (cl_ambience.lua), not his own view
+	local hadGod = ply:HasGodMode()
+	ply:GodEnable()
+	for _, kind in ipairs({ "combine", "rebels" }) do -- each cover model's measured length and turn (F.ModelSpan)
+		for _, model in ipairs(TW.Infantry.Kinds[kind] and TW.Infantry.Kinds[kind].Cover or {}) do
+			local length, turn = TW.Fort.ModelSpan(model)
+			MsgN(string.format("[TW-shots] span %s %s length %.0f turn %d", kind, model, length, turn))
+		end
+	end
+	local home, homeAng, homeMove = ply:GetPos(), ply:EyeAngles(), ply:GetMoveType()
+	local function Shot(name)
+		ply:SendLua(string.format([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") ]]
+			.. [[file.Write("tw_shots/ledger_%s.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=90})) end)]], name))
+		MsgN("[TW-shots] " .. name)
+	end
+	local function Look(from, at)
+		ply:SetMoveType(MOVETYPE_NOCLIP)
+		ply:SetPos(from - Vector(0, 0, 64)) -- eye height over the feet
+		ply:SetEyeAngles((at - from):Angle())
+	end
+	local wall
+	for _, list in pairs(TW.Fort.Pieces) do
+		local standing = {}
+		for _, ent in ipairs(list) do if IsValid(ent) and not ent.TW_Wrecked then standing[#standing + 1] = ent end end
+		if not wall or #standing > #wall then wall = standing end
+	end
+	local soldier
+	for _, s in ipairs(ents.FindByClass("tw_soldier")) do
+		if not s.Arch and not s.TW_Manned and s:GetNW2String("TWWep", "") ~= "" then soldier = s break end
+	end
+	local steps = {}
+	if wall and #wall > 0 then
+		local mid = Vector(0, 0, 0)
+		for _, ent in ipairs(wall) do mid = mid + ent:GetPos() end
+		mid = mid / #wall
+		local site = wall[1].TW_Fort
+		local inside = site and (isvector(site.Pos) and site.Pos or (IsValid(site) and site:GetPos()) or (site.Cell and TW.Sectors.Spot[site.Cell])) or mid
+		local toInside = inside - mid
+		local back = Vector(toInside.x, toInside.y, 0):GetNormalized()
+		steps[#steps + 1] = function() Look(mid + back * 420 + Vector(0, 0, 260), mid) end
+		steps[#steps + 1] = function() Shot("wall_behind") end
+		steps[#steps + 1] = function() Look(mid - back * 500 + Vector(0, 0, 120), mid) end
+		steps[#steps + 1] = function() Shot("wall_front") end
+		MsgN(string.format("[TW-shots] wall of %d pieces at %s", #wall, tostring(mid)))
+		for _, ent in ipairs(ents.FindInSphere(mid, 260)) do -- what stands at the wall (a stray prop shows in the shots)
+			if ent:GetClass() ~= "tw_soldier" and not ent:IsPlayer() and ent:GetModel() then
+				MsgN(string.format("[TW-shots] near %s %s %s fort=%s slot=%s color=%s mat=%s", ent:GetClass(), ent:GetModel(), tostring(ent:GetPos()),
+					tostring(ent.TW_Fort ~= nil), tostring(ent.TW_Slot), tostring(ent:GetColor()), ent:GetMaterial()))
+			end
+		end
+	else MsgN("[TW-shots] no wall standing") end
+	if IsValid(soldier) then
+		steps[#steps + 1] = function()
+			if not IsValid(soldier) then return end
+			local eye = soldier:GetPos() + Vector(0, 0, 50)
+			Look(eye + soldier:GetForward() * 70 + soldier:GetRight() * 30 + Vector(0, 0, 10), eye - Vector(0, 0, 8))
+			timer.Simple(0.25, function() Shot("hands") end) -- before he walks out of frame
+		end
+	else MsgN("[TW-shots] no rifleman") end
+	steps[#steps + 1] = function()
+		ply:SetPos(home) ply:SetEyeAngles(homeAng) ply:SetMoveType(homeMove)
+		if not hadGod then ply:GodDisable() end
+	end
+	steps[#steps + 1] = function() Shot("hud") end
+	for i, step in ipairs(steps) do timer.Simple(i * 1.2, function() if IsValid(ply) then step() end end) end
+	timer.Simple(#steps * 1.2 + 1, function() MsgN("[TW-shots] done") end)
+end
+
 Probes.infab = function(ply, args)
 	-- A/B of TW soldiers' whole cost (their Lua and the engine's NextBot work, which only runs from their think): 5 s of
 	-- client frames as they are, 5 s with every soldier's Think and BehaveUpdate skipped, then restored.

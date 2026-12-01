@@ -1,8 +1,7 @@
 -- Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. Each side fortifies up to
 -- CELLS_MAX of its frontier cells, the most valuable and exposed first (Sectors.FortCells: no enemy standing in them).
 -- Every EVERY s each site whose owner can spare COST (keeping RESERVE for vehicles) gets one piece, up to PER_CELL
--- (PER_BASE), of one joined wall planned from the ground around it (F.PlanWall, owner: "buildings and fortifications
--- should always be connected to eachother and actual walls ... not just random stuff thrown around"): the wall faces
+-- (PER_BASE), of one joined wall planned from the ground around it (F.PlanWall): pieces are always joined into walls, never scattered; the wall faces
 -- out (a cell: toward the ground the side does not hold; a base: the nearest hostile base) at about CELL_R (BASE_R),
 -- covers only the open approaches (where a building or a cliff already closes the view out, the wall ends against it),
 -- takes the crest when higher ground is near, breaks at a cliff step or water, and is laid end to end in one model,
@@ -95,6 +94,19 @@ function F.PlanWall(cx, cy, cz, radius, yaw, pieceLen, ground, blocked)
 	return pieces
 end
 
+--- The model a kind builds its walls from: the longest installed piece of its Cover list (short pieces read as a row of
+--- teeth, not a wall), else F.MODEL. Valid (optional) rejects a model that is not installed.
+function F.WallModel(kindDef, valid)
+	local best, bestLength = nil, 0
+	for _, model in ipairs(kindDef and kindDef.Cover or {}) do
+		if not valid or valid(model) then
+			local length = F.ModelSpan(model)
+			if length > bestLength then best, bestLength = model, length end
+		end
+	end
+	return best or F.MODEL
+end
+
 --- A model's length along its long horizontal axis and the yaw to add so that axis runs along the wall (cached).
 F.Spans = F.Spans or {}
 function F.ModelSpan(model)
@@ -108,10 +120,25 @@ function F.ModelSpan(model)
 			ent:Remove()
 		end
 		local sizeX, sizeY = maxs.x - mins.x, maxs.y - mins.y
-		span = sizeY >= sizeX and { sizeY, -90 } or { sizeX, 0 }
+		span = sizeY >= sizeX and { sizeY, -90, sizeX } or { sizeX, 0, sizeY }
 		F.Spans[model] = span
 	end
-	return span[1], span[2]
+	return span[1], span[2], span[3] or 20
+end
+
+--- Where a piece Length long and Depth thick, centred at X, Y along Yaw, sits on sloping ground (a level piece on a slope
+--- buries its corners and is drawn black): the ground
+--- under its two ends and its two faces (Ground(x, y, z) as in F.PlanWall, near Z). Returns the height of its centre
+--- on that ground and the rise from end to end and from face to face; nil when any of them has no dry ground (it then
+--- stands level).
+function F.Footing(x, y, yaw, length, depth, z, ground)
+	local radians = math.rad(yaw)
+	local alongX, alongY = math.cos(radians) * length / 2, math.sin(radians) * length / 2
+	local acrossX, acrossY = -math.sin(radians) * depth / 2, math.cos(radians) * depth / 2
+	local endA, endB = ground(x - alongX, y - alongY, z + 30), ground(x + alongX, y + alongY, z + 30)
+	local faceA, faceB = ground(x - acrossX, y - acrossY, z + 30), ground(x + acrossX, y + acrossY, z + 30)
+	if not (endA and endB and faceA and faceB) then return nil end
+	return (endA + endB + faceA + faceB) / 4, endB - endA, faceB - faceA
 end
 
 --- The cover model the Index-th piece of Kind's wall uses: the kind's Cover list in turn (sv_infantry.lua), else F.MODEL.
@@ -361,16 +388,16 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 		if ground and not TW.Units.Wet(x, y, ground, true) then Lay(site, owner, x, y, ground) end
 		return
 	end
-	local model = F.CoverModel(kindDef, 1, util.IsValidModel) -- one model per wall: its pieces meet end to end
-	local length, turn = F.ModelSpan(model)
+	local model = F.WallModel(kindDef, util.IsValidModel) -- one model per wall: its pieces meet end to end
+	local length, turn, depth = F.ModelSpan(model)
+	local units = TW.Units
+	local function DryGround(gx, gy, gz)
+		local ground = units.GroundAt(gx, gy, gz)
+		return ground and not units.Wet(gx, gy, ground, true) and ground or nil
+	end
 	local plan = F.Plans[site]
 	if not plan or (plan.Model ~= model and #list == 0) then
-		local units = TW.Units
-		plan = { Model = model, Pieces = F.PlanWall(pos.x, pos.y, pos.z, radius, yaw, length,
-			function(x, y, z)
-				local ground = units.GroundAt(x, y, z)
-				return ground and not units.Wet(x, y, ground, true) and ground or nil
-			end,
+		plan = { Model = model, Pieces = F.PlanWall(pos.x, pos.y, pos.z, radius, yaw, length, DryGround,
 			function(a, b) return util.TraceLine({ start = a, endpos = b, mask = MASK_SOLID_BRUSHONLY }).Hit end) }
 		F.Plans[site] = plan
 	end
@@ -382,12 +409,24 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 	local piece = plan.Pieces[slot]
 	local x, y, pyaw = piece.X, piece.Y, piece.Yaw
 	local ground = TW.Units.GroundAt(x, y, piece.Z + 30) or piece.Z
+	-- Set down on the slope, not level: a level piece on a slope had its uphill corners in the ground (drawn black).
+	local angles = Angle(0, pyaw + turn, 0)
+	local seat, rise, tilt = F.Footing(x, y, pyaw, length, depth, ground, DryGround)
+	if seat then
+		local radians = math.rad(pyaw)
+		local along = Vector(math.cos(radians) * length, math.sin(radians) * length, rise):GetNormalized()
+		local across = Vector(-math.sin(radians) * depth, math.cos(radians) * depth, tilt)
+		local up = along:Cross(across):GetNormalized()
+		if up.z < 0 then up = -up end
+		local forward = turn == 0 and along or along:Cross(up) -- the model's long axis is its X (turn 0) or its Y
+		angles, ground = forward:AngleEx(up), seat
+	end
 	if F.Occupied(x, y, ground) then return end -- a barrier rising into a vehicle threw it; try again next pass
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
 	ent:SetModel(plan.Model)
 	ent:SetPos(Vector(x, y, ground - F.SINK))
-	ent:SetAngles(Angle(0, pyaw + turn, 0))
+	ent:SetAngles(angles)
 	ent.TW_Slot = slot
 	ent:Spawn()
 	Rise(ent, x, y, ground)
@@ -453,7 +492,7 @@ if concommand and concommand.Add then
 	end, nil, "Bury an anti-tank mine in the ground you aim at (costs your side supply).")
 end
 --- The war is over: every cell's cover, every mine and every forward post (with its cache and nests) goes, so nothing
---- is left standing on the map (owner: "when a war is over fortifications are left everywhere its a mess"). Bases'
+--- is left standing on the map. Bases'
 --- own cover goes with each base (EntityRemoved).
 function F.Clear()
 	for _, site in pairs(F.CellSites) do F.SiteRemoved(site) end
