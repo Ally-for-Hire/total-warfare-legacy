@@ -20,7 +20,7 @@ function F.Register(def)
 		if row.Role ~= nil and not F.ROLES[row.Role] then return nil, "faction " .. def.Id .. " roster row " .. i .. " has an unknown Role" end
 		roster[#roster + 1] = { Provider = row.Provider, Entry = row.Entry, Role = row.Role or "line" }
 	end
-	local faction = { Id = def.Id, Name = def.Name, Look = def.Look, Color = def.Color, Voice = def.Voice, Doctrine = def.Doctrine or "standard", Roster = roster }
+	local faction = { Id = def.Id, Name = def.Name, Look = def.Look, Color = def.Color, Voice = def.Voice, Doctrine = def.Doctrine or "standard", Roster = roster, Optional = def.Optional }
 	if F.ById[def.Id] then
 		for i, old in ipairs(F.List) do if old.Id == def.Id then F.List[i] = faction end end
 	else
@@ -35,6 +35,29 @@ function F.Get(id) return F.ById[id] end
 --- The faction with this display name (a base is named after its faction), or nil.
 function F.ByName(name)
 	for _, faction in ipairs(F.List) do if faction.Name == name then return faction end end
+end
+
+-- tw_factions: the ids new bases take, in order, comma separated ("zombies,antlions"). Empty = the shipped order.
+local Order = CreateConVar and CreateConVar("tw_factions", "", FCVAR_ARCHIVE, "Factions new bases become, in order, comma separated (ids). Empty = the shipped order.") or nil
+
+--- The first faction (from tw_factions, then the shipped order) whose name no base in `bases` carries, or nil.
+function F.Unused(bases)
+	local taken = {}
+	for _, base in ipairs(bases) do taken[base:GetFactionName()] = true end
+	local chosen = Order and Order:GetString() or ""
+	for id in chosen:gmatch("[^,%s]+") do
+		local faction = F.ById[id]
+		if faction and faction.Color and not taken[faction.Name] then return faction end
+	end
+	for _, faction in ipairs(F.List) do
+		if faction.Color and not taken[faction.Name] and not faction.Optional then return faction end
+	end
+end
+
+--- A faction's colour as the 0-1 vector a base stores.
+function F.ColorVector(faction)
+	local col = faction.Color
+	return Vector(col.r / 255, col.g / 255, col.b / 255)
 end
 
 --- The roster rows a faction can field right now: the provider is installed and (when it lists a catalog) knows the entry.
@@ -56,3 +79,10 @@ F.Register({ Id = "resistance", Name = "Resistance", Look = "rebels", Color = Rg
 	Roster = { { Provider = "soldier", Entry = "rebels", Role = "line" } } })
 F.Register({ Id = "civil_protection", Name = "Civil Protection", Look = "police", Color = Rgb(120, 160, 190), Voice = "dispatch", Doctrine = "standard",
 	Roster = { { Provider = "soldier", Entry = "police", Role = "line" } } })
+
+-- Creatures from the stock spawn menu, fielded by the legion (sv_legion.lua). Optional: a new base takes them only when
+-- tw_factions names them.
+F.Register({ Id = "zombies", Name = "Zombie Horde", Color = Rgb(120, 150, 70), Voice = "horde", Doctrine = "swarm", Optional = true,
+	Roster = { { Provider = "spawnmenu", Entry = "npc_zombie", Role = "line" } } })
+F.Register({ Id = "antlions", Name = "Antlion Hive", Color = Rgb(200, 170, 60), Voice = "hive", Doctrine = "swarm", Optional = true,
+	Roster = { { Provider = "spawnmenu", Entry = "npc_antlion", Role = "line" } } })

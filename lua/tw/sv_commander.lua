@@ -287,6 +287,7 @@ timer.Create("TW_Commander", 1, 0, function()
 					s.WarAT = r and (r.WantCls == "armor" or r.WantCls == "heavy") or false
 					TW.Infantry.Plan(base, mine, focus, huntAt)
 				end
+				if TW.Legion then TW.Legion.Plan(base, focus, huntAt) end -- units of other mods (sv_legion.lua)
 				Reassign(base, s, mine, now, r)
 				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
 			end

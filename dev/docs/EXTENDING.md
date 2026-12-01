@@ -135,3 +135,35 @@ narrow checks: a tool for catching wrong assumptions, not a spec to design again
 guard and the generated-file and naming checks. In the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/pb_bench.lua --sizes 24 --only fight
 --calib dev/tools/bench/calib/owner_2026-11-20.txt` (counted calls and traces are exact; time is noisy on a busy machine:
 use `--repeat`).
+
+## Write a provider (a mod Total Warfare can field)
+A provider is one file registered under a name. The contract is in `CONTRACTS.md`; the minimum is this:
+
+```lua
+TW.Providers.Register("mymod", {
+	Available = function() return MyMod ~= nil end,      -- is the mod installed
+	Has       = function(entry) return MyMod.Defs[entry] ~= nil end,
+	Catalog   = function() return { { Id = "grunt", Label = "Grunt", Roles = { "line" } } } end,
+	Spawn     = function(entry, pos) return ents.Create(MyMod.Defs[entry].Class) end, -- return the entity, spawned
+})
+```
+A unit that only spawns still fights at the bottom rung: it is made hostile where its entity allows it, it is sent to the
+objective when it offers a way to move (`sv_caps.lua` looks: a stock NPC, or a nextbot with `GoTo`), and it holds ground
+by standing on it. You may add the optional operations (`Repair`, `Blast`, `Smoke`, `Measure`, `Contraption`, `Problems`,
+`Facts`) as the mod allows; see `sv_acf_provider.lua` for the fullest example. Anything in the spawn menu's NPC list needs
+no provider at all: the `spawnmenu` provider already fields it, and `tw_compat <entry>` says what a war can ask of it.
+
+## Write a faction
+A faction is a table (`sh_factions.lua`), or a JSON file in `data/tw_bases/factions/<id>.json`:
+
+```lua
+TW.FactionData.Register({ Id = "mine", Name = "My Army", Look = "rebels", Color = Color(200, 40, 40), Doctrine = "standard",
+	Roster = { { Provider = "soldier", Entry = "rebels", Role = "line" }, { Provider = "spawnmenu", Entry = "npc_zombie", Role = "line" } } })
+```
+`Register` refuses a malformed faction and says why. Set `tw_factions mine` to make new bases take it. Rows whose provider is
+not installed are skipped, so one faction file works on every server.
+
+## Where the rules live
+The engine and core files name no mod (`python dev/tools/layers.py`, part of the gate). Mod code goes in a provider file;
+the engine asks providers (`Providers.Sum`, `First`, `Any`, `Collect`, `Merge`). Prices come from the ledger
+(`sv_ledger.lua`); never hand-balance a unit.

@@ -79,6 +79,12 @@ function ENT:Initialize()
 		self:SetBaseActive(true)
 		self:SetPersistent(true)
 	end
+	-- A new base is a faction of sh_factions.lua while one is unused (its name and colour), then an auto-named team.
+	local faction = self:GetFactionName() == "" and TW.FactionData and TW.FactionData.Unused(TW.ActiveBases())
+	if faction then
+		self:SetFactionName(faction.Name)
+		if self:GetFactionColor() == vector_origin then self:SetFactionColor(TW.FactionData.ColorVector(faction)) end
+	end
 	if self:GetFactionName() == "" then self:SetFactionName(AutoName(slot)) end
 	if self:GetFactionColor() == vector_origin then self:SetFactionColor(PALETTE[(slot - 1) % #PALETTE + 1]) end
 	if self:GetDifficulty() == 0 then self:SetDifficulty(3) end
