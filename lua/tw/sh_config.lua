@@ -10,7 +10,7 @@ local QUIET_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED)
 local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
 	war = { "enabled", "max_units", "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
-		"bypass_player_check", "banter", "banter_gap", "comeback", "war_rounds", "map_scale", "battle_mass" },
+		"bypass_player_check", "banter", "banter_gap", "comeback", "war_rounds", "map_scale", "battle_mass", "vehicle_livery" },
 	zones = { "spawn_exclusion", "territory_layer", "territory_layer_z", "safe_zone", "safe_zone_time", "supply_drop" },
 	players = { "menu_admin_only", "ai_insert_max" },
 	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "max_npcs", "legion_cap", "legion_real", "soldier_vehicle_damage", "infantry_damage",
@@ -21,7 +21,7 @@ for group, names in pairs({
 	maintenance = { "nav_source", "compat_patches" },
 }) do for _, name in ipairs(names) do GROUP_OF[name] = group end end
 for _, name in ipairs({ "spawn_exclusion", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
-	"infantry_engine" }) do APPLY_OF[name] = "new" end
+	"infantry_engine", "vehicle_livery" }) do APPLY_OF[name] = "new" end
 APPLY_OF.nav_source = "rebuild"
 APPLY_OF.territory_layer, APPLY_OF.territory_layer_z = "rebuild", "rebuild"
 local QUIET = { perf = true, debug = true, maintenance = true }
@@ -53,6 +53,7 @@ TW.CV = {
 	SafeZoneTime   = Var("safe_zone_time", 20, "Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere.", 0, 300),
 	Resupply       = Var("resupply", 1, "1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire).", 0, 1),
 	ResupplyRadius = Var("resupply_radius", 600, "Radius (units) around a base's HQ that counts as its supply depot.", 100, 5000),
+	Livery         = Var("vehicle_livery", 1, "1 = bundled and generated TW vehicles wear their side's colour (their visual mesh is tinted, near-black parts kept). A player's own dupes keep their look.", 0, 1),
 	RenderTrim     = Var("render_trim", 0, "1 = a TW vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts.", 0, 1),
 	UnseenRescue   = Var("unseen_rescue", 1, "1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it.", 0, 1),
 	WreckTime      = Var("wreck_time", 6, "Seconds a destroyed vehicle wreck stays before cleanup.", 0, 600),

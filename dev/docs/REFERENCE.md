@@ -60,6 +60,7 @@ when it is out of date).
 | `tw_territory_layer` | 0 | 0 - 1 | 0 = the territory lies on the surface (ground under open sky); 1 = on the ground within 400 u of tw_territory_layer_z (the menu's Use my height sets both). Lays the territory again. | lua/tw/sh_config.lua |
 | `tw_territory_layer_z` | 0 | -65536 - 65536 | The height the territory lies at while tw_territory_layer is 1. | lua/tw/sh_config.lua |
 | `tw_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/tw/sh_config.lua |
+| `tw_vehicle_livery` | 1 | 0 - 1 | 1 = bundled and generated TW vehicles wear their side's colour (their visual mesh is tinted, near-black parts kept). A player's own dupes keep their look. | lua/tw/sh_config.lua |
 | `tw_vnav` | 1 | 0 - 1 | 1 = vehicles route on TW's own vehicle lanes (built once per map, cached). | lua/tw/sh_config.lua |
 | `tw_war_rounds` | 1 | 0 - 1 | A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself. | lua/tw/sh_config.lua |
 | `tw_wreck_time` | 6 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/tw/sh_config.lua |
@@ -313,7 +314,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_unit.lua` | NPC vehicle brain. |
 | `lua/tw/sv_unit_drive.lua` | Driving: Unit methods (Units.Meta, sv_unit.lua) that steer a vehicle along its path through the AIO's inputs: pose, waypoint progress, the... |
 | `lua/tw/sv_unit_health.lua` | Health: when a vehicle is out of the fight (Unit:OutOfFight, its combat parts listed once), crew G-force guard, and the damage hooks (who shot it,... |
-| `lua/tw/sv_unit_render.lua` | What players see of TW vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props). |
+| `lua/tw/sv_unit_render.lua` | What players see of TW vehicles: their side's livery, and render trim (a vehicle with a visual mesh stops drawing its physical props; opt-in,... |
 | `lua/tw/sv_unit_rescue.lua` | Righting and rescue: Unit methods (Units.Meta, sv_unit.lua) that move a whole vehicle by hand where no player sees it. |
 | `lua/tw/sv_unit_route.lua` | Orders and pathing: Unit methods (Units.Meta, sv_unit.lua) that turn an order into a route: route choice (the "reach" tools and Units.Route... |
 | `lua/tw/sv_unit_sense.lua` | Targeting: Unit methods (Units.Meta, sv_unit.lua) for sight, target choice (Sense), ballistics, watching, bounding overwatch and the tactic label. |

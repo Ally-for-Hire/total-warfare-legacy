@@ -320,6 +320,16 @@ Probes.libadd = function(ply, args)
 	MsgN("[TW-live] libadd: " .. tostring(args[2]) .. " -> " .. (ok and "added" or tostring(err)))
 end
 
+-- livery: every live vehicle, its side and how many visual-mesh controllers its livery tinted (sv_unit_render.lua).
+Probes.livery = function()
+	for _, unit in ipairs(TW.Units.List) do
+		if unit.Alive then
+			local base = unit.Base
+			MsgN(string.format("[TW-live] livery: %s (%s) tinted %s", tostring(unit.Entry and unit.Entry.Name), IsValid(base) and base:GetFactionName() or "?", tostring(unit.Livery)))
+		end
+	end
+end
+
 Probes.pastetest = function(ply, args)
 	-- Pastes a crewed library tank as the host player through AdvDupe2 (the path a player's own paste takes) and
 	-- measures what the owner sees broken: crew links, gun-ammo links, convex armour, entity data. "bare" switches

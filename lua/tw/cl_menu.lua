@@ -884,6 +884,7 @@ local function BuildTuning(page, panels)
 	Server(production, "min_players", "Players needed before bases produce")
 	Server(production, "spawn_exclusion", "Default base safe radius")
 	Server(production, "wreck_time", "Wreck cleanup (s)")
+	Server(production, "vehicle_livery", "Vehicles wear their side's colour", "Bundled and generated vehicles; your own dupes keep their look")
 
 	-- The ground the territory lies on (sv_sectors.lua): the surface, or the height the admin stands at.
 	local layer = Card(scroll, "Territory layer", "admins")
