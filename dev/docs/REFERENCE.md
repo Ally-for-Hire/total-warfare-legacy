@@ -91,6 +91,7 @@ when it is out of date).
 | `tw_ai_recall` | Take back every vehicle you gave to the TW AI. | lua/tw/sv_insert.lua |
 | `tw_arena` | Dev: two squads of the named kinds fight in front of the first player. | lua/tw/dev/sv_arena.lua |
 | `tw_arena_clear` | Dev: remove the arena's bases and squads. | lua/tw/dev/sv_arena.lua |
+| `tw_arena_status` | Dev: living soldiers by kind (men, then creature archetypes). | lua/tw/dev/sv_arena.lua |
 | `tw_battlecam` | Toggle the battle cam: a camera that follows the war's hottest fight. | lua/tw/cl_ambience.lua |
 | `tw_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/tw/sv_campaign.lua |
 | `tw_clear_units` | Remove every live TW vehicle (admins). | lua/tw/sv_unit.lua |

@@ -31,7 +31,7 @@ function A.Names()
 end
 
 -- Zombies: slow, tough, close; the horde wins by number and by never stopping.
-A.Register("zombie", { Models = { "models/zombie/classic.mdl" }, Health = 90, Bounds = Humanoid(), Walk = 46, Run = 82,
+A.Register("zombie", { Models = { "models/zombie/classic.mdl" }, Health = 140, Bounds = Humanoid(), Walk = 46, Run = 82,
 	Attack = "melee", Dmg = 18, Gap = 1.1, Range = 62, View = 1600,
 	Anims = { run = { "ACT_RUN", "ACT_WALK" }, walk = { "ACT_WALK" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "Zombie.Attack", pain = "Zombie.Pain", idle = "Zombie.Idle" } })
@@ -49,11 +49,11 @@ A.Register("zombine", { Models = { "models/zombie/zombie_soldier.mdl" }, Health 
 	Sound = { attack = "Zombine.Attack", pain = "Zombine.Pain", idle = "Zombine.Idle" } })
 
 -- Antlions: fast, light, and they come from everywhere at once; guards are the hive's armour.
-A.Register("antlion", { Models = { "models/antlion.mdl" }, Health = 60, Bounds = { Vector(-18, -18, 0), Vector(18, 18, 52) }, Walk = 160, Run = 330,
-	Attack = "melee", Dmg = 14, Gap = 0.55, Range = 72, View = 2800,
+A.Register("antlion", { Models = { "models/antlion.mdl" }, Health = 120, Bounds = { Vector(-18, -18, 0), Vector(18, 18, 52) }, Walk = 160, Run = 330,
+	Attack = "melee", Dmg = 22, Gap = 0.5, Range = 72, View = 2800,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "NPC_Antlion.MeleeAttack", pain = "NPC_Antlion.Pain", idle = "NPC_Antlion.Idle" } })
-A.Register("antlionguard", { Models = { "models/antlion_guard.mdl" }, Health = 520, Bounds = { Vector(-32, -32, 0), Vector(32, 32, 108) }, Walk = 130, Run = 300,
+A.Register("antlionguard", { Models = { "models/antlion_guard.mdl" }, Health = 900, Bounds = { Vector(-32, -32, 0), Vector(32, 32, 108) }, Walk = 130, Run = 300,
 	Attack = "melee", Dmg = 48, Gap = 1.3, Range = 110, View = 3000,
 	Anims = { run = { "ACT_RUN" }, walk = { "ACT_WALK", "ACT_RUN" }, idle = { "ACT_IDLE" }, angry = { "ACT_IDLE" }, attack = { "ACT_MELEE_ATTACK1" } },
 	Sound = { attack = "NPC_AntlionGuard.Shove", pain = "NPC_AntlionGuard.Pain", idle = "NPC_AntlionGuard.Idle" } })

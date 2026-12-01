@@ -32,6 +32,7 @@ function Arena.Start(kindA, countA, kindB, countB, gap)
 	local spots = { center - side * (gap / 2), center + side * (gap / 2) }
 	local kinds, counts = { kindA, kindB }, { countA, countB }
 	local squads = {}
+	Arena.Squads = squads
 	for i = 1, 2 do
 		local base = ents.Create("tw_base")
 		base:SetPos(spots[i] + Vector(0, 0, 4))
@@ -63,3 +64,16 @@ concommand.Add("tw_arena", function(ply, _, args)
 	print("[TW] arena: " .. (ok and "started" or ("not started: " .. tostring(why))))
 end, nil, "Dev: two squads of the named kinds fight in front of the first player.")
 concommand.Add("tw_arena_clear", function(ply) if not IsValid(ply) or ply:IsAdmin() then Arena.Clear() end end, nil, "Dev: remove the arena's bases and squads.")
+concommand.Add("tw_arena_status", function(ply)
+	if IsValid(ply) and not ply:IsAdmin() then return end
+	local arch, men = {}, 0
+	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+		if soldier:Health() > 0 then
+			if soldier.Arch then arch[soldier.TWArch] = (arch[soldier.TWArch] or 0) + 1 else men = men + 1 end
+		end
+	end
+	local parts = {}
+	for name, count in pairs(arch) do parts[#parts + 1] = name .. " " .. count end
+	table.sort(parts)
+	print("[TW] arena status: men " .. men .. (#parts > 0 and (" | " .. table.concat(parts, ", ")) or ""))
+end, nil, "Dev: living soldiers by kind (men, then creature archetypes).")
