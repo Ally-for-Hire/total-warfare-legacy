@@ -152,6 +152,7 @@ when it is out of date).
 | `tw_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/tw/sv_vnav.lua |
 | `tw_war_end` | End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'tw_war_end all' (host/superadmin) removes every base. | lua/tw/sv_war.lua |
 | `tw_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once. 'tw_war_start one' places one army near you that takes the map alone (add more with the menu's Add side). | lua/tw/sv_war.lua |
+| `tw_watch` | Watch the war: tw_watch (free camera, again to stop), tw_watch next (follow the next fight), tw_watch stop | lua/tw/sv_watch.lua |
 
 ## Hooks TW fires
 
@@ -328,4 +329,5 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_vnav.lua` | TW vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/tw/sv_war.lua` | The player-facing war flow: one-click "start a war" (the ground is sv_war_place.lua; names and colours), a war asked for before navigation is... |
 | `lua/tw/sv_war_place.lua` | Where a war goes (review P1-5; the war flow is sv_war.lua): open ground on the navigation graph and the bases (the ground between them is... |
+| `lua/tw/sv_watch.lua` | Watching the war (TOTAL_WARFARE phase 3, the spectator view): `tw_watch` turns a player into a free camera, `tw_watch next` follows the busiest... |
 | `lua/tw/sv_world.lua` | Nobody fights under the map. |

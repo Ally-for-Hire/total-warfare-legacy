@@ -45,6 +45,7 @@ own dupes keep their look; bundled and designed vehicles wear their faction's co
 and a roster, saved as a file you can edit and share. Units from other mods in the spawn menu's NPC list can join a faction's roster.
 [*]A proving ground: [b]tw_trial[/b] fights two infantry kinds or two vehicles (or one against the other), sides
 swapped each round, and ranks them.
+[*]Watch it: [b]tw_watch[/b] is a free camera nobody shoots at; [b]tw_watch next[/b] follows the biggest fight, then the next.
 [*]Big wars stay cheap: units far from every player fight as light markers that move at real speed along the map's
 paths, and become real again when you come near.
 [/list]

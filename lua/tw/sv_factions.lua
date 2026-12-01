@@ -59,6 +59,7 @@ local IgnoreCV -- ai_ignoreplayers, looked up until the engine has it
 function TW.IgnoresPlayer(ply)
 	IgnoreCV = IgnoreCV or (GetConVar and GetConVar("ai_ignoreplayers"))
 	if IgnoreCV and IgnoreCV:GetBool() then return true end
+	if ply.GetObserverMode and ply:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return true end -- a watcher (sv_watch.lua) or spectator
 	return FL_NOTARGET ~= nil and ply.IsFlagSet ~= nil and ply:IsFlagSet(FL_NOTARGET)
 end
 

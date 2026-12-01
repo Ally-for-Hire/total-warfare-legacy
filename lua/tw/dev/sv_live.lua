@@ -339,6 +339,19 @@ Probes.livery = function()
 	end
 end
 
+Probes.watch = function(ply)
+	-- The spectator view on the first human: start, follow the next fight, report what the camera holds and whether
+	-- sides still count them hostile, then put them back (sv_watch.lua).
+	local host = IsValid(ply) and ply or player.GetHumans()[1]
+	if not (IsValid(host) and TW.Watch) then MsgN("[TW-live] watch: no player") return end
+	local before = host:GetPos()
+	TW.Watch.Next(host)
+	local target = host:GetObserverTarget()
+	MsgN(string.format("[TW-live] watch: mode %d, following %s, ignored %s", host:GetObserverMode(), IsValid(target) and target:GetClass() or "nothing", tostring(TW.IgnoresPlayer(host))))
+	TW.Watch.Stop(host)
+	MsgN(string.format("[TW-live] watch: stopped, mode %d, back within %.0f u, alive %s", host:GetObserverMode(), host:GetPos():Distance(before), tostring(host:Alive())))
+end
+
 Probes.pastetest = function(ply, args)
 	-- Pastes a crewed library tank as the host player through AdvDupe2 (the path a player's own paste takes) and
 	-- measures what the owner sees broken: crew links, gun-ammo links, convex armour, entity data. "bare" switches
