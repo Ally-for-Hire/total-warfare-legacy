@@ -1,88 +1,93 @@
 # Workshop page (draft for the owner to publish)
 
-Before every upload: `python dev/tools/check.py --internal --gma` must end in ALL PASS. `--gma` runs the game's own
-packer (gmad) on the repo; it is the only step that catches a file gmad's whitelist refuses (2026-11-23: the new
-`LICENSE` file failed the build until addon.json ignored it). The package it builds holds 90 files: 88 Lua, the menu
-icon and the English text file. `python dev/tools/package.py` builds the drop-in folder and zip in dist/.
+Before every upload: `python dev/tools/check.py --internal --gma` must end in ALL PASS (`--gma` runs the game's own
+packer, the only step that catches a file gmad's whitelist refuses), and the clean-install check in RELEASE.md must pass
+on the packaged folder. `python dev/tools/package.py` builds the drop-in folder and zip in dist/ (115 files, 1.5 MB on
+2026-12-01).
 
 Copy the block below into the Workshop description (Steam's BBCode). The owner uploads and publishes; nothing here is
-sent anywhere. Numbers come from dev/docs/BENCH.md (measured in the owner's own game on gm_construct, 2026-11-20); update
-them there first, then here. The page text was checked against the code on 2026-11-24 (STATE 445); the numbers are
-from 2026-11-20 and must be measured again. "Tank Track Tool" is named from the class `sent_tanktracks_auto` and its
-Workshop title is unconfirmed. Still to add before publishing: the trailer link, 6 captioned screenshots, and the
-required-items links on the Workshop page itself. Licence: MIT (owner, 2026-11-23; LICENSE, NOTICE.md); say so on the page.
+sent anywhere. The page was rewritten for Total Warfare on 2026-12-01 (STATE 743) and checked against the code: every
+command and menu label it names exists (REFERENCE.md, cl_menu.lua). Still to add before publishing: the trailer link,
+6 captioned screenshots, the required-items links on the Workshop page itself, and fresh performance numbers (BENCH.md:
+the vehicle numbers there are from PB NPC Bases, 2026-11-20; the infantry number below is STATE 717). "Tank Track Tool"
+is named from the class `sent_tanktracks_auto`; its Workshop title is unconfirmed. Licence: MIT (LICENSE, NOTICE.md).
 
 ```
-[h1]PB NPC Bases: armies of ACF tanks that fight each other, and you[/h1]
+[h1]Total Warfare: faction wars on any map, fought by armies that think[/h1]
 
-Press one button and a war starts on your map: two or more armies, each with a base, real ACF-3 vehicles (the public
-dupes that ship with ACF), infantry squads and capture zones. Every vehicle is driven and aimed by PB through ACF's
-All-In-One controller: it plans routes, takes cover hull-down, overwatches its friends, pulls its artillery back to
-fire support, sends a light tank to scout, and goes in as a wedge. Nobody shoots you until you shoot them, on foot or in
-a vehicle; then that army comes for you.
+Start a war and watch it happen. Factions set up bases, field soldiers and vehicles, take ground sector by sector,
+fortify what they hold and come for what they do not. Combine Overwatch, the Resistance and Civil Protection fight in
+Half-Life 2 style with their own tactics; a Zombie Horde and an Antlion Hive swarm. Or drop one faction base on any map
+and call them in to hold and expand around you. Nobody shoots you until you shoot them.
+
+With [b]ACF-3[/b] installed the war gets real armour: the public vehicles that ship with ACF, driven and aimed through
+ACF's All-In-One controller, dealing and taking real ACF damage. Fight them on foot or in your own ACF vehicle.
 
 [h2]Getting started[/h2]
 [list]
-[*]Hold [b]C[/b] and click [b]PB Command[/b] (or right-click a PB base or zone).
-[*]Press [b]Start war[/b]. PB picks the ground, names, colours, vehicles and zones.
-[*]Join a side with one click, or just watch. Anything that stops the war appears as one sentence with a fix button.
+[*]Hold [b]C[/b], open [b]Utilities > TW NPC Bases > TW Command[/b] (or right-click a TW base; console [b]tw_menu[/b]).
+[*]Press [b]Start war[/b]. TW picks the spots, factions, colours and vehicles and lays out the territory.
+[*]Join the side that needs help with one click, or just watch. Anything that stops the war shows up as one sentence
+with a fix button.
 [/list]
 
 [h2]What you get[/h2]
 [list]
-[*]Generals that plan: they mass before they attack, keep a reserve, fall back when losing, defend what they hold,
-and stop throwing waves at an objective they cannot take.
-[*]Vehicles that fight like vehicles: hull-down holds, bounding overwatch, smoke and relocate when hit from cover,
-artillery in fire support, scouting light tanks, assault wedges.
-[*]Infantry that screens the armour in streets and woods and fights tanks with guided missiles (ACF launchers when
-the ACF SWEP pack is installed).
-[*]A HUD you can switch on: zones, unit markers with what each vehicle is doing, a scoreboard, a kill feed,
-a countdown while an army is hostile to you. Colour-blind palette, size slider, translatable text.
-[*]Hand your own ACF vehicle to the AI, ask for an escort, ping an objective.
-[*]Bases and zones saved per map.
+[*]Generals that plan: each picks a doctrine, masses before attacking, keeps a reserve, falls back when losing and stops
+throwing waves at ground it cannot take.
+[*]An arsenal that evolves: each doctrine keeps a book of vehicle designs built on the bundled chassis (armour facings,
+armour material, ammunition mix). Designs that die are reworked from where they were hit and what killed them.
+[*]Results decide prices: every unit type keeps a ledger of what it cost and what it destroyed, and the end-of-day
+debrief names the best and worst.
+[*]Your vehicles in the war: give any library vehicle to any faction from the Garage ([b]Give to faction...[/b]). Your
+own dupes keep their look; bundled and designed vehicles wear their faction's colour.
+[*]Make your own faction: [b]tw_faction_make[/b] (soldiers or creatures, a doctrine, a colour), saved as a file you can
+edit and share. Units from other mods in the spawn menu's NPC list can join a faction's roster.
+[*]A proving ground: [b]tw_trial[/b] fights two infantry kinds or two vehicles (or one against the other), sides
+swapped each round, and ranks them.
+[*]Big wars stay cheap: units far from every player fight as light markers that move at real speed along the map's
+paths, and become real again when you come near.
 [/list]
 
 [h2]How it stays fast[/h2]
-Measured in a real game (gm_construct, 12 PB vehicles fighting, other addons loaded):
 [list]
-[*]PB's own work: about [b]0.05 ms per server tick[/b] once the armies are out (about 4 microseconds per vehicle).
-[*]Stuck vehicles nobody can see are carried on instead of re-pasted; one spatial grid answers every "who is near" question.
+[*]300 soldiers held 66 ticks per second on gm_flatgrass (dedicated server).
+[*]Behaviour is held until something changes: only changes are computed and sent to players.
 [*]Vehicles are built over many ticks, not at once. Single ACF parts can still take 30-60 ms to create (that work is
-inside ACF), so a build can show the odd short hitch.
-[*]PB garbage in steady play: about 26 KB per second.
+inside ACF), so a vehicle arriving can show the odd short hitch.
 [/list]
 
 [h2]Requirements[/h2]
 [list]
-[*]ACF-3 (with the All-In-One controller) and what it needs (Wiremod, CFW). Without it PB says so and starts no war.
-[*]Primitive, prop2mesh and Tank Track Tool: ACF's bundled vehicles are built from their parts. If one is missing,
-PB's alert list names the missing parts.
-[*]Optional: ACF-3-SWEPs gives infantry ACF launchers (without it they fire PB's own guided missile).
+[*]None for soldier and creature wars.
+[*]For vehicles: ACF-3 with the All-In-One controller, and what it needs (Wiremod, CFW). Primitive, prop2mesh and Tank
+Track Tool: ACF's bundled vehicles are built from their parts; a part the server cannot make is skipped and the alert
+list names it.
+[*]Optional: ACF-3-SWEPs gives infantry ACF launchers (without it they fire TW's own guided missile).
 [*]Optional: Advanced Duplicator 2, only for "Enlist my design". Wars do not need it.
 [/list]
 
 [h2]What it touches[/h2]
-PB sends nothing off your server and runs no code from strings. To make owner-less AI vehicles work it replaces five
+TW sends nothing off your server and runs no code from strings. To make owner-less AI vehicles work it replaces a few
 functions of ACF and prop protection, each only as far as its own vehicles need, all restored on shutdown;
-[b]pb_compat_patches 0[/b] removes them. It writes only its own data folders. The full list is in the README on the
-project page. Licence: MIT.
+[b]tw_compat_patches 0[/b] removes them. It writes only its own data folders. Licence: MIT.
 
 [h2]Server owners[/h2]
 [list]
-[*]Default limits are low on purpose ([b]pb_max_units 4[/b]); raise them in PB Command > Tuning.
-[*]Non-admins cannot toolgun, physgun, unfreeze or edit PB's vehicles, soldiers, bases or zones.
-[*]With [b]pb_menu_admin_only 0[/b] players may manage armies and war rules; performance, debug and maintenance
+[*]Default limits are low on purpose ([b]tw_max_units 4[/b] vehicles); raise them in TW Command's settings.
+[*]Non-admins cannot toolgun, physgun, unfreeze or edit TW's vehicles, soldiers, bases or zones.
+[*]With [b]tw_menu_admin_only 0[/b] players may manage armies and war rules; performance, debug and maintenance
 settings always need an admin.
-[*]Every setting has help text: type [b]find pb_[/b] in the console.
-[*][b]pb_debug[/b] (server console or superadmin) shows PB's status on one screen.
+[*]Every setting has help text: type [b]find tw_[/b] in the console.
+[*][b]tw_debug[/b] (server console or superadmin) shows TW's status on one screen.
 [/list]
 
 [h2]FAQ[/h2]
-[b]No vehicles, or they look incomplete.[/b] Open PB Command: the alert list names a missing ACF-3 or the addon a
-missing part comes from.
-[b]The vehicles do not move.[/b] Open PB Command: if the map has no navigation mesh, PB builds its own driving grid
-and says so. As superadmin, look at a vehicle and run pb_debug_unit look for the reason in one sentence.
+[b]No vehicles, or they look incomplete.[/b] Open TW Command: the alert list names a missing ACF-3 or the addon a
+missing part comes from. Soldier wars need neither.
+[b]The vehicles do not move.[/b] If the map has no navigation mesh, TW builds its own and says so. As superadmin, look at
+a vehicle and run [b]tw_debug_unit look[/b] for the reason in one sentence.
 [b]They shoot me.[/b] Only after you attack their side, on foot or in a vehicle; it wears off after a few minutes.
-[b]My server lags.[/b] Check pb_debug_perf: it lists PB's slow ticks and what ran in them. PB is usually a small
-share of a server's tick next to physics and other addons.
+[b]My server lags.[/b] [b]tw_debug_perf[/b] lists TW's slow ticks and what ran in them.
+[b]I was called PB NPC Bases.[/b] Yes: the settings moved from pb_ to tw_ and start at their defaults.
 ```
