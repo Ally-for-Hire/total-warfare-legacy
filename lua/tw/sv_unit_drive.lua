@@ -62,8 +62,11 @@ end
 local REVERSE_RANGE_SQR = 3500 * 3500
 --- True when the unit should back along its route to keep its front to a close, visible enemy: the route leads more than
 --- 110 degrees away from the enemy's bearing, the next waypoint is near enough to reach backwards, and it can reverse.
+--- A back-off order (Unit:DepressionCheck) always backs to a spot behind its nose: the crew keeps its gun to the front.
 function Unit:ReverseFacing(routeYaw, waypointDist)
 	if self.NoReverse or waypointDist > 2500 then return false end
+	local fwd = self.Order and self.Order.BackOff and self.Fwd
+	if fwd then return math_abs(math_NormalizeAngle(routeYaw - math_deg(math.atan2(fwd.y, fwd.x)))) > 110 end
 	local target = self.Target
 	local tp = target and target.Visible and (target.Point or self.AimPoint)
 	if not tp or self.Pos:DistToSqr(tp) > REVERSE_RANGE_SQR then return false end

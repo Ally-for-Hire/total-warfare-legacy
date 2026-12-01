@@ -62,6 +62,9 @@ function Unit:SetOrder(order, force)
 	local prev = self.Order
 	-- A repeat of the held order. Goal is the order's goal as given: the shore move below changes Pos, not Goal.
 	if not force and SameOrder(prev, order) then return end
+	-- A crew backing out of a bad angle (Unit:DepressionCheck) finishes the move before the next order, but a retreat.
+	if not force and prev and prev.BackOff and not self.Arrived and CurTime() < (prev.Until or 0)
+		and not (order and order.Type == "retreat") then return end
 	-- A goal in water or on the shore is moved inland for a vehicle that cannot swim (Units.ShoreSafe).
 	local goalPos = order and order.Pos
 	if goalPos then order.Goal = goalPos end

@@ -654,6 +654,7 @@ function Unit:UpdateFire(now)
 		local aim = self.AimPoint
 		local dist = self:Muzzle():Distance(aim)
 		fire1 = GunMayHit(self.Gun1, tgt) and Aligned(self.Gun1, 0.6, aim, dist, self:Muzzle(), Units.AimRadius(tgt))
+		if not fire1 then self:DepressionCheck(now, aim, self:Muzzle()) else self.LowSince = nil end -- gun at its lowest: back off
 		fire2 = GunMayHit(self.Gun2, tgt) and Aligned(self.Gun2, 3, aim, dist) and (dist < 4500 or tgt.Ply ~= nil or tgt.Npc ~= nil)
 		if Aligned(self.Gun3, 5, aim, dist) and now >= self.NextMissile and (tgt.Power or 0) >= 1 then
 			fire3 = true

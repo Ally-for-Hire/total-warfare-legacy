@@ -854,6 +854,54 @@ Probes.platekill = function()
 	end)
 end
 
+Probes.depress = function()
+	-- The first human (god mode, on foot) set down 120 u in front of a live vehicle with a gun, under the angle most guns
+	-- reach that close: the vehicle should back straight off until it can shoot (H14). If after 3 s it is not aiming at
+	-- the human, the check is driven with an aim point that far below along the gun's own bearing (the same wiring: the
+	-- measured limit, the clear spot behind, the order). Reported after 5.5 s and filmed from the side.
+	local ply = player.GetHumans()[1]
+	local unit
+	for _, candidate in ipairs(TW.Units.List) do
+		if candidate.Alive and candidate.Activated and IsValid(candidate.Gun1) and not candidate.Inserted and candidate.Fwd then unit = candidate break end
+	end
+	if not (IsValid(ply) and unit) then MsgN("[TW-depress] needs a human and a live vehicle with a gun") return end
+	if not ply:Alive() then ply:Spawn() end
+	ply:GodEnable()
+	ply:SetMoveType(MOVETYPE_WALK)
+	local fwd = Vector(unit.Fwd.x, unit.Fwd.y, 0)
+	fwd:Normalize()
+	local spot = unit.Pos + fwd * 120
+	spot.z = (TW.Units.GroundAt(spot.x, spot.y, unit.Pos.z) or unit.Pos.z) + 2
+	ply:SetPos(spot)
+	local start, backOffs = Vector(unit.Pos.x, unit.Pos.y, unit.Pos.z), TW.Units.BackOffs or 0
+	MsgN(string.format("[TW-depress] %s: the human set 120 u in front, %.0f u below its muzzle", tostring(unit.Entry and unit.Entry.Name),
+		unit:Muzzle().z - spot.z - 40))
+	local forced = false
+	timer.Simple(3, function()
+		if not unit.Alive or (unit.Target and unit.Target.Ply == ply) then return end
+		forced = true
+		local gunFwd = unit.Gun1:GetForward()
+		local flat = Vector(gunFwd.x, gunFwd.y, 0):GetNormalized()
+		local muzzle = unit:Muzzle()
+		local aim = muzzle + flat * 120 + Vector(0, 0, -80)
+		local now = CurTime()
+		unit:DepressionCheck(now - 3, aim, muzzle)
+		local ok, why = unit:DepressionCheck(now, aim, muzzle)
+		MsgN(string.format("[TW-depress] check driven along the gun: %s %s (no reverse %s)", tostring(ok), tostring(why), tostring(unit.NoReverse)))
+	end)
+	timer.Simple(5.5, function()
+		if not unit.Alive then MsgN("[TW-depress] the vehicle died") return end
+		local barrel = IsValid(unit.Gun1) and math.deg(math.asin(unit.Gun1:GetForward().z)) or 0
+		local order = unit.Order
+		MsgN(string.format("[TW-ledger] H14 after 5.5 s (%s): %d back-off orders, moved %.0f u, nose %s, barrel %.1f deg, order %s",
+			forced and "check driven along the gun" or "aiming at the human", (TW.Units.BackOffs or 0) - backOffs, start:Distance(unit.Pos),
+			unit.Fwd:Dot(fwd) > 0.7 and "still toward the target" or "turned away", barrel,
+			tostring(order and order.Type) .. (order and order.Relocated and " (moved back)" or "")))
+		local side = fwd:Cross(Vector(0, 0, 1))
+		Film(unit.Pos + fwd * 60, unit.Pos + fwd * 60 + side * 1000 + Vector(0, 0, 350), "h14_backoff")
+	end)
+end
+
 Probes.sam = function()
 	-- Drives the SAM site once (sv_emplace.lua kind aa): a side that builds emplacements is told it has seen a hostile
 	-- aircraft, gets a post on its held cell nearest its HQ (where its squads stand, the work crew), builds at once (the
