@@ -39,11 +39,33 @@ local function ChipName(entData)
 	return entData.Class == "starfall_processor" and "starfall" or "unnamed"
 end
 
+--- Drops Wire links whose source entity is not in the dupe (in place). Some shipped dupes carry one (ACF's ur_inal:
+--- acf_controller.Filter from entity 104; wcv105: primitive_shape.Fade from 154), and Wire prints "Could not find the
+--- output entity" for each on every paste. Returns how many were dropped.
+function Chips.DropDangling(dupe)
+	local dropped = 0
+	for _, entData in pairs(dupe.Entities) do
+		local info = type(entData) == "table" and type(entData.EntityMods) == "table" and entData.EntityMods.WireDupeInfo
+		local wires = type(info) == "table" and info.Wires
+		if type(wires) == "table" then
+			for inputName, wire in pairs(wires) do
+				local from = type(wire) == "table" and wire.Src
+				if from ~= nil and dupe.Entities[tonumber(from) or from] == nil and dupe.Entities[tostring(from)] == nil then
+					wires[inputName] = nil
+					dropped = dropped + 1
+				end
+			end
+		end
+	end
+	return dropped
+end
+
 --- Removes chips from a decoded dupe (in place). Returns bindings { Ent = index, Input, Chip, Out, Fn } and a report
 --- { Removed = n, Bound = n, Dropped = { "chip.Out -> class.Input", ... } }.
 function Chips.Strip(dupe)
 	local report, bindings = { Removed = 0, Bound = 0, Dropped = {}, Names = {} }, {}
 	if type(dupe) ~= "table" or type(dupe.Entities) ~= "table" then return bindings, report end
+	report.Dangling = Chips.DropDangling(dupe)
 	local goneChips, chipFeeds = {}, {}
 	for id, entData in pairs(dupe.Entities) do
 		if type(entData) == "table" and Chips.Classes[entData.Class] then goneChips[tonumber(id) or id] = ChipName(entData) end

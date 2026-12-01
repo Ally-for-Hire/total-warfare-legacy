@@ -28,6 +28,10 @@ return function(check, root)
 	check(c.Known.TVMC.Gear == "aio" and c.Known.TVMC.Throttle == "aio", "chips: TVMC transmission is the AIO's job")
 	local b2, r2 = c.Strip({ Entities = { [1] = { Class = "acf_engine" } } })
 	check(#b2 == 0 and r2.Removed == 0, "chips: a chip-free dupe is untouched")
+	-- A Wire link from a part the dupe does not contain (ACF's ur_inal and wcv105 ship one) is dropped, chips or not.
+	local wires = { Filter = { Src = 104, SrcId = "Entities" }, Fuel = { Src = 2, SrcId = "Out" } }
+	local _, r3 = c.Strip({ Entities = { [1] = { Class = "acf_controller", EntityMods = { WireDupeInfo = { Wires = wires } } }, [2] = { Class = "gmod_wire_value" } } })
+	check(r3.Dangling == 1 and wires.Filter == nil and wires.Fuel ~= nil, "chips: a link from a missing part is dropped, a link from a present one kept")
 	-- Drive writes only on change.
 	local writes = 0
 	local ent = { TriggerInput = function() writes = writes + 1 end }

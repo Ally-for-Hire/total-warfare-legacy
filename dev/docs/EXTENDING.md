@@ -185,7 +185,10 @@ A faction's vehicles: `tw_faction_vehicles <id> <entry>...` adds acf rows (`clea
 pack name: every vehicle in it), a dupe path, or a vehicle's name, so a faction can field one ACF bundled pack, a few chosen
 dupes, or your own saved vehicles (an old clan's pack against another's). A base that becomes the faction may buy only those
 (`TW.Providers.Roster`, the provider's `Roster` op); rows matching nothing leave the whole library.
-`tw_faction_add <id> <provider> <entry> [role]` adds one row for any provider (the generic form).
+`tw_faction_add <id> <provider> <entry> [role]` adds one row for any provider (the generic form). A faction's named vehicles
+are bought even when switched off in the vehicle menu (naming them is the choice); ones TW cannot drive (boats, emplacements,
+aircraft) are not, and `tw_faction_vehicles` says how many of the matches are drivable. `tw_debug_base` prints why a base's
+last vehicle pass bought nothing ("general wants infantry", "nothing in its roster (unsupported 4, ...)", "saving for ...").
 
 A clan war, all from the console (ACF's bundled packs are afloorida_fazel, bathroom_pass, norinco_ground, pack-a-punch,
 y-2_series; your own saved dupes work the same way by name or path). Give each clan its crews' look with `Troops.Models`

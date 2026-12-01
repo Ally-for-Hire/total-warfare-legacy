@@ -68,6 +68,7 @@ Server("sv_dupecodec.lua")
 Server("sv_paste.lua")
 Server("sv_paste_constraints.lua")
 Server("sv_chips.lua")
+Server("sv_arsenal.lua") -- chassis designs (ARSENAL.md): V.Decode edits a design's copy of its chassis
 Server("sv_vehicles.lua")
 -- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md), a dev tool until it ships: style, fit, mounts, plates,
 -- armour slabs, look, chassis.

@@ -10,7 +10,7 @@ Payload (after LZMA): one value, tag-byte encoded (AdvDupe2 sh_codec.lua, read5)
     python dev/tools/ad2_decode.py --all <pack-root>     # summary of every dupe under a folder
     python dev/tools/ad2_decode.py <file.txt> --shape    # key structure of one entity per class
 """
-import collections, lzma, pathlib, struct, sys
+import collections, lzma, math, pathlib, struct, sys
 
 END = object()  # tag 246: nil / terminator
 
@@ -26,6 +26,7 @@ class Ang(tuple):
 class Reader:
     def __init__(self, data):
         self.d, self.i, self.tables, self.table_keys = data, 0, [], 0
+        self.key_tables = {}  # placeholder key -> the table it stands for (ad2_encode.py writes it back)
 
     def take(self, n):
         if self.i + n > len(self.d):
@@ -52,7 +53,9 @@ class Reader:
             return Vec(struct.unpack("<3d", self.take(24)))
         if t == 251:
             n = struct.unpack("<d", self.take(8))[0]
-            return int(n) if n == int(n) and abs(n) < 1e15 else n
+            # -0.0 stays a float: as an int it would lose its sign (ad2_encode.py writes the value back)
+            negative_zero = n == 0 and math.copysign(1.0, n) < 0
+            return int(n) if n == int(n) and abs(n) < 1e15 and not negative_zero else n
         if t in (252, 253):
             return t == 253
         if t == 254:
@@ -68,6 +71,7 @@ class Reader:
                 v = self.read()
                 if isinstance(k, (dict, list)):  # Lua allows table keys; Python does not
                     self.table_keys += 1
+                    self.key_tables[("<table key>", self.table_keys)] = k
                     k = ("<table key>", self.table_keys)
                 tab[k] = None if v is END else v
             return tab
@@ -95,7 +99,7 @@ def decode(raw):
     body = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE).decompress(payload)
     r = Reader(body)
     dupe = r.read()
-    decode.table_keys = r.table_keys
+    decode.table_keys, decode.key_tables = r.table_keys, r.key_tables
     if r.i != len(body):
         raise ValueError(f"{len(body) - r.i} trailing bytes after the dupe table")
     return dupe, info, len(body)

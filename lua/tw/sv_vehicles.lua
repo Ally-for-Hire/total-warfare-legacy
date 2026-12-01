@@ -7,6 +7,7 @@
 
 TW.Vehicles = TW.Vehicles or {}
 local V = TW.Vehicles
+V.PROVIDER = "acf" -- the provider name a faction roster row uses for this library's vehicles (sv_acf_provider.lua)
 
 local LIB_FILE = "tw_bases/vehicles.json"
 local SEARCH_ROOTS = { "tw_vehicles", "advdupe2" }
@@ -25,8 +26,26 @@ end)
 -- Library persistence ---------------------------------------------------------------------------
 
 function V.Save()
+	local saved = {}
+	for id, entry in pairs(V.Library) do if not entry.Designed then saved[id] = entry end end -- designs live in the arsenal file
 	file.CreateDir("tw_bases")
-	file.Write(LIB_FILE, util.TableToJSON(V.Library, true))
+	file.Write(LIB_FILE, util.TableToJSON(saved, true))
+end
+
+--- Publishes the arsenal's designs (sv_arsenal.lua) into the library: every drivable chassis gets a seeded design per
+--- designing doctrine the first time it is seen; the book is saved when that adds any.
+function V.PublishDesigns()
+	local arsenal = TW.Arsenal
+	if not (arsenal and arsenal.Publish) then return end
+	arsenal.Book = arsenal.Book or arsenal.Load()
+	local chassis = {}
+	for id, entry in pairs(V.Library) do
+		if not entry.Designed and not entry.Unsupported and entry.Mobility ~= "Aircraft" then chassis[#chassis + 1] = id end
+	end
+	table.sort(chassis)
+	if arsenal.Fill(arsenal.Book, chassis, math.random) then arsenal.Save() end
+	print(string.format("[TW] arsenal: %d designs published", arsenal.Publish(V.Library, arsenal.Book)))
+	for id in pairs(V.Cache) do if id:find("#", 1, true) and not V.Library[id] then V.Cache[id] = nil end end -- evolved-away designs (fielded ones keep theirs)
 end
 
 function V.Load()
@@ -69,6 +88,7 @@ function V.SeedBundled()
 	end
 	V.Save()
 	print(string.format("[TW] Vehicle library: %d bundled ACF public dupes", #found))
+	V.PublishDesigns()
 end
 hook.Add("InitPostEntity", "TW_SeedBundled", V.SeedBundled)
 if game.GetWorld and IsValid(game.GetWorld()) then V.SeedBundled() end -- Lua refresh
@@ -165,6 +185,15 @@ function V.Decode(entry)
 	local path = entry.File or entry.ID
 	local cache = V.Cache[entry.ID]
 	if cache then return cache end
+	-- A design (ARSENAL.md): its chassis decoded once, then an edited copy cached under the design's own id.
+	if entry.Designed and entry.Chassis and TW.Arsenal and TW.Arsenal.Design then
+		local chassis, err = V.Decode(entry.Chassis)
+		if not chassis then return nil, err end
+		cache = TW.Arsenal.Design(chassis, entry.Genome)
+		if cache.Fallback then print("[TW] design " .. tostring(entry.ID) .. " fields its chassis unedited: " .. cache.Fallback) end
+		V.Cache[entry.ID] = cache
+		return cache
+	end
 
 	local raw = file.Read(path, entry.Root or "DATA")
 	if not raw then return nil, "cannot read " .. path end
@@ -184,6 +213,9 @@ function V.Decode(entry)
 		print(string.format("[TW] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or TW driven%s", tostring(entry.Name or entry.ID),
 			chipReport.Removed, table.concat(chipReport.Names, ", "), table.concat(chipReport.Kept or {}, ", "), chipReport.Bound,
 			#chipReport.Dropped > 0 and ("; dropped " .. table.concat(chipReport.Dropped, ", ")) or ""))
+	end
+	if (chipReport.Dangling or 0) > 0 then
+		print(string.format("[TW] %s: dropped %d Wire link(s) from a part the dupe does not contain", tostring(entry.Name or entry.ID), chipReport.Dangling))
 	end
 	local footprint, baseYaw, halfW = Analyze(dupe)
 	-- Amphibious: the dupe carries ACF waterjets (only those vehicles are routed through water).

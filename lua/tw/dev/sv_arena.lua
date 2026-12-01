@@ -1,28 +1,78 @@
 -- Dev arena: `tw_arena <kindA> <countA> <kindB> <countB> [gap]` drops two forces (squads of at most 12) of the named infantry kinds (combine,
--- rebels, police, zombies, antlions; kindB may instead be an entity class such as npc_zombie, spawned with no base) in front of the first human, with two temporary bases `gap` u apart (default 900), each
+-- rebels, police, zombies, antlions; either side may instead be a library vehicle "acf:<id>", fielded free with a pinned attack
+-- order; kindB may instead be an entity class such as npc_zombie, spawned with no base) in front of the first human, with two temporary bases `gap` u apart (default 900), each
 -- sent at the other. `tw_arena_clear` removes them. For looking at kinds fight with the real client and for headless
 -- fights (dev/tools/tw_selftest_probe.lua has the same arena as a job). Arguments are plain tokens so the live channel can send it.
 TW = TW or {}
 TW.Arena = TW.Arena or { Bases = {} }
 local Arena = TW.Arena
 local ARENA_SQUAD, ARENA_BURST = 12, 4
+Arena.VEHICLE_MAX = 3 -- vehicles a side at most: about six live ACF vehicles is the realistic ceiling anywhere
 
 local function Human()
 	for _, ply in ipairs(player.GetHumans()) do if IsValid(ply) and ply:Alive() then return ply end end
 	return player.GetAll()[1]
 end
 
+--- The library entry a side names ("<vehicle provider>:<library id>", as trial keys), or nil for an infantry kind or a class.
+function Arena.VehicleOf(kind)
+	local provider, id = tostring(kind):match("^([^:]+):(.+)$")
+	return id and TW.Vehicles and provider == TW.Vehicles.PROVIDER and TW.Vehicles.Library[id] or nil
+end
+
+--- What side I still fields: its living vehicles plus those still pasting, or for an infantry side its living soldiers
+--- (a dead vehicle's bailed-out crew are soldiers of its base, and do not keep a vehicle side alive).
+function Arena.Alive(i)
+	local base = Arena.Bases[i]
+	if not IsValid(base) then return 0 end
+	if Arena.Vehicles and Arena.Vehicles[i] then return #TW.Units.ForBase(base) + (Arena.Pasting and Arena.Pasting[i] or 0) end
+	local count = 0
+	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+		if soldier:Health() > 0 and soldier.TW_Squad and soldier.TW_Squad.Base == base then count = count + 1 end
+	end
+	return count
+end
+
+--- Whether a side is still being fielded (squads spawning or vehicles queued or pasting): nobody is wiped out yet.
+function Arena.Fielding()
+	return timer.Exists("TW_Arena") or (Arena.Pasting ~= nil and (Arena.Pasting[1] > 0 or Arena.Pasting[2] > 0))
+end
+
 function Arena.Clear()
 	for _, base in ipairs(Arena.Bases) do if IsValid(base) then base:Remove() end end
 	for _, ent in ipairs(Arena.Foreign or {}) do if IsValid(ent) then ent:Remove() end end
-	Arena.Bases, Arena.Foreign = {}, {}
+	Arena.Bases, Arena.Foreign, Arena.Pasting = {}, {}, nil
 end
 
---- Starts a fight. Returns true, or false and why.
-function Arena.Start(kindA, countA, kindB, countB, gap)
+-- Queues Count of a library vehicle for side I, free; each one attacks the other side's base, held off its general
+-- (Errand) so the fight stays the arena's.
+local function FieldVehicles(i, entry, count, target)
+	local base = Arena.Bases[i]
+	for _ = 1, count do
+		Arena.Pasting[i] = Arena.Pasting[i] + 1
+		TW.Vehicles.Enqueue({ Base = base, Entry = entry, Yaw = (target - base:GetPos()):Angle().y,
+			OnSpawned = function(items, controllers)
+				Arena.Pasting[i] = math.max(0, Arena.Pasting[i] - 1)
+				local unit = TW.Units.Create(base, entry, items, controllers)
+				if unit then
+					unit.Errand = "arena"
+					unit:SetOrder({ Type = "attack", Pos = target })
+				end
+			end,
+			OnFail = function(err)
+				Arena.Pasting[i] = math.max(0, Arena.Pasting[i] - 1)
+				print("[TW] arena: " .. tostring(entry.Name) .. " failed to spawn: " .. tostring(err))
+			end })
+	end
+end
+
+--- Starts a fight. Fixed: the bases get no supply, so only the fielded forces fight (trials). Returns true, or false and why.
+function Arena.Start(kindA, countA, kindB, countB, gap, fixed)
 	local inf = TW.Infantry
-	if not (inf and inf.Kinds[kindA]) then return false, "unknown kind" end
-	local foreign = not inf.Kinds[kindB] -- kindB names an entity class instead: that many of it, with no base (sv_foreign.lua)
+	local vehicles = { Arena.VehicleOf(kindA), Arena.VehicleOf(kindB) }
+	Arena.Vehicles = vehicles
+	if not (inf and (inf.Kinds[kindA] or vehicles[1])) then return false, "unknown kind" end
+	local foreign = not (inf.Kinds[kindB] or vehicles[2]) -- kindB names an entity class instead: that many of it, with no base (sv_foreign.lua)
 	if foreign and not scripted_ents.GetStored(kindB) and not list.Get("NPC")[kindB] then return false, "unknown kind or class" end
 	local ply = Human()
 	if not IsValid(ply) then return false, "no player to place it in front of" end
@@ -54,14 +104,19 @@ function Arena.Start(kindA, countA, kindB, countB, gap)
 		base:SetPos(spots[i] + Vector(0, 0, 4))
 		base:Spawn()
 		base:Activate()
-		base:ApplyConfig({ Name = kinds[i] .. " " .. i, Color = i == 1 and Vector(0.9, 0.2, 0.2) or Vector(0.2, 0.4, 0.95), Difficulty = 3, MaxUnits = 0, Exclusion = 100,
-			Income = 0, Persistent = false, Infantry = kinds[i] })
-		base:SetPoints(5000)
+		local vehicle = vehicles[i]
+		base:ApplyConfig({ Name = (vehicle and vehicle.Name or kinds[i]) .. " " .. i, Color = i == 1 and Vector(0.9, 0.2, 0.2) or Vector(0.2, 0.4, 0.95), Difficulty = 3,
+			MaxUnits = 0, Exclusion = 100, Income = 0, Persistent = false, Infantry = vehicle and "" or kinds[i] })
+		base:SetPoints(fixed and 0 or 5000)
 		Arena.Bases[i] = base
+	end
+	Arena.Pasting = { 0, 0 }
+	for i = 1, 2 do
+		if vehicles[i] then FieldVehicles(i, vehicles[i], math.min(counts[i], Arena.VEHICLE_MAX), spots[3 - i]) end
 	end
 	-- The squads spawn once the bases exist (and the engine's warm-up is done): a big count is fielded as squads of at
 	-- most ARENA_SQUAD, ARENA_BURST a second, in rows behind its base so they do not crowd one spawn point.
-	local left = { countA, foreign and 0 or countB }
+	local left = { vehicles[1] and 0 or countA, (foreign or vehicles[2]) and 0 or countB }
 	local fielded = { 0, 0 }
 	timer.Create("TW_Arena", 1, 60, function()
 		for i = 1, 2 do
@@ -80,7 +135,7 @@ function Arena.Start(kindA, countA, kindB, countB, gap)
 			end
 		end
 		if left[1] <= 0 and left[2] <= 0 then
-			print(string.format("[TW] arena: fielded %d and %d squads", fielded[1], fielded[2]))
+			if fielded[1] + fielded[2] > 0 then print(string.format("[TW] arena: fielded %d and %d squads", fielded[1], fielded[2])) end
 			timer.Remove("TW_Arena")
 		end
 	end)

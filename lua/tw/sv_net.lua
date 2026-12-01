@@ -113,6 +113,8 @@ local function BuildShared(now)
 		cfg.LastError = base.TWState.LastError and NC.Humanize(base.TWState.LastError) or nil
 		cfg.AutoDiff = base.TWState.AutoDiff ~= false
 		cfg.DiffNote = base.TWState.DiffNote
+		local general = base.TWState.General
+		cfg.Arsenal = general and TW.Arsenal and TW.Arsenal.Summary and TW.Arsenal.Summary(TW.Arsenal.Book, general.Doctrine) or nil
 		bases[#bases + 1] = cfg
 	end
 	Section("Bases", bases)
@@ -130,17 +132,28 @@ local function BuildShared(now)
 		Shared.Vehicles = now
 		local vehicleRows = {}
 		for id, entry in pairs(V.Library) do
-			local profile = entry.Profile or {}
-			vehicleRows[#vehicleRows + 1] = {
-				ID = id, Name = entry.Name, Role = entry.Role, Type = V.Role(entry), RawType = entry.RawType, Mobility = entry.Mobility,
-				Pack = entry.PackName, Author = entry.Author, Bundled = entry.Bundled, Description = entry.Description, EnlistedBy = entry.EnlistedBy, Kills = entry.Kills, Losses = entry.Losses,
-				Enabled = entry.Enabled, Price = V.Price(entry), Cost = profile.Cost or entry.MetaCost, Profiled = profile.Cost ~= nil,
-				Mass = profile.Mass or (entry.WeightT and entry.WeightT * 1000), Caliber = profile.Caliber, PW = profile.PW, Crew = profile.Crew,
-				CostOverride = entry.CostOverride, Error = (entry.Error or entry.Unsupported) and NC.Humanize(entry.Error or entry.Unsupported) or nil,
-			}
+			if not entry.Designed then -- designs: generals' edits of a listed chassis (sv_arsenal.lua)
+				local profile = entry.Profile or {}
+				vehicleRows[#vehicleRows + 1] = {
+					ID = id, Name = entry.Name, Role = entry.Role, Type = V.Role(entry), RawType = entry.RawType, Mobility = entry.Mobility,
+					Pack = entry.PackName, Author = entry.Author, Bundled = entry.Bundled, Description = entry.Description, EnlistedBy = entry.EnlistedBy, Kills = entry.Kills, Losses = entry.Losses,
+					Enabled = entry.Enabled, Price = V.Price(entry), Cost = profile.Cost or entry.MetaCost, Profiled = profile.Cost ~= nil,
+					Mass = profile.Mass or (entry.WeightT and entry.WeightT * 1000), Caliber = profile.Caliber, PW = profile.PW, Crew = profile.Crew,
+					CostOverride = entry.CostOverride, Error = (entry.Error or entry.Unsupported) and NC.Humanize(entry.Error or entry.Unsupported) or nil,
+				}
+			end
 		end
+		-- Which factions field each vehicle (their roster rows name it), and the faction list the menu offers.
+		local factionRows, fieldedBy = {}, {}
+		for _, faction in ipairs(TW.FactionData and TW.FactionData.List or {}) do
+			factionRows[#factionRows + 1] = { Id = faction.Id, Name = faction.Name }
+			local ids = TW.Providers and TW.Providers.Roster(faction) or {}
+			for id in pairs(ids) do fieldedBy[id] = fieldedBy[id] and (fieldedBy[id] .. ", " .. faction.Name) or faction.Name end
+		end
+		for _, vehicleRow in ipairs(vehicleRows) do vehicleRow.Factions = fieldedBy[vehicleRow.ID] end
 		table.SortByMember(vehicleRows, "Name", true)
 		Section("Vehicles", vehicleRows)
+		Section("Factions", factionRows)
 	end
 end
 
@@ -309,6 +322,22 @@ Commands.veh_update = function(_, args)
 	if cost then entry.CostOverride = cost end
 	if args.clearError == true then entry.Error = nil V.Cache[entry.ID] = nil end
 	V.Save()
+end
+
+-- Gives a library vehicle to a faction (its roster), or takes it back when the faction has it; saves the faction and
+-- refreshes the vehicles of that faction's bases whose roster came from the faction.
+Commands.veh_faction = function(ply, args)
+	local entry, factions = LibEntry(args), TW.FactionData
+	local faction = factions and factions.Get(NC.Str(args.faction, 40) or "")
+	if not (entry and faction and factions.ToggleRow and V.PROVIDER) then return Reply(ply, "Pick a vehicle and a faction.", true) end
+	local made, result = factions.ToggleRow(faction, V.PROVIDER, entry.ID, "armor")
+	if not made then return Reply(ply, "Not changed: " .. tostring(result) .. ".", true) end
+	if factions.Save then factions.Save(made.Id) end
+	for _, base in ipairs(TW.ActiveBases()) do
+		local state = base.TWState
+		if state and state.RosterFromFaction and base:GetFactionName() == made.Name then state.Roster = TW.Providers.Roster(made) or {} end
+	end
+	Reply(ply, (result == "added" and "%s now fields %s." or "%s no longer fields %s."):format(made.Name, entry.Name or entry.ID))
 end
 
 Commands.veh_remove = function(_, args)

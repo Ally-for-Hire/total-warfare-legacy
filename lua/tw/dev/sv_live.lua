@@ -313,6 +313,32 @@ Probes.prof = function(ply, args)
 	end)
 end
 
+-- libadd <data path> [name]: puts a dupe file under data/advdupe2 or data/tw_vehicles into the vehicle library (what the
+-- menu's add does), e.g. a dupe written offline by dev/tools/ad2_encode.py; then `tw_trial <name> ...` fields it.
+Probes.libadd = function(ply, args)
+	local ok, err = TW.Vehicles.Add(tostring(args[2] or ""), args[3])
+	MsgN("[TW-live] libadd: " .. tostring(args[2]) .. " -> " .. (ok and "added" or tostring(err)))
+end
+
+-- libremove <library id>: takes a test entry out of the library again (bundled ones are only switched off) and republishes
+-- the arsenal, whose designs of a chassis that is gone are no longer offered.
+Probes.libremove = function(ply, args)
+	local id = tostring(args[2] or "")
+	local known = TW.Vehicles.Library[id] ~= nil
+	if known then TW.Vehicles.Remove(id) TW.Vehicles.PublishDesigns() end
+	MsgN("[TW-live] libremove: " .. id .. " -> " .. (known and "removed" or "not in the library"))
+end
+
+-- livery: every live vehicle, its side and how many visual-mesh controllers its livery tinted (sv_unit_render.lua).
+Probes.livery = function()
+	for _, unit in ipairs(TW.Units.List) do
+		if unit.Alive then
+			local base = unit.Base
+			MsgN(string.format("[TW-live] livery: %s (%s) tinted %s", tostring(unit.Entry and unit.Entry.Name), IsValid(base) and base:GetFactionName() or "?", tostring(unit.Livery)))
+		end
+	end
+end
+
 Probes.pastetest = function(ply, args)
 	-- Pastes a crewed library tank as the host player through AdvDupe2 (the path a player's own paste takes) and
 	-- measures what the owner sees broken: crew links, gun-ammo links, convex armour, entity data. "bare" switches
@@ -408,6 +434,62 @@ Probes.pastetest = function(ply, args)
 		end
 		file.Write("tw_live/pastetest" .. (bare and "_bare" or "") .. ".json", util.TableToJSON(report, true))
 		timer.Simple(30, function() for _, ent in pairs(created or {}) do if IsValid(ent) then ent:Remove() end end end)
+	end)
+end
+
+Probes.design = function(ply, args)
+	-- A chassis design on paste (ARSENAL.md A5/A7): pastes (TW's paster) T-85M and a design of it (Front x1.6) side by side and reports
+	-- one front plate of each: its primitive size, its live volumetric mesh (convexes, Default ones) and its mass.
+	local host = IsValid(ply) and ply or player.GetHumans()[1]
+	if not (IsValid(host) and TW.Paste and TW.Arsenal) then MsgN("[TW-live] design: no player, paster or arsenal") return end
+	local pick
+	local want = string.gsub(args[2] or "T-85M", "_", " ") -- '_' for a space: the live channel sends plain tokens
+	for _, libEntry in pairs(TW.Vehicles.Library or {}) do if libEntry.Name == want and not libEntry.Designed then pick = libEntry end end
+	local chassis = pick and TW.Vehicles.Decode(pick)
+	if not chassis then MsgN("[TW-live] design: no chassis") return end
+	local factor = tonumber(args[3]) or 1.6
+	-- args[4]: the kinetic share (A6), else stages untouched; args[5]: a front material (A5), e.g. NERA
+	local design = TW.Arsenal.Design(chassis, { Front = factor, Ammo = tonumber(args[4]), Mat = args[5] and { Front = args[5] } or nil })
+	local front
+	for _, plate in ipairs(TW.Arsenal.Plates(chassis.Dupe)) do if plate.External and plate.Facing == "Front" then front = plate break end end
+	if not front or design.Fallback then MsgN("[TW-live] design: no front plate or fallback " .. tostring(design.Fallback)) return end
+	local yaw = Angle(0, host:EyeAngles().y, 0)
+	local base = host:GetPos() + host:GetForward() * 900 + Vector(0, 0, 80)
+	local made = {}
+	for i, which in ipairs({ { "chassis", chassis.Dupe }, { "design", design.Dupe } }) do
+		local list, err, job = TW.Paste.Run(which[2], base + host:GetRight() * (i * 500 - 750), yaw)
+		if not list then MsgN("[TW-live] design: paste error " .. tostring(err)) return end
+		made[which[1]] = job.Created
+	end
+	timer.Simple(4, function()
+		for name, created in pairs(made) do
+			local ent = created and created[front.Id]
+			if IsValid(ent) then
+				local mesh, convexes, default, material = ent.ACF_Volumetric_Mesh, 0, 0, "?"
+				for _, convex in ipairs(mesh and mesh.Convexes or {}) do
+					convexes = convexes + 1
+					material = tostring(convex.Material)
+					if convex.Material == nil or convex.Material == "Default" then default = default + 1 end
+				end
+				local size = ent.GetPrimSIZE and ent:GetPrimSIZE()
+				local phys = ent:GetPhysicsObject()
+				local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
+				MsgN(string.format("[TW-live] design %s: front plate size %s, obb %.1f x %.1f x %.1f, convexes %d (%d Default, last %s), mass %.1f", name,
+					tostring(size), maxs.x - mins.x, maxs.y - mins.y, maxs.z - mins.z, convexes, default, material, IsValid(phys) and phys:GetMass() or -1))
+			else
+				MsgN("[TW-live] design " .. name .. ": front plate did not paste")
+			end
+			local stages = {}
+			for _, other in pairs(created or {}) do
+				if IsValid(other) and other:GetClass() == "acf_ammo" then
+					local typeName = istable(other.AmmoType) and other.AmmoType.ID or tostring(other.AmmoType)
+					stages[#stages + 1] = tostring(typeName):match("([%w_]+)$") .. "@" .. tostring(other.AmmoStage)
+				end
+			end
+			table.sort(stages)
+			MsgN("[TW-live] design " .. name .. ": crates " .. (#stages > 0 and table.concat(stages, " ") or "none"))
+			for _, other in pairs(created or {}) do if IsValid(other) then SafeRemoveEntityDelayed(other, 20) end end
+		end
 	end)
 end
 

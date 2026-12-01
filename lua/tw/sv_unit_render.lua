@@ -1,5 +1,5 @@
--- What players see of TW vehicles: render trim (a vehicle with a visual mesh stops drawing its physical props). Opt-in,
--- undone when switched off. Loaded right after sv_unit.lua.
+-- What players see of TW vehicles: their side's livery, and render trim (a vehicle with a visual mesh stops drawing its
+-- physical props; opt-in, undone when switched off). Loaded right after sv_unit.lua.
 
 local IsValid = IsValid
 local Units = TW.Units
@@ -42,6 +42,42 @@ function Units.Untrim(unit)
 	unit.Trimmed = nil
 end
 hook.Add("TW_UnitReady", "TW_RenderTrim", function(unit) timer.Simple(1, function() Units.Trim(unit) end) end)
+
+-- Livery: a side's vehicles wear its colour. Each visual-mesh (prop2mesh) controller keeps its brightness and takes the
+-- side's hue, so dark running gear stays dark and pale panels show the colour; near-black parts (tracks, barrels) are
+-- left as they are. Once, when the vehicle is ready: a few small controller updates, nothing per tick. Bundled and
+-- generated (arsenal) vehicles only: a player's own dupe, a recreated clan tank say, keeps the look its builder gave it.
+local LIVERY_DARK = 25 -- brightness (0-255) under which a part keeps its colour
+
+--- Col (a controller colour, 0-255) in the side colour Side (a Vector, 0-1) at Col's own brightness. Returns a new table.
+function Units.LiveryColor(col, side)
+	local bright = 0.299 * col.r + 0.587 * col.g + 0.114 * col.b
+	local sideBright = 0.299 * side.x + 0.587 * side.y + 0.114 * side.z
+	if bright < LIVERY_DARK or sideBright <= 0 then return { r = col.r, g = col.g, b = col.b, a = col.a } end
+	local scale = bright / (sideBright * 255)
+	local function Channel(value) return math.Clamp(math.floor(value * 255 * scale + 0.5), 0, 255) end
+	return { r = Channel(side.x), g = Channel(side.y), b = Channel(side.z), a = col.a }
+end
+
+--- Tints Unit's visual meshes in its side's colour. Returns how many controllers changed.
+function Units.Livery(unit)
+	local entry, base = unit.Entry, unit.Base
+	if not (TW.CV.Livery:GetBool() and entry and (entry.Bundled or entry.Designed) and IsValid(base)) then return 0 end
+	local side, changed = base:GetFactionColor(), 0
+	for _, ent in ipairs(unit.Ents or {}) do
+		if IsValid(ent) and ent:GetClass() == "sent_prop2mesh" and ent.SetControllerCol then
+			for index, info in ipairs(ent.prop2mesh_controllers or {}) do
+				if info.col then
+					ent:SetControllerCol(index, Units.LiveryColor(info.col, side))
+					changed = changed + 1
+				end
+			end
+		end
+	end
+	unit.Livery = changed
+	return changed
+end
+hook.Add("TW_UnitReady", "TW_Livery", function(unit) Units.Livery(unit) end)
 
 --- One pass over every live vehicle, applying the current render trim setting.
 function Units.LodStep()

@@ -57,12 +57,33 @@ Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }
 -- A faction's doctrine (sh_factions.lua) fixes its general's: guerrillas raid, swarms hunt. A faction doctrine that is
 -- already a general doctrine name is used as it is; standard or anything else leaves the general to draw one.
 Gen.FactionDoctrine = { guerrilla = "raider", swarm = "hunter" }
+-- Vehicle taste (ARSENAL.md stage 0): weights over a vehicle's measured features (PW kW/t, Caliber mm, MuzzleVel, Cost),
+-- each judged against the best of the vehicles on offer. Positive likes more, negative likes less. Standard has none.
+Gen.Taste = {
+	raider = { PW = 1, Cost = -1 },
+	hunter = { Caliber = 1, MuzzleVel = 0.5 },
+	prober = { Cost = -1 },
+}
+Gen.TASTE_SWING = 0.4 -- the furthest taste moves a purchase prior: x0.6 to x1.4
+--- How much Taste likes a vehicle with Features (name -> number; a missing feature is neutral), against Maxes (name ->
+--- the largest value among the vehicles on offer). Returns a multiplier in 1 +- TASTE_SWING. Pure.
+function Gen.TasteScore(taste, features, maxes)
+	local sum, weight = 0, 0
+	for name, w in pairs(taste) do
+		local value, top = features[name], maxes[name]
+		if value and top and top > 0 then sum = sum + w * (2 * value / top - 1) end
+		weight = weight + math.abs(w)
+	end
+	if weight == 0 then return 1 end
+	return 1 + Gen.TASTE_SWING * math.Clamp(sum / weight, -1, 1)
+end
+
 -- What players are told when a general takes the field (sv_commander.lua).
 Gen.DoctrineText = {
 	standard = "fights by the book",
-	raider = "raids: expect cheap vehicles snatching empty zones",
-	hunter = "hunts: lone vehicles and soldiers will be chased down",
-	prober = "probes: expect even well-held zones to be tested",
+	raider = "raids: fast, cheap vehicles snatching empty zones",
+	hunter = "hunts with big, fast-firing guns: lone vehicles and soldiers will be chased down",
+	prober = "probes with many cheap vehicles: expect even well-held zones to be tested",
 }
 for _, doctrine in pairs(Gen.Doctrines) do setmetatable(doctrine, { __index = Gen.Cfg }) end
 --- A doctrine for a new general; Taken (name -> true, the war's other generals) is skipped while another is left. The

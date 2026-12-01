@@ -71,3 +71,108 @@ function T.Separated(tally, keyA, keyB)
 	local better, worse = a.Lower >= b.Lower and a or b, a.Lower >= b.Lower and b or a
 	return better.Lower > worse.Rate
 end
+
+--- A match's winner from what is left: a side wiped out loses (both: a draw). At the time limit the side keeping a
+--- clearly larger share of its start (MARGIN) wins; closer than that is a draw.
+T.MARGIN = 0.25
+function T.Judge(aliveA, aliveB, startA, startB, timedOut)
+	if aliveA <= 0 and aliveB <= 0 then return nil end
+	if aliveB <= 0 then return "A" end
+	if aliveA <= 0 then return "B" end
+	if not timedOut then return false end -- still fighting
+	local shareA, shareB = aliveA / math.max(startA, 1), aliveB / math.max(startB, 1)
+	if shareA - shareB >= T.MARGIN then return "A" end
+	if shareB - shareA >= T.MARGIN then return "B" end
+	return nil
+end
+
+-- The executor: plays a schedule in the arena (sv_arena.lua), one real match at a time, and prints the ranked table.
+-- Keys are "soldier:<kind>" or "<vehicle provider>:<library id>" (either against either); a match ends when a side is wiped out or at
+-- the time limit.
+T.SETTLE = 3 -- seconds between matches, for the arena to clear
+
+-- The arena side a key names: an infantry kind bare, a vehicle as its "<vehicle provider>:<id>" key.
+local function KindOf(key) return (tostring(key):match("^soldier:(.+)$")) or key end
+
+-- The key of a library vehicle: the library's provider name and its id (sv_vehicles.lua V.PROVIDER).
+local function VehicleKey(id) return tostring(TW.Vehicles.PROVIDER or "vehicle") .. ":" .. id end
+
+-- What the table prints for a key: the kind, or the vehicle's name.
+local function NameOf(key)
+	local provider, id = tostring(key):match("^([^:]+):(.+)$")
+	local entry = id and TW.Vehicles and provider == TW.Vehicles.PROVIDER and TW.Vehicles.Library[id]
+	return entry and entry.Name or KindOf(key)
+end
+
+--- The trial key a console word names: an infantry kind, a library id, or a vehicle's name ('_' for spaces), or nil.
+function T.KeyOf(word)
+	word = tostring(word or "")
+	if TW.Infantry and TW.Infantry.Kinds[word] then return "soldier:" .. word end
+	local lib = TW.Vehicles and TW.Vehicles.Library or {}
+	if lib[word] then return VehicleKey(word) end
+	local want = word:gsub("_", " "):lower()
+	for id, entry in pairs(lib) do
+		if tostring(entry.Name or ""):lower() == want then return VehicleKey(id) end
+	end
+	return nil
+end
+
+local function Finish(run, why)
+	timer.Remove("TW_Trial")
+	if TW.Arena then TW.Arena.Clear() end
+	print("[TW] trial: " .. why)
+	for i, row in ipairs(T.Table(run.Tally)) do
+		print(string.format("[TW] trial %d. %s: %d of %d won (%.0f%%), sure at least %.0f%%", i, NameOf(row.Key), row.Wins, row.Games, row.Rate * 100, row.Lower * 100))
+	end
+	T.Last, T.Run = run.Tally, nil
+end
+
+local function Tick(run)
+	local arena, now = TW.Arena, CurTime()
+	local match = run.Matches[run.Index]
+	if not match then return Finish(run, "done, " .. #run.Matches .. " matches") end
+	if not run.Started then
+		if now < run.NextAt then return end
+		local ok, why = arena.Start(KindOf(match.A), run.Size, KindOf(match.B), run.Size, run.Gap, true)
+		if not ok then return Finish(run, "stopped: " .. tostring(why)) end
+		run.Started, run.Deadline, run.Peak = now, now + run.Seconds, { 0, 0 }
+		return
+	end
+	local alive = { arena.Alive(1), arena.Alive(2) }
+	for i = 1, 2 do run.Peak[i] = math.max(run.Peak[i], alive[i]) end
+	local fielding = arena.Fielding()
+	local timedOut = now >= run.Deadline
+	if fielding and not timedOut then return end
+	local winner = T.Judge(alive[1], alive[2], run.Peak[1], run.Peak[2], timedOut)
+	if winner == false then return end
+	T.Record(run.Tally, match, winner)
+	print(string.format("[TW] trial match %d of %d: %s %d left vs %s %d left -> %s", run.Index, #run.Matches, NameOf(match.A), alive[1], NameOf(match.B), alive[2],
+		winner and NameOf(match[winner]) or "draw"))
+	arena.Clear()
+	run.Index, run.Started, run.NextAt = run.Index + 1, nil, now + T.SETTLE
+end
+
+--- Starts a trial of Keys ("soldier:<kind>" or "<vehicle provider>:<library id>"), each pair Rounds times (sides swapped), Size a side, Seconds a match.
+function T.Start(keys, rounds, size, seconds, gap)
+	if not (TW.Arena and TW.Arena.Start) then return false, "no arena" end
+	if T.Run then return false, "a trial is running" end
+	local run = { Matches = T.Schedule(keys, rounds), Index = 1, NextAt = 0, Size = size, Seconds = seconds, Gap = gap or 900, Tally = T.New() }
+	if #run.Matches == 0 then return false, "nothing to compare" end
+	T.Run = run
+	timer.Create("TW_Trial", 1, 0, function()
+		local ok, err = pcall(Tick, run)
+		if not ok then Finish(run, "stopped on an error: " .. tostring(err)) end
+	end)
+	return true
+end
+
+if concommand and concommand.Add then
+	concommand.Add("tw_trial", function(ply, _, args)
+		if IsValid(ply) and not ply:IsAdmin() then return end
+		if args[1] == "stop" then if T.Run then Finish(T.Run, "stopped") end return end
+		local keyA, keyB = T.KeyOf(args[1] or "combine"), T.KeyOf(args[2] or "rebels")
+		if not (keyA and keyB) then print("[TW] trial: not started: unknown kind or vehicle " .. tostring(keyA and args[2] or args[1])) return end
+		local ok, why = T.Start({ keyA, keyB }, math.Clamp(tonumber(args[3]) or 2, 1, 20), math.Clamp(tonumber(args[4]) or 8, 1, 60), math.Clamp(tonumber(args[5]) or 90, 20, 600))
+		print("[TW] trial: " .. (ok and "started" or ("not started: " .. tostring(why))))
+	end, nil, "Proving ground: tw_trial <A> <B> [rounds] [size] [seconds] fights two infantry kinds or library vehicles (id, or name with _ for spaces) in the arena, sides swapped each round, and prints the ranked table. tw_trial stop ends it.")
+end

@@ -47,6 +47,27 @@ return function(check, root)
 	ff.Advance(marker, Vector(marker.Pos.x + 5, 0, 0), 10)
 	check(math.abs(marker.Pos.x - (135 / ff.DETOUR * 10 + 5)) < 1e-6, "farfight: it stops at the goal, never overshoots")
 
+	-- travel on the navigation graph: full speed along the waypoints, distance left at a corner carried on, no overshoot
+	local walker = { Pos = Vector(0, 0, 0), Speed = 100, Hp = 50, Route = { Vector(300, 0, 0), Vector(300, 400, 0) }, RouteAt = 1 }
+	ff.Advance(walker, Vector(300, 400, 0), 4)
+	check(math.abs(walker.Pos.x - 300) < 1e-6 and math.abs(walker.Pos.y - 100) < 1e-6 and walker.RouteAt == 2,
+		"farfight: a routed marker turns the corner and carries the distance left (400 u: 300 east, 100 north)")
+	ff.Advance(walker, Vector(300, 400, 0), 10)
+	check(math.abs(walker.Pos.y - 400) < 1e-6 and walker.Route == nil, "farfight: it stops at the route's end and drops the route")
+	local savedNav, asks = TW.Nav, {}
+	TW.Nav = { Ready = false, Request = function(requester, from, to, _, callback) asks[#asks + 1] = callback end }
+	local planner = { Pos = Vector(0, 0, 0), Speed = 100, Hp = 50 }
+	check(ff.Plan(planner, Vector(5000, 0, 0)) == false and planner.RouteGoal == nil, "farfight: no route is asked before the graph is built")
+	TW.Nav.Ready = true
+	check(ff.Plan(planner, Vector(5000, 0, 0)) == true and #asks == 1, "farfight: a marker asks for its route once the graph is built")
+	check(ff.Plan(planner, Vector(5100, 0, 0)) == false and #asks == 1, "farfight: a goal that barely moved is the same goal (held, not asked again)")
+	asks[1]({ Vector(2500, 0, 0), Vector(5000, 0, 0) })
+	check(planner.Route and planner.RouteAt == 1, "farfight: the answer becomes the marker's route")
+	check(ff.Plan(planner, Vector(0, 5000, 0)) == true and planner.Route == nil and #asks == 2, "farfight: a new goal drops the old route and asks again")
+	asks[1]({ Vector(1, 1, 0) })
+	check(planner.Route == nil, "farfight: a late answer for the old goal is ignored")
+	TW.Nav = savedNav
+
 	-- freeze, advance, fight, thaw
 	local baseA, baseB = { Valid = true, TWState = {} }, { Valid = true, TWState = {} }
 	local function Unit(pos, hp)

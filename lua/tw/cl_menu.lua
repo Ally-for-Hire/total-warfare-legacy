@@ -416,7 +416,7 @@ local function BuildCommand(page, panels)
 				local units, capacity = base.Units or 0, base.CapNow or base.Units or 0
 				rowData.Frac = capacity > 0 and units / capacity or 0
 				rowData.Stats = LT("%d of %d vehicles   ·   supply %d   ·   %d regions   ·   %d kills, %d lost", units, capacity, base.Points or 0, base.RegionsHeld or 0,
-					base.Stats and base.Stats.Kills or 0, base.Stats and base.Stats.Lost or 0) .. (base.DiffNote and ("   ·   " .. base.DiffNote) or "")
+					base.Stats and base.Stats.Kills or 0, base.Stats and base.Stats.Lost or 0) .. (base.DiffNote and ("   ·   " .. base.DiffNote) or "") .. (base.Arsenal and ("   ·   " .. base.Arsenal) or "")
 			end
 		end
 	end
@@ -692,6 +692,25 @@ local function BuildGarage(page, panels)
 	roleBox:AddChoice(LT("ACF metadata type (default)"), "auto")
 	for _, typeName in ipairs(TW.TypeOrder or {}) do roleBox:AddChoice(typeName .. " - " .. TW.Types[typeName].Label, typeName) end
 	roleBox.OnSelect = function(_, _, _, role) local id = selectedId() if id then TW.Cmd("veh_update", { id = id, role = role }) end end
+	-- Give the selected vehicle to a faction (or take it back): the faction then buys it even when it is switched off here.
+	local factionBox = tools:Add("DComboBox")
+	factionBox:SetFont("TWUI.Body")
+	factionBox:Dock(LEFT)
+	factionBox:SetWide(Px(200))
+	factionBox:DockMargin(Px(8), 0, 0, 0)
+	factionBox:SetValue(LT("Give to faction..."))
+	local openFactions = factionBox.OpenMenu
+	factionBox.OpenMenu = function(box, ...) -- the faction list can change (faction files): refill on every open
+		box:Clear()
+		for _, faction in ipairs(TW.MenuState.Factions or {}) do box:AddChoice(faction.Name, faction.Id) end
+		box:SetValue(LT("Give to faction..."))
+		return openFactions(box, ...)
+	end
+	factionBox.OnSelect = function(box, _, _, factionId)
+		local id = selectedId()
+		if id then TW.Cmd("veh_faction", { id = id, faction = factionId }) end
+		box:SetValue(LT("Give to faction..."))
+	end
 	local cost = tools:Add("DNumberWang")
 	cost:SetFont("TWUI.Body")
 	cost:Dock(LEFT)
@@ -720,6 +739,7 @@ local function BuildGarage(page, panels)
 			local status = vehicle.Error and vehicle.Error or (vehicle.Enabled and (vehicle.Profiled and LT("ready") or LT("ready - not profiled yet")) or LT("disabled"))
 			local pack = vehicle.Bundled and ((vehicle.Pack or "?") .. (vehicle.Author and (" / " .. vehicle.Author) or "")) or vehicle.EnlistedBy and LT("enlisted by %s", vehicle.EnlistedBy) or LT("custom file")
 			if vehicle.Kills or vehicle.Losses then status = status .. "  " .. LT("%d kills, %d lost", vehicle.Kills or 0, vehicle.Losses or 0) end
+			if vehicle.Factions then status = status .. "  " .. LT("fielded by %s", vehicle.Factions) end
 			return { vehicle.Name or vehicle.ID, typeValue, vehicle.Mobility or "-", pack, vehicle.Price or "", vehicle.Cost and math.Round(vehicle.Cost) or "-", vehicle.Mass and math.Round(vehicle.Mass / 1000, 1) or "-",
 				vehicle.Caliber and math.Round(vehicle.Caliber) or "-", vehicle.PW and math.Round(vehicle.PW, 1) or "-", vehicle.Crew or "-", status }
 		end)
@@ -864,6 +884,7 @@ local function BuildTuning(page, panels)
 	Server(production, "min_players", "Players needed before bases produce")
 	Server(production, "spawn_exclusion", "Default base safe radius")
 	Server(production, "wreck_time", "Wreck cleanup (s)")
+	Server(production, "vehicle_livery", "Vehicles wear their side's colour", "Bundled and generated vehicles; your own dupes keep their look")
 
 	-- The ground the territory lies on (sv_sectors.lua): the surface, or the height the admin stands at.
 	local layer = Card(scroll, "Territory layer", "admins")

@@ -105,6 +105,82 @@ hook.Add("ACF_OnDamageEntity", "TW_ResupplyHit", function(ent)
 	if con then con.TW_HitAt = CurTime() end
 end)
 
+-- The arsenal's damage record (sv_arsenal.lua, ARSENAL A9): hits on a designed vehicle are counted by the facing they
+-- came from (once per tick: one HE burst is one hit), its death adds them to its doctrine's record, and a doctrine
+-- evolves after EVOLVE_DEATHS deaths or at the day's end. The new designs replace the old in the library.
+local ArsenalRecord = {}
+
+hook.Add("ACF_OnDamageEntity", "TW_ArsenalHit", function(ent, _, dmgInfo)
+	local unit = IsValid(ent) and ent.TW_Unit
+	if not (unit and unit.Entry and dmgInfo and dmgInfo.GetOrigin and TW.Arsenal) then return end -- every vehicle: designs learn, builders hear
+	local now, plate = CurTime(), unit.Baseplate
+	if unit.ArsenalHitAt == now or not IsValid(plate) then return end
+	local toShooter = dmgInfo:GetOrigin() - dmgInfo:GetHitPos()
+	if toShooter:LengthSqr() < 1 then return end
+	toShooter:Normalize()
+	unit.ArsenalHitAt = now
+	local right = toShooter:Dot(plate:GetRight())
+	local facing = TW.Arsenal.FacingOf(toShooter:Dot(plate:GetForward()), right, toShooter:Dot(plate:GetUp()))
+	local hits = unit.ArsenalHits or { CE = {} }
+	unit.ArsenalHits = hits
+	hits[facing] = (hits[facing] or 0) + 1
+	if facing == "Side" then
+		local side = right > 0 and "Right" or "Left"
+		hits[side] = (hits[side] or 0) + 1
+	end
+	-- A chemical hit (HEAT): the firing gun's loaded round, the best ACF tells (its damage type is only bullet or blast).
+	local gun = dmgInfo.GetInflictor and dmgInfo:GetInflictor()
+	local round = IsValid(gun) and gun.BulletData and gun.BulletData.AmmoType
+	if TW.Arsenal.AmmoClass(round) == "CE" then hits.CE[facing] = (hits.CE[facing] or 0) + 1 end
+	if round then unit.LastHitRound = tostring(round):match("([%w_]+)$") end
+end)
+
+-- Builder credit (TOTAL_WARFARE.md section 5): when a vehicle a player enlisted dies (or a design of it), that player
+-- hears what killed it and from which side; the entry keeps the line as LastDeath.
+hook.Add("TW_UnitDied", "TW_BuilderCredit", function(unit, killer)
+	local entry, arsenal, vehicles = unit and unit.Entry, TW.Arsenal, TW.Vehicles
+	if not (entry and arsenal and arsenal.DeathReport and vehicles) then return end
+	local own = entry.Designed and vehicles.Library[entry.Chassis] or vehicles.Library[entry.ID] or entry
+	local killerName = killer and killer.Entry and killer.Entry.Name
+	local line = arsenal.DeathReport(entry.Name or own.Name or "vehicle", unit.ArsenalHits, killerName, unit.LastHitRound)
+	own.LastDeath = line
+	print("[TW] loss: " .. line) -- vehicle deaths are few (a handful live at once): the server log keeps every report
+	local builder = own.EnlistedSID and player.GetBySteamID64 and player.GetBySteamID64(own.EnlistedSID)
+	if IsValid(builder) and TW.NotifyPlayer then TW.NotifyPlayer(builder, "Your " .. line, Color(240, 200, 120)) end
+end)
+
+local FACING_WORDS = { Front = "front", Side = "side", Rear = "rear", Top = "roof" }
+
+local function EvolveDoctrine(doctrine)
+	local arsenal, rec = TW.Arsenal, ArsenalRecord[doctrine]
+	local list = arsenal.Book and arsenal.Book[doctrine]
+	if not (rec and list and #list > 0) then return end
+	ArsenalRecord[doctrine] = nil
+	local facing, share, ammo, material = arsenal.Evolve(list, doctrine, rec, math.random)
+	arsenal.Save()
+	if TW.Vehicles and TW.Vehicles.PublishDesigns then TW.Vehicles.PublishDesigns() end
+	local what = facing and string.format("thickened the %s armour after losing %d vehicles, %d%% of the hits from the %s", FACING_WORDS[facing], rec.Deaths, math.floor(share * 100), FACING_WORDS[facing])
+		or string.format("reworked their designs after losing %d vehicles", rec.Deaths)
+	if material then what = what .. string.format(", and refaced the %s in %s", FACING_WORDS[facing], material == "RHA" and "plain steel" or material) end
+	if ammo then what = what .. ", and changed which rounds load first" end
+	local line = string.format("%s engineers %s.", doctrine:sub(1, 1):upper() .. doctrine:sub(2), what)
+	arsenal.LastChange[doctrine] = (facing and (FACING_WORDS[facing] .. " up after " .. rec.Deaths .. " losses") or ("reworked after " .. rec.Deaths .. " losses")) .. (material and (", " .. FACING_WORDS[facing] .. " " .. material) or "") .. (ammo and ", ammo swapped" or "")
+	print("[TW] arsenal: " .. line)
+	if TW.Notify then TW.Notify(line, Color(200, 220, 255)) end
+end
+
+hook.Add("TW_UnitDied", "TW_ArsenalDeath", function(unit)
+	local entry, arsenal = unit and unit.Entry, TW.Arsenal
+	if not (entry and entry.Designed and entry.Doctrine and arsenal and arsenal.RecordDeath) then return end
+	if arsenal.RecordDeath(ArsenalRecord, entry.Doctrine, unit.ArsenalHits, (unit.KilledCost or 0) <= 0).Deaths >= arsenal.EVOLVE_DEATHS then EvolveDoctrine(entry.Doctrine) end
+end)
+
+hook.Add("TW_DayEnded", "TW_ArsenalDay", function()
+	local arsenal = TW.Arsenal
+	if not (arsenal and arsenal.DAY_DEATHS) then return end
+	for doctrine, rec in pairs(ArsenalRecord) do if rec.Deaths >= arsenal.DAY_DEATHS then EvolveDoctrine(doctrine) end end
+end)
+
 --- `tw_faction_vehicles <id> <entry> [entry...]`: adds vehicle rows to a faction (an acf row per entry: a pack, a dupe
 --- path or a vehicle name, as the acf provider reads them) and saves it. `tw_faction_vehicles <id> clear` removes them.
 concommand.Add("tw_faction_vehicles", function(ply, _, args)
@@ -122,7 +198,14 @@ concommand.Add("tw_faction_vehicles", function(ply, _, args)
 	faction.Roster = roster
 	f.Save(faction.Id)
 	local ids = TW.Providers.Roster(faction)
-	local count = 0
-	for _ in pairs(ids or {}) do count = count + 1 end
-	print(string.format("[TW] faction %s: %d vehicle rows, %d library vehicles match", faction.Id, added, count))
+	local count, drivable, why = 0, 0, {}
+	for id in pairs(ids or {}) do
+		count = count + 1
+		local entry = TW.Vehicles.Library[id]
+		if entry and not entry.Unsupported then drivable = drivable + 1
+		elseif entry then local reason = entry.Unsupported why[reason] = (why[reason] or 0) + 1 end
+	end
+	print(string.format("[TW] faction %s: %d vehicle rows, %d library vehicles match, %d of them drivable", faction.Id, added, count, drivable))
+	for reason, n in pairs(why) do print(string.format("[TW]   %d not: %s", n, reason)) end
+	if count > 0 and drivable == 0 then print("[TW]   this faction will buy no vehicles: pick another pack") end
 end, nil, "Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear")

@@ -131,6 +131,72 @@ function L.Load()
 	return count
 end
 
+-- The debrief (TOTAL_WARFARE.md section 5): what the ledger gained since the last snapshot, in a few lines: how much was
+-- fielded, lost and killed, the best and the worst equipment by that day's exchange (value destroyed per value lost,
+-- with the same prior as prices so one lucky kill does not top it), and the busiest killer. Shown at the day's end
+-- (TW_DayEnded) and by `tw_debrief`; then the snapshot moves on.
+local FIELDS = { "Fielded", "Lost", "LostValue", "Kills", "KillValue" }
+
+--- A copy of every record's counts.
+function L.Snapshot()
+	local out = {}
+	for key, rec in pairs(L.Rec) do
+		local copy = {}
+		for _, field in ipairs(FIELDS) do copy[field] = rec[field] end
+		out[key] = copy
+	end
+	return out
+end
+
+--- Lines describing the change since Before (a Snapshot). NameOf(key) gives a readable name. Empty when nothing happened.
+function L.Debrief(before, nameOf)
+	local rows, total = {}, { Fielded = 0, Lost = 0, Kills = 0 }
+	for key, rec in pairs(L.Rec) do
+		local old, row = before[key] or {}, { Key = key }
+		for _, field in ipairs(FIELDS) do row[field] = math.max(0, math.floor((rec[field] or 0) - (old[field] or 0) + 0.5)) end
+		if row.Fielded + row.Lost + row.Kills > 0 then
+			row.Exchange = (row.KillValue + L.PRIOR_VALUE) / (row.LostValue + L.PRIOR_VALUE)
+			rows[#rows + 1] = row
+			for field in pairs(total) do total[field] = total[field] + row[field] end
+		end
+	end
+	if #rows == 0 then return {} end
+	table.sort(rows, function(a, b) if a.Exchange ~= b.Exchange then return a.Exchange > b.Exchange end return a.Key < b.Key end)
+	local lines = { string.format("Debrief: %d fielded, %d lost, %d kills across %d kinds of equipment.", total.Fielded, total.Lost, total.Kills, #rows) }
+	local best, worst = rows[1], rows[#rows]
+	if best.KillValue > 0 then
+		lines[#lines + 1] = string.format("Best: %s destroyed %d worth for %d lost (%d kills).", nameOf(best.Key), best.KillValue, best.LostValue, best.Kills)
+	end
+	if worst ~= best and worst.LostValue > 0 then
+		lines[#lines + 1] = string.format("Worst: %s lost %d worth for %d destroyed.", nameOf(worst.Key), worst.LostValue, worst.KillValue)
+	end
+	local busiest = rows[1]
+	for _, row in ipairs(rows) do if row.Kills > busiest.Kills then busiest = row end end
+	if busiest ~= best and busiest.Kills > 0 then lines[#lines + 1] = string.format("Most kills: %s with %d.", nameOf(busiest.Key), busiest.Kills) end
+	return lines
+end
+
+--- A ledger key as a player reads it: a vehicle's library name, a soldier kind, else the entry itself.
+function L.NameOf(key)
+	local _, entry = tostring(key):match("^([%w_]+):(.+)$")
+	local library = TW.Vehicles and TW.Vehicles.Library
+	local vehicle = entry and library and library[entry]
+	if vehicle and vehicle.Name then return vehicle.Name end
+	return entry or tostring(key)
+end
+
+--- Prints (and with Notify, tells everyone) the debrief since the last one, then starts the next.
+function L.ShowDebrief(notify)
+	local lines = L.Debrief(L.Since or {}, L.NameOf)
+	if #lines == 0 then lines = { "Debrief: nothing was fielded, lost or killed since the last one." } end
+	for _, line in ipairs(lines) do
+		print("[TW] " .. line)
+		if notify and TW.Notify then TW.Notify(line, Color(230, 220, 170)) end
+	end
+	L.Since = L.Snapshot()
+	return lines
+end
+
 -- Adapter for legion NPCs: a dead legion or soldier unit is a loss of its key and, when another legion unit or soldier
 -- killed it, a kill for that one. Cost is the legion's price (soldiers: their squad price share).
 local function KeyOf(ent)
@@ -155,5 +221,13 @@ hook.Add("TW_LegionFielded", "TW_Ledger", function(unit)
 end)
 
 if file and file.Exists then L.Load() end
+L.Since = L.Since or L.Snapshot() -- the first debrief covers this session
+if hook and hook.Add then hook.Add("TW_DayEnded", "TW_Debrief", function() L.ShowDebrief(true) end) end
+if concommand and concommand.Add then
+	concommand.Add("tw_debrief", function(ply)
+		if IsValid(ply) and not ply:IsAdmin() then return end
+		L.ShowDebrief(false)
+	end, nil, "Print what was fielded, lost and killed since the last debrief, with the best and worst equipment.")
+end
 if timer and timer.Create then timer.Create("TW_LedgerSave", 120, 0, L.Save) end
 hook.Add("ShutDown", "TW_LedgerSave", L.Save)
