@@ -20,15 +20,17 @@ function Arena.VehicleOf(kind)
 	return id and TW.Vehicles and provider == TW.Vehicles.PROVIDER and TW.Vehicles.Library[id] or nil
 end
 
---- What side I still fields: living soldiers of its base, or its living vehicles plus those still queued or pasting.
+--- What side I still fields: its living vehicles plus those still pasting, or for an infantry side its living soldiers
+--- (a dead vehicle's bailed-out crew are soldiers of its base, and do not keep a vehicle side alive).
 function Arena.Alive(i)
 	local base = Arena.Bases[i]
 	if not IsValid(base) then return 0 end
+	if Arena.Vehicles and Arena.Vehicles[i] then return #TW.Units.ForBase(base) + (Arena.Pasting and Arena.Pasting[i] or 0) end
 	local count = 0
 	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
 		if soldier:Health() > 0 and soldier.TW_Squad and soldier.TW_Squad.Base == base then count = count + 1 end
 	end
-	return count + #TW.Units.ForBase(base) + (Arena.Pasting and Arena.Pasting[i] or 0)
+	return count
 end
 
 --- Whether a side is still being fielded (squads spawning or vehicles queued or pasting): nobody is wiped out yet.
@@ -68,6 +70,7 @@ end
 function Arena.Start(kindA, countA, kindB, countB, gap, fixed)
 	local inf = TW.Infantry
 	local vehicles = { Arena.VehicleOf(kindA), Arena.VehicleOf(kindB) }
+	Arena.Vehicles = vehicles
 	if not (inf and (inf.Kinds[kindA] or vehicles[1])) then return false, "unknown kind" end
 	local foreign = not (inf.Kinds[kindB] or vehicles[2]) -- kindB names an entity class instead: that many of it, with no base (sv_foreign.lua)
 	if foreign and not scripted_ents.GetStored(kindB) and not list.Get("NPC")[kindB] then return false, "unknown kind or class" end

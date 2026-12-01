@@ -313,6 +313,13 @@ Probes.prof = function(ply, args)
 	end)
 end
 
+-- libadd <data path> [name]: puts a dupe file under data/advdupe2 or data/tw_vehicles into the vehicle library (what the
+-- menu's add does), e.g. a dupe written offline by dev/tools/ad2_encode.py; then `tw_trial <name> ...` fields it.
+Probes.libadd = function(ply, args)
+	local ok, err = TW.Vehicles.Add(tostring(args[2] or ""), args[3])
+	MsgN("[TW-live] libadd: " .. tostring(args[2]) .. " -> " .. (ok and "added" or tostring(err)))
+end
+
 Probes.pastetest = function(ply, args)
 	-- Pastes a crewed library tank as the host player through AdvDupe2 (the path a player's own paste takes) and
 	-- measures what the owner sees broken: crew links, gun-ammo links, convex armour, entity data. "bare" switches
