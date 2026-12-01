@@ -50,15 +50,17 @@ function L.Plan(base, focus, huntAt)
 	if #rows == 0 then return end
 	local now, list = CurTime(), L.Of(base)
 	local state = base.TWState
-	if #list + (TW.FarFight and TW.FarFight.Count(base) or 0) < TW.CV.LegionCap:GetInt() and base:GetPoints() >= L.PRICE * 2 and now >= (state.NextLegion or 0) then
-		local row = rows[math.random(#rows)]
+	local row = rows[math.random(#rows)]
+	local price = TW.Ledger and TW.Ledger.Price(row.Provider .. ":" .. row.Entry, L.PRICE) or L.PRICE -- results move the price (sv_ledger.lua)
+	if #list + (TW.FarFight and TW.FarFight.Count(base) or 0) < TW.CV.LegionCap:GetInt() and base:GetPoints() >= price * 2 and now >= (state.NextLegion or 0) then
 		local unit = TW.Providers.Get(row.Provider).Spawn(row.Entry, SpawnPoint(base))
 		state.NextLegion = now + L.SPAWN_EVERY
 		if IsValid(unit) then
 			unit.TW_Base, unit.TW_Legion, unit.TW_Provider, unit.TW_Entry = base, true, row.Provider, row.Entry
 			list[#list + 1] = unit
-			base:SetPoints(base:GetPoints() - L.PRICE)
+			base:SetPoints(base:GetPoints() - price)
 			L.Provoke(unit, base)
+			hook.Run("TW_LegionFielded", unit)
 			if not state.LegionLogged then state.LegionLogged = true print(string.format("[TW] legion: %s fields %s (%s), cap %d", base:GetFactionName(), row.Entry, row.Provider, TW.CV.LegionCap:GetInt())) end
 		end
 	end

@@ -109,6 +109,9 @@ Server("sv_general_think.lua") -- the general's think phases, right after sv_gen
 Server("sv_quota.lua") -- before sv_intel and sv_commander: both read TW.Quota
 Server("sv_intel.lua")
 Server("sv_commander.lua")
+Server("sv_ledger.lua") -- the equipment ledger: results, prices, ranking (before sv_legion.lua, which prices through it)
+Server("sv_acf_ledger.lua") -- vehicles and squads feed the ledger
+Server("sv_trials.lua") -- fair trial schedules and evidence-weighted rankings
 Server("sv_legion.lua") -- after sv_commander.lua: the commander calls it each plan
 Server("sv_farfight.lua") -- after sv_legion.lua: far legion units are markers, resolved by measured strength
 Server("sv_persist.lua")

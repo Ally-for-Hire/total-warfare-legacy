@@ -39,6 +39,27 @@ function FF.Resolve(sideA, sideB, seconds)
 	return Dead(sideA), Dead(sideB)
 end
 
+--- The marker with the most strength in a list (it gets the credit for the other side's deaths).
+function FF.Strongest(list)
+	local best, bestStrength = nil, -1
+	for _, m in ipairs(list) do
+		local strength = FF.Strength(m)
+		if strength > bestStrength then best, bestStrength = m, strength end
+	end
+	return best
+end
+
+--- Tells the ledger about markers of `list` that just died (once each), credited to the other side's strongest marker.
+function FF.Report(list, killer)
+	if not TW.Ledger then return end
+	for _, m in ipairs(list) do
+		if m.Hp <= 0 and not m.Reported then
+			m.Reported = true
+			TW.Ledger.Died(m.Provider .. ":" .. tostring(m.Entry), TW.Legion and TW.Legion.PRICE or 40, killer and (killer.Provider .. ":" .. tostring(killer.Entry)) or nil)
+		end
+	end
+end
+
 local function Dist(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
 
 --- The nearest human to a point, in units (huge when there are none).
@@ -134,7 +155,12 @@ function FF.Step(dt, target)
 				local sideA, sideB = {}, {}
 				for m in pairs(near[1]) do sideA[#sideA + 1] = m end
 				for m in pairs(near[2]) do sideB[#sideB + 1] = m end
-				if #sideA > 0 and #sideB > 0 then FF.Resolve(sideA, sideB, dt) end
+				if #sideA > 0 and #sideB > 0 then
+					local topA, topB = FF.Strongest(sideA), FF.Strongest(sideB)
+					FF.Resolve(sideA, sideB, dt)
+					FF.Report(sideA, topB)
+					FF.Report(sideB, topA)
+				end
 			end
 		end
 	end
