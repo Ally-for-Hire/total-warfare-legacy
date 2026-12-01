@@ -75,6 +75,7 @@ for _, name in ipairs({ "sv_style.lua", "sv_mount.lua", "sv_layout.lua", "sv_pla
 	DevServer(name)
 end
 DevShared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
+Server("sv_foreign.lua") -- NPCs and NextBots that are not TW's, for the grid
 Server("sv_grid.lua")
 Server("sv_carry.lua")
 Server("sv_ground.lua")

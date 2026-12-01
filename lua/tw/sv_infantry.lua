@@ -90,6 +90,7 @@ local function RelateAll(npc, base)
 		end
 	end)
 	for _, ply in ipairs(player.GetAll()) do Relate(npc, ply, TW.PlayerHostileTo(ply, base)) end
+	if TW.Foreign then TW.Foreign.RelateSoldier(npc) end -- hostile NPCs that are not TW's (sv_foreign.lua)
 end
 Inf.RelateAll = RelateAll -- prisoners change sides (sv_infantry_ride.lua Inf.Surrender)
 

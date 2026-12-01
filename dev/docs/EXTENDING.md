@@ -167,6 +167,12 @@ Without writing a file: `tw_faction_make <id> <name_with_underscores> <look> [do
 infantry look (combine, rebels, police, zombies, antlions), e.g. `tw_faction_make plague Plague_Swarm zombies swarm 90 200 60`;
 `tw_faction_list` lists them. `tw_factions` wins over the campaign's returning sides when a war starts.
 
+## Fight NPCs that are not TW's (zombie-survival maps)
+`sv_foreign.lua` tracks every NPC and NextBot TW did not spawn (a map's own, a survival wave, the spawn menu). An engine NPC
+that hates the players, or any NextBot, is hostile: TW soldiers and rifle-armed vehicles target it through the grid (kind 4),
+and hostile engine NPCs are told to hate TW soldiers. Friendly citizens stay friendly. `tw_foreign 0` turns it off. Place a
+base on a survival map and its squads clear the horde around it. Dev check: `tw_arena rebels 8 npc_zombie 12`.
+
 ## Where the rules live
 The engine and core files name no mod (`python dev/tools/layers.py`, part of the gate). Mod code goes in a provider file;
 the engine asks providers (`Providers.Sum`, `First`, `Any`, `Collect`, `Merge`). Prices come from the ledger

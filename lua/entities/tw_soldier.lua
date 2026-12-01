@@ -216,6 +216,8 @@ function ENT:Scan()
 			local unit = entry
 			if not self.Arch and unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
 				and not (camp and unit.AtHome and not (unit.Target and unit.Target.Visible)) then Add(unit.Baseplate, unit.Pos) end
+		elseif kindOf == 4 then
+			if IsValid(entry) and TW.Foreign.Hostile[entry] then Add(entry, entry:GetPos()) end -- sv_foreign.lua
 		elseif IsValid(entry) and entry:Alive() and (self.Rel[entry] == D_HT and not TW.IgnoresPlayer(entry) or TW.PlayerHostileTo(entry, base)) then
 			Add(entry, entry:GetPos())
 		end

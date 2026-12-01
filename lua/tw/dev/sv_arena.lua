@@ -1,5 +1,5 @@
 -- Dev arena: `tw_arena <kindA> <countA> <kindB> <countB> [gap]` drops two squads of the named infantry kinds (combine,
--- rebels, police, zombies, antlions) in front of the first human, with two temporary bases `gap` u apart (default 900), each
+-- rebels, police, zombies, antlions; kindB may instead be an entity class such as npc_zombie, spawned with no base) in front of the first human, with two temporary bases `gap` u apart (default 900), each
 -- sent at the other. `tw_arena_clear` removes them. For looking at kinds fight with the real client and for headless
 -- fights (dev/tools/tw_selftest_probe.lua has the same arena as a job). Arguments are plain tokens so the live channel can send it.
 TW = TW or {}
@@ -13,13 +13,16 @@ end
 
 function Arena.Clear()
 	for _, base in ipairs(Arena.Bases) do if IsValid(base) then base:Remove() end end
-	Arena.Bases = {}
+	for _, ent in ipairs(Arena.Foreign or {}) do if IsValid(ent) then ent:Remove() end end
+	Arena.Bases, Arena.Foreign = {}, {}
 end
 
 --- Starts a fight. Returns true, or false and why.
 function Arena.Start(kindA, countA, kindB, countB, gap)
 	local inf = TW.Infantry
-	if not (inf and inf.Kinds[kindA] and inf.Kinds[kindB]) then return false, "unknown kind" end
+	if not (inf and inf.Kinds[kindA]) then return false, "unknown kind" end
+	local foreign = not inf.Kinds[kindB] -- kindB names an entity class instead: that many of it, with no base (sv_foreign.lua)
+	if foreign and not scripted_ents.GetStored(kindB) and not list.Get("NPC")[kindB] then return false, "unknown kind or class" end
 	local ply = Human()
 	if not IsValid(ply) then return false, "no player to place it in front of" end
 	Arena.Clear()
@@ -33,7 +36,19 @@ function Arena.Start(kindA, countA, kindB, countB, gap)
 	local kinds, counts = { kindA, kindB }, { countA, countB }
 	local squads = {}
 	Arena.Squads = squads
-	for i = 1, 2 do
+	Arena.Foreign = {}
+	if foreign then
+		for n = 1, countB do
+			local ent = ents.Create(kindB)
+			if IsValid(ent) then
+				ent:SetPos(spots[2] + Vector(math.random(-200, 200), math.random(-200, 200), 8))
+				ent:Spawn()
+				ent:Activate()
+				Arena.Foreign[n] = ent
+			end
+		end
+	end
+	for i = 1, foreign and 1 or 2 do
 		local base = ents.Create("tw_base")
 		base:SetPos(spots[i] + Vector(0, 0, 4))
 		base:Spawn()
@@ -48,10 +63,11 @@ function Arena.Start(kindA, countA, kindB, countB, gap)
 	timer.Create("TW_Arena", 1, 30, function()
 		tries = tries + 1
 		for i = 1, 2 do
-			if IsValid(Arena.Bases[i]) and not squads[i] then squads[i] = inf.SpawnSquad(Arena.Bases[i], nil, "rifle", counts[i]) end
+			if foreign and i == 2 then squads[2] = squads[2] or true -- the foreign side needs no squad
+			elseif IsValid(Arena.Bases[i]) and not squads[i] then squads[i] = inf.SpawnSquad(Arena.Bases[i], nil, "rifle", counts[i]) end
 		end
 		if squads[1] and squads[2] then
-			for i = 1, 2 do inf.SetOrder(squads[i], { Type = "attack", Pos = Arena.Bases[3 - i]:GetPos() }, CurTime()) end
+			for i = 1, foreign and 1 or 2 do inf.SetOrder(squads[i], { Type = "attack", Pos = foreign and spots[2] or Arena.Bases[3 - i]:GetPos() }, CurTime()) end
 			timer.Remove("TW_Arena")
 		end
 	end)
@@ -75,5 +91,8 @@ concommand.Add("tw_arena_status", function(ply)
 	local parts = {}
 	for name, count in pairs(arch) do parts[#parts + 1] = name .. " " .. count end
 	table.sort(parts)
+	local foreign = 0
+	for _, ent in ipairs(Arena.Foreign or {}) do if IsValid(ent) and ent:Health() > 0 then foreign = foreign + 1 end end
+	if foreign > 0 then parts[#parts + 1] = "foreign " .. foreign end
 	print("[TW] arena status: men " .. men .. (#parts > 0 and (" | " .. table.concat(parts, ", ")) or ""))
 end, nil, "Dev: living soldiers by kind (men, then creature archetypes).")

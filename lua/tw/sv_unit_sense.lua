@@ -261,7 +261,13 @@ function Unit:Sense(now)
 					end
 				end
 			end
-		else
+		elseif kindId == 4 then
+			-- A hostile NPC or NextBot that is not TW's (sv_foreign.lua): a rifleman's target, like a soldier.
+			if riflemen and IsValid(entry) and TW.Foreign.Hostile[entry] then
+				local distSq = entry:GetPos():DistToSqr(myPos)
+				if distSq < range2 then AddCand(nil, entry, nil, distSq, 0.2) end
+			end
+		elseif kindId == 3 then
 			local ply = entry
 			if IsValid(ply) and ply:Alive() and (ply:InVehicle() or ply:GetMoveType() ~= MOVETYPE_NOCLIP) and TargetHostile(self, ply) and not TW.InAnySafeZone(ply:GetPos()) then
 				local distSq = ply:GetPos():DistToSqr(myPos)

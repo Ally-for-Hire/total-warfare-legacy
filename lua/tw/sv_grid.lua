@@ -6,7 +6,7 @@
 -- within R + MARGIN <= Size of it at build time, so its build-time cell differs from the point's by at most one in each
 -- axis: the 3x3 cells contain it. Near() therefore returns every entity that can be within R (and some that are not);
 -- callers keep their own exact distance tests, so their results are the same as an all-pairs scan.
--- Cost: Build O(M) per PERIOD (M = vehicles + soldiers + humans; reused arrays, no garbage once warm), a query O(9 + k)
+-- Cost: Build O(M) per PERIOD (M = vehicles + soldiers + humans + foreign NPCs; reused arrays, no garbage once warm), a query O(9 + k)
 -- with k the entities in those cells, instead of O(M) per query.
 
 TW = TW or {}
@@ -16,7 +16,7 @@ local G = TW.Grid
 local floor, max = math.floor, math.max
 local PERIOD, MARGIN, MIN_R = 0.25, 600, 3200
 
-G.KIND_UNIT, G.KIND_SOLDIER, G.KIND_HUMAN = 1, 2, 3
+G.KIND_UNIT, G.KIND_SOLDIER, G.KIND_HUMAN, G.KIND_FOREIGN = 1, 2, 3, 4
 local Kind, Ref, Aux, X, Y, Z = {}, {}, {}, {}, {}, {}
 G.Kind, G.Ref, G.Aux, G.X, G.Y, G.Z = Kind, Ref, Aux, X, Y, Z
 local Cells, Used = {}, {}
@@ -46,7 +46,7 @@ function G.MaxRange()
 end
 
 --- Rebuilds when the last build is PERIOD old (or Force). Entries: TW vehicles (Ref = unit), soldiers (Ref = NPC,
---- Aux = squad), living humans (Ref = player).
+--- Aux = squad), living humans (Ref = player), living foreign NPCs and NextBots (Ref = entity, sv_foreign.lua).
 function G.Build(now, force)
 	if not force and now - G.BuiltAt < PERIOD and now >= G.BuiltAt then return end
 	G.BuiltAt, G.Builds = now, G.Builds + 1
@@ -76,6 +76,15 @@ function G.Build(now, force)
 		if ply:Alive() then
 			local pos = ply:GetPos()
 			Put(3, ply, nil, pos.x, pos.y, pos.z)
+		end
+	end
+	local foreign = TW.Foreign and TW.Foreign.List
+	if foreign then
+		for _, ent in ipairs(foreign) do
+			if IsValid(ent) and ent:Health() > 0 then
+				local pos = ent:GetPos()
+				Put(4, ent, nil, pos.x, pos.y, pos.z)
+			end
 		end
 	end
 	G.Count = N
