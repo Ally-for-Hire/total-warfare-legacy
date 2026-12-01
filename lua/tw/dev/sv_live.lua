@@ -560,6 +560,53 @@ Probes.ambush = function()
 	end)
 end
 
+Probes.works = function(_, args)
+	-- Each styled faction's generated vehicle of one class (args[2], default tank) pasted in a row by the spawn, and the
+	-- first player's view moved to a front three-quarter view and captured to the client's data/tw_shots/works_<class>.jpg.
+	-- `tw_live_report works clean` removes them.
+	local foundry = TW.Foundry
+	local reshoot = args[2] == "shot"
+	if reshoot then
+		local ply = player.GetHumans()[1]
+		if IsValid(ply) then ply:SendLua([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") file.Write("tw_shots/works_again.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=92})) end)]]) end
+		return
+	end
+	for _, e in ipairs(foundry.ProbeEnts or {}) do SafeRemoveEntity(e) end
+	foundry.ProbeEnts = {}
+	if args[2] == "clean" then return end
+	local class = args[2] or "tank"
+	local spawn = ents.FindByClass("info_player_start")[1]
+	local base = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(600, 0, 60)
+	local row, i = {}, 0
+	for _, faction in ipairs(TW.FactionData.List) do
+		local style = foundry.StyleOf(faction)
+		local entry = style and foundry.Entries(faction, style)["gen:" .. faction.Id .. "/" .. class]
+		local dupe = entry and foundry.Dupe(entry.Generated)
+		if dupe then
+			local from = base + Vector(0, (i - 1) * 320, 0)
+			i = i + 1
+			local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+			local made = hit.Hit and TW.Paste.Run(dupe, hit.HitPos + Vector(0, 0, dupe.HeadEnt.Z), Angle(0, 180, 0))
+			for _, e in ipairs(made or {}) do foundry.ProbeEnts[#foundry.ProbeEnts + 1] = e end
+			row[#row + 1] = string.format("%s %s", faction.Name, made and ("pasted " .. #made) or "failed")
+		end
+	end
+	MsgN("[TW-live] works: " .. class .. ": " .. table.concat(row, "; "))
+	local ply = player.GetHumans()[1]
+	if not IsValid(ply) or i == 0 then return end
+	local centre = base + Vector(0, (i - 1) * 160 - 160, -10)
+	local eye = centre + Vector(-520, -360, 150)
+	ply:SetMoveType(MOVETYPE_NOCLIP)
+	ply:DrawViewModel(false)
+	ply:SetPos(eye - Vector(0, 0, 64))
+	ply:SetEyeAngles((centre - eye):Angle())
+	timer.Simple(3, function()
+		if not IsValid(ply) then return end
+		ply:SendLua(string.format([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") file.Write("tw_shots/works_%s.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=92})) end)]], class))
+		MsgN("[TW-live] works: captured works_" .. class)
+	end)
+end
+
 Probes.clans = function()
 	-- The ACF clans (sv_acf_clans.lua) in a war: each side's doctrine read from its arsenal, how many library vehicles its
 	-- pack rows match (and drivable), and one soldier's model, activity and sequence (a player model must animate).

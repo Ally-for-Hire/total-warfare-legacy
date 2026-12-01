@@ -52,9 +52,11 @@ Look.LIVERIES = {
 	steppe = { base = Rgb("8a7a52"), camo2 = Rgb("5a3f2a"), camo3 = Rgb("3d4a36"), dark = Rgb("5e5238") },
 	desert = { base = Rgb("c2a878"), camo2 = Rgb("9a7b52"), camo3 = Rgb("d8c79c"), dark = Rgb("8c7650") },
 	winter = { base = Rgb("d9dcd6"), camo2 = Rgb("5d6b52"), camo3 = Rgb("9aa39a"), dark = Rgb("8d948c") },
-	overwatch = { base = Rgb("3c4652"), camo2 = Rgb("22282e"), camo3 = Rgb("5b6976"), dark = Rgb("2a3038") }, -- Combine slate
-	metro = { base = Rgb("5e6b78"), camo2 = Rgb("3f4954"), camo3 = Rgb("8592a0"), dark = Rgb("3a434c") }, -- Civil Protection
-	scrap = { base = Rgb("7a5a3a"), camo2 = Rgb("4f5a3a"), camo3 = Rgb("8c8a7a"), dark = Rgb("4a3a2a") }, -- Resistance rust
+	-- Faction liveries carry their own surface (material, a model texture tinted by the colours): what a side fields reads at
+	-- a glance. Combine: the Citadel's ribbed dark metal; Civil Protection: riveted city-issue plate; Resistance: rusted tram plate.
+	overwatch = { base = Rgb("9fb4c8"), camo2 = Rgb("6f8296"), camo3 = Rgb("c4d6e6"), dark = Rgb("56636f"), material = "models/props_combine/metal_combinebridge001" },
+	metro = { base = Rgb("8a98a6"), camo2 = Rgb("5e6b78"), camo3 = Rgb("aab6c2"), dark = Rgb("4a545e"), material = "phoenix_storms/metal_plate" },
+	scrap = { base = Rgb("e0cfb4"), camo2 = Rgb("a8b090"), camo3 = Rgb("c8a080"), dark = Rgb("7a6a58"), material = "models/props_wasteland/metal_tram001a" },
 }
 local PRIMER, BARE_STEEL = Rgb("7a3b2a"), Rgb("6b6f72") -- tier 0: red-oxide primer and bare plate
 
@@ -64,7 +66,8 @@ function Look.Paints(liveryName, tier)
 	local livery = Look.LIVERIES[liveryName] or Look.LIVERIES.woodland
 	local paints = {}
 	for name, paint in pairs(Look.PAINTS) do paints[name] = paint end
-	local function Set(name, colour) paints[name] = { colour = colour, material = Look.MATERIAL } end
+	local surface = livery.material or Look.MATERIAL -- a faction livery's own surface
+	local function Set(name, colour) paints[name] = { colour = colour, material = surface } end
 	if tier == 0 then
 		for _, name in ipairs({ "paint", "camo2", "roof" }) do Set(name, PRIMER) end
 		for _, name in ipairs({ "camo3", "low", "era", "gear" }) do Set(name, BARE_STEEL) end -- camo3: plates still bare

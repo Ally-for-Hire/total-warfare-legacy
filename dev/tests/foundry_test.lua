@@ -28,6 +28,17 @@ return function(check, root)
 	local liveries = TW.Look and TW.Look.LIVERIES or {}
 	check(liveries.overwatch and liveries.metro and liveries.scrap and styles.overwatch and styles.scrap,
 		"foundry: each shipped style paints in its own livery")
+	if TW.Look and TW.Look.Paints then
+		local surfaces, distinct = {}, true
+		for _, style in pairs(foundry.STYLES) do
+			local surface = TW.Look.Paints(style.Livery, style.Tier).paint.material
+			if surfaces[surface] or surface == TW.Look.MATERIAL then distinct = false end
+			surfaces[surface] = true
+		end
+		check(distinct and TW.Look.Paints("woodland", 2).paint.material == TW.Look.MATERIAL
+			and TW.Look.Paints("overwatch", 3).camo2.material == TW.Look.Paints("overwatch", 3).paint.material,
+			"foundry: each faction's armour wears its own surface (Combine metal, city steel, rust); the other liveries keep the default")
+	end
 
 	if TW.Chassis and TW.Layout and TW.Plates and TW.Slabs and TW.Kit and file and file.Read then -- the chassis reads its track template from the game (checked live)
 		local recipe = tank.Generated
