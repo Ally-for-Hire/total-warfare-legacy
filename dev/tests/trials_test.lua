@@ -46,6 +46,12 @@ return function(check, root)
 	check(trials.Judge(5, 4, 8, 8, false) == false, "trial judge: a running fight is not judged")
 	check(trials.Judge(6, 2, 8, 8, true) == "A" and trials.Judge(5, 4, 8, 8, true) == nil and trials.Judge(2, 2, 4, 12, true) == "A",
 		"trial judge: at the limit, surviving share decides with a margin (a smaller side holding half beats a larger at a sixth)")
+	-- Console words to trial keys: an infantry kind, a library id, a vehicle's name with '_' for spaces; else nil.
+	local savedInf, savedVeh = TW.Infantry, TW.Vehicles
+	TW.Infantry, TW.Vehicles = { Kinds = { combine = {} } }, { PROVIDER = "acf", Library = { ["acf/pack/t85.txt"] = { Name = "T-85 M" } } }
+	check(trials.KeyOf("combine") == "soldier:combine" and trials.KeyOf("acf/pack/t85.txt") == "acf:acf/pack/t85.txt"
+		and trials.KeyOf("t-85_m") == "acf:acf/pack/t85.txt" and trials.KeyOf("nothing") == nil, "trial keys: kinds, library ids and vehicle names resolve")
+	TW.Infantry, TW.Vehicles = savedInf, savedVeh
 
 	TW.Trials = saved
 end

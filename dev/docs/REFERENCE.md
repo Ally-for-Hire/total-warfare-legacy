@@ -143,7 +143,7 @@ when it is out of date).
 | `tw_spot` | Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it). | lua/tw/sv_escort.lua |
 | `tw_status` | Print the server's tick time, TW's running jobs, units and navigation state. | lua/tw/sv_tick.lua |
 | `tw_strike` | tw_strike <he\|smoke> x y z: buy a strike there for your side. | lua/tw/sv_strike.lua |
-| `tw_trial` | Proving ground: tw_trial <kindA> <kindB> [rounds] [size] [seconds] fights the two kinds in the arena, sides swapped each round, and prints the ranked table. tw_trial stop ends it. | lua/tw/sv_trials.lua |
+| `tw_trial` | Proving ground: tw_trial <A> <B> [rounds] [size] [seconds] fights two infantry kinds or library vehicles (id, or name with _ for spaces) in the arena, sides swapped each round, and prints the ranked table. tw_trial stop ends it. | lua/tw/sv_trials.lua |
 | `tw_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/tw/sv_vnav.lua |
 | `tw_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/tw/sv_vnav.lua |
 | `tw_war_end` | End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'tw_war_end all' (host/superadmin) removes every base. | lua/tw/sv_war.lua |
