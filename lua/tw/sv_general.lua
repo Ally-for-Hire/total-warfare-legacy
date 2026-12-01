@@ -54,6 +54,9 @@ Gen.Doctrines = {
 	prober = { ProbeCost = 140 },                                    -- probes more strongly held enemy zones
 }
 Gen.DoctrineNames = { "standard", "raider", "hunter", "prober" }
+-- A faction's doctrine (sh_factions.lua) fixes its general's: guerrillas raid, swarms hunt. A faction doctrine that is
+-- already a general doctrine name is used as it is; standard or anything else leaves the general to draw one.
+Gen.FactionDoctrine = { guerrilla = "raider", swarm = "hunter" }
 -- What players are told when a general takes the field (sv_commander.lua).
 Gen.DoctrineText = {
 	standard = "fights by the book",

@@ -59,5 +59,8 @@ return function(check, root)
 	f = io.open(root .. "lua/tw/sv_commander.lua", "rb")
 	local src = f:read("*a") f:close()
 	check(src:find("TW.General.DoctrineText[g.Doctrine]", 1, true) ~= nil, "doctrine: players are told which one each general plays")
-	check(src:find("Doctrine = TW.General.PickDoctrine(nil, DoctrinesInUse(base))", 1, true) ~= nil, "doctrine: the commander's general draws one other generals do not use")
+	check(src:find("Doctrine = own or TW.General.PickDoctrine(nil, DoctrinesInUse(base))", 1, true) ~= nil, "doctrine: the commander's general draws one other generals do not use, unless its faction fixes it")
+	check(src:find('own ~= "standard"', 1, true) ~= nil, "doctrine: a standard faction still draws")
+	local fd = gen.FactionDoctrine
+	check(type(fd) == "table" and gen.Doctrines[fd.guerrilla] and gen.Doctrines[fd.swarm], "doctrine: guerrilla and swarm factions map to real general doctrines")
 end
