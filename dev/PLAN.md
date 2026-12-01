@@ -310,6 +310,11 @@ the battle takes the whole map, mostly guerrilla warfare and manoeuvre, assaults
 6. Remove zone entities, auto zones and zone menus (done, STATE 701): regions (3 x 3 cells, sv_regions.lua) are the
    objective everywhere zones were. Territory plan complete; the owner's generalisation redesign comes next.
 
+**Next: Total Warfare (owner 2026-11-30).** The mod is being redesigned and renamed: faction against faction wars with
+units from any mod on any map, an ACF layer for players' own designs, a proving ground for equipment, and a Half-Life 2
+look. The plan, its phases, gates and the decisions waiting on the owner are in `dev/docs/TOTAL_WARFARE.md`. Nothing in
+it is built yet; new work should follow its phases rather than extend the lists above.
+
 ## 4. Phases
 
 Each phase lists its work and its gate. Gates are measured, not judged.
