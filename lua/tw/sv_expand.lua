@@ -108,6 +108,18 @@ local function Layout(s)
 	print(string.format("[TW] expansion: %d resource sites over %d cells", #E.Sites, s.N))
 end
 
+-- A post is also its side's forward depot (sv_resupply.lua) and answers what a held region did: where it is, who
+-- holds it, how far it serves, and whether enemies stand on its cell. What it can hand out is its stock (sv_supply.lua).
+local PostMeta = {}
+PostMeta.__index = PostMeta
+function PostMeta:IsValid() for _, post in ipairs(E.Posts) do if post == self then return true end end return false end
+function PostMeta:GetPos() return self.Pos end
+function PostMeta:GetOwnerBase() return self.Owner end
+function PostMeta:GetRadius() return E.POST_R end
+function PostMeta:GetName() return "forward post" end
+function PostMeta:GetContested() local s = TW.Sectors return s ~= nil and s.N > 0 and s.EnemyAround(self.Cell, self.Owner) > 0 end
+E.PostMeta = PostMeta
+
 function E.Build(side, i)
 	local s = TW.Sectors
 	local spot = s.Spot[i]
@@ -123,7 +135,7 @@ function E.Build(side, i)
 	cache:SetColor(side.GetColor and side:GetColor() or color_white)
 	cache.TW_Post = true
 	side:SetPoints(side:GetPoints() - E.POST_COST)
-	E.Posts[#E.Posts + 1] = { Owner = side, Cell = i, Pos = spot, Cache = cache }
+	E.Posts[#E.Posts + 1] = setmetatable({ Owner = side, Cell = i, Pos = spot, Cache = cache }, PostMeta)
 	TW.Notify(string.format("%s builds a forward post.", Name(side)))
 end
 

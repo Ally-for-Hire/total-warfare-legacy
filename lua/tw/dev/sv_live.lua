@@ -600,6 +600,37 @@ Probes.gunpost = function()
 	end)
 end
 
+Probes.depot = function()
+	-- Forward depots (sv_resupply.lua): a stocked post away from its HQ is a depot of its side, not of the enemy, not
+	-- once out of stock, and serving spends its stock.
+	local expand, r, sectors = TW.Expand, TW.Resupply, TW.Sectors
+	local sides = TW.ActiveBases()
+	if not (expand and r and sectors and sectors.N > 0 and #sides >= 2) then MsgN("[TW-live] depot: needs a war with two sides") return end
+	local a, b = sides[1], sides[2]
+	local radius = TW.CV.ResupplyRadius:GetFloat()
+	local cell
+	for i = 1, sectors.N do
+		if not cell and sectors.Owner[i] == a and sectors.Spot[i]:Distance(a:GetPos()) > radius * 2 then cell = i end
+	end
+	if not cell then MsgN("[TW-live] depot: A holds no cell away from its HQ") return end
+	a:SetPoints(a:GetPoints() + expand.POST_COST)
+	expand.Build(a, cell)
+	local post = expand.Posts[#expand.Posts]
+	post.Stock = 100
+	local function hostileTo(side) return function(base) return base ~= side and TW.BasesHostile(side, base) end end
+	local at = post.Pos + Vector(40, 0, 20)
+	local own, ownDepot = r.DepotFor(at, hostileTo(a), radius * radius)
+	local enemy = r.DepotFor(at, hostileTo(b), radius * radius)
+	local stock = post.Stock
+	r.Charge(ownDepot)
+	local charged = stock - post.Stock
+	post.Stock = 0
+	local dry = r.DepotFor(at, hostileTo(a), radius * radius)
+	MsgN(string.format("[TW-live] depot: GMod IsValid %s, contested %s; at the post A gets %s (%s), B gets %s; one vehicle spends %d; dry post serves %s",
+		tostring(IsValid(post)), tostring(post:GetContested()), own == a and "its own side" or tostring(own), ownDepot == post and "the post" or "not the post",
+		tostring(enemy), charged, tostring(dry ~= nil)))
+end
+
 Probes.watch = function(ply)
 	-- The spectator view on the first human: start, follow the next fight, report what the camera holds and whether
 	-- sides still count them hostile, then put them back (sv_watch.lua).

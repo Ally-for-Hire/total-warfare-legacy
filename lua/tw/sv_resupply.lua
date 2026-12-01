@@ -8,6 +8,9 @@
 -- depot of a friendly side (a squad included) is patched up MEDIC_HP per tick once quiet for QUIET_S s and handed a
 -- magazine for the gun in hand once per FIELD_EVERY s. TW squads at a depot (never their own) are patched up the same
 -- way once quiet (no loss for QUIET_S s), and a soldier whose launcher ran dry gets missiles back (R.Squad).
+-- Forward posts (sv_expand.lua) are depots of their side around the post (DEPOT_FRAC of its fort ring) while their
+-- cell is not contested, but each vehicle served spends POST_COST of the post's stock (sv_supply.lua): no stock, no
+-- rearm. Out-of-ammo units retreat to the nearest stocked post of their side before the HQ.
 TW = TW or {}
 local R = TW.Resupply or {}
 TW.Resupply = R
@@ -52,6 +55,14 @@ local function Gather(set)
 end
 
 R.DEPOT_FRAC = 0.5
+R.POST_COST = 30
+--- True for a forward post (a table with a cell), not a region entity.
+function R.IsPost(depot) return istable(depot) and depot.Cell ~= nil end
+--- A post serves while its cell is quiet and it holds POST_COST of stock.
+function R.PostServes(post) return (post.Stock or 0) >= R.POST_COST and not post:GetContested() end
+--- A post handed out one vehicle's worth.
+function R.Charge(depot) if R.IsPost(depot) then depot.Stock = math.max(0, (depot.Stock or 0) - R.POST_COST) end end
+local function Posts() return TW.Expand and TW.Expand.Posts or {} end
 local function Regions() return TW.Regions and TW.Regions.All() or {} end
 --- The depot at Pos for a side: a base's HQ within R2 (squared resupply radius), or a region held uncontested by a base,
 --- around its heart (a forward depot). Hostile(base) = true refuses that base's depots. Returns base, region.
@@ -64,6 +75,10 @@ function R.DepotFor(pos, hostile, radiusSqr, skip)
 			local owner, rad = zone:GetOwnerBase(), zone:GetRadius() * R.DEPOT_FRAC
 			if IsValid(owner) and pos:DistToSqr(zone:GetPos()) <= rad * rad and not hostile(owner) then return owner, zone end
 		end
+	end
+	for _, post in ipairs(Posts()) do
+		local owner, rad = post.Owner, post:GetRadius() * R.DEPOT_FRAC
+		if IsValid(owner) and pos:DistToSqr(post.Pos) <= rad * rad and R.PostServes(post) and not hostile(owner) then return owner, post end
 	end
 	local fr2 = R.FIELD_R * R.FIELD_R
 	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
@@ -83,6 +98,12 @@ function R.RetreatTarget(unit)
 			if distSqr < bestD then best, bestD = zone, distSqr end
 		end
 	end
+	for _, post in ipairs(Posts()) do
+		if post.Owner == base and R.PostServes(post) then
+			local distSqr = unit.Pos:DistToSqr(post.Pos)
+			if distSqr < bestD then best, bestD = post, distSqr end
+		end
+	end
 	if best then return best:GetPos(), best end
 	return home, nil
 end
@@ -95,6 +116,7 @@ function R.Rearmed(unit, zone)
 		if zone then units.RearmedForward = (units.RearmedForward or 0) + 1 end
 	end
 	if not (zone and IsValid(zone)) then return end
+	R.Charge(zone)
 	local heard = TW.Intel and TW.Intel.MarkDepot and TW.ActiveBases and TW.Intel.MarkDepot(unit, zone, CurTime(), TW.ActiveBases()) or {}
 	if TW.Banter and TW.Banter.Intent then TW.Banter.Intent(unit.Base, "rearm", zone:GetName(), function(rival) return heard[rival] == true end) end
 end
@@ -181,6 +203,7 @@ function R.Step()
 				local n = R.Contraption(Gather(parts))
 				for i = #Buf, 1, -1 do Buf[i] = nil end -- drop the references until the next use
 				if n > 0 then
+					R.Charge(zone)
 					R.Served = (R.Served or 0) + 1
 					local where = field and TW.L("note.field_repair", "%s infantry", base:GetFactionName()) or zone and (base:GetFactionName() .. " " .. zone:GetName()) or base:GetFactionName()
 					TW.NotifyPlayer(ply, TW.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", where, n), Color(0, 208, 255))
@@ -201,10 +224,10 @@ function R.Step()
 	for _, unit in ipairs(units) do
 		if unit.Alive and IsValid(unit.Base) and unit.Pos and now >= (unit.SupplyAt or 0) and now - (unit.LastHit or -99) >= QUIET_S then
 			AskUnit = unit
-			local depot, _, field = R.DepotFor(unit.Pos, UnitHostile, radiusSqr)
+			local depot, zone, field = R.DepotFor(unit.Pos, UnitHostile, radiusSqr)
 			AskUnit = nil
 			unit.SupplyAt = now + (field and R.FIELD_EVERY or depot and EVERY_S or TICK_S * 2)
-			if depot then R.Contraption(unit.Ents) end
+			if depot and R.Contraption(unit.Ents) > 0 then R.Charge(zone) end
 		end
 	end
 end
