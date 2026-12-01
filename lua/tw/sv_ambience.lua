@@ -16,7 +16,7 @@ local queue, queueN = A.Q or {}, 0
 A.Q = queue
 A.Sent = A.Sent or 0
 
---- Size class 0-3 from an ACF calibre in mm (small arms / autocannon, medium, large, huge).
+--- Size class 0-3 from a calibre in mm (small arms / autocannon, medium, large, huge).
 function A.SizeOf(caliber)
 	local mm = tonumber(caliber) or 0
 	return mm >= 130 and 3 or (mm >= 90 and 2 or (mm >= 50 and 1 or 0))

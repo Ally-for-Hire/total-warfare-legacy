@@ -534,7 +534,7 @@ local ERROR_TEXT = {
 	{ "nav not ready", "The map is still being prepared for driving. Try again in a few seconds." },
 }
 
-NC.ERROR_TEXT = ERROR_TEXT -- providers add their own rows (sv_acf_netcheck.lua)
+NC.ERROR_TEXT = ERROR_TEXT -- providers add their own rows
 
 --- Turn a raw server error into a sentence a player can act on. Unknown errors are passed through, shortened.
 function NC.Humanize(err)

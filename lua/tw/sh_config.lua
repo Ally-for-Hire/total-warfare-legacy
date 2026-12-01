@@ -58,7 +58,7 @@ TW.CV = {
 	WreckTime      = Var("wreck_time", 6, "Seconds a destroyed vehicle wreck stays before cleanup.", 0, 600),
 	MinPlayers     = Var("min_players", 1, "Bases only produce vehicles while at least this many players are connected.", 0, 64),
 	AdminOnly      = Var("menu_admin_only", 1, "1 = only admins may change bases/vehicles/zones from the TW Menu.", 0, 1),
-	ATFiller       = Var("at_filler", 8, "HE filler (kg) of a TW guided missile when ACF cannot build its HEAT warhead (fallback only).", 0.5, 60),
+	ATFiller       = Var("at_filler", 8, "HE filler (kg) of a TW guided missile when the vehicle mod cannot build its HEAT warhead (fallback only).", 0.5, 60),
 	-- Max 10000: light targets are engaged at 1.5x, and a missile (1900 u/s for 9 s) still reaches 15000 u.
 	ATRange        = Var("at_range", 10000, "Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets.", 500, 10000),
 	SoldierVehicleDamage = Var("soldier_vehicle_damage", 8, "Multiplier on vehicle-weapon damage (rounds, blasts, fragments) dealt to TW infantry.", 0, 20),
@@ -70,7 +70,7 @@ TW.CV = {
 	ATLaunchers    = Var("at_launchers", 1, "Soldiers in an anti-tank team who carry launchers; the rest are riflemen guarding them.", 1, 6),
 	ATSquadPrice   = Var("at_squad_price", 90, "Points an anti-tank team costs its base (a rifle squad costs 45).", 0, 1000),
 	ATAmmo         = Var("at_ammo", 3, "Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited).", 0, 50),
-	ATPen          = Var("at_pen", 400, "Anti-tank warhead: the ACF HEAT round (among ACF's rocket and missile specs) whose penetration is nearest this many mm.", 50, 1000),
+	ATPen          = Var("at_pen", 400, "Anti-tank warhead: the vehicle mod's HEAT round (among its rocket and missile specs) whose penetration is nearest this many mm.", 50, 1000),
 	ATSpeed        = Var("at_speed", 1900, "Anti-tank missile speed (u/s); its reach is this x 30 s.", 500, 5000),
 	ATTurn         = Var("at_turn", 35, "Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more.", 5, 180),
 	ATAimError     = Var("at_aim_error", 1, "Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range).", 0, 10),
@@ -78,8 +78,8 @@ TW.CV = {
 	Debug          = Var("debug_draw", 0, "Draw TW paths/targets with debugoverlay (listen/singleplayer). (tw_debug is the debug status command.)", 0, 1),
 	BattleMass     = Var("battle_mass", 3, "An event battle (tw_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once.", 1, 6),
 	MapScale       = Var("map_scale", 1, "1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than tw_max_units. 0 = exactly as set.", 0, 1),
-	BypassPlayer   = Var("bypass_player_check", 1, "1 = TW vehicles may fire without a seated player (ACF crew rules still apply).", 0, 1),
-	CompatPatches  = Var("compat_patches", 1, "1 = TW's compatibility patches over ACF and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage.", 0, 1),
+	BypassPlayer   = Var("bypass_player_check", 1, "1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply).", 0, 1),
+	CompatPatches  = Var("compat_patches", 1, "1 = TW's compatibility patches over the vehicle mod and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage.", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with tw_nav_rebuild)."),
 	VNav           = Var("vnav", 1, "1 = vehicles route on TW's own vehicle lanes (built once per map, cached).", 0, 1),
 	Banter         = Var("banter", 1, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1),
@@ -125,8 +125,8 @@ TW.ClientCV = {
 	Radio         = ClientVar("radio", 1, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
 }
 
--- Vehicle types: the same type names ACF uses for its bundled public dupes
--- (data_static/acf_public_dupes/*/pack.txt). Traits drive how each type fights:
+-- Vehicle types: the same type names the vehicle mod uses for its bundled public dupes
+-- (its pack.txt files). Traits drive how each type fights:
 --   StopToShoot  halt briefly for an accurate main-gun shot
 --   Angle        hull angle offset (deg) presented to the threat while holding (0 = nose on)
 --   Standoff     hold and shoot once a visible target is farther than this (units); 0 = never
@@ -146,7 +146,7 @@ TW.Types = {
 }
 TW.TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport" }
 
--- Spellings seen in ACF pack metadata -> canonical type.
+-- Spellings seen in vehicle pack metadata -> canonical type.
 TW.TypeAliases = { ["light tank"] = "LT", lt = "LT", mbt = "MBT", ifv = "IFV", spg = "SPG", aa = "AA", spaa = "AA", transport = "Transport", apc = "Transport" }
 
 local Types, Aliases = TW.Types, TW.TypeAliases

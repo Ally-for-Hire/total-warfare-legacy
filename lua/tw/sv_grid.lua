@@ -26,7 +26,7 @@ G.BuiltAt, G.Size, G.Builds = -math.huge, MIN_R + MARGIN, 0
 local function Key(cellX, cellY) return (cellX + 32768) * 65536 + (cellY + 32768) end
 
 local function Put(kind, ref, aux, posX, posY, posZ)
-	-- A NaN or infinite position (a part ACF broke) has no cell: left out of this build rather than throwing out of it.
+	-- A NaN or infinite position (a part a weapon broke) has no cell: left out of this build rather than throwing out of it.
 	if posX - posX ~= 0 or posY - posY ~= 0 then return end
 	N = N + 1
 	Kind[N], Ref[N], Aux[N], X[N], Y[N], Z[N] = kind, ref, aux, posX, posY, posZ

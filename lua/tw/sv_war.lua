@@ -22,7 +22,7 @@ local function Names(items)
 end
 
 --- Why a war cannot be fought on this server at all, in the problem list's own words (War.Facts, NC.Diagnose), or nil:
---- no ACF-3, or one without the All-In-One controller. Bases could still be placed, and no vehicle would ever come.
+--- no vehicle mod, or one that cannot drive. Bases could still be placed, and no vehicle would ever come.
 local BLOCKING = { no_vehicle_mod = true, old_vehicle_mod = true }
 function War.Blocked(facts)
 	for _, p in ipairs(TW.NetCheck.Diagnose(facts)) do
@@ -215,7 +215,7 @@ War.TIPS = {
 	"Bury anti-tank mines where you aim (tw_mine); kills by your mines are yours.",
 	"Walk up to a wreck to salvage it for supply; your infantry do it too.",
 	"Stay near friendly infantry: they patch up and rearm your vehicle once a minute, and you on foot.",
-	"Enlist your own ACF vehicle (tw_enlist): bases build copies of your design and you score for its kills.",
+	"Enlist your own vehicle (tw_enlist): bases build copies of your design and you score for its kills.",
 	"Dead? tw_battlecam follows the hottest fight on the map.",
 	"Keep moving near enemy infantry: a vehicle standing still gets a satchel charge planted on it (get out and press Use on it to tear it off); plant your own with tw_satchel.",
 	"Enemy officers wear a warm tint: kill one to break his squad and mark his side's forces nearby; walk up to the last men to take them prisoner.",

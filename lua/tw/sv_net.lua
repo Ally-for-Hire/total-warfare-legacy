@@ -95,7 +95,7 @@ local function BuildShared(now)
 		Nav = { Source = nav.Source, Count = nav.Count, Ready = nav.Ready },
 		Layer = TW.Sectors and TW.Sectors.LayerInfo and TW.Sectors.LayerInfo() or nil, -- the territory's layer (sv_sectors.lua)
 		Perf = { Avg = tickTime.AvgMs, Peak = tickTime.PeakMs, Queue = #V.Queue }, -- the server's tick time (sv_tick.lua)
-		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasVehicleMod = TW.Providers.Available("acf"),
+		UnitCount = Units.Count(), HasAD2 = AdvDupe2 ~= nil, HasVehicleMod = TW.Providers.Merge("Facts", {}).HasVehicleMod,
 		HasSweps = infantry and infantry.HasSweps() or false, SwepsUnused = infantry and infantry.UseBots and infantry.UseBots() or false, NPCs = infantry and infantry.NPCCount() or 0, Squads = infantry and #infantry.All() or 0,
 	})
 
@@ -327,7 +327,7 @@ Commands.veh_test = function(ply, args)
 	Reply(ply, "Test spawned " .. entry.Name .. "; measuring in 3 s, removing in 20 s.")
 	timer.Simple(3, function()
 		local ctrl
-		for _, controller in ipairs(controllers) do if IsValid(controller) and IsValid(TW.ACFLink(controller, "Baseplate")) then ctrl = controller break end end
+		for _, controller in ipairs(controllers) do if IsValid(controller) and TW.Providers.Any("Mounted", controller) then ctrl = controller break end end
 		if not ctrl then
 			entry.Error = "AIO controller has no baseplate linked"
 			if IsValid(ply) then Reply(ply, entry.Name .. ": " .. NC.Humanize(entry.Error), true) end

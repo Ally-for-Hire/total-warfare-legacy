@@ -73,7 +73,16 @@ local function Measure(veh)
 	return mass, cal, guns, racks, raw
 end
 
-TW.Providers.Register("acf", { Available = function() return ACF ~= nil end, Repair = Repair, Blast = Blast, Smoke = Smoke, Measure = Measure })
+--- A vehicle's contraption: (state table to keep marks on, list of its parts), or nil when it is not one.
+local function Contraption(veh)
+	local con = veh.CFW_GetContraption and veh:CFW_GetContraption()
+	if con and con.ents then return con, con.ents end
+end
+
+--- Whether a spawned controller is linked to its baseplate (the test spawn's check).
+local function Mounted(controller) return IsValid(TW.ACFLink(controller, "Baseplate")) end
+
+TW.Providers.Register("acf", { Available = function() return ACF ~= nil end, Repair = Repair, Blast = Blast, Smoke = Smoke, Measure = Measure, Contraption = Contraption, Mounted = Mounted })
 
 -- Being hit pauses the depot for that contraption (no repairing a tank mid-duel at the gate; sv_resupply.lua reads TW_HitAt).
 hook.Add("ACF_OnDamageEntity", "TW_ResupplyHit", function(ent)

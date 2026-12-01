@@ -50,7 +50,7 @@ end
 
 --- What is installed: ACF, its controller, the weapon pack.
 function P.Facts(facts)
-	local controller = scripted_ents.GetStored("acf_controller")
+	local controller = scripted_ents and scripted_ents.GetStored("acf_controller")
 	local infantry = TW.Infantry
 	facts.HasVehicleMod = ACF ~= nil
 	facts.HasController = controller ~= nil

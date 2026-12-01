@@ -159,7 +159,8 @@ function R.Step()
 	local radiusSqr = radius * radius
 	for _, ply in ipairs(player.GetHumans()) do
 		local veh = ply:InVehicle() and ply:GetVehicle()
-		local con = IsValid(veh) and veh.CFW_GetContraption and veh:CFW_GetContraption()
+		local con, parts = nil, nil
+		if IsValid(veh) then con, parts = TW.Providers.First("Contraption", veh) end
 		if not IsValid(veh) and ply:Alive() then
 			Asker = ply
 			local base = R.DepotFor(ply:GetPos(), PlayerHostile, radiusSqr)
@@ -171,13 +172,13 @@ function R.Step()
 					TW.NotifyPlayer(ply, TW.L("note.medic", "%s medics are patching you up.", base:GetFactionName()), Color(0, 208, 255))
 				end
 			end
-		elseif con and con.ents and now >= (con.TW_SupplyAt or 0) and now - (con.TW_HitAt or -99) >= QUIET_S then
+		elseif con and parts and now >= (con.TW_SupplyAt or 0) and now - (con.TW_HitAt or -99) >= QUIET_S then
 			Asker = ply
 			local base, zone, field = R.DepotFor(veh:GetPos(), PlayerHostile, radiusSqr)
 			Asker = nil
 			if base then
 				con.TW_SupplyAt = now + (field and R.FIELD_EVERY or EVERY_S)
-				local n = R.Contraption(Gather(con.ents))
+				local n = R.Contraption(Gather(parts))
 				for i = #Buf, 1, -1 do Buf[i] = nil end -- drop the references until the next use
 				if n > 0 then
 					R.Served = (R.Served or 0) + 1

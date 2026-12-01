@@ -1,14 +1,1 @@
-{
- "licenses.lua": 5,
- "sh_config.lua": 8,
- "sh_debuglog.lua": 1,
- "sv_ambience.lua": 1,
- "sv_commander.lua": 1,
- "sv_factions.lua": 3,
- "sv_fort.lua": 1,
- "sv_grid.lua": 1,
- "sv_net.lua": 2,
- "sv_netcheck.lua": 1,
- "sv_resupply.lua": 2,
- "sv_war.lua": 2
-}
+{}

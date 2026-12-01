@@ -1298,7 +1298,7 @@ do
 	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasVehicleMod", false), "old_vehicle_mod"), "problems: an ACF without the controller is named, once")
 	do
 		local h = io.open(Root .. "lua/tw/sv_acf_netcheck.lua", "rb") local s = h:read("*a") h:close()
-		Check(s:find('local controller = scripted_ents.GetStored("acf_controller")', 1, true) ~= nil and s:find("facts.HasController = controller ~= nil", 1, true) ~= nil,
+		Check(s:find('local controller = scripted_ents and scripted_ents.GetStored("acf_controller")', 1, true) ~= nil and s:find("facts.HasController = controller ~= nil", 1, true) ~= nil,
 			"problems: the controller fact is read from the entity list")
 	end
 	local Errs = NC.Diagnose(With("Errors", { { Base = "Red", Text = "no spawn" }, { Base = "B", Text = "x" }, { Base = "C", Text = "y" }, { Base = "D", Text = "z" }, { Base = "E", Text = "w" } }))

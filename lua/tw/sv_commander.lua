@@ -8,7 +8,7 @@ local Units, V = TW.Units, TW.Vehicles
 
 local PLAN_EVERY, MAX_POINTS = 4, 2500
 
--- How well a vehicle of ACF type `Have` substitutes for a wanted type (rows = wanted).
+-- How well a vehicle of type `Have` substitutes for a wanted type (rows = wanted).
 Cmd.Buy = Cmd.Buy or TW.Adapt.New({ Name = "vehicle purchase" })
 TW.Adapt.PersistSelector("Buy", function() return Cmd.Buy end)
 

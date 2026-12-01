@@ -1,4 +1,4 @@
--- Factions: base registry, hostility rules, player faction membership, and the ACF integration
+-- Factions: base registry, hostility rules, and player faction membership
 -- hooks that let ownerless NPC vehicles work (fire without a seated player, safe zones, seat lock).
 
 TW.Bases = TW.Bases or {}   -- [base entity] = true
@@ -122,7 +122,7 @@ local function PlayerFrom(attacker)
 	if not IsValid(attacker) then return end
 	if attacker:IsPlayer() then return attacker end
 	if attacker:IsVehicle() and IsValid(attacker:GetDriver()) then return attacker:GetDriver() end
-	-- Player-owned guns/props (ACF shells report the gun or its owner).
+	-- Player-owned guns/props (shells report the gun or its owner).
 	local owner = attacker.CPPIGetOwner and attacker:CPPIGetOwner() or (attacker.GetOwner and attacker:GetOwner())
 	if IsValid(owner) and owner:IsPlayer() and not attacker.TW_Unit then return owner end
 end
@@ -163,7 +163,7 @@ hook.Add("TW_NPCKilled", "TW_Aggro", function(npc, attacker, inflictor)
 	if ply then TW.Provoke(ply, base, true) end
 end)
 
--- A vehicle's death provokes its base against the player who hit it last (ACF hits are named in TW_Attribution).
+-- A vehicle's death provokes its base against the player who hit it last (hits are named in TW_Attribution).
 hook.Add("TW_UnitDied", "TW_Aggro", function(unit)
 	local ply = unit.LastPly
 	if IsValid(ply) and unit.LastBy == "p" .. ply:UserID() and IsValid(unit.Base) then TW.Provoke(ply, unit.Base, true) end

@@ -6,7 +6,7 @@
 -- drive through. Pieces belong to the site, not the side: a captured cell's cover serves its new owner; cells laid
 -- again take their cover with them. Each piece is two low sight blockers
 -- (TW.Strike.Block, BLOCK_R at hull height), so hull-down search, infantry cover and vehicle sight use it while the
--- prop stands (ACF damages props like any other).
+-- prop stands (vehicle weapons damage props like any other).
 -- Engineers: cover is built by infantry: a squad of the owner's side (or an ally's) inside a site is its work crew
 -- (F.Crew), and without one the site builds nothing. Each piece rises out of the ground over RISE s in dust where the
 -- crew digs it in.

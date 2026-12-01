@@ -24,7 +24,7 @@ SRC = os.path.join(ROOT, "lua", "tw")
 BASE = os.path.join(ROOT, "dev", "tools", "layers_baseline.json")
 
 ACF = [
-    "sv_acf_compat", "sv_acf_damage", "sv_acf_provider", "sv_acf_guards", "sv_acf_netcheck", "sv_chips", "sv_dupecodec", "sv_paste", "sv_paste_constraints", "sv_packs", "sv_vehicles",
+    "licenses", "sv_acf_compat", "sv_acf_damage", "sv_acf_provider", "sv_acf_guards", "sv_acf_netcheck", "sv_chips", "sv_dupecodec", "sv_paste", "sv_paste_constraints", "sv_packs", "sv_vehicles",
     "sv_vnav", "sv_carry", "sv_ground", "sv_insert", "sv_escort", "sv_field", "sv_unit", "sv_unit_drive", "sv_unit_health",
     "sv_unit_render", "sv_unit_rescue", "sv_unit_route", "sv_unit_sense", "sv_unit_spawn", "sv_unit_stall", "sv_unit_tactics",
 ]
@@ -32,7 +32,7 @@ SOLDIER = [
     "sv_infantry", "sv_infantry_aim", "sv_infantry_at", "sv_infantry_brain", "sv_infantry_cover", "sv_infantry_missile",
     "sv_infantry_ride", "sv_infantry_swep", "sv_infantry_targets", "sv_infantry_warmup",
 ]
-CORE = ["sh_config", "sh_debuglog", "licenses", "sv_patches", "sv_migrate", "sv_tick", "sv_governor", "sv_persist", "sv_brain",
+CORE = ["sh_config", "sh_debuglog", "sv_patches", "sv_migrate", "sv_tick", "sv_governor", "sv_persist", "sv_brain",
         "sv_adapt", "sv_debug", "sv_debug_cmd", "sv_debug_overlay"]
 LAYERS = {"acf": set(ACF), "soldier": set(SOLDIER), "core": set(CORE)}
 

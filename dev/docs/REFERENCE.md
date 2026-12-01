@@ -11,9 +11,9 @@ when it is out of date).
 | `tw_at_aim_error` | 1 | 0 - 10 | Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range). | lua/tw/sh_config.lua |
 | `tw_at_ammo` | 3 | 0 - 50 | Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited). | lua/tw/sh_config.lua |
 | `tw_at_cooldown` | 5 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value. | lua/tw/sh_config.lua |
-| `tw_at_filler` | 8 | 0.5 - 60 | HE filler (kg) of a TW guided missile when ACF cannot build its HEAT warhead (fallback only). | lua/tw/sh_config.lua |
+| `tw_at_filler` | 8 | 0.5 - 60 | HE filler (kg) of a TW guided missile when the vehicle mod cannot build its HEAT warhead (fallback only). | lua/tw/sh_config.lua |
 | `tw_at_launchers` | 1 | 1 - 6 | Soldiers in an anti-tank team who carry launchers; the rest are riflemen guarding them. | lua/tw/sh_config.lua |
-| `tw_at_pen` | 400 | 50 - 1000 | Anti-tank warhead: the ACF HEAT round (among ACF's rocket and missile specs) whose penetration is nearest this many mm. | lua/tw/sh_config.lua |
+| `tw_at_pen` | 400 | 50 - 1000 | Anti-tank warhead: the vehicle mod's HEAT round (among its rocket and missile specs) whose penetration is nearest this many mm. | lua/tw/sh_config.lua |
 | `tw_at_range` | 10000 | 500 - 10000 | Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets. | lua/tw/sh_config.lua |
 | `tw_at_speed` | 1900 | 500 - 5000 | Anti-tank missile speed (u/s); its reach is this x 30 s. | lua/tw/sh_config.lua |
 | `tw_at_squad_price` | 90 | 0 - 1000 | Points an anti-tank team costs its base (a rifle squad costs 45). | lua/tw/sh_config.lua |
@@ -23,9 +23,9 @@ when it is out of date).
 | `tw_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/tw/sh_config.lua |
 | `tw_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/tw/sh_config.lua |
 | `tw_battle_mass` | 3 | 1 - 6 | An event battle (tw_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. | lua/tw/sh_config.lua |
-| `tw_bypass_player_check` | 1 | 0 - 1 | 1 = TW vehicles may fire without a seated player (ACF crew rules still apply). | lua/tw/sh_config.lua |
+| `tw_bypass_player_check` | 1 | 0 - 1 | 1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply). | lua/tw/sh_config.lua |
 | `tw_comeback` | 1 | 0 - 1 | How strongly a side that is well behind earns more (up to +75% income) and one far ahead pays upkeep for holding so much (down to -15%); 0 = off. | lua/tw/sh_config.lua |
-| `tw_compat_patches` | 1 | 0 - 1 | 1 = TW's compatibility patches over ACF and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage. | lua/tw/sh_config.lua |
+| `tw_compat_patches` | 1 | 0 - 1 | 1 = TW's compatibility patches over the vehicle mod and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage. | lua/tw/sh_config.lua |
 | `tw_debug_draw` | 0 | 0 - 1 | Draw TW paths/targets with debugoverlay (listen/singleplayer). (tw_debug is the debug status command.) | lua/tw/sh_config.lua |
 | `tw_debug_record` | 0 | 0 - 1 | 1 = TW flight recorder, invariant checks and black-box dumps (see tw_debug_status). | lua/tw/sh_config.lua |
 | `tw_dev` | 0 |  | Load TW's developer tools (live test channel, profiling) at the next map load. | lua/autorun/tw_total_warfare.lua |
@@ -237,7 +237,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_drop.lua` | Supply drops: every announced assault (sv_assault.lua, hook TW_AssaultLaunched) drops a supply crate into its region under a smoke column. |
 | `lua/tw/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/tw/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
-| `lua/tw/sv_factions.lua` | Factions: base registry, hostility rules, player faction membership, and the ACF integration hooks that let ownerless NPC vehicles work (fire... |
+| `lua/tw/sv_factions.lua` | Factions: base registry, hostility rules, and player faction membership hooks that let ownerless NPC vehicles work (fire without a seated player,... |
 | `lua/tw/sv_field.lua` | The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here; "trap": a vehicle that drove... |
 | `lua/tw/sv_fort.lua` | Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. |
 | `lua/tw/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
