@@ -2194,6 +2194,58 @@ Probes.ledger = function()
 	end)
 end
 
+Probes.stuck = function()
+	-- H6: soldiers sent somewhere (a goal over 150 away, no enemy) that moved under 24 u in 8 s, and what stops them:
+	-- the lowest height (of 8, 20, 32 ... 80 over the feet) at which a trace 40 u ahead along their facing is still blocked,
+	-- and the first height that is clear. -> "[TW-stuck]" lines and a count.
+	local first = {}
+	for _, s in ipairs(ents.FindByClass("tw_soldier")) do
+		if s.Goal and not IsValid(s.Enemy) and not s.TW_Ride then first[s] = { Pos = s:GetPos(), Gap = s:GetPos():Distance(s.Goal), Stucks = s.TW_Stucks or 0 } end
+	end
+	timer.Simple(8, function()
+		local moving, stuck = 0, 0
+		for s, was in pairs(first) do
+			if IsValid(s) and s.Goal and not IsValid(s.Enemy) and s:GetPos():Distance(s.Goal) > 150 then
+				moving = moving + 1
+				local pos = s:GetPos()
+				local stucks = (s.TW_Stucks or 0) - was.Stucks
+				if was.Gap - pos:Distance(s.Goal) < 50 or stucks >= 2 then -- no headway toward its goal, or stuck again and again
+					stuck = stuck + 1
+					local ahead = s:GetForward()
+					local blocked, clear = {}, nil
+					for h = 8, 80, 12 do
+						local tr = util.TraceLine({ start = pos + Vector(0, 0, h), endpos = pos + Vector(0, 0, h) + ahead * 40, filter = s, mask = MASK_SOLID })
+						if tr.Hit then blocked[#blocked + 1] = h elseif not clear and #blocked > 0 then clear = h end
+					end
+					MsgN(string.format("[TW-stuck] %s (stuck %dx) at %s goal %.0f away (dz %.0f) blocked at %s clear at %s nav %s", s.TWKind or s:GetModel(), stucks,
+						tostring(pos), pos:Distance(s.Goal), s.Goal.z - pos.z, table.concat(blocked, ","), tostring(clear), tostring(navmesh.GetNavArea(pos, 40) ~= nil)))
+				end
+			end
+		end
+		MsgN(string.format("[TW-stuck] %d of %d soldiers on the move made no headway in 8 s", stuck, moving))
+		local worst, worstStucks = nil, 1 -- the most often stuck one, filmed from behind and above by the first human
+		for s, was in pairs(first) do
+			if IsValid(s) and (s.TW_Stucks or 0) - was.Stucks > worstStucks then worst, worstStucks = s, (s.TW_Stucks or 0) - was.Stucks end
+		end
+		local ply = player.GetHumans()[1]
+		if IsValid(worst) and IsValid(ply) then
+			if not ply:Alive() then ply:Spawn() end
+			ply:GodEnable()
+			ply:SetMoveType(MOVETYPE_NOCLIP)
+			local at = worst:GetPos() + Vector(0, 0, 40)
+			local eye = at - worst:GetForward() * 220 + Vector(0, 0, 120)
+			ply:SetPos(eye - Vector(0, 0, 64))
+			ply:SetEyeAngles((at - eye):Angle())
+			timer.Simple(0.6, function()
+				if not IsValid(ply) then return end
+				ply:SendLua([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") ]]
+					.. [[file.Write("tw_shots/stuck.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=90})) end)]])
+				MsgN("[TW-stuck] filmed the soldier stuck " .. worstStucks .. "x at " .. tostring(worst:GetPos()))
+			end)
+		end
+	end)
+end
+
 Probes.fortlight = function()
 	-- The client's light at each standing fortification piece (origin and 30 over it), and whether the origin is in solid:
 	-- a piece drawn black lights from a point under the ground. -> client console "[TW-light]".

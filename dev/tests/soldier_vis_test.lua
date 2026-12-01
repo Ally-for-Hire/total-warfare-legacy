@@ -98,6 +98,20 @@ return function(check, root)
 	local l = { GetPositionOnPath = function(_, d) return d <= 100 and Vector(d, 0, 0) or Vector(100, d - 100, 0) end }
 	local straight = { GetPositionOnPath = function(_, d) return Vector(d, 0, 0) end }
 	check(TW.SoldierAim(straight, 0, Vector(0, 0, 0)).x == 150, "soldier steer: on a straight path it aims well ahead")
+	-- Unsticking like a person: soldiers must not sit walking into short walls
+	check(TW.SoldierUnstick(function(h) return h <= 20 end) == "nudge", "soldier unstick: nothing at the knee: not a wall, the safe nudge")
+	check(TW.SoldierUnstick(function(h) return h <= 44 end) == "hop", "soldier unstick: a chest-high wall is hopped")
+	check(TW.SoldierUnstick(function() return true end) == "detour", "soldier unstick: a tall wall is walked round")
+	local side = TW.SoldierDetour(Vector(0, 0, 0), Vector(-1, 0, 0), Vector(500, 300, 0), 140)
+	check(side and side.y > 100 and side.x < 0, "soldier unstick: it walks along the wall toward the goal's side, off the face")
+	local other = TW.SoldierDetour(Vector(0, 0, 0), Vector(-1, 0, 0), Vector(500, -300, 0), 140)
+	check(other and other.y < -100, "soldier unstick: the other side when the goal lies that way")
+	-- A fort piece along Y at x = 0, 140 long, 40 deep; the soldier on its -x side, in the pocket near its +y end
+	local round = TW.SoldierRoundPiece(Vector(-25, 40, 0), Vector(0, 0, 0), Vector(0, 1, 0), 70, 40, Vector(600, 900, 0))
+	check(round[1].x <= -75 and math.abs(round[1].y - 40) < 1, "soldier round piece: it first steps straight back out to its own side")
+	check(round[2].y >= 120 and round[2].x <= -75, "soldier round piece: then to the corner past the nearer end on the goal's way")
+	local far = TW.SoldierRoundPiece(Vector(-25, 40, 0), Vector(0, 0, 0), Vector(0, 1, 0), 70, 40, Vector(600, -900, 0))
+	check(far[2].y <= -120, "soldier round piece: the other end when the goal lies that way")
 	local aim = TW.SoldierAim(l, 60, Vector(60, 0, 0))
 	check(aim.y <= 50, "soldier steer: before a corner it aims short, not across it (aim " .. aim.x .. "," .. aim.y .. ")")
 

@@ -33,7 +33,9 @@ F.Next = F.Next or setmetatable({}, { __mode = "k" })
 F.RISE, F.SINK = 2, 60
 -- The wall plan: WALL_SPAN degrees either side of the facing, sampled every WALL_STEP; at each the ground at WALL_RADII
 -- of the radius, the crest taken when WALL_CREST higher; a step over WALL_STEP_Z or world between two samples breaks
--- the wall; pieces overlap to WALL_FIT of their length (no light between them).
+-- the wall; pieces overlap to WALL_FIT of their length (no light between them). The middle, where the side's own troops
+-- go out toward the enemy, is left open as a gate WALL_GATE wide: a wall with no way through traps its own army.
+F.WALL_GATE, F.WALL_BAR = 180, 2
 F.WALL_SPAN, F.WALL_STEP, F.WALL_RADII, F.WALL_CREST, F.WALL_STEP_Z, F.WALL_EYE, F.WALL_FIT = 80, 4, { 1, 0.85, 1.15 }, 16, 48, 40, 0.95
 F.Plans = F.Plans or setmetatable({}, { __mode = "k" }) -- site -> { Model, Pieces }
 
@@ -74,12 +76,13 @@ end
 
 --- Plans a site's wall around Cx, Cy, Cz facing Yaw (degrees) at about Radius, from pieces PieceLen long. Ground(x, y, z):
 --- the dry ground height there, else nil; Blocked(a, b): world between two points. Returns the pieces in build order,
---- { X, Y, Z, Yaw (the wall's direction), Deg (off the facing) }: the middle first, then outward, so each new piece
+--- { X, Y, Z, Yaw (the wall's direction), Deg (off the facing) }: the gateposts first, then outward, so each new piece
 --- joins one already built (or starts against what closes the way).
 function F.PlanWall(cx, cy, cz, radius, yaw, pieceLen, ground, blocked)
 	local runs, run = {}, {}
+	local gate = math.deg(F.WALL_GATE / 2 / radius)
 	for deg = -F.WALL_SPAN, F.WALL_SPAN, F.WALL_STEP do
-		local point = WallPoint(cx, cy, cz, radius, yaw, deg, ground, blocked)
+		local point = math.abs(deg) >= gate and WallPoint(cx, cy, cz, radius, yaw, deg, ground, blocked) or nil
 		local last = run[#run]
 		if point and last and (math.abs(point.Z - last.Z) > F.WALL_STEP_Z
 			or blocked(Vector(last.X, last.Y, last.Z + 30), Vector(point.X, point.Y, point.Z + 30))) then
@@ -89,7 +92,21 @@ function F.PlanWall(cx, cy, cz, radius, yaw, pieceLen, ground, blocked)
 	end
 	if #run > 0 then runs[#runs + 1] = run end
 	local pieces = {}
-	for _, points in ipairs(runs) do if #points >= 2 then CutRun(points, pieceLen * F.WALL_FIT, pieces) end end
+	for _, points in ipairs(runs) do
+		if #points >= 2 then
+			-- Cut from the end nearest the facing, so a gatepost stands right at the gate; a reversed run keeps its pieces'
+			-- faces outward by turning them back
+			local reversed = math.abs(points[#points].Deg) < math.abs(points[1].Deg)
+			if reversed then
+				local back = {}
+				for i = #points, 1, -1 do back[#back + 1] = points[i] end
+				points = back
+			end
+			local first = #pieces + 1
+			CutRun(points, pieceLen * F.WALL_FIT, pieces)
+			if reversed then for i = first, #pieces do pieces[i].Yaw = (pieces[i].Yaw + 360) % 360 - 180 end end
+		end
+	end
 	table.sort(pieces, function(a, b) return math.abs(a.Deg) < math.abs(b.Deg) end)
 	return pieces
 end
@@ -107,7 +124,9 @@ function F.WallModel(kindDef, valid)
 	return best or F.MODEL
 end
 
---- A model's length along its long horizontal axis and the yaw to add so that axis runs along the wall (cached).
+--- A model's length along the wall, the yaw to add so it runs along the wall, and its depth (cached). A prop faces its
+--- +X (a barricade's shield, a barrier's face), so its wall runs along its Y even when a floor plate makes it deeper
+--- than wide; only a bar clearly longer along X (WALL_BAR times its Y) is laid along X.
 F.Spans = F.Spans or {}
 function F.ModelSpan(model)
 	local span = F.Spans[model]
@@ -120,7 +139,7 @@ function F.ModelSpan(model)
 			ent:Remove()
 		end
 		local sizeX, sizeY = maxs.x - mins.x, maxs.y - mins.y
-		span = sizeY >= sizeX and { sizeY, -90, sizeX } or { sizeX, 0, sizeY }
+		span = sizeX >= sizeY * F.WALL_BAR and { sizeX, 0, sizeY } or { sizeY, -90, sizeX }
 		F.Spans[model] = span
 	end
 	return span[1], span[2], span[3] or 20

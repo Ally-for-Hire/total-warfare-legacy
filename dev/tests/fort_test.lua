@@ -18,9 +18,9 @@ return function(check, root)
 	local len = 100
 	local function Flat() return 0 end
 	local function Open() return false end
-	local function Joined(pieces) -- every piece after the first meets one built before it
+	local function Joined(pieces) -- every piece after the two gateposts meets one built before it on its side
 		for i = 2, #pieces do
-			local near = false
+			local near = i == 2 and pieces[1].Deg * pieces[2].Deg < 0
 			for j = 1, i - 1 do
 				if math.sqrt((pieces[i].X - pieces[j].X) ^ 2 + (pieces[i].Y - pieces[j].Y) ^ 2) <= len * 1.02 then near = true break end
 			end
@@ -35,12 +35,16 @@ return function(check, root)
 	for _, piece in ipairs(flat) do byDeg[#byDeg + 1] = piece end
 	table.sort(byDeg, function(a, b) return a.Deg < b.Deg end)
 	local tight = true
+	local gateWidth
 	for i = 2, #byDeg do
 		local gap = math.sqrt((byDeg[i].X - byDeg[i - 1].X) ^ 2 + (byDeg[i].Y - byDeg[i - 1].Y) ^ 2)
-		if gap > len or gap < len * 0.8 then tight = false end
+		if byDeg[i].Deg > 0 and byDeg[i - 1].Deg < 0 then gateWidth = gap - len
+		elseif gap > len or gap < len * 0.8 then tight = false end
 	end
 	check(tight, "fort wall: neighbours meet end to end, no gaps and no pile-ups")
-	check(math.abs(flat[1].Deg) < 6 and math.abs(math.abs(flat[1].Yaw) - 90) < 10, "fort wall: the first piece faces the enemy, running across his approach")
+	check(gateWidth and gateWidth >= fValue.WALL_GATE * 0.8 and gateWidth <= fValue.WALL_GATE * 2.5,
+		"fort wall: a gate is left in the middle for the side's own troops (" .. tostring(gateWidth) .. ")")
+	check(math.abs(flat[1].Deg) < 20 and math.abs(flat[1].Deg + flat[2].Deg) < 2 and math.abs(flat[1].Yaw - 90 - flat[1].Deg) < 5, "fort wall: the first two pieces are matching gateposts facing the enemy, running across his approach")
 	-- A building closes everything past 20 degrees: the wall ends against it
 	local function Building(a, b) return math.deg(math.atan2(b.y - a.y, b.x - a.x)) > 20 and a.x == 0 end
 	local walled = fValue.PlanWall(0, 0, 0, 450, 0, len, Flat, Building)
@@ -64,6 +68,21 @@ return function(check, root)
 	check(#crest > 0 and crest[1].Z >= 39 and math.sqrt(crest[1].X ^ 2 + crest[1].Y ^ 2) > 480, "fort wall: it is built on the crest when higher ground is near")
 	check(#fValue.PlanWall(0, 0, 0, 450, 0, len, Flat, function() return true end) == 0, "fort wall: a site the world already encloses builds none")
 
+	-- Real extents: a Combine barricade's floor plate makes it deeper (X 142) than its shield is wide (Y 129); its wall
+	-- still runs along Y. A bar four times longer along X is laid along X.
+	local savedEnts = ents
+	local boxes = { ["plate.mdl"] = { Vector(-71, -64, -31), Vector(71, 65, 101) }, ["bar.mdl"] = { Vector(-80, -10, 0), Vector(80, 10, 40) } }
+	ents = { Create = function()
+		local model
+		return { IsValid = function() return true end, SetModel = function(_, m) model = m end, OBBMins = function() return boxes[model][1] end,
+			OBBMaxs = function() return boxes[model][2] end, Remove = function() end }
+	end }
+	_G.IsValid = _G.IsValid or function(v) return v ~= nil end
+	local plateLen, plateTurn = fValue.ModelSpan("plate.mdl")
+	local barLen, barTurn = fValue.ModelSpan("bar.mdl")
+	ents = savedEnts
+	check(plateLen == 129 and plateTurn == -90, "fort wall: a barricade with a floor plate runs along its shield, not its plate")
+	check(barLen == 160 and barTurn == 0, "fort wall: a long bar along X is laid along X")
 	fValue.Spans["short.mdl"], fValue.Spans["long.mdl"], fValue.Spans["mid.mdl"] = { 37, -90 }, { 113, -90 }, { 65, 0 }
 	local walls = { Cover = { "short.mdl", "long.mdl", "mid.mdl" } }
 	check(fValue.WallModel(walls) == "long.mdl", "fort wall: built from the kind's longest piece, not a row of sawhorses")
