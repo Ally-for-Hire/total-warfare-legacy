@@ -81,7 +81,7 @@ def main():
     (gm / "lua" / "autorun" / "server" / "tw_selftest.lua").unlink(missing_ok=True)  # swarm's scenario probe: not here
     shutil.rmtree(gm / "data" / "tw_selftest", ignore_errors=True)
     S.make_junction(gm / "addons" / "GLuaTest", W.real_target(gluatest))
-    snap = gm / "addons" / "pb_npc_bases"
+    snap = gm / "addons" / S.REPO.name
     shutil.copytree(os.path.join(ROOT, "lua", "tests"), snap / "lua" / "tests")
     (snap / "lua" / "autorun" / "server").mkdir(parents=True, exist_ok=True)
     (snap / "lua" / "autorun" / "server" / "tw_gluatest_driver.lua").write_text(DRIVER, encoding="utf-8", newline=chr(10))

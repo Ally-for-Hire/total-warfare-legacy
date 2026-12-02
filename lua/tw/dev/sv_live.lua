@@ -3155,3 +3155,31 @@ Probes.vehiclebait = function() include("tw/dev/probe_vehiclebait.lua") end -- a
 Probes.veh = function() include("tw/dev/smoke_veh.lua") end
 Probes.chassis = function(_, args) TW.ChassisProbe = TW.ChassisProbe or {} TW.ChassisProbe.Clean = args[2] == "clean" TW.ChassisProbe.Shot = args[2] == "shot" and (tonumber(args[3]) or 1) or nil TW.ChassisProbe.Drive = args[2] == "drive" TW.ChassisProbe.Fire = args[2] == "fire" TW.ChassisProbe.PickArgs = args[2] == "show" and { args[3], args[4], args[5] } or nil include((args[2] == "show" or args[2] == "shot" or args[2] == "drive" or args[2] == "fire") and "tw/dev/probe_chassis_show.lua" or "tw/dev/probe_chassis.lua") end -- a generated vehicle pasted and checked (G8)
 Probes.tb23 = function() include("tw/dev/only_tb23.lua") end
+
+-- doctrine (stroke B, sh_doctrine.lua): each side's live doctrine, mood and the general's force pick; then one side's
+-- mood is pushed past the shift threshold and D.Think runs, so the switch, its announcement and the general's new
+-- doctrine show in the log; then the mood is evened out and the side must return to its own doctrine.
+Probes.doctrine = function()
+	local D = TW.Doctrine
+	D.Think()
+	local sides, pick = TW.ActiveBases(), nil
+	for _, side in ipairs(sides) do
+		local memo, general = D.Live[side], side.TWState and side.TWState.General
+		MsgN(string.format("[TW-live] doctrine: %s fights %s (mood %.2f, stance %s), general %s, force want %s", side:GetFactionName(),
+			memo and memo.Name or "?", memo and memo.Mood or 0, tostring(memo and memo.Stance), general and general.Doctrine or "-", general and tostring(general.Want) or "-"))
+		if memo and memo.Name ~= "swarm" and not pick then pick = side end
+	end
+	if not pick then MsgN("[TW-live] doctrine: FAIL no side with a reading that can adapt") return end
+	local memo, general = D.Live[pick], pick.TWState and pick.TWState.General
+	local home = memo.Name
+	memo.Mood = home == "fortress" and 0.95 or -0.95
+	D.Think()
+	local switched = memo.Name
+	local switchedGeneral = general and general.Doctrine or "-"
+	local generalOk = not general or general.Doctrine == (D.Named(switched).General or general.HomeDoctrine)
+	memo.Mood, memo.Stance = 0, nil
+	D.Think()
+	local returned = memo.Name
+	MsgN(string.format("[TW-live] doctrine: %s %s: %s -> %s (general %s) -> %s", (switched ~= home and generalOk and returned == home) and "PASS" or "FAIL",
+		pick:GetFactionName(), home, switched, switchedGeneral, returned))
+end

@@ -1,6 +1,6 @@
 {
 	"title": "Total Warfare",
-	"type": "tool",
-	"tags": ["fun", "build"],
+	"type": "npc",
+	"tags": ["fun", "realism"],
 	"ignore": ["*.md", "LICENSE", ".git/*", ".gitignore", ".gitattributes", "dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/tw/dev/*"]
 }

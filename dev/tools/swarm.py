@@ -156,7 +156,7 @@ def reset_instance(root, job_text, map_name=None, sweps=True, optional=(), acf=T
             import gma_extract
             gma_extract.extract(src, cache)
         S.make_junction(gm / "addons" / name, cache)
-    snapshot(gm / "addons" / "pb_npc_bases")  # a copy, so editing the repo while a run boots or plays cannot affect it
+    snapshot(gm / "addons" / S.REPO.name)  # a copy, so editing the repo while a run boots or plays cannot affect it
     remove_tree(gm / "data")
     (gm / "data" / "tw_selftest").mkdir(parents=True)
     (gm / "data" / "tw_selftest" / "job.txt").write_text(job_text)

@@ -164,7 +164,7 @@ def main():
             results.append(step("gma build", False, "gmad.exe not found next to the game"))
         else:
             out_dir = tempfile.mkdtemp(prefix="tw_gma_")
-            out = os.path.join(out_dir, "pb_npc_bases.gma")
+            out = os.path.join(out_dir, "total_warfare.gma")
             r = subprocess.run([gmad, "create", "-folder", ROOT, "-out", out], capture_output=True, text=True)
             ok = r.returncode == 0 and os.path.exists(out)
             text = (r.stdout + r.stderr).strip().splitlines()

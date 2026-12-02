@@ -9,6 +9,8 @@
 --   Nests        the emplacements each forward post builds once its cover is complete, in order (sv_emplace.lua;
 --                dupe: a vehicle-library emplacement, when one is installed and a vehicle slot is free; a SAM site
 --                is added first by itself once the side has seen hostile aircraft, so it is never listed here)
+--   Mix          how much it wants each unit role when it buys (D.MixOf; below the profiles)
+-- A side's doctrine also adapts to how its war goes (D.Adapt, D.Think): losing digs in, winning presses.
 -- A faction file names one (Doctrine = "fortress"); an unknown name is refused when the faction is made or changed.
 TW = TW or {}
 local D = TW.Doctrine or {}
@@ -114,9 +116,111 @@ end
 --- True when Name is a doctrine a faction may name (a profile, or "arsenal").
 function D.Valid(name) return D.Profiles[name] ~= nil or name == D.ARSENAL end
 
---- The profile of a side (a base): its faction's doctrine, else standard.
+--- The profile of a side (a base): the doctrine it fights by now (D.Think adapts it), else its faction's, else standard.
 function D.Of(side)
+	local live = side and D.Live and D.Live[side]
+	if live and live.Name then return D.Named(live.Name) end
 	local factions = TW.FactionData
 	local faction = factions and side and side.GetFactionName and factions.ByName(side:GetFactionName())
 	return D.Named(D.NameOf(faction))
+end
+
+-- Army mix (stroke B): how much each doctrine wants each role when it buys. The general's pick of a force
+-- (G:PhasePurchase) and the commander's pick of a vehicle (sv_commander.lua Produce) both multiply by it, so a blitz
+-- fields fast light vehicles, a fortress guns and air defence, a swarm and guerrillas infantry. A role a mix leaves out is 1.
+D.Profiles.standard.Mix = {}
+D.Profiles.guerrilla.Mix = { INF = 1.5, LT = 1.4, Transport = 1.2, IFV = 1, AA = 0.8, SPG = 0.6, MBT = 0.5 }
+D.Profiles.swarm.Mix = { INF = 2, LT = 1.3, IFV = 1, Transport = 1, AA = 0.6, MBT = 0.6, SPG = 0.4 }
+D.Profiles.fortress.Mix = { SPG = 1.8, AA = 1.5, MBT = 1.3, INF = 1, IFV = 0.9, LT = 0.5, Transport = 0.4 }
+D.Profiles.blitz.Mix = { LT = 1.6, IFV = 1.6, Transport = 1.4, MBT = 1.1, AA = 0.7, INF = 0.7, SPG = 0.4 }
+
+--- How much Profile's doctrine wants Role (1 when it says nothing).
+function D.MixOf(profile, role)
+	local mix = profile and profile.Mix
+	return mix and mix[role] or 1
+end
+
+-- A doctrine that adapts over the war (stroke B). Every ADAPT_EVERY s a side reads its fortune: its territory against
+-- its strongest enemy's and the exchange since the last read. The fortune feeds a mood that keeps MOOD_KEEP of the
+-- old one per read, so old evidence fades. A side whose mood sinks past MOOD_SHIFT digs in (fortress); one sinking
+-- past MOOD_COLLAPSE while holding under COLLAPSE_SHARE of the map scatters to raid (guerrilla); one rising past
+-- MOOD_SHIFT presses (blitz). It returns to its own doctrine once the mood is back within MOOD_HOME of even. A swarm
+-- never changes.
+D.ADAPT_EVERY, D.MOOD_KEEP = 10, 0.9
+D.MOOD_SHIFT, D.MOOD_HOME, D.MOOD_COLLAPSE, D.COLLAPSE_SHARE = 0.45, 0.15, 0.75, 0.12
+D.LAND_GAIN, D.TRADE_FULL = 2.5, 400 -- a lead of 0.4 of the map reads as a full win; 400 cost units fought: a full trade
+D.STANCE = { press = "blitz", dig = "fortress", scatter = "guerrilla" }
+D.STANCE_TEXT = {
+	press = "%s has the upper hand and presses it: expect fast attacks everywhere.",
+	dig = "%s is losing ground and digs in: guns, air defence and walls.",
+	scatter = "%s's front has collapsed; it scatters into raiding parties.",
+	home = "%s's fortunes have evened out; it fights its own way again.",
+}
+
+--- One read of a side's fortune, -1 (losing) to 1 (winning): its map share against its strongest enemy's, and the
+--- exchange of the window (Killed and Lost, cost units), weighed by how much fighting there was.
+function D.Fortune(share, enemyShare, killed, lost)
+	local land = math.max(-1, math.min(1, (share - enemyShare) * D.LAND_GAIN))
+	local fought = killed + lost
+	if fought <= 0 then return land end
+	local weight = math.min(1, fought / D.TRADE_FULL)
+	return land * (1 - 0.5 * weight) + (killed - lost) / fought * 0.5 * weight
+end
+
+--- Feeds one fortune into Memo ({ Mood, Stance }) and returns the doctrine the side fights by now. Home: its own.
+function D.Adapt(memo, home, fortune, share)
+	memo.Mood = (memo.Mood or 0) * D.MOOD_KEEP + fortune * (1 - D.MOOD_KEEP)
+	if home == "swarm" then
+		memo.Stance = nil
+		return home
+	end
+	local mood, stance = memo.Mood, memo.Stance
+	if mood <= -D.MOOD_COLLAPSE and share <= D.COLLAPSE_SHARE then stance = "scatter"
+	elseif mood <= -D.MOOD_SHIFT and stance ~= "scatter" then stance = "dig"
+	elseif mood >= D.MOOD_SHIFT then stance = "press"
+	elseif math.abs(mood) <= D.MOOD_HOME then stance = nil end
+	memo.Stance = stance
+	return stance and D.STANCE[stance] or home
+end
+
+D.Live = D.Live or setmetatable({}, { __mode = "k" }) -- side -> { Mood, Stance, Name, Killed, Lost }
+
+-- The general follows its side's stance: the stance's general doctrine, back to the one it started with at home.
+local function RetuneGeneral(side, name)
+	local general = side.TWState and side.TWState.General
+	if not (general and general.SetDoctrine) then return end
+	general.HomeDoctrine = general.HomeDoctrine or general.Doctrine
+	general:SetDoctrine(D.Named(name).General or general.HomeDoctrine)
+end
+
+--- Reads every side's fortune and moves its doctrine (D.Adapt); a change is announced and replans the side.
+function D.Think()
+	local sectors, bases = TW.Sectors, TW.ActiveBases and TW.ActiveBases() or {}
+	if not (sectors and sectors.Total and sectors.Total > 0) or #bases < 2 then return end
+	for _, side in ipairs(bases) do
+		local faction = TW.FactionData and TW.FactionData.OfBase(side)
+		local home = D.Profiles[D.NameOf(faction)] and D.NameOf(faction) or "standard"
+		local share, enemy = sectors.Share(side), 0
+		for _, other in ipairs(bases) do
+			if TW.BasesHostile(side, other) then enemy = math.max(enemy, sectors.Share(other)) end
+		end
+		local stats = side.TWState and side.TWState.General and side.TWState.General.Stats
+		local killed, lost = stats and stats.KilledCost or 0, stats and stats.LostCost or 0
+		local memo = D.Live[side] or { Name = home, Killed = killed, Lost = lost }
+		D.Live[side] = memo
+		local name = D.Adapt(memo, home, D.Fortune(share, enemy, killed - memo.Killed, lost - memo.Lost), share)
+		memo.Killed, memo.Lost = killed, lost
+		if name ~= memo.Name then
+			memo.Name = name
+			local text = D.STANCE_TEXT[memo.Stance or "home"]:format(side:GetFactionName())
+			MsgN(string.format("[TW] doctrine: %s %s -> %s (mood %.2f, share %.2f vs %.2f)", side:GetFactionName(), home, name, memo.Mood, share, enemy))
+			if TW.Notify then TW.Notify(text, side.GetColorObj and side:GetColorObj() or nil) end
+			RetuneGeneral(side, name)
+			if TW.Commander and TW.Commander.Replan then TW.Commander.Replan(side) end
+		end
+	end
+end
+if SERVER and timer then
+	timer.Create("TW_DoctrineAdapt", D.ADAPT_EVERY, 0, function() if TW.CV and TW.CV.Enabled:GetBool() then D.Think() end end)
+	hook.Add("TW_BaseRemoved", "TW_Doctrine", function(side) D.Live[side] = nil end)
 end

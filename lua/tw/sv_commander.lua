@@ -176,10 +176,11 @@ local function Produce(base, s, focus, live, now, r)
 
 	local want = r and AFFINITY[r.Want] and r.Want or "IFV" -- the general asks for a counter (none without a roster)
 	local points = base:GetPoints()
+	local profile = TW.Doctrine and TW.Doctrine.Of(base) -- its doctrine's army mix (sh_doctrine.lua)
+	local function Fit(entry) return (AFFINITY[want][V.Role(entry)] or 0.3) * TW.Doctrine.MixOf(profile, V.Role(entry)) end
 	local best, bestScore, dream, dreamScore = nil, 0, nil, 0
 	for _, entry in ipairs(options) do
-		local role = V.Role(entry)
-		local score = (AFFINITY[want][role] or 0.3) * math.sqrt(V.Power(entry))
+		local score = Fit(entry) * math.sqrt(V.Power(entry))
 		local price = V.Price(entry)
 		if price <= points then
 			if score > bestScore then best, bestScore = entry, score end
@@ -209,7 +210,7 @@ local function Produce(base, s, focus, live, now, r)
 				Caliber = p and p.Caliber > 0 and p.Caliber or nil, MuzzleVel = p and p.MuzzleVel > 0 and p.MuzzleVel or nil }
 			for name, value in pairs(f) do maxes[name] = math.max(maxes[name] or 0, value) end
 			feats[#feats + 1] = f
-			cands[#cands + 1] = { Key = entry.ID, Prior = 0.8 * (AFFINITY[want][V.Role(entry)] or 0.3) * math.sqrt(V.Power(entry)) / math.max(bestScore, 1e-6), Entry = entry }
+			cands[#cands + 1] = { Key = entry.ID, Prior = 0.8 * Fit(entry) * math.sqrt(V.Power(entry)) / math.max(bestScore, 1e-6), Entry = entry }
 		end
 	end
 	for i, cand in ipairs(cands) do

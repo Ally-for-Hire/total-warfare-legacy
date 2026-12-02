@@ -213,11 +213,11 @@ GATES = ["no_pb_errors", "all_spawned", "moved", "fired", "hit", "killed", "capt
 
 def verdict(r):
     c, rows = r["counters"], r["rows"]
-    tw_errs = [e for e in r["errors"] if re.search(r"pb_npc_bases|lua/tw/|\bpb_|\[pb\] ", e.lower())]
+    tw_errs = [e for e in r["errors"] if re.search(r"pb_npc_bases|total warfare|lua/tw/|\bpb_|\[pb\] ", e.lower())]
     con = run / "console.log"  # the probe's list misses errors raised outside its hook; scan the server log too
     if con.exists():
         tw_errs += [l.strip() for l in con.read_text(errors="replace").splitlines()
-                    if re.search(r"\[pb_npc_bases\]|addons/pb_npc_bases/lua", l, re.I) and re.search(r"attempt to|error", l, re.I)]
+                    if re.search(r"\[(pb_npc_bases|total warfare)\]|addons/(pb_npc_bases|total warfare)/lua", l, re.I) and re.search(r"attempt to|error", l, re.I)]
     want = r["job"].get("units", 0)
     # The global cap (tw_max_units, shared fairly) can hold a base below its own MaxUnits: expect its fair share then.
     if r.get("cap") is not None and rows and rows[-1]["bases"]:

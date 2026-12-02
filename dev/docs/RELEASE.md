@@ -9,7 +9,7 @@ is SECURITY.md, the page text is WORKSHOP.md, the tools are LIVE.md.
 | --- | --- |
 | Offline gate | `python dev/tools/check.py --internal --gma` ends in ALL PASS (unit suite, net smoke, headless war, regression guard, static name cross-checks, Workshop package build). |
 | Package | Workshop package: 115 files, 1.5 MB (2026-12-01). `dist/` rebuilt by `python dev/tools/package.py`. |
-| Clean install | Passed 2026-12-01 (STATE 741): the packaged folder alone, empty data, on a fresh instance boots without TW errors and `tw_war_start battle` starts a Resistance vs Combine Overwatch war (21 fielded in 60 s). Repeat before upload: `gmod_server.py create twclean --legacy ACF-3 wire starfallex --workshop <the pb profile's Workshop ids>` (no `--profile pb`: it shares saved data), copy `dist/pb_npc_bases` into the instance's addons, `start twclean --map gm_flatgrass`, `join twclean`, start a war, read the log. |
+| Clean install | Passed 2026-12-01 (STATE 741): the packaged folder alone, empty data, on a fresh instance boots without TW errors and `tw_war_start battle` starts a Resistance vs Combine Overwatch war (21 fielded in 60 s). Repeat before upload: `gmod_server.py create twclean --legacy ACF-3 wire starfallex --workshop <the pb profile's Workshop ids>` (no `--profile pb`: it shares saved data), copy `dist/<folder name>` into the instance's addons, `start twclean --map gm_flatgrass`, `join twclean`, start a war, read the log. |
 | Scope and safety audit | Thirteen passes recorded in SECURITY.md; every finding fixed and tested offline. Nothing open offline. |
 | Licence | MIT (`LICENSE`). ACF-3's MIT notice and AdvDupe2's Apache 2.0 text ship in `lua/pb/licenses.lua`; credits in `NOTICE.md`. |
 | Headless servers | Wars run on dedicated servers across the installed Workshop maps (`dev/tools/swarm.py --maps`, `dev/tools/map_report.py`; STATE 447-452): 140 of the 146 indexed maps run (tag `all`): 135 start a war, place zones and field armies sized to the map (750 u to 32 000 u of open ground, war scale 0.25 to 3.0). The 5 that do not are map load failures, not PB: `gm_mountainside` and `rp_riverden_v1a` stop the server while loading; `rp_coutances`, `rp_southside` and `rp_southside_day` are not found. Open (STATE 455-460): vehicles wedge in tight town streets (`gm_northbury`, `gm_yanov`, gm_bigcity), `gm_hinamizawa` routes vehicles into a riverbed, `md_ironsky_a6` has no zones, and several small infantry-only maps show no contact in a 150 s run. Valley and woods were not run. |
@@ -25,7 +25,7 @@ The last row is the release blocker. Everything below it exists to close it.
 4. Confirm which ACF-3 the Workshop serves has the All-In-One controller (`acf_controller`). PB was built against the 2026 `dev` branch layout; without the controller PB refuses to start a war and says why.
 5. Decide the copyright line in `LICENSE` (it reads "PB NPC Bases contributors").
 6. Screenshots, trailer link, and the Workshop page text (WORKSHOP.md).
-7. Re-run the gate with `--gma`, rebuild `dist/`, upload.
+7. Re-run the gate with `--gma`, rebuild `dist/`, upload: `python dev/tools/publish.py --upload` (dry run without the flag; the first upload creates the item and saves its id to `dev/workshop/workshop_id.txt`, later ones need `--changes "..."`). Replace the placeholder icon `dev/workshop/icon.jpg` (512x512 JPEG) with a real screenshot first.
 
 ## Live checklist
 
