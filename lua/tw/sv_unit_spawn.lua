@@ -250,13 +250,14 @@ function Unit:RefreshWeapons()
 	self.MuzzleVel = (mv > 0 and mv or 800) * 39.3701
 end
 
---- Weak-spot candidates on this vehicle, for enemies with the Weakspot skill.
+--- Weak-spot candidates on this vehicle, for enemies with the Weakspot skill: its crew first (ACF knocks a vehicle out
+--- when they are dead), then what kills or stops them.
 function Unit:RefreshParts()
 	local parts = {}
 	local contraption = self.Ctrl and self.Ctrl:CFW_GetContraption()
 	local byClass = contraption and contraption.entsbyclass
 	if byClass then
-		for _, class in ipairs({ "acf_ammo", "acf_crew", "acf_engine", "acf_fueltank" }) do
+		for _, class in ipairs({ "acf_crew", "acf_ammo", "acf_engine", "acf_fueltank" }) do
 			for ent in pairs(byClass[class] or {}) do
 				if IsValid(ent) then parts[#parts + 1] = ent end
 				if #parts >= 12 then break end

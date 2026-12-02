@@ -75,6 +75,17 @@ function Units.Lost(target)
 end
 
 --- Whether a candidate may become a new target: one in sight, or one it hears.
+--- A seated player's threat on the units' Power scale (price / 100): the armed vehicle he drives, by its weight
+--- (PlayerTargets' Value, on the same price scale), at least SEATED_POWER (an unarmed car or a seat) and at most the
+--- dearest unit's. Pure over the player targets list.
+local SEATED_POWER, POWER_MAX = 1.5, 6
+function Units.SeatedPower(ply, playerTargets)
+	for _, target in ipairs(playerTargets or {}) do
+		if target.Ply == ply and target.Manned and target.Armed then return math.Clamp(target.Value / 100, SEATED_POWER, POWER_MAX) end
+	end
+	return SEATED_POWER
+end
+
 function Units.MayAcquire(listener, cand, visible)
 	if visible or Units.Heard(listener, cand.Unit) then return true end
 	local ply, from = cand.Ply, listener.ThreatPt
@@ -106,16 +117,24 @@ local function RootOf(ent)
 	return ent
 end
 Units.RootOf = RootOf
-local KEY_CLASSES = { "acf_ammo", "acf_engine", "acf_gun" }
---- A random ammo crate, engine or gun of the contraption Ent belongs to, or nil.
+-- A vehicle is knocked out when its crew are dead (ACF), so a veteran aims at a crewman, a random one so shots spread
+-- over the crew; ammunition (a crate cooking off kills them too) where no crew is listed.
+local KEY_CLASSES = { "acf_crew", "acf_ammo" }
+local KeyPick = {}
 local function KeyPartOf(ent)
 	local con = TW.Infantry and TW.Infantry.ConOf(ent)
 	local byClass = con and istable(con.entsbyclass) and con.entsbyclass
 	if not byClass then return nil end
-	local first = math_random(#KEY_CLASSES)
-	for i = 0, #KEY_CLASSES - 1 do
-		local set = byClass[KEY_CLASSES[(first + i - 1) % #KEY_CLASSES + 1]]
-		if istable(set) then for part in pairs(set) do if IsValid(part) then return part end end end
+	for _, class in ipairs(KEY_CLASSES) do
+		local count = 0
+		for part in pairs(byClass[class] or {}) do
+			if IsValid(part) then count = count + 1 KeyPick[count] = part end
+		end
+		if count > 0 then
+			local part = KeyPick[math_random(count)]
+			for i = 1, count do KeyPick[i] = nil end
+			return part
+		end
 	end
 end
 local function AimPointFor(aimer, tgt)
@@ -143,7 +162,12 @@ local function AimPointFor(aimer, tgt)
 		aimPos.z = aimPos.z + SOFT_AIM_Z
 		return aimPos
 	end
-	if tgt.Con then return IsValid(tgt.Ent) and tgt.Ent:WorldSpaceCenter() or vector_origin end
+	if tgt.Con then
+		if not IsValid(tgt.Ent) then return vector_origin end
+		local part = tgt.Part
+		if not IsValid(part) and aimer.Diff.Weakspot then part = KeyPartOf(tgt.Ent) tgt.Part = part end
+		return IsValid(part) and part:WorldSpaceCenter() or tgt.Ent:WorldSpaceCenter()
+	end
 	local p = tgt.Ply
 	local veh = p:GetVehicle()
 	if IsValid(veh) then
@@ -273,7 +297,7 @@ function Unit:Sense(now)
 				local distSq = ply:GetPos():DistToSqr(myPos)
 				if distSq < range2 then
 					local veh = ply:GetVehicle()
-					AddCand(nil, nil, ply, distSq, IsValid(veh) and 1.5 or 0.4)
+					AddCand(nil, nil, ply, distSq, IsValid(veh) and Units.SeatedPower(ply, TW.Infantry and TW.Infantry.PlayerTargets(now)) or 0.4)
 				end
 			end
 		end
