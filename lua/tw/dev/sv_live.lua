@@ -796,6 +796,35 @@ Probes.clans = function()
 	end
 end
 
+Probes.p2m = function()
+	-- H15 floating looks in the running war: every 11 s for 55 s, each sent_prop2mesh against the unit whose parts hold
+	-- it: loose if it has no parent, its unit is dead or gone, or it is over 800 u from its unit's baseplate. Counts, and
+	-- up to four loose ones with their parent, owner, age and height over the ground.
+	local function Scan(tick)
+		local owner = {}
+		for _, unit in ipairs(TW.Units.List) do for _, e in ipairs(unit.Ents or {}) do if IsValid(e) then owner[e] = unit end end end
+		local total, loose, shown = 0, 0, {}
+		for _, e in ipairs(ents.FindByClass("sent_prop2mesh")) do
+			total = total + 1
+			local unit, parent = owner[e], e:GetParent()
+			local far = unit and IsValid(unit.Baseplate) and e:GetPos():Distance(unit.Baseplate:GetPos()) > 800
+			local why = not IsValid(parent) and "no parent" or not unit and "no unit" or not unit.Alive and "unit dead " .. tostring(unit.DeathWhy)
+				or far and "far from its hull" or nil
+			if why then
+				loose = loose + 1
+				if #shown < 4 then
+					local ground = util.TraceLine({ start = e:GetPos(), endpos = e:GetPos() - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+					shown[#shown + 1] = string.format("%s (part %s, parent %s, unit %s, %d u over ground, created %.0f s ago)", why, tostring(e.TW_Part),
+						IsValid(parent) and parent:GetClass() or "none", unit and tostring(unit.Entry and unit.Entry.Name) or "-",
+						math.floor(e:GetPos().z - ground.HitPos.z), CurTime() - (e:GetCreationTime() or 0))
+				end
+			end
+		end
+		MsgN(string.format("[TW-live] p2m t%d: %d looks, %d loose%s", tick, total, loose, #shown > 0 and ": " .. table.concat(shown, "; ") or ""))
+	end
+	for i = 0, 5 do timer.Simple(i * 11, function() Scan(i * 11) end) end
+end
+
 Probes.wreck = function()
 	-- A generated vehicle killed the way ACF kills a dead part (ACF.HEKill on its baseplate): films it before and 2 s
 	-- after, and lists what is left near it: each entity's class, model, and whether it still has its parent (H15
