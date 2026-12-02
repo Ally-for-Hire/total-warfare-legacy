@@ -8,14 +8,13 @@ return function(check, root)
 	TW.Units.Threatened = function(u) return u.Hit == true end
 	local bp = { Valid = true, IsValid = function() return true end, WorldToLocal = function(_, p) return p end,
 		LocalToWorld = function(_, p) return p end, OBBMins = function() return Vector(-110, -40, -5) end, OBBMaxs = function() return Vector(110, 40, 5) end }
-	-- Deck seats: pairs on the rear deck, left then right, facing out, never past the middle (the turret).
-	local mins, maxs = bp.OBBMins(), bp.OBBMaxs()
-	local x1, y1, yaw1 = inf.DeckSeat(mins, maxs, 1)
-	local x2, y2, yaw2 = inf.DeckSeat(mins, maxs, 2)
-	check(x1 < -50 and x1 == x2 and y1 > 20 and y2 < -20 and yaw1 == 90 and yaw2 == -90, "ride: the first pair sits on the rear deck, one each side, facing out")
-	local x3 = inf.DeckSeat(mins, maxs, 3)
-	local x12 = inf.DeckSeat(mins, maxs, 12)
-	check(x3 > x1 and x12 < -10, "ride: later riders fill forward, never onto the turret in the middle")
+	-- Deck rows: a turret roof (high) and a sloped glacis (not flat) are no seats; the rows farthest from the gun first.
+	local deck = inf.DeckRows({ { X = -100, Z = 10, Flat = true }, { X = -50, Z = 12, Flat = true }, { X = -20, Z = 50, Flat = true },
+		{ X = 20, Z = 52, Flat = true }, { X = 60, Z = 11, Flat = true }, { X = 100, Z = 5, Flat = false } }, 0)
+	check(#deck == 3 and deck[1].X == -100 and deck[2].X == 60 and deck[3].X == -50,
+		"ride: riders sit on the flat low deck, farthest from the gun first, never on the turret roof or the glacis")
+	local rearTurret = inf.DeckRows({ { X = -100, Z = 48, Flat = true }, { X = -60, Z = 50, Flat = true }, { X = 20, Z = 10, Flat = true }, { X = 60, Z = 10, Flat = true } }, -80)
+	check(#rearTurret == 2 and rearTurret[1].X == 60, "ride: with the turret at the rear they sit on the front deck")
 	local u = { Alive = true, Activated = true, Pos = Vector(0, 0, 0), Baseplate = bp, Order = { Type = "capture", Pos = Vector(9000, 0, 0) } }
 	local sq = { Members = {} }
 	check(inf.RideWant(sq, u, 10) == true, "ride: travelling out of contact to a far goal, the squad rides")
@@ -55,8 +54,12 @@ return function(check, root)
 	sq.Members = { near, far }
 	inf.Mount(sq, u)
 	check(near.TW_Ride and near.Parent == bp and not far.TW_Ride and sq.Riding, "ride: only soldiers near the vehicle climb on")
+	near.GetLocalPos = function(s) return s.LP or Vector(0, 0, 0) end
+	near.SetLocalPos = function(s, p) s.LP = p end
+	near.TW_RideAt, near.LP = Vector(-50, 20, 10), Vector(-98, 26, 10) -- slid 48 u off his seat
 	far.P = Vector(200, 0, 0)
 	inf.Mount(sq, u)
+	check(near.LP == near.TW_RideAt, "ride: a rider that slid off his seat is put back on it")
 	check(far.TW_Ride and far.Parent == bp, "ride: a straggler boards once it catches up")
 	u.Alive = false
 	local savedSpot = inf.ClearSpot
@@ -73,6 +76,9 @@ return function(check, root)
 	check(not near.TW_Ride and near.P.x == u.Pos.x and near.P.y == u.Pos.y and near.P.z > u.Pos.z,
 		"ride: with no clear ground beside it they step off the hull's top (a spot beside it could be inside a hill)")
 	check(near.Move == 10 and near.Ang.p == 0 and near.Ang.r == 0, "ride: off the hull they stand upright with the movetype they boarded with")
+	local soldier = io.open(root .. "lua/entities/tw_soldier.lua", "rb"):read("*a")
+	check(soldier:find("moving = moving and not me.TW_Ride", 1, true) and soldier:find("self.TW_Moving and not self.TW_Ride then self:BodyMoveXY()", 1, true),
+		"ride: a rider never runs or walks off his seat by animation")
 	local src = io.open(root .. "lua/tw/sv_infantry_brain.lua", "rb"):read("*a")
 	check(src:find("Inf.RideWant", 1, true) ~= nil, "ride: the escort brain decides riding")
 	TW.Units.Threatened = savedThr

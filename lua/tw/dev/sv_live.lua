@@ -923,6 +923,26 @@ Probes.menushot = function()
 	timer.Simple(#areas * 2.5 + 2.5, function() if IsValid(ply) then ply:SendLua("if IsValid(TW_MenuFrame) then TW_MenuFrame:Close() end") ply:ConCommand("tw_menu") end end)
 end
 
+Probes.unitshots = function()
+	-- H13 / H27: every live vehicle (up to 6) filmed close from its front-left, where a mantlet or gun pod standing off
+	-- the turret shows (unit_<n>.jpg); each one's design and side printed.
+	local n = 0
+	for _, unit in ipairs(TW.Units.List) do
+		local plate = unit.Baseplate
+		if unit.Alive and IsValid(plate) and n < 6 then
+			n = n + 1
+			local index, base = n, unit.Base
+			MsgN(string.format("[TW-units] unit_%d: %s (%s)", index, tostring(unit.Entry and unit.Entry.Name), IsValid(base) and base:GetFactionName() or "?"))
+			timer.Simple((index - 1) * 3, function()
+				if not IsValid(plate) then return end
+				local at = plate:WorldSpaceCenter() + Vector(0, 0, 50)
+				Film(at, at + plate:GetForward() * 300 - plate:GetRight() * 230 + Vector(0, 0, 110), "unit_" .. index)
+			end)
+		end
+	end
+	if n == 0 then MsgN("[TW-units] no live vehicles") end
+end
+
 Probes.rideshot = function(_, args)
 	-- H16: the first vehicle with riders, filmed from its side and above; each rider's spot on the hull printed
 	-- (local to the baseplate: ahead, left, up) and what is under his feet.

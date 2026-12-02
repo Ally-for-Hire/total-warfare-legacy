@@ -509,6 +509,7 @@ end
 -- Movement ------------------------------------------------------------------------------------------------------------
 
 local function Act(me, moving)
+	moving = moving and not me.TW_Ride -- a rider stands at his seat whatever orders reach him
 	local set = AnimSet(me)
 	local enemy = me.Enemy
 	local want = moving and (enemy and (me.GoalRun and set.runAim or set.walkAim) or (me.GoalRun and set.run or set.walk)) or (enemy and set.angry or set.idle)
@@ -522,7 +523,8 @@ end
 -- Moving is the behaviour's own state (Act): no velocity Vector per bot per tick.
 function ENT:BodyUpdate()
 	if self.TW_Far then return end
-	if self.TW_Moving then self:BodyMoveXY() else self:FrameAdvance() end
+	-- A rider (parented to his seat) never moves by animation: one that boarded mid-run walked across the deck.
+	if self.TW_Moving and not self.TW_Ride then self:BodyMoveXY() else self:FrameAdvance() end
 end
 
 -- Movement runs in this per-tick update itself, with no behaviour coroutine. With a navmesh the soldier follows an engine
