@@ -54,6 +54,14 @@ function Inf.ATSpec(kind, key)
 end
 local function KindKey(ctx) return ctx == "air" and "aa" or "at" end
 local STANDOFFS, NO_TUNING = { 0, 0.1, 0.2, 0.3, 0.45 }, { false } -- HEAT StandoffRatio values tried for TargetPen
+--- How far a warhead's penetration is from the target (lower is better): every round that reaches it beats every round
+--- short of it, then the nearest. The nearest alone took a 382 mm round for a 400 mm target (live: tw_at_pen asks for
+--- at least that much).
+function Inf.PenScore(pen, target)
+	if pen >= target then return pen - target end
+	return 1e6 + target - pen
+end
+local PenScore = Inf.PenScore
 local function WarheadOf(kind)
 	if kind == KINDS.at then -- chosen again when tw_at_pen changes
 		local want = TW.CV.ATPen:GetFloat()
@@ -74,8 +82,8 @@ local function WarheadOf(kind)
 				pen = okP and tonumber(pen)
 				kind.Tried = kind.Tried or {}
 				kind.Tried[warhead[1] .. " standoff " .. tostring(standoff)] = pen or false
-				if pen and (not bestErr or math.abs(pen - kind.TargetPen) < bestErr) then
-					bestErr, kind.Data, kind.Pen, kind.From = math.abs(pen - kind.TargetPen), spec.BulletData, pen, warhead[1]
+				if pen and (not bestErr or PenScore(pen, kind.TargetPen) < bestErr) then
+					bestErr, kind.Data, kind.Pen, kind.From = PenScore(pen, kind.TargetPen), spec.BulletData, pen, warhead[1]
 				end
 			end
 		end
