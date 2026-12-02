@@ -59,7 +59,7 @@ def dedicated_running():
 
 def server_log():
     return INSTANCE / "garrysmod" / "console.log" if dedicated_running() else LOG
-PATTERNS = ("[pb_npc_bases]", "[Total Warfare]", "lua/tw/", "[TW-stall] RECYCLE", "[TW-stall] GIVE UP", "[TW-stall] DESPAWN", "paste failed",
+PATTERNS = ("[pb_npc_bases]", "[Total Warfare]", "[total_warfare]", "lua/tw/", "[TW-stall] RECYCLE", "[TW-stall] GIVE UP", "[TW-stall] DESPAWN", "paste failed",
             "pausing vehicle", "prop protection rejected", "[TW-live]", "TEAM KILL", "vehicle lanes")
 
 

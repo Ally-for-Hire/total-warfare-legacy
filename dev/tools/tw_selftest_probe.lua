@@ -27,7 +27,7 @@ end
 
 local function IsPBText(Text)
 	Text = string.lower(Text)
-	return string.find(Text, "pb_npc_bases", 1, true) or string.find(Text, "Total Warfare", 1, true) or string.find(Text, "[tw]", 1, true) or string.find(Text, "lua/tw/", 1, true)
+	return string.find(Text, "pb_npc_bases", 1, true) or string.find(Text, "Total Warfare", 1, true) or string.find(Text, "total_warfare", 1, true) or string.find(Text, "[tw]", 1, true) or string.find(Text, "lua/tw/", 1, true)
 end
 
 -- Fatal only when TW's own code threw: the innermost non-C frame decides. Errors raised inside another addon
