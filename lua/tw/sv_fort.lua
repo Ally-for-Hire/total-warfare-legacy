@@ -228,6 +228,28 @@ function F.MineAvoid(known, base, avoid, now, hostile)
 	end
 end
 
+--- Standing cover for a vehicle's route (Unit:Repath): the nav graph is built before any wall rises, so routes ran into
+--- the barriers and wedged hulls on them. Each piece is a flat avoid circle half its length plus most of the hull's
+--- footprint across (the circles of one wall join; its open ends stay drivable), the nearest COVER_AVOID_MAX to From.
+F.COVER_AVOID_W, F.COVER_AVOID_MAX = 6, 32
+local CoverNear = {}
+function F.CoverAvoid(pieces, from, footprint, avoid)
+	local count = 0
+	for _, list in pairs(pieces) do
+		for _, ent in ipairs(list) do
+			if IsValid(ent) then
+				count = count + 1
+				local pos = ent:GetPos()
+				CoverNear[count] = { pos, (pos.x - from.x) ^ 2 + (pos.y - from.y) ^ 2 }
+			end
+		end
+	end
+	for i = count + 1, #CoverNear do CoverNear[i] = nil end
+	table.sort(CoverNear, function(a, b) return a[2] < b[2] end)
+	local r = F.LEN / 2 + footprint * 0.6
+	for i = 1, math.min(count, F.COVER_AVOID_MAX) do avoid[#avoid + 1] = { CoverNear[i][1], r * r, F.COVER_AVOID_W, true } end
+end
+
 --- Index of the first of Mines that a vehicle of Base at X, Y, Z sets off, or nil.
 function F.Tripped(mines, x, y, z, base, radius, hostile)
 	local radiusSqr = radius * radius

@@ -130,6 +130,7 @@ local function Avoidances(unit)
 	end
 	Units.ChokeAvoid(unit.Footprint, avoid)
 	if TW.Fort and TW.Fort.MineAvoid then TW.Fort.MineAvoid(TW.Fort.Known, unit.Base, avoid, CurTime(), TW.BasesHostile) end
+	if TW.Fort and TW.Fort.CoverAvoid and unit.Pos then TW.Fort.CoverAvoid(TW.Fort.Pieces or {}, unit.Pos, unit.Footprint or 150, avoid) end
 	return avoid
 end
 
