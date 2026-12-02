@@ -728,7 +728,10 @@ Probes.audit = function()
 					for id in pairs(e.ACF_Hints or {}) do found[#found + 1] = cls .. ":hint:" .. id end
 					for id, data in pairs(e.ACF_UnmetRequirements or {}) do found[#found + 1] = cls .. ":needs:" .. id .. AuditDetail(data) end
 					local off = e.Disabled
-					if off then found[#found + 1] = cls .. ":disabled:" .. (istable(off) and tostring(off.Reason) .. " - " .. tostring(off.Message) or tostring(off)) end
+					local overlap = e.ACF_Violations and e.ACF_Violations.overlap
+					local blocker = overlap and overlap.Data and overlap.Data.Blocker
+					local by = IsValid(blocker) and string.format(" by %s at %s", blocker:GetClass(), tostring(e:WorldToLocal(blocker:GetPos()))) or ""
+					if off then found[#found + 1] = cls .. ":disabled:" .. (istable(off) and tostring(off.Reason) .. " - " .. tostring(off.Message) or tostring(off)) .. by end
 					if cls == "acf_turret_controller" and e.ACF_Hints and e.ACF_Hints.turret_controller_no_crew and e.Link then
 						local near, best = nil, math.huge -- why ACF would not link it to the nearest crew member
 						for _, other in ipairs(vehicle.Made) do

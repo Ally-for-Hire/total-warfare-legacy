@@ -47,18 +47,19 @@ local CREW_ROLES = { gunner = "Gunner", commander = "Commander", loader = "Loade
 -- weapon's own model, its base calibre and its muzzle's distance ahead of its origin at that calibre (ACF scales the
 -- model, and the muzzle with it, by calibre / base; measured in game), its full round's length (cm at the base calibre,
 -- ACF's Round.MaxLength), its case's diameter over its calibre (ACF's Round.CaseScale: the case, not the shot, sizes a
--- crate's rounds) and whether it is belt fed.
+-- crate's rounds), whether it is belt fed, and its body's size about the bore from the model's hull (units at the base
+-- calibre): side, its half width; below, its depth under the bore; top, its height over it (a belt-fed gun's box sits on it).
 local GUNS = {
 	tank = { weapon = "ACF.Guns.Cannon", calibers = { 75, 90, 105, 120 }, round = "ACF.Ammunition.AP",
-		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7, roundLength = 95, case = 1.33, breech = 58.9363 / 170 },
+		model = "models/tankgun_new/tankgun_100mm.mdl", base = 100, muzzle = 146.7, roundLength = 95, case = 1.33, breech = 58.9363 / 170, side = 9.0, below = 7.12 },
 	ifv = { weapon = "ACF.Guns.Autocannon", calibers = { 20, 25, 30, 35 }, round = "ACF.Ammunition.AP",
-		model = "models/autocannon/autocannon_50mm.mdl", base = 50, muzzle = 103.3, roundLength = 55, case = 1.37 },
+		model = "models/autocannon/autocannon_50mm.mdl", base = 50, muzzle = 103.3, roundLength = 55, case = 1.37, side = 8.08, below = 12.08 },
 	apc = { weapon = "ACF.Guns.Machinegun", calibers = { 7.62, 7.62, 12.7, 12.7 }, round = "ACF.Ammunition.AP",
-		model = "models/machinegun/machinegun_20mm.mdl", base = 20, muzzle = 53.5, roundLength = 22, case = 1.61, belted = true },
+		model = "models/machinegun/machinegun_20mm.mdl", base = 20, muzzle = 53.5, roundLength = 22, case = 1.61, belted = true, top = 1.82, side = 3.85, below = 4.89 },
 	spg = { weapon = "ACF.Guns.Howitzer", calibers = { 105, 122, 152, 155 }, round = "ACF.Ammunition.HE",
-		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7, roundLength = 90, case = 1, breech = 47.538 / 203 },
+		model = "models/howitzer/howitzer_105mm.mdl", base = 105, muzzle = 84.7, roundLength = 90, case = 1, breech = 47.538 / 203, side = 7.32, below = 11.86 },
 	aa = { weapon = "ACF.Guns.RotaryAutocannon", calibers = { 20, 23, 25, 30 }, round = "ACF.Ammunition.AP", -- ACF bars HE from it
-		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, roundLength = 20, case = 1.37, belted = true },
+		model = "models/rotarycannon/kw/20mmrac.mdl", base = 20, muzzle = 59.3, roundLength = 20, case = 1.37, belted = true, top = 4.92, side = 5.93, below = 4.55 },
 }
 GUNS.supply = GUNS.apc -- a supply carrier defends itself with the carrier's weapon station
 Chassis.GUNS = GUNS
@@ -69,6 +70,7 @@ local RACK_CLEARANCE = 2 -- a bustle crate's gap under the roof's armour
 local HULL_WALL = 4 -- a hull rack's gap from the hull's outline: its armour and clearance
 local TANK_LOAD = 40 -- rounds a tank stows, about a modern MBT's (Abrams 40-42, Leopard 2 42, T-72 45)
 local MOTOR_REACH = 11 -- a trunnion motor's side offset at most: ACF allows any drive 12 along its axis
+local MOTOR_HALF, MOTOR_HEIGHT = 4.67, 7.69 -- ACF's motor model (t_drive_e) at size 1: its radius and half length
 local RING_MOTOR_DROP = 4 -- the traverse motor under the ring, in the hull, clear of the gun's breech above
 -- An autoloader (ACF draws it as long as the round, LOADER_MAX cm at most, centred) sits on the bore's line with its
 -- front end LOADER_GAP behind the breech, facing the way the gun fires, on the gun's mount
@@ -335,8 +337,9 @@ function Chassis.Armament(parts, shape, class, tier)
 	else
 		local count = math.max(1, min(CRATE_MAX, math.floor(BOX_SIZE / roundWidth)))
 		local along = math.max(1, math.floor(BOX_LENGTH / fullLength))
-		-- above the gun, clear of the crew's seats
-		crate = { pos = toDupe({ x = 0, y = pivot.y + BOX_SIZE / 2, z = pivot.z - BOX_SIZE }), along = along,
+		-- on top of the gun's body (ACF disables a box that overlaps its gun), clear of the crew's seats
+		local boxFloor = gunAt.y + (gun.top or 0) * caliber / gun.base + CRATE_GAP
+		crate = { pos = toDupe({ x = 0, y = boxFloor + count * roundWidth / 2, z = pivot.z - BOX_SIZE }), along = along,
 			across = count, high = count, length = min(fullLength, BOX_LENGTH / along), onGun = true }
 	end
 	-- what it holds: a cassette's rounds ring its conveyor (ACF GetCassetteCapacity), a box's fill it; and its half
@@ -491,9 +494,17 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class, plates)
 	-- Each drive has its motor beside it; one dual gyro steadies both.
 	local turret, pivot = shape.T, TW.Style.GunPivot(shape)
 	local armament = Chassis.Armament(parts, shape, class, tier)
-	local gunWidth = armament and armament.caliber / 25.4 or 0 -- the gun's breech, about a calibre wide each side: the motor clears it
-	local ringSize = math.max(RING_MIN, min(RING_MAX, 2 * turret.rw))
+	-- the elevation motor beside the gun's body (ACF disables one that overlaps the gun), a smaller motor where the body
+	-- leaves little of ACF's reach along the trunnion's axis, under the gun where even ACF's smallest does not fit (across
+	-- that axis ACF allows far more); MOTOR_HALF and MOTOR_HEIGHT: the motor model's radius and half length
+	local gun = GUNS[class]
+	local gunSide = armament and gun.side * armament.caliber / gun.base or 0
 	local trunnionSize = math.max(TRUNNION_MIN, min(TRUNNION_MAX, shape.mant))
+	local motorSize = math.max(0.5, min(1.5, trunnionSize / 12, (MOTOR_REACH - 1 - gunSide) / MOTOR_HALF))
+	local besideAt = armament and gunSide + MOTOR_HALF * motorSize + 1 or MOTOR_OFFSET
+	local motorAt = besideAt <= MOTOR_REACH and { x = pivot.x + math.max(MOTOR_OFFSET, besideAt), y = pivot.y - 3, z = pivot.z }
+		or { x = pivot.x, y = pivot.y - gun.below * armament.caliber / gun.base - MOTOR_HEIGHT * motorSize - 1, z = pivot.z }
+	local ringSize = math.max(RING_MIN, min(RING_MAX, 2 * turret.rw))
 	local ring = {
 		pos = toDupe({ x = 0, y = shape.TurY, z = turret.zc }),
 		size = ringSize,
@@ -504,7 +515,7 @@ function Chassis.Spec(shape, roadWheels, tier, parts, class, plates)
 		pos = toDupe(pivot),
 		depression = min(DEPRESSION_LEAST, math.max(ELEVATION_MIN, BreechDepression(shape, armament), plates and TW.Kit.Depression(shape, plates) or ELEVATION_MIN)),
 		size = trunnionSize,
-		motor = { pos = toDupe({ x = pivot.x + min(MOTOR_REACH, MOTOR_OFFSET + gunWidth), y = pivot.y - 3, z = pivot.z }), size = math.max(0.5, min(1.5, trunnionSize / 12)),
+		motor = { pos = toDupe(motorAt), size = motorSize,
 			teeth = GUN_MOTOR_TEETH },
 	}
 	local gyro = (tier or GYRO_TIER) >= GYRO_TIER and { pos = toDupe({ x = -MOTOR_OFFSET, y = shape.TurY + 4, z = turret.zc }) } or nil

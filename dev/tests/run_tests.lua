@@ -2628,6 +2628,14 @@ do
 						badMotor = badMotor + 1
 					end
 				end
+				-- the elevation motor clear of the gun's body (ACF disables a motor that overlaps the gun): beside it or under it
+				local gun, m = Chassis.GUNS[class], trunnion.motor
+				if gun then
+					local scale = Chassis.Armament(Layout.Parts(design, shape), shape, class, tier).caliber / gun.base
+					local beside = math.abs(m.pos.x - trunnion.pos.x) >= gun.side * scale + 4.67 * m.size
+					local under = trunnion.pos.z - m.pos.z >= gun.below * scale + 7.69 * m.size
+					if not (beside or under) then badMotor = badMotor + 1 end
+				end
 				if (tier >= 2) ~= (spec.gyro ~= nil) then badGyro = badGyro + 1 end
 				-- ACF needs a gunner for a turret and a driver; every seat on the hull floor or the turret basket, above the plate
 				local roles = {}
@@ -2726,6 +2734,21 @@ do
 	end
 	Check(outside == 0, "chassis: bustle crates stay inside the turret's walls and under its roof armour (" .. outside .. " out)")
 	Check(lightLoaded >= lightTanks * 0.8, "chassis: tier-0 tanks carry 40 rounds or more in a tall bustle (" .. lightLoaded .. " of " .. lightTanks .. ")")
+	-- a belt-fed gun's box sits on the gun's body: ACF disables a crate that overlaps its gun
+	local boxInGun = 0
+	for _, class in ipairs({ "aa", "apc" }) do
+		local gun = Chassis.GUNS[class]
+		for seed = 1, 10 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local arms = Chassis.Armament(Layout.Parts(design, shape), shape, class, tier)
+				local crate, width = arms.crate, arms.caliber / 25.4 * gun.case * 1.02
+				if crate.pos.z - crate.high * width / 2 < arms.pos.z + gun.top * arms.caliber / gun.base then boxInGun = boxInGun + 1 end
+			end
+		end
+	end
+	Check(boxInGun == 0, "chassis: a belt-fed gun's box sits clear above the gun's body (" .. boxInGun .. " inside)")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
