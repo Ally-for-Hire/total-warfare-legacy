@@ -218,6 +218,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/dev/only_tb23.lua` | Dev only: roster = test beds 2 and 3 (4 off) to judge them alone. |
 | `lua/tw/dev/probe_chassis.lua` | Dev probe (G8 step 3b; tw_live_report chassis): build a generated tank, paste it, report what ACF and physics make of it. |
 | `lua/tw/dev/probe_chassis_show.lua` | Dev probe (G8; tw_live_report chassis show): three generated vehicles side by side, frozen on the ground with their prop2mesh look (the armour... |
+| `lua/tw/dev/probe_vehiclebait.lua` | Dev probe (H24 / H21; tw_live_report vehiclebait): is a player in an ACF vehicle killable by the war? One generated tank (not a TW unit: a... |
 | `lua/tw/dev/smoke_buy.lua` | Dev only: why bases are not buying vehicles. |
 | `lua/tw/dev/smoke_features.lua` | Live smoke of the player layer (dev only, never shipped): `lua_openscript tw/dev/smoke_features.lua` on the server. |
 | `lua/tw/dev/smoke_veh.lua` | Dev only: each live unit's drivetrain as the physics sees it. |

@@ -1000,6 +1000,64 @@ Probes.settle = function()
 	end)
 end
 
+Probes.playerbait = function()
+	-- H24 / H21: the first human, seated in a pod on open ground ~2500 u in front of a live vehicle whose side he has
+	-- provoked (TW.Provoke, as killing three of its units would), no god mode: his health, the damage he takes (by whom)
+	-- and whether he dies, over 55 s. Run `gunnery live` with it for the shots fired at him.
+	local ply = player.GetHumans()[1]
+	if not IsValid(ply) then MsgN("[TW-bait] needs a human") return end
+	local unit
+	for _, u in ipairs(TW.Units.List) do if u.Alive and u.Activated and IsValid(u.Baseplate) and IsValid(u.Base) then unit = u break end end
+	if not unit then MsgN("[TW-bait] no live vehicle") return end
+	if not ply:Alive() then ply:Spawn() end
+	ply:GodDisable()
+	ply:SetHealth(100)
+	for _ = 1, 3 do TW.Provoke(ply, unit.Base, true) end
+	local plate = unit.Baseplate
+	local at
+	for _, turn in ipairs({ 0, 30, -30, 60, -60, 90, -90 }) do
+		local dir = plate:GetForward()
+		dir:Rotate(Angle(0, turn, 0))
+		local x, y = unit.Pos.x + dir.x * 2500, unit.Pos.y + dir.y * 2500
+		local z = TW.Units.GroundAt(x, y, unit.Pos.z)
+		if z and util.IsInWorld(Vector(x, y, z + 40)) then
+			local sight = util.TraceLine({ start = unit.Pos + Vector(0, 0, 80), endpos = Vector(x, y, z + 50), mask = MASK_SOLID_BRUSHONLY })
+			if not sight.Hit then at = Vector(x, y, z) break end
+		end
+	end
+	if not at then MsgN("[TW-bait] no open ground in sight of the vehicle") return end
+	local pod = ents.Create("prop_vehicle_prisoner_pod")
+	pod:SetModel("models/nova/airboat_seat.mdl")
+	pod:SetKeyValue("vehiclescript", "scripts/vehicles/prisoner_pod.txt")
+	pod:SetPos(at + Vector(0, 0, 4))
+	pod:Spawn()
+	ply:SetMoveType(MOVETYPE_WALK)
+	ply:EnterVehicle(pod)
+	MsgN(string.format("[TW-bait] seated %d u from %s (%s), provoked %d s", math.floor(at:Distance(unit.Pos)), tostring(unit.Entry and unit.Entry.Name), unit.Base:GetFactionName(), math.floor(TW.AggroLeft(ply, unit.Base))))
+	local taken, died = {}, 0
+	hook.Add("EntityTakeDamage", "TW_Bait", function(ent, info)
+		if ent ~= ply then return end
+		local attacker = info:GetAttacker()
+		local who = IsValid(attacker) and (attacker.TW_Unit and "vehicle" or attacker:GetClass()) or "?"
+		taken[who] = (taken[who] or 0) + info:GetDamage()
+	end)
+	hook.Add("PlayerDeath", "TW_Bait", function(victim) if victim == ply then died = died + 1 end end)
+	for i = 1, 5 do
+		timer.Simple(i * 11, function()
+			if not IsValid(ply) then return end
+			local parts = {}
+			for who, dmg in pairs(taken) do parts[#parts + 1] = who .. " " .. math.floor(dmg) end
+			MsgN(string.format("[TW-bait] t%d hp %d alive %s deaths %d damage {%s} target of %s", i * 11, ply:Health(), tostring(ply:Alive()), died, table.concat(parts, ", "), tostring(unit.Target and unit.Target.Ply == ply)))
+			if i == 5 then
+				hook.Remove("EntityTakeDamage", "TW_Bait")
+				hook.Remove("PlayerDeath", "TW_Bait")
+				if IsValid(pod) then pod:Remove() end
+				ply:GodEnable()
+			end
+		end)
+	end
+end
+
 Probes.seatview = function()
 	-- The first human seated in a pod where they stand: after 3 s (two sight scans), the soldiers 2500-5000 u away that
 	-- animate and those frozen (TW_Far), then the human is set back on foot (H20: no animations seen from a vehicle).
@@ -2202,12 +2260,17 @@ end
 -- -> data/tw_live/gunnery.json and a summary line; the arena is cleared at the end.
 Probes.gunnery = function(_, args)
 	local GUNNERY_WAIT, GUNNERY_GAP, GUNNERY_EACH, GUNNERY_READY = 50, 3000, 2, 150
-	local idA, idB = args[2] or "gen:combine/tank", args[3] or "gen:resistance/tank"
+	-- `gunnery live`: no arena, the running war's shots for 55 s, hits by target kind and by whether the target moved.
+	local live = args[2] == "live"
+	if live then GUNNERY_WAIT = 55 end
+	local idA, idB = live and "war" or args[2] or "gen:combine/tank", live and "war" or args[3] or "gen:resistance/tank"
 	local spawn = ents.FindByClass("info_player_start")[1]
 	local from = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(1500, 0, 0)
 	local ground = util.TraceLine({ start = from + Vector(0, 0, 2000), endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
-	local ok, why = TW.Arena.Start("acf:" .. idA, GUNNERY_EACH, "acf:" .. idB, GUNNERY_EACH, GUNNERY_GAP, true, ground.HitPos)
-	if not ok then MsgN("[TW-live] gunnery: arena not started: " .. tostring(why)) return end
+	if not live then
+		local ok, why = TW.Arena.Start("acf:" .. idA, GUNNERY_EACH, "acf:" .. idB, GUNNERY_EACH, GUNNERY_GAP, true, ground.HitPos)
+		if not ok then MsgN("[TW-live] gunnery: arena not started: " .. tostring(why)) return end
+	end
 	local shots, lastShot = {}, {}
 	local function UnitOfGun(gun)
 		for _, unit in ipairs(TW.Units.All()) do
@@ -2230,7 +2293,9 @@ Probes.gunnery = function(_, args)
 			local tgtVel = tgt.Unit and tgt.Unit.Vel or vector_origin
 			local row = { Unit = unit.Id, Gun = slot, Class = gun.Class, Cal = gun.Caliber, Range = math.floor(gun:GetPos():Distance(unit.AimPoint)),
 				TgtSpeed = math.floor(tgtVel:Length()), OwnSpeed = math.floor((unit.Vel or vector_origin):Length()), Lead = Miss(gun, lead),
-				Aim = Miss(gun, unit.AimPoint), Off = math.floor(off:Length()), Settle = math.Round(CurTime() - (tgt.Acquired or CurTime()), 1), Hit = false }
+				Aim = Miss(gun, unit.AimPoint), Off = math.floor(off:Length()), Settle = math.Round(CurTime() - (tgt.Acquired or CurTime()), 1), Hit = false,
+				Kind = tgt.Ply and "player" or tgt.Unit and "vehicle" or tgt.Npc and "infantry" or tgt.Con and "contraption" or "other" }
+			if tgt.Ply and IsValid(tgt.Ply) then row.TgtSpeed = math.floor(((tgt.Ply:InVehicle() and IsValid(tgt.Ply:GetVehicle()) and tgt.Ply:GetVehicle() or tgt.Ply):GetVelocity()):Length()) end
 			shots[#shots + 1] = row
 			lastShot[gun] = row
 		end)
@@ -2273,7 +2338,17 @@ Probes.gunnery = function(_, args)
 			file.Write("tw_live/gunnery.json", util.TableToJSON({ A = idA, B = idB, Shots = shots, States = states }, true))
 			for _, line in ipairs(states) do MsgN("[TW-live] gunnery " .. line) end
 			MsgN(string.format("[TW-live] gunnery: %d shots, %d hit, mean miss of the led point %d u, of the aim point %d u", #shots, hits, leadSum / n, aimSum / n))
-			TW.Arena.Clear()
+			local bands = {} -- "<kind> still|moving" -> { shots, hits, range sum }
+			for _, row in ipairs(shots) do
+				local key = (row.Kind or "?") .. (row.TgtSpeed > 100 and " moving" or " still")
+				local band = bands[key] or { 0, 0, 0 }
+				band[1], band[2], band[3] = band[1] + 1, band[2] + (row.Hit and 1 or 0), band[3] + row.Range
+				bands[key] = band
+			end
+			for key, band in SortedPairs(bands) do
+				MsgN(string.format("[TW-live] gunnery %s: %d shots, %d hit, mean range %d u", key, band[1], band[2], band[3] / band[1]))
+			end
+			if not live then TW.Arena.Clear() end
 		end)
 	end
 	-- Generated vehicles take a while to build and paste: log only once every arena vehicle is up (GUNNERY_READY s at most).
@@ -2282,7 +2357,7 @@ Probes.gunnery = function(_, args)
 		waited = waited + 2
 		local active = 0
 		for _, unit in ipairs(TW.Units.All()) do if unit.Alive and unit.Activated then active = active + 1 end end
-		if active >= GUNNERY_EACH * 2 or waited >= GUNNERY_READY then
+		if live or active >= GUNNERY_EACH * 2 or waited >= GUNNERY_READY then
 			timer.Remove("TW_GunneryReady")
 			MsgN("[TW-live] gunnery: " .. active .. " vehicles active after " .. waited .. " s")
 			Begin()
@@ -2952,6 +3027,7 @@ end)
 Probes.features = function() include("tw/dev/smoke_features.lua") end
 Probes.buy = function() include("tw/dev/smoke_buy.lua") end
 Probes.lib = function() include("tw/dev/use_testbeds.lua") end
+Probes.vehiclebait = function() include("tw/dev/probe_vehiclebait.lua") end -- a player in his own ACF tank against the war (H24, H21)
 Probes.veh = function() include("tw/dev/smoke_veh.lua") end
 Probes.chassis = function(_, args) TW.ChassisProbe = TW.ChassisProbe or {} TW.ChassisProbe.Clean = args[2] == "clean" TW.ChassisProbe.Shot = args[2] == "shot" and (tonumber(args[3]) or 1) or nil TW.ChassisProbe.Drive = args[2] == "drive" TW.ChassisProbe.Fire = args[2] == "fire" TW.ChassisProbe.PickArgs = args[2] == "show" and { args[3], args[4], args[5] } or nil include((args[2] == "show" or args[2] == "shot" or args[2] == "drive" or args[2] == "fire") and "tw/dev/probe_chassis_show.lua" or "tw/dev/probe_chassis.lua") end -- a generated vehicle pasted and checked (G8)
 Probes.tb23 = function() include("tw/dev/only_tb23.lua") end

@@ -605,7 +605,20 @@ function Unit:PeekStep(blocked)
 	if not (failed and pos:DistToSqr(failed) < radiusSq) then self.PeekFrom = Vector(pos.x, pos.y, pos.z) end
 end
 
+-- ACF reloads an empty gun only when it is fired or told to (its weapon_not_loading hint): a gun emptied in one fight
+-- sat empty while the vehicle drove on, and met the next enemy with a whole reload to wait out. Once a second each
+-- Empty gun is told to load (never a Loaded one: Reload unloads that first).
+local RELOAD_EVERY = 1
+function Unit:KeepLoaded(now)
+	if now < (self.ReloadAt or 0) then return end
+	self.ReloadAt = now + RELOAD_EVERY
+	local gun1, gun2 = self.Gun1, self.Gun2
+	if IsValid(gun1) and gun1.State == "Empty" and gun1.TriggerInput then gun1:TriggerInput("Reload", 1) end
+	if IsValid(gun2) and gun2.State == "Empty" and gun2.TriggerInput then gun2:TriggerInput("Reload", 1) end
+end
+
 function Unit:UpdateFire(now)
+	self:KeepLoaded(now)
 	local tgt = self.Target
 	local can = tgt and tgt.Visible and self.AimValid and not (self.InSafe and TW.CV.SafeZone:GetBool())
 		and now - (tgt.Acquired or now) >= self.Diff.Reaction
