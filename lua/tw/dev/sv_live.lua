@@ -2068,6 +2068,27 @@ Probes.vehdmg = function()
 	for _, bot in ipairs(player.GetBots()) do bot:Kick("vehdmg done") end
 end
 
+-- feedcount (P2, one kill notice per death): for 40 s, each TW soldier's TW_NPCKilled calls (TW's feed listens to it)
+-- and the game's OnNPCKilled calls (its own feed); a soldier heard twice would show two notices.
+Probes.feedcount = function()
+	local tw, game, order = {}, {}, {}
+	hook.Add("TW_NPCKilled", "TW_FeedCount", function(npc)
+		if not tw[npc] then order[#order + 1] = npc end
+		tw[npc] = (tw[npc] or 0) + 1
+	end)
+	hook.Add("OnNPCKilled", "TW_FeedCount", function(npc)
+		if npc.TW_Squad or (IsValid(npc) and npc:GetClass() == "tw_soldier") then game[npc] = (game[npc] or 0) + 1 end
+	end)
+	timer.Simple(40, function()
+		hook.Remove("TW_NPCKilled", "TW_FeedCount")
+		hook.Remove("OnNPCKilled", "TW_FeedCount")
+		local twTwice, gameAny = 0, 0
+		for _, npc in ipairs(order) do if tw[npc] > 1 then twTwice = twTwice + 1 end end
+		for _, n in pairs(game) do gameAny = gameAny + n end
+		MsgN(string.format("[TW-live] feedcount: %d soldier deaths, %d heard twice by TW's feed, %d reached the game's kill feed", #order, twTwice, gameAny))
+	end)
+end
+
 -- deadwalk (P8): soldiers that are out of health but still in the world. Every 2 s for 30 s, each tw_soldier at or
 -- under 0 health: how long it has been so, whether it is still in its squad and still moving; a killed soldier is
 -- removed 0.2 s after OnKilled, so one seen twice did not die.

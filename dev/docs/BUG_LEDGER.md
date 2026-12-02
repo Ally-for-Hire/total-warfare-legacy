@@ -78,7 +78,7 @@ then marked Confirmed or Superseded (with the reason).
 | # | Reported | Report (owner's words) | Status |
 |---|---|---|---|
 | P1 | 11-19 | "the ui is off-center" | To re-check |
-| P2 | 11-19 | "the npcs die with the rea AND fake killfeed" | To re-check |
+| P2 | 11-19 | "the npcs die with the rea AND fake killfeed" | Confirmed (server, 794): `tw_live_report feedcount` (twacf gm_construct, 40 s of a war): 8 soldier deaths, each heard once by TW's feed (TW_NPCKilled), none reaching the game's kill feed (OnNPCKilled, muted for TW soldiers by TW_QuietDeath): one notice per death. |
 | P3 | 11-19 | "the hl2 rocket is an error and im in singleplayer" | Confirmed by content (795, not yet seen in game): every rocket model TW uses is in mounted content: the infantry AT and Stinger bodies (models/missiles/rs82.mdl, fim_92.mdl) in the enabled ACF-3 addon, the HL2 RPG rocket (models/weapons/w_missile.mdl, w_missile_closed.mdl, w_missile_launch.mdl; tw_missile.lua, sv_infantry_missile.lua) in sourceengine/hl2_misc_dir.vpk. The error was the pre-redesign rocket's model. |
 | P4 | 11-19 | "spawn failed: paste produced no controller" | Confirmed (server, 794): the twacf log of 2026-12-01 (47 map loads, about 10,900 lines, 445 vehicle deaths) holds no 'paste produced no controller', no 'TW paster:' error and no roster entry skipped as errored (V.Spawn / V.SpawnAsync Collect, sv_vehicles.lua). Generated and pack vehicles all came out with their AIO controller. |
 | P5 | 11-19 | "they are very prone to killing eachother, the vehicle ais driving is generally just really bad honestly" | To re-check (with H2) |
