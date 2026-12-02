@@ -203,7 +203,7 @@ function PANEL:Refresh(now)
 	if not self.Manual and now >= self.FitAt then
 		self.FitAt = now + FIT_DT
 		local pointCount, fitXs, fitYs = 0, self.Fx, self.Fy
-		for i = 1, zoneCount do pointCount = pointCount + 1 fitXs[pointCount], fitYs[pointCount] = self.Zx[i], self.Zy[i] end
+		for i = 1, self.Nz do pointCount = pointCount + 1 fitXs[pointCount], fitYs[pointCount] = self.Zx[i], self.Zy[i] end
 		for i = 1, baseCount do pointCount = pointCount + 1 fitXs[pointCount], fitYs[pointCount] = self.Bx[i], self.By[i] end
 		for i = 1, units and units.N or 0 do pointCount = pointCount + 1 fitXs[pointCount], fitYs[pointCount] = units.X[i], units.Y[i] end
 		local lp = LocalPlayer()

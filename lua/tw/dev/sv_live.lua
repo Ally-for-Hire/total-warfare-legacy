@@ -902,6 +902,27 @@ Probes.depress = function()
 	end)
 end
 
+Probes.menushot = function()
+	-- E8: every TW Command area opened on the first human's client and captured (menu_<area>.jpg, in DrawOverlay: after
+	-- the menus are drawn, PostRender is before them), to check no hostile setting or indicator is left.
+	local ply = player.GetHumans()[1]
+	if not IsValid(ply) then MsgN("[TW-menu] needs a human") return end
+	local areas = { "command", "forces", "garage", "battlefield", "tuning", "systems" }
+	for i, area in ipairs(areas) do
+		timer.Simple(i * 2.5, function()
+			if not IsValid(ply) then return end
+			ply:ConCommand("tw_menu " .. area)
+			timer.Simple(1.2, function()
+				if not IsValid(ply) then return end
+				ply:SendLua([[hook.Add("DrawOverlay","tw_shot",function() hook.Remove("DrawOverlay","tw_shot") file.CreateDir("tw_shots") ]]
+					.. [[file.Write("tw_shots/menu_]] .. area .. [[.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=70})) end)]])
+				MsgN("[TW-menu] captured " .. area)
+			end)
+		end)
+	end
+	timer.Simple(#areas * 2.5 + 2.5, function() if IsValid(ply) then ply:SendLua("if IsValid(TW_MenuFrame) then TW_MenuFrame:Close() end") ply:ConCommand("tw_menu") end end)
+end
+
 Probes.rideshot = function(_, args)
 	-- H16: the first vehicle with riders, filmed from its side and above; each rider's spot on the hull printed
 	-- (local to the baseplate: ahead, left, up) and what is under his feet.
