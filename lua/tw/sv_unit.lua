@@ -105,6 +105,8 @@ local DRIVE_DT = 1 / 15
 local STALL_TRAVEL_SQR, STALL_TURN = 40 * 40, 20 -- net u of travel / degrees of turn that end a stall window
 local TIGHT_FOR = 4      -- s after a block or stuck event in which the unit drives in precision mode
 local UP = Vector(0, 0, 1)
+local PROBE_LOW = 6 -- the obstacle probes' bottom over the hull's floor (Unit:SlowProbe, the leg check, Units.StraightClear)
+Units.PROBE_LOW = PROBE_LOW
 local KMH = 0.09144 -- u/s -> km/h (matches the AIO's own conversion); the one place it is written: Units.K.KMH
 -- Constants the unit's other files (sv_unit_*.lua) share.
 Units.K = Units.K or {}
@@ -704,8 +706,10 @@ function Unit:SlowProbe(now)
 		local len = 220 + self.Vel:Length() * 0.8
 		local half = math_min(self.Footprint * 0.5, 120)
 		-- Low enough to see kerbs, planters and low walls (bigcity mob2a: "stuck_driving" with nothing seen ahead was a
-		-- probe that only swept 60-120 u up); ground ramps are ignored by the normal test below.
-		ProbeData.start = self.Pos + UP * 16
+		-- probe that only swept 60-120 u up); ground ramps are ignored by the normal test below. PROBE_LOW over the hull's
+		-- floor (itself 18-30 u over the ground): from 16 a ledge level with it went unseen (gm_construct: a tank wedged
+		-- twice on one 16 u step).
+		ProbeData.start = self.Pos + UP * PROBE_LOW
 		ProbeData.endpos = ProbeData.start + fwd * len
 		if not self.ProbeMins then self.ProbeMins, self.ProbeMaxs = Vector(-8, -half, 0), Vector(8, half, 60) end -- per unit, once
 		ProbeData.mins, ProbeData.maxs = self.ProbeMins, self.ProbeMaxs

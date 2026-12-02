@@ -163,12 +163,12 @@ function Units.RouteMate(unit, start, goal)
 	end
 end
 
---- Whether a hull HalfW wide drives straight from Start to Goal with no map wall between (brushes only, from 20 to 60 u
---- over the ground at each end).
+--- Whether a hull HalfW wide drives straight from Start to Goal with no map wall between (brushes only, from PROBE_LOW
+--- to 46 u over each end: a ledge as high as the hull's floor stops it too).
 local Straight = { mask = MASK_SOLID_BRUSHONLY }
 function Units.StraightClear(start, goal, halfW)
-	Straight.start, Straight.endpos = start + Vector(0, 0, 40), goal + Vector(0, 0, 40)
-	Straight.mins, Straight.maxs = Vector(-halfW, -halfW, -20), Vector(halfW, halfW, 20)
+	Straight.start, Straight.endpos = start + Vector(0, 0, 26), goal + Vector(0, 0, 26)
+	Straight.mins, Straight.maxs = Vector(-halfW, -halfW, Units.PROBE_LOW - 26), Vector(halfW, halfW, 20)
 	return not util.TraceHull(Straight).Hit
 end
 
@@ -277,8 +277,8 @@ function Unit:WallAhead(now)
 		local half = math_min((self.Footprint or 150) * 0.4, 100)
 		self.LegMins, self.LegMaxs = Vector(-8, -half, 0), Vector(8, half, 50)
 	end
-	LegFrom:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z + 16)
-	LegTo:SetUnpacked(wp.x, wp.y, math_max(wp.z, self.Pos.z) + 16)
+	LegFrom:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z + Units.PROBE_LOW)
+	LegTo:SetUnpacked(wp.x, wp.y, math_max(wp.z, self.Pos.z) + Units.PROBE_LOW)
 	LegData.start, LegData.endpos, LegData.filter, LegData.mins, LegData.maxs = LegFrom, LegTo, self.T.Filter, self.LegMins, self.LegMaxs
 	util_TraceHull(LegData)
 	if not LegOut.Hit or LegOut.Fraction * len > len - LEG_SLACK or (LegOut.HitNormal and LegOut.HitNormal.z >= 0.7) then return false end
