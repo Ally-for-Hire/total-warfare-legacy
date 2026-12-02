@@ -2726,14 +2726,45 @@ do
 					end
 					if class == "tank" and tier == 0 then
 						lightTanks = lightTanks + 1
-						if crate.along * crate.across * crate.high >= 40 then lightLoaded = lightLoaded + 1 end
+						local hull = arms.hullCrate
+						if crate.along * crate.across * crate.high + (hull and hull.across * hull.high or 0) >= 40 then lightLoaded = lightLoaded + 1 end
 					end
 				end
 			end
 		end
 	end
 	Check(outside == 0, "chassis: bustle crates stay inside the turret's walls and under its roof armour (" .. outside .. " out)")
-	Check(lightLoaded >= lightTanks * 0.8, "chassis: tier-0 tanks carry 40 rounds or more in a tall bustle (" .. lightLoaded .. " of " .. lightTanks .. ")")
+	Check(lightLoaded >= lightTanks * 0.8, "chassis: tier-0 tanks carry 40 rounds or more in the bustle and the hull rack (" .. lightLoaded .. " of " .. lightTanks .. ")")
+	-- a seated crewman reaches past his seat's box (a tall one leans back): his model stays out of the ammunition racks,
+	-- which ACF would otherwise disable him for overlapping
+	local crewInRack, seats = 0, 0
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 20 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local parts = Layout.Parts(design, shape)
+				local arms = Chassis.Armament(parts, shape, class, tier)
+				local crate = arms and not arms.crate.onGun and not arms.crate.autoload and arms.crate
+				local crateHalf = crate and crate.across * arms.caliber / 25.4 * Chassis.GUNS[class].case * 1.02 / 2
+				for _, member in ipairs(Chassis.Crew(parts, shape)) do
+					seats = seats + 1
+					local p, s = member.pos, member.seated
+					for _, rack in ipairs(parts) do
+						-- the bustle crate's own span along the hull (it may stop short of its rack), a carousel's whole part
+						local back, front = rack.min.z, rack.max.z
+						if rack.name == "ammo" and crate then back, front = crate.pos.y - crateHalf, crate.pos.y + crateHalf end
+						if (rack.name == "ammo" or rack.name == "carousel") and rack.min.x < p.x + 11 and rack.max.x > p.x - 11
+							and rack.min.y < p.z + s.head and rack.max.y > p.z
+							and math.min(front, p.y + s.front) - math.max(back, p.y - s.back) > 1 then
+							crewInRack = crewInRack + 1
+						end
+					end
+				end
+			end
+		end
+	end
+	Check(crewInRack == 0, "chassis: every seated crewman clear of the ammunition racks (" .. crewInRack .. " of " .. seats .. " in one)")
 	-- a belt-fed gun's box sits on the gun's body: ACF disables a crate that overlaps its gun
 	local boxInGun = 0
 	for _, class in ipairs({ "aa", "apc" }) do

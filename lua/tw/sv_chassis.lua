@@ -81,6 +81,7 @@ local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's
 local BREECH_IN = 4 -- the gun's origin at least this far behind the turret's front (Chassis.Armament)
 local BREECH_ROOM_WALL = 6 -- the turret's rear armour, inches, left out of the room behind a breech
 local BOX_SIZE = 10 -- a belt-fed gun's ammunition box, inches a side
+local SEAT_HALF = 11.6 -- a seated crew model's half width (ACF's c_seated models)
 local BOX_LENGTH = 24 -- a gun-mounted box's length along its rounds, inches at most
 local CM_PER_INCH = 2.54
 -- The drivetrain in the layout's powerpack: one engine into one dual-clutch CVT driving all four wheels, the setup the
@@ -137,17 +138,36 @@ end
 -- ACF's seated crew models, tallest first: model id, its model, and the headroom it needs above its seat (its mouth,
 -- ACF crew_models.lua MouthOffsetL, plus a head). A crew member takes the tallest that fits under the roof above the
 -- seat, so nobody sticks out of a low turret; a cramped seat costs ACF ergonomics (gunner 1, 0.85, 0.65). eyeY, eyeZ:
--- the body point ACF checks sight and facing from (ScanOffsetL; a seated model faces +y).
+-- the body point ACF checks sight and facing from (ScanOffsetL; a seated model faces +y); back and front: how far the
+-- model reaches behind and ahead of its origin along the hull (its hull, from the .mdl), which a seat must leave clear.
 Chassis.SEATED = {
-	{ id = "Sitting", model = "models/chairs_playerstart/sitpose.mdl", head = 50, eyeY = -22, eyeZ = 32 },
-	{ id = "Sitting_Medium", model = "models/acf/core/c_seated_m.mdl", head = 41, eyeY = -13, eyeZ = 25 },
-	{ id = "Sitting_Small", model = "models/acf/core/c_seated_s.mdl", head = 29, eyeY = -18, eyeZ = 17 },
+	{ id = "Sitting", model = "models/chairs_playerstart/sitpose.mdl", head = 50, eyeY = -22, eyeZ = 32, back = 27.5, front = 10.8 },
+	{ id = "Sitting_Medium", model = "models/acf/core/c_seated_m.mdl", head = 41, eyeY = -13, eyeZ = 25, back = 18.2, front = 18.2 },
+	{ id = "Sitting_Small", model = "models/acf/core/c_seated_s.mdl", head = 29, eyeY = -18, eyeZ = 17, back = 25.2, front = 24.4 },
 }
 
 --- The seated model for a seat with this much headroom (the smallest when even that does not fit).
 function Chassis.SeatedFor(headroom)
 	for _, seated in ipairs(Chassis.SEATED) do if headroom >= seated.head then return seated end end
 	return Chassis.SEATED[#Chassis.SEATED]
+end
+
+--- Where along the hull a seated model sits in its seat: the model reaches further than the seat's box (a tall crewman
+--- leans back), so it slides within the gap between the nearest parts behind and ahead of the seat (any part across
+--- and up from it), clear of both, or splits the shortfall between them where the gap is too short. Pure.
+function Chassis.SeatAlong(part, parts, seated)
+	local behind, ahead = -math.huge, math.huge
+	local mid = (part.min.z + part.max.z) / 2
+	for _, other in ipairs(parts) do
+		if other ~= part and other.min.x < part.max.x and other.max.x > part.min.x and other.min.y < part.max.y and other.max.y > part.min.y then
+			if other.max.z <= mid then behind = math.max(behind, other.max.z) end
+			if other.min.z >= mid then ahead = min(ahead, other.min.z) end
+		end
+	end
+	local at = math.max(mid, behind + seated.back)
+	at = min(at, ahead - seated.front)
+	if at - seated.back < behind then at = (behind + seated.back + ahead - seated.front) / 2 end
+	return at
 end
 
 --- The crew from the layout's seats: { role, pos, inTurret, seated } (seated: Chassis.SEATED entry for the roof above;
@@ -157,11 +177,11 @@ function Chassis.Crew(parts, shape)
 	for _, part in ipairs(parts or {}) do
 		local role = CREW_ROLES[part.name]
 		if role then
-			local seat = { x = (part.min.x + part.max.x) / 2, y = part.min.y, z = (part.min.z + part.max.z) / 2 }
 			local inTurret = part.inTurret == true
 			local roof = shape and (inTurret and shape.TurY + shape.T.h or shape.Hy)
-			crew[#crew + 1] = { role = role, pos = TW.Slabs.ToDupe(seat), inTurret = inTurret,
-				seated = roof and Chassis.SeatedFor(roof - seat.y) or Chassis.SEATED[1] }
+			local seated = roof and Chassis.SeatedFor(roof - part.min.y) or Chassis.SEATED[1]
+			local seat = { x = (part.min.x + part.max.x) / 2, y = part.min.y, z = Chassis.SeatAlong(part, parts, seated) }
+			crew[#crew + 1] = { role = role, pos = TW.Slabs.ToDupe(seat), inTurret = inTurret, seated = seated }
 		end
 	end
 	return crew
@@ -319,14 +339,26 @@ function Chassis.Armament(parts, shape, class, tier)
 	end
 	local crate
 	if rack and not gun.belted then
-		local width, depth, height = rack.max.x - rack.min.x, rack.max.z - rack.min.z, rack.max.y - rack.min.y
-		if rack.name == "ammo" then height = math.max(height, BustleRoom(shape, rack)) end
+		local width, height = rack.max.x - rack.min.x, rack.max.y - rack.min.y
+		-- a bustle crate ends behind the back of any turret crewman beside it (a seated model reaches past its seat; ACF
+		-- disables a crewman inside a crate)
+		local front = rack.max.z
+		if rack.name == "ammo" then
+			height = math.max(height, BustleRoom(shape, rack))
+			for _, member in ipairs(Chassis.Crew(parts, shape)) do
+				local p = member.pos
+				if member.inTurret and p.x + SEAT_HALF > rack.min.x and p.x - SEAT_HALF < rack.max.x then
+					front = math.max(rack.min.z + roundWidth, min(front, p.y - member.seated.back - CRATE_GAP))
+				end
+			end
+		end
+		local depth = front - rack.min.z
 		-- a carousel's crate (ACF's cassette) counts stacks along its rounds, not rounds: one stack
 		local cassette = rack.name == "carousel"
 		local along = cassette and 1 or math.max(1, math.floor(width / fullLength))
 		local wrap = cassette and CASSETTE_WRAP or 0
 		crate = {
-			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = rack.min.y + height / 2, z = (rack.min.z + rack.max.z) / 2 }),
+			pos = toDupe({ x = (rack.min.x + rack.max.x) / 2, y = rack.min.y + height / 2, z = (rack.min.z + front) / 2 }),
 			along = along,
 			across = math.max(1, min(CRATE_MAX, math.floor(depth / roundWidth) - wrap)),
 			high = math.max(1, min(CRATE_MAX, math.floor(height / roundWidth) - wrap)),
