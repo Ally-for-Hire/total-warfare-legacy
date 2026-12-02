@@ -2024,6 +2024,77 @@ Probes.acfdmg = function(ply, args)
 	MsgN("[TW-live] acfdmg written")
 end
 
+-- vehdmg (P7, P8): can a player's own ACF hurt the war? With the first human as attacker, against a live TW vehicle's
+-- crew member and hull part and an infantry soldier: each target's owner (CPPI), ACF's damage permission mode and its
+-- default for unowned entities, what the ACF_PreDamageEntity hooks answer, and the health one ACF hit takes off.
+Probes.vehdmg = function()
+	local dValue, perms, ply = ACF and ACF.Damage, ACF and ACF.Permissions, player.GetHumans()[1] or player.GetBots()[1]
+	local out = { Mode = perms and perms.Modes and tostring(table.KeyFromValue(perms.Modes, perms.DamagePermission)), Default = perms and tostring(perms.DefaultCanDamage),
+		SafeZones = ACF and tostring(ACF.EnableSafezones), Attacker = IsValid(ply) and (ply:IsBot() and "bot" or "human") or "none", Targets = {} }
+	local targets = {}
+	for _, unit in ipairs(TW.Units.List) do
+		if unit.Alive and unit.Activated and not unit.InSafe and #targets < 2 then
+			for _, e in ipairs(unit.Ents or {}) do
+				if IsValid(e) and e:GetClass() == "acf_crew" then targets[#targets + 1] = { e, "crew of " .. tostring(unit.Entry and unit.Entry.Name) } break end
+			end
+			if IsValid(unit.Baseplate) then targets[#targets + 1] = { unit.Baseplate, "baseplate of " .. tostring(unit.Entry and unit.Entry.Name) } end
+		end
+	end
+	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+		local squad = soldier.TW_Squad
+		if squad and soldier:Health() > 0 and not TW.InSafeZone(squad.Base, soldier:GetPos()) then targets[#targets + 1] = { soldier, "soldier" } break end
+	end
+	if not (dValue and dValue.dealDamage and dValue.Objects) then out.Error = "no ACF damage API" end
+	for _, t in ipairs(targets) do
+		local ent, name = t[1], t[2]
+		local owner = ent.CPPIGetOwner and ent:CPPIGetOwner()
+		local row = { Target = name, Class = ent:GetClass(), Owner = IsValid(owner) and owner:GetClass() or tostring(owner) }
+		if not out.Error and IsValid(ply) then
+			local hit = ent:WorldSpaceCenter()
+			local info = dValue.Objects.DamageInfo(ply, ply, DMG_BULLET, hit + Vector(0, 0, 200), hit, 0)
+			row.Hook = tostring(hook.Run("ACF_PreDamageEntity", ent, nil, info))
+			local before = ent.ACF and ent.ACF.Health or ent:Health()
+			local result = dValue.Objects.DamageResult(math.pi, 40, 1, 0, 1, 1)
+			local ok, err = pcall(dValue.dealDamage, ent, result, info)
+			local after = IsValid(ent) and (ent.ACF and ent.ACF.Health or ent:Health()) or 0
+			row.Took = ok and math.Round(before - after, 1) or tostring(err)
+			row.Before = math.Round(before, 1)
+		end
+		out.Targets[#out.Targets + 1] = row
+		MsgN(string.format("[TW-live] vehdmg: %s (%s) owner %s hook %s took %s of %s", name, row.Class, row.Owner, tostring(row.Hook), tostring(row.Took), tostring(row.Before)))
+	end
+	MsgN(string.format("[TW-live] vehdmg: attacker %s, ACF mode %s, unowned default %s, safezones %s, %d targets%s", out.Attacker, tostring(out.Mode), tostring(out.Default),
+		tostring(out.SafeZones), #targets, out.Error and (" error " .. out.Error) or ""))
+	for _, bot in ipairs(player.GetBots()) do bot:Kick("vehdmg done") end
+end
+
+-- deadwalk (P8): soldiers that are out of health but still in the world. Every 2 s for 30 s, each tw_soldier at or
+-- under 0 health: how long it has been so, whether it is still in its squad and still moving; a killed soldier is
+-- removed 0.2 s after OnKilled, so one seen twice did not die.
+Probes.deadwalk = function()
+	local since, worst, seen = {}, 0, 0
+	for i = 0, 15 do
+		timer.Simple(i * 2, function()
+			local now, lines = CurTime(), {}
+			for _, s in ipairs(ents.FindByClass("tw_soldier")) do
+				if s:Health() <= 0 then
+					seen = seen + 1
+					since[s] = since[s] or now
+					local age = now - since[s]
+					worst = math.max(worst, age)
+					if #lines < 3 then
+						lines[#lines + 1] = string.format("hp %d for %.0f s, squad %s, speed %d", s:Health(), age, tostring(s.TW_Squad ~= nil), math.floor(s:GetVelocity():Length()))
+					end
+				end
+			end
+			if #lines > 0 or i == 15 then
+				MsgN(string.format("[TW-live] deadwalk t%d: %s%s", i * 2, #lines > 0 and table.concat(lines, "; ") or "none at 0 hp",
+					i == 15 and string.format(" | total sightings %d, longest %.0f s", seen, worst) or ""))
+			end
+		end)
+	end
+end
+
 -- banter: whether the general banter is loaded, lines said, and per base its general's decision counts and whether
 -- its intent callback is hooked up (sv_banter.lua).
 Probes.banter = function(ply, args)

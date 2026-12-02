@@ -83,8 +83,8 @@ then marked Confirmed or Superseded (with the reason).
 | P4 | 11-19 | "spawn failed: paste produced no controller" | To re-check |
 | P5 | 11-19 | "they are very prone to killing eachother, the vehicle ais driving is generally just really bad honestly" | To re-check (with H2) |
 | P6 | 11-19 | "i cant get into my own vehicles" | To re-check |
-| P7 | 11-20 | "i dont seem to be able to damage tanks with my own acf contraption and thye have owner n/a" | To re-check |
-| P8 | 11-20 | "infantry cant die anywhere in the map ... specifically acf doesnt deal damage, may be due to owner" | To re-check |
+| P7 | 11-20 | "i dont seem to be able to damage tanks with my own acf contraption and thye have owner n/a" | Confirmed working (792; twacf gm_construct, 60 s wars, the owner's client as attacker): ACF_PreDamageEntity answers true for TW parts, one ACF hit killed a Combine battle tank's crew member (2.4 of 2.4) and a Rebels one; a 40 mm hit on the baseplate took nothing (armour, not permission). Owner n/a: TW parts are owned by the world (CPPI), which ACF lets any player damage, so it is only the label. |
+| P8 | 11-20 | "infantry cant die anywhere in the map ... specifically acf doesnt deal damage, may be due to owner" | Confirmed working (792; twacf gm_construct, 60 s war): a human's ACF hit took a live soldier from 15 to 1; deadwalk saw 10 soldiers at or under 0 hp, each only once (removed within 2 s, as OnKilled does), none walking on. |
 | P9 | 11-20 | "the at4s are now way too weak and can barely get through 70mm rha. i want 400mm chem!" | To re-check |
 | P10 | 11-21 | "unit markers are no longer on the correct locations alot of the time" | Superseded? (markers hidden by the redesign, H3) |
 | P11 | 11-21 | "the npcs while running around will often run into corners/etc." | To re-check (with H6) |
