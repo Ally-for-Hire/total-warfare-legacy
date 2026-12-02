@@ -314,6 +314,15 @@ local function StallLog(unit, rung)
 	if unit.Why == "blocked_world" and unit.BlockHit then -- what the world probe hit (the geometry behind a recurring choke)
 		local hitEnt, hitPos = unit.BlockEnt, unit.BlockHit
 		MsgN(string.format("[TW-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(hitEnt) and hitEnt:GetClass() or "world", IsValid(hitEnt) and tostring(hitEnt:GetModel()) or "-", hitPos.x, hitPos.y, hitPos.z, unit.BlockNz or 0))
+		-- the route it was on: is the wall on the path (a lane through it) or beside it (a corner cut, a hull too wide)
+		local path, idx, legs = unit.Path, unit.PathIdx or 1, {}
+		for i = idx, math.min(idx + 1, path and #path or 0) do
+			local p = path[i]
+			legs[#legs + 1] = string.format("wp%d %d u off, %d u from the hit", i, unit.Pos:Distance2D(p), hitPos:Distance2D(p))
+		end
+		MsgN(string.format("[TW-stall]   route halfW %d need class %s heading %d to wp %d: %s", unit.HalfW or -1,
+			tostring(TW.VNav and TW.VNav.NeedClass and TW.VNav.NeedClass(unit.HalfW or 80)), unit.Baseplate:GetAngles().y,
+			path and path[idx] and (path[idx] - unit.Pos):Angle().y or -1, #legs > 0 and table.concat(legs, ", ") or "no path"))
 	end
 end
 

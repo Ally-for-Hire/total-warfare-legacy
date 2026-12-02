@@ -162,6 +162,15 @@ function Units.RouteMate(unit, start, goal)
 	end
 end
 
+--- Whether a hull HalfW wide drives straight from Start to Goal with no map wall between (brushes only, from 20 to 60 u
+--- over the ground at each end).
+local Straight = { mask = MASK_SOLID_BRUSHONLY }
+function Units.StraightClear(start, goal, halfW)
+	Straight.start, Straight.endpos = start + Vector(0, 0, 40), goal + Vector(0, 0, 40)
+	Straight.mins, Straight.maxs = Vector(-halfW, -halfW, -20), Vector(halfW, halfW, 20)
+	return not util.TraceHull(Straight).Hit
+end
+
 --- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (TW.Adapt), skipping
 --- modes already tried on this order. Wide vehicles ask for corridors at least as wide as their hull.
 --- New route to the order's goal; From (a dry way-out spot, Unit:DryFirst) plans from there and keeps it first.
@@ -208,6 +217,9 @@ function Unit:Repath(from)
 			if Units.Wet(p.x, p.y, p.z) then key = "std" self.RouteKey = "std" break end
 		end
 	end
+	-- ... and clear of the map's walls: a straight line across a town ran a vehicle into the buildings between (live
+	-- gm_construct: an IFV on a direct route stalled four times on one wall). Props stay with the avoidance.
+	if key == "direct" and not Units.StraightClear(start, goal, self.HalfW or footprint * 0.55) then key = "std" self.RouteKey = "std" end
 	if key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
 		TW.Route.Cancel(self) -- a route still being solved must not replace the straight drive
 		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", from and { from, goal } or { goal }, false, 1
