@@ -80,7 +80,7 @@ then marked Confirmed or Superseded (with the reason).
 | P1 | 11-19 | "the ui is off-center" | To re-check |
 | P2 | 11-19 | "the npcs die with the rea AND fake killfeed" | To re-check |
 | P3 | 11-19 | "the hl2 rocket is an error and im in singleplayer" | To re-check |
-| P4 | 11-19 | "spawn failed: paste produced no controller" | To re-check |
+| P4 | 11-19 | "spawn failed: paste produced no controller" | Confirmed (server, 794): the twacf log of 2026-12-01 (47 map loads, about 10,900 lines, 445 vehicle deaths) holds no 'paste produced no controller', no 'TW paster:' error and no roster entry skipped as errored (V.Spawn / V.SpawnAsync Collect, sv_vehicles.lua). Generated and pack vehicles all came out with their AIO controller. |
 | P5 | 11-19 | "they are very prone to killing eachother, the vehicle ais driving is generally just really bad honestly" | To re-check (with H2) |
 | P6 | 11-19 | "i cant get into my own vehicles" | To re-check |
 | P7 | 11-20 | "i dont seem to be able to damage tanks with my own acf contraption and thye have owner n/a" | Confirmed working (792; twacf gm_construct, 60 s wars, the owner's client as attacker): ACF_PreDamageEntity answers true for TW parts, one ACF hit killed a Combine battle tank's crew member (2.4 of 2.4) and a Rebels one; a 40 mm hit on the baseplate took nothing (armour, not permission). Owner n/a: TW parts are owned by the world (CPPI), which ACF lets any player damage, so it is only the label. |
