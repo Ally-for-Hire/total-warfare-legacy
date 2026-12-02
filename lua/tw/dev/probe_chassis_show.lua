@@ -1,5 +1,7 @@
 -- Dev probe (G8; tw_live_report chassis show): three generated vehicles side by side, frozen on the ground with their
 -- prop2mesh look (the armour stays invisible, as on a real vehicle), and the first player stood looking at them.
+-- They are pasted at the map's info_player_start: run it on an open map (gm_flatgrass); on gm_genesis the start is
+-- enclosed and the vehicles land inside the walls (only their decals show).
 local function Say(...) print("[TWCH] " .. string.format(...)) end
 for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sh_marks", "sv_chassis" }) do include("tw/" .. name .. ".lua") end
 local Style, Layout, Plates, Slabs, Chassis = TW.Style, TW.Layout, TW.Plates, TW.Slabs, TW.Chassis
