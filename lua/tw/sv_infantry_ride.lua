@@ -21,7 +21,10 @@
 
 TW.Infantry = TW.Infantry or {}
 local Inf = TW.Infantry
-local DISMOUNT_R, BOARD_R, SEAT_R, BAIL_DAMAGE = 1500, 600, 45, 35
+local DISMOUNT_R, BOARD_R, BAIL_DAMAGE = 1500, 600, 35
+-- Deck seats (Inf.DeckSeat): the first row this far in from the rear, each next row DECK_ROW further, no row past
+-- DECK_FRONT of the length (the turret sits around the middle); riders this share of the half-width out from the centre line.
+Inf.DECK_REAR, Inf.DECK_ROW, Inf.DECK_FRONT, Inf.DECK_SIDE = 0.12, 0.13, 0.42, 0.7
 
 --- Whether Squad should be riding Unit now.
 function Inf.RideWant(squad, unit, now)
@@ -43,18 +46,46 @@ local function HullTop(unit, x, y)
 	return z + 2
 end
 
---- Puts every soldier of Squad within BOARD_R of Unit onto its hull.
+--- Seat I on a hull whose baseplate box is Mins..Maxs, in the baseplate's own frame: riders sit in pairs, left then
+--- right, on the rear deck, the rows filling forward but never past the middle where the turret is; each faces out to
+--- his side. Returns x, y, yaw. Pure.
+function Inf.DeckSeat(mins, maxs, i)
+	local length, half = maxs.x - mins.x, (maxs.y - mins.y) / 2
+	local row, left = math.floor((i - 1) / 2), i % 2 == 1
+	local share = math.min(Inf.DECK_REAR + Inf.DECK_ROW * row, Inf.DECK_FRONT)
+	local x = mins.x + length * share
+	local y = (mins.y + maxs.y) / 2 + (left and 1 or -1) * half * Inf.DECK_SIDE
+	return x, y, left and 90 or -90
+end
+
+-- The deck's height at local X, Y of Baseplate (its top where the hull is open): a trace down at the hull's pose now.
+local function DeckZ(baseplate, x, y)
+	local top = baseplate:OBBMaxs().z + 2
+	if not (util and util.TraceLine) then return top end
+	local trace = util.TraceLine({ start = baseplate:LocalToWorld(Vector(x, y, top + 300)), endpos = baseplate:LocalToWorld(Vector(x, y, top - 60)),
+		filter = function(ent) return not ent.TW_Squad end })
+	if not (trace and trace.Hit and IsValid(trace.Entity)) then return top end -- missed the hull: its plate's top
+	return baseplate:WorldToLocal(trace.HitPos).z + 2
+end
+
+--- Puts every soldier of Squad within BOARD_R of Unit onto its hull: a deck seat each (Inf.DeckSeat), parented to the
+--- baseplate.
 function Inf.Mount(squad, unit)
 	local baseplate, boardRangeSqr = unit.Baseplate, BOARD_R * BOARD_R
-	for i, member in ipairs(squad.Members) do
+	local mins, maxs = baseplate:OBBMins(), baseplate:OBBMaxs()
+	local taken = 0
+	for _, member in ipairs(squad.Members) do
+		if IsValid(member) and member.TW_Ride then taken = taken + 1 end
+	end
+	for _, member in ipairs(squad.Members) do
 		if IsValid(member) and not member.TW_Ride and member:GetPos():DistToSqr(unit.Pos) < boardRangeSqr then
-			local angle = i * 2.39996 -- golden angle: seats spread over the hull
-			local x, y = unit.Pos.x + math.cos(angle) * SEAT_R, unit.Pos.y + math.sin(angle) * SEAT_R
+			taken = taken + 1
+			local x, y, yaw = Inf.DeckSeat(mins, maxs, taken)
+			local seat = Vector(x, y, DeckZ(baseplate, x, y))
 			if member.StopGoal then member:StopGoal() end
 			member.TW_RideMT = member:GetMoveType()
 			member:SetMoveType(MOVETYPE_NONE or 0)
 			member:SetParent(baseplate)
-			local seat, yaw = baseplate:WorldToLocal(Vector(x, y, HullTop(unit, x, y))), member:GetLocalAngles().y
 			member:SetLocalPos(seat)
 			member:SetLocalAngles(Angle(0, yaw, 0))
 			member.TW_RideAt, member.TW_RideYaw = seat, yaw -- his seat (Inf.Settle)

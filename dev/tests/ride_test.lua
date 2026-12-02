@@ -6,7 +6,16 @@ return function(check, root)
 	local inf = TW.Infantry
 	local savedThr = TW.Units.Threatened
 	TW.Units.Threatened = function(u) return u.Hit == true end
-	local bp = { Valid = true, IsValid = function() return true end, WorldToLocal = function(_, p) return p end }
+	local bp = { Valid = true, IsValid = function() return true end, WorldToLocal = function(_, p) return p end,
+		LocalToWorld = function(_, p) return p end, OBBMins = function() return Vector(-110, -40, -5) end, OBBMaxs = function() return Vector(110, 40, 5) end }
+	-- Deck seats: pairs on the rear deck, left then right, facing out, never past the middle (the turret).
+	local mins, maxs = bp.OBBMins(), bp.OBBMaxs()
+	local x1, y1, yaw1 = inf.DeckSeat(mins, maxs, 1)
+	local x2, y2, yaw2 = inf.DeckSeat(mins, maxs, 2)
+	check(x1 < -50 and x1 == x2 and y1 > 20 and y2 < -20 and yaw1 == 90 and yaw2 == -90, "ride: the first pair sits on the rear deck, one each side, facing out")
+	local x3 = inf.DeckSeat(mins, maxs, 3)
+	local x12 = inf.DeckSeat(mins, maxs, 12)
+	check(x3 > x1 and x12 < -10, "ride: later riders fill forward, never onto the turret in the middle")
 	local u = { Alive = true, Activated = true, Pos = Vector(0, 0, 0), Baseplate = bp, Order = { Type = "capture", Pos = Vector(9000, 0, 0) } }
 	local sq = { Members = {} }
 	check(inf.RideWant(sq, u, 10) == true, "ride: travelling out of contact to a far goal, the squad rides")

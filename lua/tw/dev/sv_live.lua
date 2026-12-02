@@ -902,6 +902,31 @@ Probes.depress = function()
 	end)
 end
 
+Probes.rideshot = function(_, args)
+	-- H16: the first vehicle with riders, filmed from its side and above; each rider's spot on the hull printed
+	-- (local to the baseplate: ahead, left, up) and what is under his feet.
+	local tag = args[2] or "h16_ride"
+	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+		local unit = soldier.TW_Ride
+		if unit and IsValid(unit.Baseplate) then
+			local plate = unit.Baseplate
+			for _, rider in ipairs(ents.FindByClass("tw_soldier")) do
+				if rider.TW_Ride == unit then
+					local l = plate:WorldToLocal(rider:GetPos())
+					local tr = util.TraceLine({ start = rider:GetPos() + Vector(0, 0, 10), endpos = rider:GetPos() - Vector(0, 0, 40), filter = rider })
+					MsgN(string.format("[TW-ride] rider at %.0f %.0f %.0f on %s", l.x, l.y, l.z, IsValid(tr.Entity) and (tr.Entity:GetClass() .. " " .. tostring(tr.Entity.TW_Part or "")) or (tr.HitWorld and "world" or "air")))
+				end
+			end
+			local mins, maxs = plate:OBBMins(), plate:OBBMaxs()
+			MsgN(string.format("[TW-ride] hull %s plate box %.0f x %.0f", unit.Kind or "?", maxs.x - mins.x, maxs.y - mins.y))
+			local at = unit.Pos + Vector(0, 0, 60)
+			Film(at, at + plate:GetRight() * 320 + Vector(0, 0, 160), tag)
+			return
+		end
+	end
+	MsgN("[TW-ride] no riders right now")
+end
+
 Probes.settle = function()
 	-- H23: a walking soldier and (if any) a rider turned like a physgun turns them; 1 s later (nothing else levels them),
 	-- then through the real PhysgunDrop hook: upright, the rider back on his seat facing as he boarded.
