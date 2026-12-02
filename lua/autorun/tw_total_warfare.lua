@@ -164,4 +164,5 @@ Client("cl_warmap.lua")
 Client("cl_menu.lua")
 Client("cl_debug.lua")
 Client("cl_marks.lua")
+Client("cl_plate_debris.lua") -- a killed armour plate falls as itself, not the error model
 DevClient("cl_live.lua")

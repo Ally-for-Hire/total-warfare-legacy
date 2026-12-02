@@ -241,6 +241,9 @@ end)
 hook.Add("PhysgunPickup", "TW_NoPickup", function(ply, ent)
 	if ent.TW_Unit and not ply:IsAdmin() then return false end
 end)
+hook.Add("PhysgunDrop", "TW_Settle", function(ply, ent)
+	if ent.TW_Squad and TW.Infantry and TW.Infantry.Settle then TW.Infantry.Settle(ent) end
+end)
 
 -- The rest of the sandbox's hands stay off TW's war for non-admins too: no toolgun (weld, rope, no-collide, remover,
 -- colour, ...), no context-menu properties, no gravity gun, no physgun unfreeze (parts a builder froze stay frozen on purpose).

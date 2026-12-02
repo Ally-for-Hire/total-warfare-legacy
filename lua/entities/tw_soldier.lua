@@ -108,7 +108,7 @@ function ENT:Initialize()
 	-- without it every ACF round and blast hit a soldier and did nothing. Locomotion is unchanged (the shadow follows).
 	self:PhysicsInitShadow(false, false)
 	self.loco:SetStepHeight(20)
-	self.loco:SetJumpHeight(40)
+	self.loco:SetJumpHeight(58) -- hops a wall up to chest height (HandleStuck)
 	self.loco:SetDeathDropHeight(400)
 	self.loco:SetAcceleration(600)
 	self.loco:SetDeceleration(900)
@@ -509,6 +509,7 @@ end
 -- Movement ------------------------------------------------------------------------------------------------------------
 
 local function Act(me, moving)
+	moving = moving and not me.TW_Ride -- a rider stands at his seat whatever orders reach him
 	local set = AnimSet(me)
 	local enemy = me.Enemy
 	local want = moving and (enemy and (me.GoalRun and set.runAim or set.walkAim) or (me.GoalRun and set.run or set.walk)) or (enemy and set.angry or set.idle)
@@ -522,7 +523,8 @@ end
 -- Moving is the behaviour's own state (Act): no velocity Vector per bot per tick.
 function ENT:BodyUpdate()
 	if self.TW_Far then return end
-	if self.TW_Moving then self:BodyMoveXY() else self:FrameAdvance() end
+	-- A rider (parented to his seat) never moves by animation: one that boarded mid-run walked across the deck.
+	if self.TW_Moving and not self.TW_Ride then self:BodyMoveXY() else self:FrameAdvance() end
 end
 
 -- Movement runs in this per-tick update itself, with no behaviour coroutine. With a navmesh the soldier follows an engine
@@ -603,6 +605,20 @@ function ENT:BehaveUpdate()
 		return
 	end
 	local loco = self.loco
+	local detour = self.Detour and self.Detour[1]
+	if detour then -- walking its waypoints round a wall (HandleStuck), then routed afresh
+		if CurTime() >= self.DetourUntil then
+			self.Detour, self.GoalChanged = nil, true
+		elseif self:GetPos():DistToSqr(detour) <= 40 * 40 then
+			table.remove(self.Detour, 1)
+			if not self.Detour[1] then self.Detour, self.GoalChanged = nil, true end
+		else
+			loco:Approach(detour, 1)
+			loco:FaceTowards(detour)
+			if loco:IsStuck() then self.loco:ClearStuck() self.Detour, self.GoalChanged = nil, true end
+			return
+		end
+	end
 	local fresh = self.GoalChanged or not self.SteerAt
 	if fresh then
 		self.GoalChanged, self.SteerAt = false, now
@@ -655,9 +671,91 @@ function ENT:BehaveUpdate()
 	end
 end
 
+-- Unsticking like a person: a low wall (blocked at the knee, clear at HOP_CLEAR) is hopped; a fort piece is gone round
+-- by its own shape, another tall wall walked along DETOUR u toward the goal's side, then the route is taken again;
+-- anything else gets the safe nudge.
+local KNEE, HOP_CLEAR, DETOUR, DETOUR_S = 24, 52, 140, 4
+
+--- What a stuck soldier does about what is ahead of it: Blocked(h) says whether a short trace ahead at h u over its feet
+--- hits something. "hop", "detour" or "nudge".
+function TW.SoldierUnstick(blocked)
+	if not blocked(KNEE) then return "nudge" end
+	if not blocked(HOP_CLEAR) then return "hop" end
+	return "detour"
+end
+
+--- Where a soldier at Pos walks along a wall whose face points Normal (out toward it), to get round toward Goal: Dist u
+--- along the wall on the goal's side, a little off its face.
+function TW.SoldierDetour(pos, normal, goal, dist)
+	local alongX, alongY = -normal.y, normal.x
+	local len = math.sqrt(alongX * alongX + alongY * alongY)
+	if len < 1e-3 then return nil end
+	alongX, alongY = alongX / len, alongY / len
+	if (goal.x - pos.x) * alongX + (goal.y - pos.y) * alongY < 0 then alongX, alongY = -alongX, -alongY end
+	return Vector(pos.x + alongX * dist + normal.x * 30, pos.y + alongY * dist + normal.y * 30, pos.z)
+end
+
+--- How a soldier at Pos gets round a fort piece toward Goal, as a person would: step back out to its own side of the
+--- piece (out of the pocket its end wings make), then to the corner past the end that is the shorter way overall.
+--- Center, Axis (unit, along the piece), Half (half its length), Depth: the piece. Returns { back, corner }.
+function TW.SoldierRoundPiece(pos, center, axis, half, depth, goal)
+	local sideX, sideY = -axis.y, axis.x
+	if (pos.x - center.x) * sideX + (pos.y - center.y) * sideY < 0 then sideX, sideY = -sideX, -sideY end
+	local off = depth / 2 + 60
+	local along = (pos.x - center.x) * axis.x + (pos.y - center.y) * axis.y
+	local back = Vector(center.x + axis.x * along + sideX * off, center.y + axis.y * along + sideY * off, pos.z)
+	local best, bestCost
+	for _, sign in ipairs({ 1, -1 }) do
+		local reach = sign * (half + 50)
+		local corner = Vector(center.x + axis.x * reach + sideX * off, center.y + axis.y * reach + sideY * off, pos.z)
+		local cost = math.abs(reach - along) + math.sqrt((goal.x - corner.x) ^ 2 + (goal.y - corner.y) ^ 2)
+		if not bestCost or cost < bestCost then best, bestCost = corner, cost end
+	end
+	return { back, best }
+end
+
+--- Waypoints round what LastHit hit: a fort piece by its own shape, a wall by walking along it.
+local function DetourPoints(self, pos, hit)
+	local ent = hit.Entity
+	if IsValid(ent) and ent.TW_Fort and TW.Fort then
+		local length, turn, depth = TW.Fort.ModelSpan(ent:GetModel())
+		local axis = turn == 0 and ent:GetForward() or ent:GetRight()
+		axis.z = 0
+		axis:Normalize()
+		return TW.SoldierRoundPiece(pos, ent:WorldSpaceCenter(), axis, length / 2, depth, self.Goal)
+	end
+	local to = TW.SoldierDetour(pos, hit.HitNormal, self.Goal, DETOUR)
+	return to and { to }
+end
+
 function ENT:HandleStuck()
+	self.TW_Stucks = (self.TW_Stucks or 0) + 1 -- how often it was stuck (the stuck probe, sv_live.lua)
 	self.loco:ClearStuck()
 	if self.TW_Ride then return end
+	local pos, ahead = self:GetPos(), self:GetForward()
+	local lastHit
+	local function Blocked(height)
+		local start = pos + Vector(0, 0, height)
+		local trace = util.TraceLine({ start = start, endpos = start + ahead * 40, filter = self, mask = MASK_SOLID })
+		if trace.Hit then lastHit = trace end
+		return trace.Hit
+	end
+	local move = TW.SoldierUnstick(Blocked)
+	if move == "hop" then
+		self.loco:Jump()
+		local up = self.loco:GetVelocity().z -- the jump's lift, carried forward over the wall
+		self.loco:SetVelocity(Vector(ahead.x * 160, ahead.y * 160, up))
+		return
+	end
+	if move == "detour" and self.Goal and lastHit then
+		local points = DetourPoints(self, pos, lastHit)
+		local onNav = points ~= nil
+		for _, point in ipairs(points or {}) do if not navmesh.GetNavArea(point, 80) then onNav = false end end
+		if onNav then
+			self.Detour, self.DetourUntil = points, CurTime() + DETOUR_S * #points
+			return
+		end
+	end
 	-- Only to a checked spot (inside the world, in reach, ground under it): a blind nudge pushed soldiers through walls and
 	-- displacements, and they fought on under the map (sv_world.lua).
 	local nudge = TW.Infantry.SafeNudge

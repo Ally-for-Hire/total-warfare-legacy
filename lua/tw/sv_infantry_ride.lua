@@ -21,7 +21,11 @@
 
 TW.Infantry = TW.Infantry or {}
 local Inf = TW.Infantry
-local DISMOUNT_R, BOARD_R, SEAT_R, BAIL_DAMAGE = 1500, 600, 45, 35
+local DISMOUNT_R, BOARD_R, BAIL_DAMAGE, SLIP_SQR = 1500, 600, 35, 4 * 4
+-- Deck seats (Inf.DeckRows): rows looked at along the hull (shares of its length), each rider DECK_SIDE of the
+-- half-width out from the centre line; a row is deck when both its seats are flat (normal z over DECK_FLAT) and no more
+-- than DECK_STEP above the lowest flat row (higher is a turret roof).
+Inf.DECK_SHARES, Inf.DECK_SIDE, Inf.DECK_FLAT, Inf.DECK_STEP = { 0.1, 0.23, 0.36, 0.49, 0.62, 0.75, 0.88 }, 0.7, 0.85, 24
 
 --- Whether Squad should be riding Unit now.
 function Inf.RideWant(squad, unit, now)
@@ -43,19 +47,83 @@ local function HullTop(unit, x, y)
 	return z + 2
 end
 
---- Puts every soldier of Squad within BOARD_R of Unit onto its hull.
+--- The deck rows riders may sit on, best first: Rows ({ X, Z, Flat }) that are flat and level with the lowest flat row
+--- (not a turret roof, not a sloped glacis), the ones farthest from the gun at GunX first (riders behind the turret,
+--- clear of the barrel). Pure.
+function Inf.DeckRows(rows, gunX)
+	local low
+	for _, row in ipairs(rows) do
+		if row.Flat and (not low or row.Z < low) then low = row.Z end
+	end
+	local deck = {}
+	for _, row in ipairs(rows) do
+		if row.Flat and row.Z <= low + Inf.DECK_STEP then deck[#deck + 1] = row end
+	end
+	table.sort(deck, function(a, b) return math.abs(a.X - gunX) > math.abs(b.X - gunX) end)
+	return deck
+end
+
+-- Where a rider at local X, Y of Baseplate would stand: the hull's top there (a trace down at the hull's pose now) and
+-- whether it is flat.
+local function DeckHit(baseplate, x, y)
+	local top = baseplate:OBBMaxs().z + 2
+	if not (util and util.TraceLine) then return top, true end
+	local trace = util.TraceLine({ start = baseplate:LocalToWorld(Vector(x, y, top + 300)), endpos = baseplate:LocalToWorld(Vector(x, y, top - 60)),
+		filter = function(ent) return not ent.TW_Squad end })
+	if not (trace and trace.Hit and IsValid(trace.Entity)) then return top, true end -- over the plate but no hull found: its top
+	local up = baseplate:GetUp()
+	return baseplate:WorldToLocal(trace.HitPos).z + 2, trace.HitNormal:Dot(up) > Inf.DECK_FLAT
+end
+
+-- The deck seats of Unit's hull, best first: { X, Y, Z, Yaw }, a pair (left, right, each facing out) per deck row.
+local function DeckSeats(unit)
+	local baseplate = unit.Baseplate
+	local mins, maxs = baseplate:OBBMins(), baseplate:OBBMaxs()
+	local mid, half = (mins.y + maxs.y) / 2, (maxs.y - mins.y) / 2 * Inf.DECK_SIDE
+	local rows = {}
+	for _, share in ipairs(Inf.DECK_SHARES) do
+		local x = mins.x + (maxs.x - mins.x) * share
+		local zLeft, flatLeft = DeckHit(baseplate, x, mid + half)
+		local zRight, flatRight = DeckHit(baseplate, x, mid - half)
+		if zLeft and zRight then rows[#rows + 1] = { X = x, Z = math.max(zLeft, zRight), Flat = flatLeft and flatRight } end
+	end
+	local gun = unit.Gun1
+	local gunX = IsValid(gun) and baseplate:WorldToLocal(gun:GetPos()).x or (mins.x + maxs.x) / 2
+	local seats = {}
+	for _, row in ipairs(Inf.DeckRows(rows, gunX)) do
+		seats[#seats + 1] = { X = row.X, Y = mid + half, Z = row.Z, Yaw = 90 }
+		seats[#seats + 1] = { X = row.X, Y = mid - half, Z = row.Z, Yaw = -90 }
+	end
+	return seats
+end
+
+--- Puts every soldier of Squad within BOARD_R of Unit onto its hull: a deck seat each (DeckSeats), parented to the
+--- baseplate; with every seat taken the rest stay on foot. A rider more than 4 u off his seat is put back on it.
 function Inf.Mount(squad, unit)
 	local baseplate, boardRangeSqr = unit.Baseplate, BOARD_R * BOARD_R
-	for i, member in ipairs(squad.Members) do
+	local seats, taken = nil, 0
+	for _, member in ipairs(squad.Members) do
+		if IsValid(member) and member.TW_Ride then
+			taken = taken + 1
+			local seat = member.TW_RideAt -- the NextBot body can still slide off it (speed it boarded with): put it back
+			if seat and member.GetLocalPos and member:GetLocalPos():DistToSqr(seat) > SLIP_SQR then member:SetLocalPos(seat) end
+		end
+	end
+	for _, member in ipairs(squad.Members) do
 		if IsValid(member) and not member.TW_Ride and member:GetPos():DistToSqr(unit.Pos) < boardRangeSqr then
-			local angle = i * 2.39996 -- golden angle: seats spread over the hull
-			local x, y = unit.Pos.x + math.cos(angle) * SEAT_R, unit.Pos.y + math.sin(angle) * SEAT_R
+			seats = seats or DeckSeats(unit)
+			local free = seats[taken + 1]
+			if not free then break end
+			taken = taken + 1
+			local seat = Vector(free.X, free.Y, free.Z)
 			if member.StopGoal then member:StopGoal() end
+			if member.loco then member.loco:SetVelocity(Vector(0, 0, 0)) end -- no run speed carried onto the seat
 			member.TW_RideMT = member:GetMoveType()
 			member:SetMoveType(MOVETYPE_NONE or 0)
 			member:SetParent(baseplate)
-			member:SetLocalPos(baseplate:WorldToLocal(Vector(x, y, HullTop(unit, x, y))))
-			member:SetLocalAngles(Angle(0, member:GetLocalAngles().y, 0))
+			member:SetLocalPos(seat)
+			member:SetLocalAngles(Angle(0, free.Yaw, 0))
+			member.TW_RideAt, member.TW_RideYaw = seat, free.Yaw -- his seat (Inf.Settle)
 			member.TW_Ride = unit
 			squad.Riding = true
 		end
@@ -272,6 +340,18 @@ timer.Create("TW_CrewHome", 3, 0, function()
 	end
 end)
 
+--- Puts a soldier the physgun let go of back the way he belongs: a rider on his seat facing as he boarded, anyone else
+--- upright on his own yaw (the physgun turns a body any way and nothing else ever levels it).
+function Inf.Settle(member)
+	if member.TW_Ride and member.TW_RideAt then
+		member:SetLocalPos(member.TW_RideAt)
+		member:SetLocalAngles(Angle(0, member.TW_RideYaw or 0, 0))
+		return
+	end
+	local ang = member:GetAngles()
+	member:SetAngles(Angle(0, ang.y, 0))
+end
+
 --- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead): on clear ground outside the
 --- hull (Inf.ClearSpot), upright, with the movetype it boarded with.
 function Inf.Dismount(squad, unit)
@@ -279,7 +359,7 @@ function Inf.Dismount(squad, unit)
 	for i, member in ipairs(squad.Members) do
 		if IsValid(member) and member.TW_Ride then
 			local center = unit and unit.Pos or member:GetPos()
-			member.TW_Ride = nil
+			member.TW_Ride, member.TW_RideAt = nil, nil
 			member:SetParent(nil)
 			local spot = Inf.ClearSpot and Inf.ClearSpot(center, reach, i, member)
 			if not spot then -- no clear ground near: off the hull's top (a spot beside it could be inside a hill)

@@ -1,7 +1,7 @@
 """Build the shippable mod: only what players need, nothing from dev/.
 
 Usage: python dev/tools/package.py [--out DIR]
-Writes DIR/pb_npc_bases/ (a drop-in addon folder) and DIR/pb_npc_bases.zip; DIR defaults to dist/ in the repo
+Writes DIR/<folder name>/ (a drop-in addon folder) and DIR/<folder name>.zip; DIR defaults to dist/ in the repo
 (gitignored). The Workshop upload (gmad, `python dev/tools/check.py --gma`) uses addon.json "ignore", which check.py
 keeps in step with SHIP and DEV below.
 """
@@ -11,7 +11,7 @@ import sys
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-NAME = "pb_npc_bases"
+NAME = os.path.basename(ROOT)  # the addon's folder name ("Total Warfare"); the package keeps it
 
 # Top-level entries that ship, and the ones that never do. Every top-level entry must be in one of them (check.py).
 SHIP = ("addon.json", "lua", "materials", "resource", "README.md", "CHANGELOG.md", "NOTICE.md", "LICENSE")

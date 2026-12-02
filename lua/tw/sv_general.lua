@@ -220,6 +220,12 @@ function Gen.New(opts)
 	return s
 end
 
+--- Switches the general to doctrine Name (its side's stance changed, sh_doctrine.lua D.Think); unknown: standard.
+function G:SetDoctrine(name)
+	self.Doctrine = Gen.Doctrines[name] and name or "standard"
+	setmetatable(self.Cfg, { __index = Gen.Doctrines[self.Doctrine] })
+end
+
 local HUNTED = { inf = "your infantry", arty = "your artillery", heavy = "your heavy tank", armor = "your tank", light = "your light vehicle" }
 
 --- Raises a decision as an intent (Intent(kind, zone name); sv_banter.lua voices it). A hunt of a single contact

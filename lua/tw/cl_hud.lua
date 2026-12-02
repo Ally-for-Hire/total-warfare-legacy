@@ -14,7 +14,7 @@ local CCV = TW.ClientCV -- the player's own settings (sh_config.lua ClientVar)
 local HudVar, HudUnits, HudScores, HudFeed = CCV.Hud, CCV.HudUnits, CCV.HudScores, CCV.HudFeed
 -- Faction intel (opt-in): the generals' radio banter (each line says what that general just decided) and which factions
 -- treat you as an enemy and for how long. Off, a client sees nothing of a faction's internal decisions.
-local HudIntel, HudRings = CCV.HudIntel, CCV.HudRings
+local HudIntel, HudRings, HudZones = CCV.HudIntel, CCV.HudRings, CCV.HudZones
 TW.ClientBases = TW.ClientBases or {}
 
 local surface, math, string, CurTime = surface, math, string, CurTime
@@ -652,7 +652,7 @@ hook.Add("HUDPaint", "TW_Hud", function()
 
 	local scores = HudScores:GetBool() and Bs.N > 0
 	if scores then DrawScores() end
-	DrawZones()
+	if HudZones:GetBool() then DrawZones() end
 	DrawContract(now)
 	DrawRound(now)
 	DrawCareer(now)

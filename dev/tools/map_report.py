@@ -26,7 +26,7 @@ def row(folder, tag):
     d = json.load(open(res, encoding="utf-8"))
     c = d.get("counters") or {}
     # TW's own errors only: a clone loads other addons too, and theirs are not this sweep's business.
-    errors = [e for e in d.get("errors") or [] if re.search(r"lua/tw/|pb_npc_bases|entities/tw_|\[TW", str(e))]
+    errors = [e for e in d.get("errors") or [] if re.search(r"lua/tw/|pb_npc_bases|Total Warfare|total_warfare|entities/tw_|\[TW", str(e))]
     out.update(extent=c.get("map_extent", -1), scale=c.get("map_scale", -1), vehicles=c.get("map_vehicles", 1), nav=c.get("nav_source", "?"),
                nodes=c.get("nav_nodes", 0), cap_units=c.get("cap_units", -1), cap_squads=c.get("cap_squads", -1), bases=c.get("end_bases", 0),
                zones=c.get("end_zones", 0), units=c.get("end_units", 0), squads=c.get("end_squads", 0), npcs=c.get("end_npcs", 0),

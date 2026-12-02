@@ -22,16 +22,18 @@ TW = TW or {}
 local Em = TW.Emplace or {}
 TW.Emplace = Em
 
--- Out: distance from the post toward the enemy (negative: behind it); Lift: height above the ground; Pitch: the prop's
--- tilt (a mortar tube points up); Models: the first one installed is used.
+-- Out: distance from the post toward the enemy (negative: behind it); Pitch: the gun's tilt (a mortar tube points up);
+-- Models: the first one installed is used; Bases: the mount it sits on (a crate for a gun, a plate for a mortar), the
+-- first installed, resting on the ground with the gun seated on its top (Em.Bottom), never a gun in the air.
 Em.KINDS = {
-	mg = { Label = "machine-gun nest", Cost = 60, Out = 170, Lift = 34, Pitch = 0, Weapon = "tw_hmg",
-		Models = { "models/airboatgun.mdl", "models/props_combine/bunker_gun01.mdl" } },
-	mortar = { Label = "mortar pit", Cost = 90, Out = -150, Lift = 14, Pitch = -60,
-		Models = { "models/props_c17/canister01a.mdl", "models/props_junk/propane_tank001a.mdl" } },
+	mg = { Label = "machine-gun nest", Cost = 60, Out = 170, Pitch = 0, Weapon = "tw_hmg",
+		Models = { "models/airboatgun.mdl", "models/props_combine/bunker_gun01.mdl" }, Bases = { "models/props_junk/wood_crate001a.mdl" } },
+	mortar = { Label = "mortar pit", Cost = 90, Out = -150, Pitch = -60,
+		Models = { "models/props_c17/canister01a.mdl", "models/props_junk/propane_tank001a.mdl" }, Bases = { "models/props_junk/wood_pallet001a.mdl" } },
 	dupe = { Label = "gun emplacement", Cost = 150, Out = 320, Dupe = true }, -- Cost: the least it asks; the dupe's price is paid
-	aa = { Label = "SAM site", Cost = 120, Out = -90, Lift = 18, Pitch = -50, Air = true,
-		Models = { "models/props_phx/amraam.mdl", "models/props_phx/misc/flakshell_big.mdl", "models/props_c17/canister02a.mdl" } },
+	aa = { Label = "SAM site", Cost = 120, Out = -90, Pitch = -50, Air = true,
+		Models = { "models/props_phx/amraam.mdl", "models/props_phx/misc/flakshell_big.mdl", "models/props_c17/canister02a.mdl" },
+		Bases = { "models/props_junk/wood_crate002a.mdl", "models/props_junk/wood_crate001a.mdl" } },
 }
 Em.AA_RANGE, Em.AA_GAP, Em.AA_SHOT = 9000, 8, 10
 Em.AIR_SPOT, Em.AIR_MEMORY = 9000, 600
@@ -90,8 +92,20 @@ end
 --- How far a mortar shell may land from its aim at Dist: a share of the range, never less than SCATTER_MIN.
 function Em.Scatter(dist) return math.max(Em.SCATTER_MIN, dist * Em.SCATTER) end
 
-local function ModelOf(def)
-	for _, model in ipairs(def.Models) do if util.IsValidModel(model) then return model end end
+local function ModelOf(models)
+	for _, model in ipairs(models or {}) do if util.IsValidModel(model) then return model end end
+end
+
+--- How far below its origin a prop with bounds Mins, Maxs reaches when tilted to Pitch (degrees, Source: negative
+--- raises the nose): set its origin that high over a surface and it rests on it.
+function Em.Bottom(mins, maxs, pitch)
+	local radians = math.rad(pitch)
+	local sinP, cosP = math.sin(radians), math.cos(radians)
+	local low = math.huge
+	for _, x in ipairs({ mins.x, maxs.x }) do
+		for _, z in ipairs({ mins.z, maxs.z }) do low = math.min(low, -x * sinP + z * cosP) end
+	end
+	return -low
 end
 
 local function Release(rec)
@@ -187,7 +201,7 @@ end
 local function Build(post, kind, yaw)
 	if kind == "dupe" then return BuildDupe(post, yaw) end
 	local def = Em.KINDS[kind]
-	local model = ModelOf(def)
+	local model = ModelOf(def.Models)
 	if not model then return end
 	local radians = math.rad(yaw)
 	local dirX, dirY = math.cos(radians), math.sin(radians)
@@ -197,7 +211,25 @@ local function Build(post, kind, yaw)
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
 	ent:SetModel(model)
-	ent:SetPos(Vector(x, y, ground + def.Lift))
+	local seat = ground -- the surface the gun sits on: its mount's top, else the ground
+	local baseModel = ModelOf(def.Bases)
+	if baseModel then
+		local base = ents.Create("prop_physics")
+		if IsValid(base) then
+			base:SetModel(baseModel)
+			local mins, maxs = base:OBBMins(), base:OBBMaxs()
+			base:SetPos(Vector(x, y, ground - mins.z))
+			base:SetAngles(Angle(0, yaw, 0))
+			base:Spawn()
+			local basePh = base:GetPhysicsObject()
+			if IsValid(basePh) then basePh:EnableMotion(false) end
+			base:SetNW2Bool("TW_Fort", true)
+			ent:DeleteOnRemove(base) -- the mount goes with its gun (a wreck, the post falling, the war's end)
+			ent.TW_Mount = base
+			seat = ground + maxs.z - mins.z
+		end
+	end
+	ent:SetPos(Vector(x, y, seat + Em.Bottom(ent:OBBMins(), ent:OBBMaxs(), def.Pitch)))
 	ent:SetAngles(Angle(def.Pitch, yaw, 0))
 	ent:Spawn()
 	local ph = ent:GetPhysicsObject()
@@ -232,7 +264,7 @@ local function WatchAir(now, posts)
 end
 
 -- The work crew at a post (TW.Fort.Crew): engineers build and rebuild its emplacements; a horde builds none.
-local function CrewAt(post, fort, expand)
+function Em.CrewAt(post, fort, expand)
 	local inf = TW.Infantry
 	local crew = inf and fort.Crew(inf.Squads or {}, post.Owner, post.Pos, expand.POST_R + 300, TW.BasesHostile)
 	local kindDef = crew and inf.Kinds and inf.Kinds[crew.Kind]
@@ -248,7 +280,7 @@ function Em.BuildPass()
 		local owner = post.Owner
 		local profile = IsValid(owner) and TW.Doctrine and TW.Doctrine.Of(owner)
 		local nests = profile and profile.Nests and Em.NestsFor(profile.Nests, OwnDupes(owner), Em.AirThreat(owner, now)) or {}
-		if #nests > 0 and CrewAt(post, fort, expand) then
+		if #nests > 0 and Em.CrewAt(post, fort, expand) then
 			local built = {}
 			for _, rec in ipairs(Em.List) do if rec.Post == post then built[rec.Kind] = (built[rec.Kind] or 0) + 1 end end
 			local pieces = fort.Pieces[post]

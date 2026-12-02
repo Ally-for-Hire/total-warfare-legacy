@@ -12,7 +12,8 @@ local UP = Vector(0, 0, 1)
 
 --- Why is this unit (not) moving? One word, cheap and pure (only sets self.Why), recorded in every probe sample and in
 --- the stall log. Deliberate
---- causes: hold, hulldown, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving.
+--- causes: hold, hulldown, halt, arrived, yield, recover, noorder. Faults: flipped, nopath, blocked_unit, blocked_world, nodrive, stuck_driving,
+--- turn_slow (turning on the spot to face, throttle held for brake steer, under the stall window's turn).
 function Unit:Classify(now)
 	local why
 	if self.Baseplate:GetUp().z < 0.25 then why = "flipped"
@@ -26,7 +27,7 @@ function Unit:Classify(now)
 	elseif now < self.RecoverUntil then why = "recover"
 	elseif self.Moving then why = "moving"
 	elseif self.PathPending then why = "pathwait"
-	elseif not self.WantsMove then why = "idle"
+	elseif not self.WantsMove then why = (self.CmdThr or 0) ~= 0 and "turn_slow" or "idle" -- turning on the spot to face (brake steer holds W) under the stall window's turn
 	elseif self.PathFallback and self.StuckTotal > 0 then why = "nopath"
 	elseif self.BlockT and now - self.BlockT < 2 then why = self.BlockKind == "unit" and "blocked_unit" or "blocked_world"
 	elseif not self:DriveOk() then why = "nodrive"
@@ -264,6 +265,37 @@ function Unit:RollBack(now)
 	self.CoastUntil = now + ROLLBACK_COAST
 end
 
+-- What a wedged vehicle touches: eight directions round its hull (front, front-left ... by its own heading), a trace at
+-- track height (8 u) and one at hull height (40 u) each out to its footprint, and its clearance under the belly. A
+-- stall with nothing ahead is a side, rear or belly contact (a corner cut, a low prop, a crest); this names it.
+local RING = { "F", "FL", "L", "BL", "B", "BR", "R", "FR" }
+local RingTrace = {}
+function Units.ContactRing(unit)
+	local plate, out = unit.Baseplate, {}
+	if not IsValid(plate) then return "no baseplate" end
+	local yaw, reach = plate:GetAngles().y, math.min(unit.Footprint or 150, 300)
+	RingTrace.filter, RingTrace.mask = unit.T and unit.T.Filter or plate, MASK_SOLID
+	for i, name in ipairs(RING) do
+		local rad = math.rad(yaw + (i - 1) * 45)
+		local dir = Vector(math.cos(rad), math.sin(rad), 0)
+		for _, h in ipairs({ 8, 40 }) do
+			RingTrace.start = unit.Pos + Vector(0, 0, h)
+			RingTrace.endpos = RingTrace.start + dir * reach
+			local tr = util.TraceLine(RingTrace)
+			if tr.Hit then
+				local ent = tr.Entity
+				local what = tr.HitWorld and "world" or IsValid(ent) and (ent.TW_Unit and "unit" or ent.TW_Fort and "fort " .. tostring(ent:GetModel()) or ent:GetClass()) or "?"
+				out[#out + 1] = string.format("%s@%d %s %.0f%%", name, h, what, tr.Fraction * 100)
+				break
+			end
+		end
+	end
+	RingTrace.start, RingTrace.endpos = unit.Pos + Vector(0, 0, 40), unit.Pos - Vector(0, 0, 60)
+	local belly = util.TraceLine(RingTrace)
+	out[#out + 1] = string.format("belly %s", belly.Hit and string.format("%.0f u", (unit.Pos.z + 40) - belly.HitPos.z - 40) or "none")
+	return table.concat(out, ", ")
+end
+
 local function StallLog(unit, rung)
 	local why = tostring(unit.Why)
 	Units.StallWhy[why] = (Units.StallWhy[why] or 0) + 1
@@ -276,10 +308,24 @@ local function StallLog(unit, rung)
 		unit.Id, unit.Entry.Name or "?", unit.StuckTotal, rung, tostring(unit.Why), tostring(unit.RouteKey), tostring(unit.PathWhy), unit.Vel:Length() * KMH,
 		unit.Baseplate:GetUp().z, unit.Blocker and unit.Blocker.Entry and unit.Blocker.Entry.Name or "-", pos.x, pos.y, pos.z))
 	if unit.Why == "nodrive" then MsgN("[TW-stall]   drive: " .. unit:DriveWhy()) end
-	if unit.Why == "stuck_driving" then MsgN("[TW-stall]   drivestate: " .. unit:DriveState()) end
+	if unit.Why == "stuck_driving" or unit.Why == "turn_slow" then
+		MsgN("[TW-stall]   drivestate: " .. unit:DriveState())
+		MsgN(string.format("[TW-stall]   turning: %.1f deg/s, %.0f deg over the window, steer error %.0f, neutral steer %s", unit.YawRate or 0,
+			math_NormalizeAngle((unit.LastYaw or 0) - (unit.StuckYaw or 0)), unit.SteerErr or 0, tostring(unit.CanNeutral)))
+		MsgN("[TW-stall]   contacts: " .. Units.ContactRing(unit))
+	end
 	if unit.Why == "blocked_world" and unit.BlockHit then -- what the world probe hit (the geometry behind a recurring choke)
 		local hitEnt, hitPos = unit.BlockEnt, unit.BlockHit
 		MsgN(string.format("[TW-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(hitEnt) and hitEnt:GetClass() or "world", IsValid(hitEnt) and tostring(hitEnt:GetModel()) or "-", hitPos.x, hitPos.y, hitPos.z, unit.BlockNz or 0))
+		-- the route it was on: is the wall on the path (a lane through it) or beside it (a corner cut, a hull too wide)
+		local path, idx, legs = unit.Path, unit.PathIdx or 1, {}
+		for i = idx, math.min(idx + 1, path and #path or 0) do
+			local p = path[i]
+			legs[#legs + 1] = string.format("wp%d %d u off, %d u from the hit", i, unit.Pos:Distance2D(p), hitPos:Distance2D(p))
+		end
+		MsgN(string.format("[TW-stall]   route halfW %d need class %s heading %d to wp %d: %s", unit.HalfW or -1,
+			tostring(TW.VNav and TW.VNav.NeedClass and TW.VNav.NeedClass(unit.HalfW or 80)), unit.Baseplate:GetAngles().y,
+			path and path[idx] and (path[idx] - unit.Pos):Angle().y or -1, #legs > 0 and table.concat(legs, ", ") or "no path"))
 	end
 end
 

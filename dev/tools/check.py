@@ -56,6 +56,12 @@ def main():
                         r = subprocess.run([luajit, "-bl", p], capture_output=True, text=True)
                         if r.returncode != 0:
                             bad.append(os.path.relpath(p, ROOT) + ": " + (r.stderr.strip().splitlines() or ["?"])[-1])
+                        elif base == "lua":
+                            # A camelCase global read is a local that no longer exists (our locals are camelCase, no GMod or
+                            # Lua global is): a rename once left the war map reading an undefined zoneCount.
+                            stray = sorted(set(re.findall(r'GGET\s.*; "([a-z]+[A-Z][A-Za-z0-9]*)"', r.stdout)))
+                            if stray:
+                                bad.append(os.path.relpath(p, ROOT) + ": reads undefined " + ", ".join(stray))
         results.append(step("lua compile", not bad, f"{files} files" if not bad else "; ".join(bad[:5])))
 
         if internal:  # the detailed suite: an internal tool (see the module docstring)
@@ -158,7 +164,7 @@ def main():
             results.append(step("gma build", False, "gmad.exe not found next to the game"))
         else:
             out_dir = tempfile.mkdtemp(prefix="tw_gma_")
-            out = os.path.join(out_dir, "pb_npc_bases.gma")
+            out = os.path.join(out_dir, "total_warfare.gma")
             r = subprocess.run([gmad, "create", "-folder", ROOT, "-out", out], capture_output=True, text=True)
             ok = r.returncode == 0 and os.path.exists(out)
             text = (r.stdout + r.stderr).strip().splitlines()

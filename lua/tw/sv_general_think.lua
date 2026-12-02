@@ -515,7 +515,8 @@ function G:PhasePurchase(t)
 	local held = cur and cur.Owner ~= 1 and cur.Enemy or 0 -- the objective's defence (Gen.DugInMult)
 	local geo, scale = Gen.Geo(w.Geo), w.Lag or 1 -- the situation (Gen.ContextMult; Gen.Context(w) keys the attempts)
 	for _, role in ipairs(w.Roles or {}) do
-		opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3, Mult = Gen.DugInMult(role, held, self.Cfg.DugIn) * Gen.ContextMult(role, geo, scale) }
+		local mix = w.Mix and w.Mix[role] or 1 -- the side's doctrine wants this role more or less (sh_doctrine.lua Mix)
+		opts[#opts + 1] = { Key = role, Prior = Gen.Seed[wantCls][role] or 0.3, Mult = Gen.DugInMult(role, held, self.Cfg.DugIn) * Gen.ContextMult(role, geo, scale) * mix }
 	end
 	-- Drawn once per WantHold s while the main threat class stays the same (and the force can still be fielded).
 	local want, now, held = nil, w.Now or 0, self.WantHeld

@@ -1622,6 +1622,12 @@ dofile(Root .. "dev/tests/ambience_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/grid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hulldown_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/depression_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/settle_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/keep_loaded_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/seated_power_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/straight_clear_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/cover_avoid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/screen_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/grief_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/sense_test.lua")(Check, Root)
@@ -1646,6 +1652,7 @@ dofile(Root .. "dev/tests/watch_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/expand_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/events_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/emplace_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/plate_debris_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/supply_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/depot_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ledger_test.lua")(Check, Root)
@@ -1718,6 +1725,9 @@ dofile(Root .. "dev/tests/goal_fail_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/water_goal_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_water_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/reverse_face_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/pivot_back_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/doctrine_adapt_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/pen_score_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/inf_war_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/recover_dir_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/combined_arms_test.lua")(Check, Root)
@@ -2624,6 +2634,14 @@ do
 						badMotor = badMotor + 1
 					end
 				end
+				-- the elevation motor clear of the gun's body (ACF disables a motor that overlaps the gun): beside it or under it
+				local gun, m = Chassis.GUNS[class], trunnion.motor
+				if gun then
+					local scale = Chassis.Armament(Layout.Parts(design, shape), shape, class, tier).caliber / gun.base
+					local beside = math.abs(m.pos.x - trunnion.pos.x) >= gun.side * scale + 4.67 * m.size
+					local under = trunnion.pos.z - m.pos.z >= gun.below * scale + 7.69 * m.size
+					if not (beside or under) then badMotor = badMotor + 1 end
+				end
 				if (tier >= 2) ~= (spec.gyro ~= nil) then badGyro = badGyro + 1 end
 				-- ACF needs a gunner for a turret and a driver; every seat on the hull floor or the turret basket, above the plate
 				local roles = {}
@@ -2714,14 +2732,60 @@ do
 					end
 					if class == "tank" and tier == 0 then
 						lightTanks = lightTanks + 1
-						if crate.along * crate.across * crate.high >= 40 then lightLoaded = lightLoaded + 1 end
+						local hull = arms.hullCrate
+						if crate.along * crate.across * crate.high + (hull and hull.across * hull.high or 0) >= 40 then lightLoaded = lightLoaded + 1 end
 					end
 				end
 			end
 		end
 	end
 	Check(outside == 0, "chassis: bustle crates stay inside the turret's walls and under its roof armour (" .. outside .. " out)")
-	Check(lightLoaded >= lightTanks * 0.8, "chassis: tier-0 tanks carry 40 rounds or more in a tall bustle (" .. lightLoaded .. " of " .. lightTanks .. ")")
+	Check(lightLoaded >= lightTanks * 0.8, "chassis: tier-0 tanks carry 40 rounds or more in the bustle and the hull rack (" .. lightLoaded .. " of " .. lightTanks .. ")")
+	-- a seated crewman reaches past his seat's box (a tall one leans back): his model stays out of the ammunition racks,
+	-- which ACF would otherwise disable him for overlapping
+	local crewInRack, seats = 0, 0
+	for _, class in ipairs(Style.CLASS_ORDER) do
+		for seed = 1, 20 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local parts = Layout.Parts(design, shape)
+				local arms = Chassis.Armament(parts, shape, class, tier)
+				local crate = arms and not arms.crate.onGun and not arms.crate.autoload and arms.crate
+				local crateHalf = crate and crate.across * arms.caliber / 25.4 * Chassis.GUNS[class].case * 1.02 / 2
+				for _, member in ipairs(Chassis.Crew(parts, shape)) do
+					seats = seats + 1
+					local p, s = member.pos, member.seated
+					for _, rack in ipairs(parts) do
+						-- the bustle crate's own span along the hull (it may stop short of its rack), a carousel's whole part
+						local back, front = rack.min.z, rack.max.z
+						if rack.name == "ammo" and crate then back, front = crate.pos.y - crateHalf, crate.pos.y + crateHalf end
+						if (rack.name == "ammo" or rack.name == "carousel") and rack.min.x < p.x + 11 and rack.max.x > p.x - 11
+							and rack.min.y < p.z + s.head and rack.max.y > p.z
+							and math.min(front, p.y + s.front) - math.max(back, p.y - s.back) > 1 then
+							crewInRack = crewInRack + 1
+						end
+					end
+				end
+			end
+		end
+	end
+	Check(crewInRack == 0, "chassis: every seated crewman clear of the ammunition racks (" .. crewInRack .. " of " .. seats .. " in one)")
+	-- a belt-fed gun's box sits on the gun's body: ACF disables a crate that overlaps its gun
+	local boxInGun = 0
+	for _, class in ipairs({ "aa", "apc" }) do
+		local gun = Chassis.GUNS[class]
+		for seed = 1, 10 do
+			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
+			for tier = 0, 3 do
+				local shape = Style.Shape(design, tier)
+				local arms = Chassis.Armament(Layout.Parts(design, shape), shape, class, tier)
+				local crate, width = arms.crate, arms.caliber / 25.4 * gun.case * 1.02
+				if crate.pos.z - crate.high * width / 2 < arms.pos.z + gun.top * arms.caliber / gun.base then boxInGun = boxInGun + 1 end
+			end
+		end
+	end
+	Check(boxInGun == 0, "chassis: a belt-fed gun's box sits clear above the gun's body (" .. boxInGun .. " inside)")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 

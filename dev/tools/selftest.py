@@ -87,7 +87,7 @@ class Staging:
                 self.m["removed"][name] = t
                 save_manifest(self.m)
                 remove_junction(p)
-        for name, target in (("ACF-3", ACF3), ("pb_npc_bases", REPO)):
+        for name, target in (("ACF-3", ACF3), (REPO.name, REPO)):
             p = ADDONS / name
             if p.exists():
                 if junction_target(p) is None:

@@ -283,7 +283,7 @@ function Intel.World(base, mine, roles)
 	if TW.Quota and base.GetUnitCount and base.GetMaxUnits then atCap = TW.Quota.AtCap(base, base:GetUnitCount()) end
 	local vn = TW.VNav
 	return { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
-		Supply = base.GetPoints and base:GetPoints() or nil,
+		Supply = base.GetPoints and base:GetPoints() or nil, Mix = TW.Doctrine and TW.Doctrine.Of(base).Mix or nil, -- the doctrine's army mix
 		AtCap = atCap, Geo = vn and vn.Ready and vn.RoomyFrac and vn.RoomyFrac() or nil,
 		Frontier = TW.Sectors and TW.Sectors.FrontierSpots and TW.Sectors.FrontierSpots(base) or nil } -- sv_sectors.lua
 end

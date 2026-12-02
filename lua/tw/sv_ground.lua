@@ -51,20 +51,27 @@ function Units.NearestHuman2(pos)
 end
 
 local SeenData = { output = {}, mask = MASK_SOLID_BRUSHONLY }
-local SeenEnd = Vector()
+local SeenEnd, SeenEye = Vector(), Vector()
+TW.SEAT_VIEW_RISE = 150 -- a driver looks through a vehicle camera above the hull, not from the seat inside it
 --- True when a living human could see the point (px, py, pz): within near2 of their eye always; within far2 when closer
---- than open2 or inside their view cone (cosHalf: of its half-angle), with no world brush in between (one trace). Used by
---- the unseen rescue (Unit:Rescue) and soldier animation (tw_soldier.lua).
+--- than open2 or inside their view cone (cosHalf: of its half-angle), with no world brush in between (one trace). In a
+--- vehicle the eye is SEAT_VIEW_RISE above the seat and every direction counts (the camera's is not the seat's aim).
+--- Used by the unseen rescue (Unit:Rescue) and soldier animation (tw_soldier.lua).
 function TW.HumanSees(px, py, pz, near2, far2, cosHalf, open2)
 	for _, human in ipairs(player.GetHumans()) do
 		if human:Alive() then
 			local eye = human:EyePos()
+			local seated = human:InVehicle()
+			if seated then
+				SeenEye:SetUnpacked(eye.x, eye.y, eye.z + TW.SEAT_VIEW_RISE)
+				eye = SeenEye
+			end
 			local dx, dy, dz = px - eye.x, py - eye.y, pz - eye.z
 			local distSqr = dx * dx + dy * dy + dz * dz
 			if distSqr < near2 then return true end
 			if distSqr < far2 then
 				local aim = human:GetAimVector()
-				if distSqr < open2 or (aim.x * dx + aim.y * dy + aim.z * dz) > cosHalf * math.sqrt(distSqr) then
+				if seated or distSqr < open2 or (aim.x * dx + aim.y * dy + aim.z * dz) > cosHalf * math.sqrt(distSqr) then
 					SeenEnd:SetUnpacked(px, py, pz)
 					SeenData.start, SeenData.endpos = eye, SeenEnd
 					if not util.TraceLine(SeenData).Hit then return true end

@@ -5,7 +5,7 @@ packer, the only step that catches a file gmad's whitelist refuses), and the cle
 on the packaged folder. `python dev/tools/package.py` builds the drop-in folder and zip in dist/ (115 files, 1.5 MB on
 2026-12-01).
 
-Copy the block below into the Workshop description (Steam's BBCode). The owner uploads and publishes; nothing here is
+Upload: `python dev/tools/publish.py --upload` (gmad then gmpublish, icon `dev/workshop/icon.jpg`; dry run without the flag). Copy the block below into the Workshop description (Steam's BBCode). The owner uploads and publishes; nothing here is
 sent anywhere. The page was rewritten for Total Warfare on 2026-12-01 (STATE 743) and checked against the code: every
 command and menu label it names exists (REFERENCE.md, cl_menu.lua). Still to add before publishing: the trailer link,
 6 captioned screenshots, the required-items links on the Workshop page itself, and fresh performance numbers (BENCH.md:

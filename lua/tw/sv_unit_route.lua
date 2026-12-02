@@ -62,6 +62,9 @@ function Unit:SetOrder(order, force)
 	local prev = self.Order
 	-- A repeat of the held order. Goal is the order's goal as given: the shore move below changes Pos, not Goal.
 	if not force and SameOrder(prev, order) then return end
+	-- A crew backing out of a bad angle (Unit:DepressionCheck) finishes the move before the next order, but a retreat.
+	if not force and prev and prev.BackOff and not self.Arrived and CurTime() < (prev.Until or 0)
+		and not (order and order.Type == "retreat") then return end
 	-- A goal in water or on the shore is moved inland for a vehicle that cannot swim (Units.ShoreSafe).
 	local goalPos = order and order.Pos
 	if goalPos then order.Goal = goalPos end
@@ -127,6 +130,7 @@ local function Avoidances(unit)
 	end
 	Units.ChokeAvoid(unit.Footprint, avoid)
 	if TW.Fort and TW.Fort.MineAvoid then TW.Fort.MineAvoid(TW.Fort.Known, unit.Base, avoid, CurTime(), TW.BasesHostile) end
+	if TW.Fort and TW.Fort.CoverAvoid and unit.Pos then TW.Fort.CoverAvoid(TW.Fort.Pieces or {}, unit.Pos, unit.Footprint or 150, avoid) end
 	return avoid
 end
 
@@ -157,6 +161,15 @@ function Units.RouteMate(unit, start, goal)
 			return other, bestIdx
 		end
 	end
+end
+
+--- Whether a hull HalfW wide drives straight from Start to Goal with no map wall between (brushes only, from PROBE_LOW
+--- to 46 u over each end: a ledge as high as the hull's floor stops it too).
+local Straight = { mask = MASK_SOLID_BRUSHONLY }
+function Units.StraightClear(start, goal, halfW)
+	Straight.start, Straight.endpos = start + Vector(0, 0, 26), goal + Vector(0, 0, 26)
+	Straight.mins, Straight.maxs = Vector(-halfW, -halfW, Units.PROBE_LOW - 26), Vector(halfW, halfW, 20)
+	return not util.TraceHull(Straight).Hit
 end
 
 --- Route choice: the cost mode is picked per (goal area, vehicle size) by what reached the goal before (TW.Adapt), skipping
@@ -205,6 +218,9 @@ function Unit:Repath(from)
 			if Units.Wet(p.x, p.y, p.z) then key = "std" self.RouteKey = "std" break end
 		end
 	end
+	-- ... and clear of the map's walls: a straight line across a town ran a vehicle into the buildings between (live
+	-- gm_construct: an IFV on a direct route stalled four times on one wall). Props stay with the avoidance.
+	if key == "direct" and not Units.StraightClear(start, goal, self.HalfW or footprint * 0.55) then key = "std" self.RouteKey = "std" end
 	if key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
 		TW.Route.Cancel(self) -- a route still being solved must not replace the straight drive
 		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", from and { from, goal } or { goal }, false, 1
@@ -261,8 +277,8 @@ function Unit:WallAhead(now)
 		local half = math_min((self.Footprint or 150) * 0.4, 100)
 		self.LegMins, self.LegMaxs = Vector(-8, -half, 0), Vector(8, half, 50)
 	end
-	LegFrom:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z + 16)
-	LegTo:SetUnpacked(wp.x, wp.y, math_max(wp.z, self.Pos.z) + 16)
+	LegFrom:SetUnpacked(self.Pos.x, self.Pos.y, self.Pos.z + Units.PROBE_LOW)
+	LegTo:SetUnpacked(wp.x, wp.y, math_max(wp.z, self.Pos.z) + Units.PROBE_LOW)
 	LegData.start, LegData.endpos, LegData.filter, LegData.mins, LegData.maxs = LegFrom, LegTo, self.T.Filter, self.LegMins, self.LegMaxs
 	util_TraceHull(LegData)
 	if not LegOut.Hit or LegOut.Fraction * len > len - LEG_SLACK or (LegOut.HitNormal and LegOut.HitNormal.z >= 0.7) then return false end

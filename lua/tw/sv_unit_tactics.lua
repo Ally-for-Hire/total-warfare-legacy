@@ -138,3 +138,57 @@ function Unit:Sidestep(dirX, dirY, now)
 	end
 	return false
 end
+
+-- Out of depression: a crew whose gun is laid on the target in bearing but cannot dip far enough (the target below the
+-- barrel and the barrel no longer going down for LOW_HOLD s) backs straight away from it until the angle it needs is
+-- inside what the gun reached: the barrel's pitch there is the gun's limit, measured, for any dupe. The drive backs to it
+-- with the nose to the front (Unit:ReverseFacing) and no order but a retreat replaces it for LOW_MOVE_S s (SetOrder).
+-- Once per LOW_AGAIN s.
+local LOW_DEG, LOW_YAW, LOW_HOLD, LOW_AGAIN, LOW_MARGIN, LOW_MIN, LOW_MAX, LOW_MOVE_S = 2, 4, 2, 8, 80, 150, 900, 6
+Units.BackOffs = Units.BackOffs or 0
+
+--- How far (degrees) the aim direction Dir lies below the barrel's direction Fwd when the two agree in bearing within
+--- LOW_YAW, and the barrel's pitch; nil when the gun is not yet laid in bearing. Unit vectors. Pure.
+function Units.DepressionShort(fwd, dir)
+	local fwdFlat, dirFlat = math_sqrt(fwd.x * fwd.x + fwd.y * fwd.y), math_sqrt(dir.x * dir.x + dir.y * dir.y)
+	if fwdFlat < 1e-3 or dirFlat < 1e-3 then return nil end
+	local cosYaw = (fwd.x * dir.x + fwd.y * dir.y) / (fwdFlat * dirFlat)
+	if cosYaw < math_cos(math_rad(LOW_YAW)) then return nil end
+	local barrel = math_deg(math.asin(math.max(-1, math.min(1, fwd.z))))
+	local aim = math_deg(math.asin(math.max(-1, math.min(1, dir.z))))
+	return barrel - aim, barrel
+end
+
+--- How far to back off so a target Drop u below the muzzle and Flat u away is inside a gun that reaches LimitDeg
+--- (negative: below level). Pure.
+function Units.BackOffDist(drop, flat, limitDeg)
+	local tanLimit = math.tan(math_rad(-math.min(limitDeg, -0.5)))
+	return math.max(LOW_MIN, math.min(LOW_MAX, drop / tanLimit - flat + LOW_MARGIN))
+end
+
+--- Called each fire check with the gun laid but not on target (UpdateFire): backs off when the gun is at its depression
+--- limit. Returns true when it ordered the move, else false and why.
+function Unit:DepressionCheck(now, aim, muzzle)
+	local gun = self.Gun1
+	if not IsValid(gun) or self.NoReverse or (self.Order and self.Order.Type == "retreat") then self.LowSince = nil return false, "cannot back" end
+	local dx, dy, dz = aim.x - muzzle.x, aim.y - muzzle.y, aim.z - muzzle.z
+	local length = math_sqrt(dx * dx + dy * dy + dz * dz)
+	if length < 1 then return false, "no aim" end
+	local short, barrel = Units.DepressionShort(gun:GetForward(), { x = dx / length, y = dy / length, z = dz / length })
+	if not short or short < LOW_DEG then self.LowSince = nil return false, "not below" end
+	if not self.LowSince or barrel < (self.LowPitch or barrel) - 0.5 then -- still dipping: not at the limit yet
+		self.LowSince, self.LowPitch = now, barrel
+		return false, "dipping"
+	end
+	if now - self.LowSince < LOW_HOLD or now < (self.BackOffAt or 0) then return false, "waiting" end
+	self.LowSince, self.BackOffAt = nil, now + LOW_AGAIN
+	local flat = math_sqrt(dx * dx + dy * dy)
+	local dist = Units.BackOffDist(-dz, flat, barrel)
+	local spotX, spotY = self.Pos.x - dx / flat * dist, self.Pos.y - dy / flat * dist
+	local groundZ = self:ClearAt(spotX, spotY, self.Pos.z)
+	if not groundZ then return false, "no clear ground behind" end
+	local oldOrder = self.Order or {}
+	self:SetOrder({ Type = oldOrder.Type or "defend", Zone = oldOrder.Zone, Pos = Vector(spotX, spotY, groundZ), Task = oldOrder.Task, Relocated = true, BackOff = true, Until = now + LOW_MOVE_S })
+	Units.BackOffs = Units.BackOffs + 1
+	return true
+end

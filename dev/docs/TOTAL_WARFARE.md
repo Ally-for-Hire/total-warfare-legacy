@@ -22,6 +22,25 @@ Almost everything is backend; a player sees a war, a few menu pages and a handfu
 expand by building posts on resource sites, fortify what they hold, evolve what they field from measured results, and
 stay cheap by simulating whatever nobody is watching.
 
+### The feel: like players, a living organism (owner addendum 2026-12-01, the main thing)
+
+> "i really want this to feel like players. i want it to take full advantage and really understand the map geometry and
+> what it's doing. i want them to make smart intuitive decisions and actually act like a person would. that's the main
+> thing im trying to fight frankly. this should all feel like a living organism spreading across the land not like a
+> janky hard-coded easy to stumble machine"
+
+This overrides convenience everywhere. What it means for every system:
+- **Read the map, not a pattern.** Placement and movement come from the geometry: walls follow the ground's edges,
+  gaps and approaches (where an enemy can actually come from), posts sit where they see and are covered, routes fit the
+  vehicle. No fixed rings, arcs or offsets around a point.
+- **Decide like a person.** Each choice has a reason a player would give ("that ridge sees the road", "that gap is
+  their only way in", "we are losing here, pull back to the wall"). A behaviour that can be described only as
+  "every N seconds do X at radius R" is a bug.
+- **Grow, don't spawn.** Territory spreads from what a side holds, out along routes, contiguous like a front line;
+  works are built outward from what is already built and joined to it (H26).
+- **Never stumble.** A unit stuck, blocked, walking into a wall or repeating a failed move notices and changes what it
+  does, as a player would; a stuck state is a bug in the ledger, not noise.
+
 ### The pillars: what the owner asked for, what delivers it, where it stands
 
 | # | Pillar (owner's words) | Systems (lua/tw/) | State |
@@ -53,7 +72,7 @@ stay cheap by simulating whatever nobody is watching.
 | | Stroke | What it adds | First step |
 | --- | --- | --- | --- |
 | A | **The living war, rest** | vehicle convoys for big loads, escorts for supply runs a side has lost before, every applicable arm (recon, medics). Done: resource sites, forward posts and garrisons (747), war events (748), manned MG nests and mortar pits per doctrine (750), supply runs on foot (751), raiders ambushing seen supply routes (752), engine-less library dupes pasted at posts as static gun emplacements (753), posts as forward depots that spend their stock (754), a faction's own emplacements from roster rows with role static (755), SAM sites against players' aircraft and engineer crews that build and rebuild emplacements (756) | escorts: a side that lost supply runs on a route sends a fire team with the next one |
-| B | **Faction depth** | Done (749): five doctrine profiles (standard, guerrilla, swarm, fortress, blitz) read by every system. Next: doctrine-specific unit mixes (a blitz buys fast vehicles, a fortress emplacements) and a doctrine that adapts over a campaign | the vehicle taste and squad mix per profile |
+| B | **Faction depth** | Done (749): five doctrine profiles (standard, guerrilla, swarm, fortress, blitz) read by every system; (796) each doctrine buys its own army (Mix: blitz fast vehicles, fortress guns and air defence, swarm and guerrillas infantry) and a side's doctrine adapts over the war from a decaying mood of map share and exchange (losing digs in, collapsing scatters to raid, winning presses, even returns home), announced, the general following | see it live: `tw_live_report doctrine`, then a long war where one side visibly changes doctrine |
 | C | **HL2, more (phase 5)** | war map, HUD, announcers, arrivals to STYLE_HL2.md | needs screenshots from the owner's client |
 | D | **Generated vehicles (A11)** | spec -> legal dupe, the chassis standard. Done (758): the generator ships (moved out of lua/tw/dev) and the foundry (sv_foundry.lua) builds each styled faction's vehicles from recipes in the library; Combine and Resistance fielded and drove their own | see stroke G |
 | E | **Third-party packs** | adapters for VJ, DrGBase, LVS | needs those packs installed |

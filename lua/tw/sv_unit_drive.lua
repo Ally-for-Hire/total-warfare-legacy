@@ -62,8 +62,11 @@ end
 local REVERSE_RANGE_SQR = 3500 * 3500
 --- True when the unit should back along its route to keep its front to a close, visible enemy: the route leads more than
 --- 110 degrees away from the enemy's bearing, the next waypoint is near enough to reach backwards, and it can reverse.
+--- A back-off order (Unit:DepressionCheck) always backs to a spot behind its nose: the crew keeps its gun to the front.
 function Unit:ReverseFacing(routeYaw, waypointDist)
 	if self.NoReverse or waypointDist > 2500 then return false end
+	local fwd = self.Order and self.Order.BackOff and self.Fwd
+	if fwd then return math_abs(math_NormalizeAngle(routeYaw - math_deg(math.atan2(fwd.y, fwd.x)))) > 110 end
 	local target = self.Target
 	local tp = target and target.Visible and (target.Point or self.AimPoint)
 	if not tp or self.Pos:DistToSqr(tp) > REVERSE_RANGE_SQR then return false end
@@ -234,6 +237,7 @@ function Unit:Drive(now)
 			local noseYaw = rev and yaw + 180 or yaw
 			local err = math_NormalizeAngle(noseYaw - myYaw)
 			local absErr = math_abs(err)
+			self.SteerErr = err -- for the stall log: a pivot too slow to count as progress
 
 			local pivotAt = tight and 20 or (self.Wheeled and 35 or 55)
 			-- W (or S) is pressed once and held; speed is kept with the brake, which costs nothing (owner rule). A brake
@@ -244,8 +248,17 @@ function Unit:Drive(now)
 			if absErr > pivotAt then
 				turnLeft, turnRight = Steer(self, err, 3, nil, now)
 				throttleFwd = not self.CanNeutral -- neutral steer pivots in place only with W and S released
+				-- A brake-steer pivot rolls the hull forward round its braked track: with a wall ahead that only pushes the nose
+				-- into it (live: a carrier ground a wall at heading 0 with its waypoint at 177). Blocked ahead, it pivots
+				-- backwards instead (S, the turn keys mirrored, as when reversing) until it is lined up.
+				if throttleFwd and not rev and not self.NoReverse and (self.PivotBack or now - (self.BlockT or -99) < 2) then
+					self.PivotBack = true
+					throttleFwd, throttleBack = false, true
+					turnLeft, turnRight = turnRight, turnLeft
+				end
 				cap = turnCap
 			else
+				self.PivotBack = nil
 				turnLeft, turnRight = Steer(self, err, tight and 3 or 5, dist, now)
 				throttleFwd = true
 				cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))

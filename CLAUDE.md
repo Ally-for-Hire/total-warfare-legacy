@@ -18,7 +18,7 @@ The mod players get is only `addon.json`, `lua/` (minus `lua/tests/` and `lua/gl
 `lua/`, and `lua/tw/dev/`: developer tools, loaded only with `tw_dev 1` or `data/tw_bases/dev.txt`; this machine has
 the file), `resource/`, `README.md` and `CHANGELOG.md`. Everything for developing it lives in `dev/` (docs, tests, tools,
 STATE, PLAN); paths in this repo are written from the repo root (`dev/tools/check.py`). Build the shippable copy with
-`python dev/tools/package.py` (writes `dist/pb_npc_bases/` and a zip; `dist/` is gitignored). A new top-level file must
+`python dev/tools/package.py` (writes `dist/<folder name>/` and a zip; Workshop upload: `python dev/tools/publish.py` (dry run unless `--upload`), icon in `dev/workshop/`; `dist/` is gitignored). A new top-level file must
 be added to `SHIP` or `DEV` in `dev/tools/package.py`, or `check.py` fails ("ship layout"); the Workshop upload uses the
 matching addon.json `ignore`.
 

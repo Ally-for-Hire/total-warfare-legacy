@@ -16,7 +16,7 @@ return function(check, root)
 	dofile(root .. "lua/entities/tw_soldier.lua")
 	local e = ENT
 	local function Human(pos, aim)
-		return { Alive = function() return true end, EyePos = function() return pos end, GetAimVector = function() return aim end }
+		return { Alive = function() return true end, EyePos = function() return pos end, InVehicle = function() return false end, GetAimVector = function() return aim end }
 	end
 	local humans = { Human(Vector(0, 0, 0), Vector(1, 0, 0)) }
 	player.GetHumans = function() return humans end
@@ -34,6 +34,25 @@ return function(check, root)
 	TW.WatchAll = nil
 	local src = io.open(root .. "lua/entities/tw_soldier.lua", "rb") local s = src:read("*a") src:close()
 	check(s:find("TW.HumanSees(", 1, true) and not s:find("util.TraceLine(WatchData)", 1, true), "soldier lod: one human-sight test shared with the vehicle LOD")
+	if TW.HumanSees then
+		-- A driver: seat eye at z 40 behind a crest 100 high at x 1500, looking the other way; a soldier 3000 u ahead
+		local savedHumans, savedTrace = player.GetHumans, util.TraceLine
+		local seated = true
+		local human = { Alive = function() return true end, EyePos = function() return Vector(0, 0, 40) end,
+			InVehicle = function() return seated end, GetAimVector = function() return Vector(-1, 0, 0) end }
+		player.GetHumans = function() return { human } end
+		util.TraceLine = function(t) -- the crest: blocks any line that crosses x 1500 below z 100
+			local a, b = t.start, t.endpos
+			local f = (1500 - a.x) / (b.x - a.x)
+			local z = a.z + (b.z - a.z) * f
+			return { Hit = f > 0 and f < 1 and z < 100 }
+		end
+		local sees = TW.HumanSees(3000, 0, 48, 2500 * 2500, 25000 * 25000, 0.5, 5000 * 5000)
+		seated = false
+		local onFoot = TW.HumanSees(3000, 0, 48, 2500 * 2500, 25000 * 25000, 0.5, 5000 * 5000)
+		player.GetHumans, util.TraceLine = savedHumans, savedTrace
+		check(sees and not onFoot, "soldier lod: from a vehicle the driver sees over the hull through his camera, every way round")
+	end
 	-- The body follows what the legs do: a soldier with a goal that stands still (blocked, arrived, waiting on its path)
 	-- plays its stance, not a run on the spot (selftest --watch-all: soldiers treadmilled up to 35 s).
 	local acts = {}
@@ -98,6 +117,20 @@ return function(check, root)
 	local l = { GetPositionOnPath = function(_, d) return d <= 100 and Vector(d, 0, 0) or Vector(100, d - 100, 0) end }
 	local straight = { GetPositionOnPath = function(_, d) return Vector(d, 0, 0) end }
 	check(TW.SoldierAim(straight, 0, Vector(0, 0, 0)).x == 150, "soldier steer: on a straight path it aims well ahead")
+	-- Unsticking like a person: soldiers must not sit walking into short walls
+	check(TW.SoldierUnstick(function(h) return h <= 20 end) == "nudge", "soldier unstick: nothing at the knee: not a wall, the safe nudge")
+	check(TW.SoldierUnstick(function(h) return h <= 44 end) == "hop", "soldier unstick: a chest-high wall is hopped")
+	check(TW.SoldierUnstick(function() return true end) == "detour", "soldier unstick: a tall wall is walked round")
+	local side = TW.SoldierDetour(Vector(0, 0, 0), Vector(-1, 0, 0), Vector(500, 300, 0), 140)
+	check(side and side.y > 100 and side.x < 0, "soldier unstick: it walks along the wall toward the goal's side, off the face")
+	local other = TW.SoldierDetour(Vector(0, 0, 0), Vector(-1, 0, 0), Vector(500, -300, 0), 140)
+	check(other and other.y < -100, "soldier unstick: the other side when the goal lies that way")
+	-- A fort piece along Y at x = 0, 140 long, 40 deep; the soldier on its -x side, in the pocket near its +y end
+	local round = TW.SoldierRoundPiece(Vector(-25, 40, 0), Vector(0, 0, 0), Vector(0, 1, 0), 70, 40, Vector(600, 900, 0))
+	check(round[1].x <= -75 and math.abs(round[1].y - 40) < 1, "soldier round piece: it first steps straight back out to its own side")
+	check(round[2].y >= 120 and round[2].x <= -75, "soldier round piece: then to the corner past the nearer end on the goal's way")
+	local far = TW.SoldierRoundPiece(Vector(-25, 40, 0), Vector(0, 0, 0), Vector(0, 1, 0), 70, 40, Vector(600, -900, 0))
+	check(far[2].y <= -120, "soldier round piece: the other end when the goal lies that way")
 	local aim = TW.SoldierAim(l, 60, Vector(60, 0, 0))
 	check(aim.y <= 50, "soldier steer: before a corner it aims short, not across it (aim " .. aim.x .. "," .. aim.y .. ")")
 

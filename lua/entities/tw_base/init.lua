@@ -85,17 +85,9 @@ function ENT:Initialize()
 		self:SetBaseActive(true)
 		self:SetPersistent(true)
 	end
-	-- A new base is a faction of sh_factions.lua (an unused one first, then a numbered second base of one); a base saved
-	-- under an old auto name takes one too. An auto-named team only when no faction is ready.
-	if IsAutoName(self:GetFactionName()) then self:SetFactionName("") end
-	local faction, factionName
-	if self:GetFactionName() == "" and TW.FactionData then faction, factionName = TW.FactionData.Next(TW.ActiveBases()) end
-	if faction then
-		self:SetFactionName(factionName)
-		if self:GetFactionColor() == vector_origin then self:SetFactionColor(TW.FactionData.ColorVector(faction)) end
-		local vehicles = TW.Providers and TW.Providers.Roster(faction) -- the faction's own vehicles, when its roster names any
-		if vehicles and next(self.TWState.Roster) == nil then self.TWState.Roster, self.TWState.RosterFromFaction = vehicles, true end
-	end
+	-- A new base is a faction of sh_factions.lua (an unused one first, then a numbered second base of one). An auto-named
+	-- team only when no faction is ready.
+	if self:GetFactionName() == "" then self:TakeFaction(false) end
 	if self:GetFactionName() == "" then self:SetFactionName(AutoName(slot)) end
 	if self:GetFactionColor() == vector_origin then self:SetFactionColor(PALETTE[(slot - 1) % #PALETTE + 1]) end
 	if self:GetDifficulty() == 0 then self:SetDifficulty(3) end
@@ -134,6 +126,18 @@ function ENT:GetConfig()
 	}
 end
 
+--- Takes the next free faction (TW.FactionData.Next): its name, its roster when the base has none, and its colour when
+--- Recolour (a base saved under an old auto colour name, whose colour was that name's) or the base has none.
+function ENT:TakeFaction(recolour)
+	local faction, factionName
+	if TW.FactionData then faction, factionName = TW.FactionData.Next(TW.ActiveBases()) end
+	if not faction then return end
+	self:SetFactionName(factionName)
+	if recolour or self:GetFactionColor() == vector_origin then self:SetFactionColor(TW.FactionData.ColorVector(faction)) end
+	local vehicles = TW.Providers and TW.Providers.Roster(faction) -- the faction's own vehicles, when its roster names any
+	if vehicles and next(self.TWState.Roster) == nil then self.TWState.Roster, self.TWState.RosterFromFaction = vehicles, true end
+end
+
 -- Cfg may come from a dupe file (TW_BaseConfig below), which a player wrote: every field is typed and bounded here.
 local ROSTER_MAX, ROSTER_ID_MAX = 64, 160
 local function Unit01(x) return isnumber(x) and x == x and math.Clamp(x, 0, 1) or 1 end
@@ -144,6 +148,9 @@ function ENT:ApplyConfig(cfg)
 	local factionColor = cfg.Color
 	if isvector(factionColor) then self:SetFactionColor(Vector(Unit01(factionColor.x), Unit01(factionColor.y), Unit01(factionColor.z)))
 	elseif istable(factionColor) then self:SetFactionColor(Vector(Unit01(factionColor.x or factionColor[1]), Unit01(factionColor.y or factionColor[2]), Unit01(factionColor.z or factionColor[3]))) end
+	-- A base saved under an old colour auto name (from before every base took a faction) takes a faction now. Here, not
+	-- in Initialize: a saved base gets its name from this call after it spawned (sv_persist.lua).
+	if isstring(cfg.Name) and IsAutoName(cfg.Name) then self:TakeFaction(true) end
 	if isnumber(cfg.Alliance) then self:SetAlliance(math.Clamp(math.floor(cfg.Alliance), 0, 99)) end
 	if isnumber(cfg.Difficulty) then self:SetDifficulty(math.Clamp(math.floor(cfg.Difficulty), 1, 4)) end
 	if isnumber(cfg.MaxUnits) then self:SetMaxUnits(math.Clamp(math.floor(cfg.MaxUnits), 0, 32)) end

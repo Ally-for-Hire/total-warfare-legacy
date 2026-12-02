@@ -227,6 +227,7 @@ Def("GetPos", function(e) local r = Root(e) return V(r.px + (e.ox or 0), r.py + 
 Def("WorldSpaceCenter", function(e) local r = Root(e) return V(r.px, r.py, r.pz + 40) end)
 Def("EyePos", function(e) return V(e.px, e.py, e.pz + 64) end)
 Def("GetAimVector", function() return V(1, 0, 0) end)
+Def("InVehicle", function(e) return e.InCar == true end)
 Def("GetAngles", function(e) return A(0, Root(e).yaw, 0) end)
 Def("GetForward", function(e) return V(Fwd(0, Root(e).yaw)) end)
 Def("GetRight", function(e) local y = rad(Root(e).yaw) return V(sin(y), -cos(y), 0) end)
