@@ -237,6 +237,7 @@ function Unit:Drive(now)
 			local noseYaw = rev and yaw + 180 or yaw
 			local err = math_NormalizeAngle(noseYaw - myYaw)
 			local absErr = math_abs(err)
+			self.SteerErr = err -- for the stall log: a pivot too slow to count as progress
 
 			local pivotAt = tight and 20 or (self.Wheeled and 35 or 55)
 			-- W (or S) is pressed once and held; speed is kept with the brake, which costs nothing (owner rule). A brake
@@ -247,8 +248,17 @@ function Unit:Drive(now)
 			if absErr > pivotAt then
 				turnLeft, turnRight = Steer(self, err, 3, nil, now)
 				throttleFwd = not self.CanNeutral -- neutral steer pivots in place only with W and S released
+				-- A brake-steer pivot rolls the hull forward round its braked track: with a wall ahead that only pushes the nose
+				-- into it (live: a carrier ground a wall at heading 0 with its waypoint at 177). Blocked ahead, it pivots
+				-- backwards instead (S, the turn keys mirrored, as when reversing) until it is lined up.
+				if throttleFwd and not rev and not self.NoReverse and (self.PivotBack or now - (self.BlockT or -99) < 2) then
+					self.PivotBack = true
+					throttleFwd, throttleBack = false, true
+					turnLeft, turnRight = turnRight, turnLeft
+				end
 				cap = turnCap
 			else
+				self.PivotBack = nil
 				turnLeft, turnRight = Steer(self, err, tight and 3 or 5, dist, now)
 				throttleFwd = true
 				cap = tight and 8 or ((last and dist < 700) and 12 or (absErr > 25 and turnCap or 999))
