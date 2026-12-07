@@ -400,3 +400,9 @@ should take 0.2 s); `TW.Apply.Scarred` counts a scar even when `TW.Memory.Scar` 
 so it did not differ); the level 1-3 and level 5 dev readings (`sv_live_truth.lua`, `sv_live_sees.lua`) load only through `tw_live_reload`,
 and a reload emptied sees.json (fixed: readings are kept across a reload; the figures above from before that were read
 from the tool's output).
+
+## Level 6: open (2026-12-07)
+
+Not yet defined by the owner ("handoff for level 6"). Working answer, to be settled first by the next session
+(`dev/HANDOFF_LEVEL6_OPUS.md` Q1): "seen right": every pillar's level-5 fact made true on his screen and judged by
+looking (the glance method, `dev/docs/LIVE.md` "Seeing"), before any pillar deepens.

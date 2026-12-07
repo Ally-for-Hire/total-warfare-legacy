@@ -148,3 +148,5 @@ tick 15.0 ms average.
   reads every pillar on the player's machine; results in dev/FOUNDATIONS.md "Level 5 built", follow-ups F5-1..F5-8 in
   dev/STATE.md "Now", owner questions added. A-H settled there. Step 6 (an independent reviewer) was not run: the
   owner's global rule U026 says no external reviewer unless he asks; the screenshots were looked at directly instead.
+- 2026-12-07 03:45: superseded by `dev/HANDOFF_LEVEL6_OPUS.md`; glance incorporated (`dev/docs/LIVE.md` "Seeing",
+  mailbox `lua/tw/dev/sv_evidence.lua`).

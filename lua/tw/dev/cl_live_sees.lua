@@ -64,6 +64,36 @@ concommand.Add("tw_live_cl_sees", function(_, _, args)
 	end)
 end)
 
+-- The glance mailbox's captures (sv_evidence.lua): `tw_live_cl_evidence <id> shot`, `<id> cam x y z pitch yaw`,
+-- `<id> burst n seconds` -> data/tw_evidence/out/<id>_<k>.jpg. A cam view is rendered, never walked to. The server has
+-- already checked and bounded every argument; they are checked again here, since a console line can come from anywhere.
+local function Capture(path, view)
+	local name = "TW_Evidence_" .. path -- one hook per picture: two in the same frame must not replace each other
+	hook.Add("PostRender", name, function()
+		hook.Remove("PostRender", name)
+		if view then render.RenderView(view) end
+		file.CreateDir("tw_evidence/out")
+		file.Write(path, render.Capture({ format = "jpeg", x = 0, y = 0, w = ScrW(), h = ScrH(), quality = 85 }))
+	end)
+end
+concommand.Add("tw_live_cl_evidence", function(_, _, args)
+	local id, kind = tostring(args[1] or ""), args[2]
+	if not id:find("^[%w_%-]+$") or #id > 32 then return end
+	local out = "tw_evidence/out/" .. id .. "_"
+	if kind == "shot" then
+		Capture(out .. "1.jpg")
+	elseif kind == "cam" then
+		local x, y, z, p, yaw = tonumber(args[3]), tonumber(args[4]), tonumber(args[5]), tonumber(args[6]), tonumber(args[7])
+		if not (x and y and z and p and yaw) then return end
+		Capture(out .. "1.jpg", { origin = Vector(x, y, z), angles = Angle(p, yaw, 0), x = 0, y = 0, w = ScrW(), h = ScrH(),
+			fov = 80, drawhud = false, drawviewmodel = false })
+	elseif kind == "burst" then
+		local n, seconds = math.floor(tonumber(args[3]) or 0), tonumber(args[4]) or 0
+		if n < 1 or n > 20 or seconds < 0 or seconds > 30 then return end
+		for k = 1, n do timer.Simple(n > 1 and seconds * (k - 1) / (n - 1) or 0, function() Capture(out .. k .. ".jpg") end) end
+	end
+end)
+
 -- Films the world from x y z looking at pitch yaw, as a picture only: the player stays where he is.
 concommand.Add("tw_live_cl_sees_from", function(_, _, args)
 	local x, y, z, p, yaw = tonumber(args[1]), tonumber(args[2]), tonumber(args[3]), tonumber(args[4]), tonumber(args[5])
