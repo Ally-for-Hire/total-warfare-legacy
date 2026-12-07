@@ -1,0 +1,76 @@
+-- Headless test of the rules (lua/tw/sv_rules.lua), one or more checks per pillar; run with
+-- `luajit dev/tests/rules_test.lua` from the addon. Cells are sets of 32-bit words as sv_know.lua keeps them.
+local passed, failed = 0, 0
+local function check(ok, what) if ok then passed = passed + 1 else failed = failed + 1 print("FAIL " .. what) end end
+TW = {}
+local R = dofile("lua/tw/sv_rules.lua")
+local function Set(...) local w = { 0, 0 } for _, c in ipairs({ ... }) do local i = math.floor((c - 1) / 32) + 1 w[i] = bit.bor(w[i], bit.lshift(1, (c - 1) % 32)) end return w end
+
+-- Players
+local he = { Now = Set(1, 2), Soon = Set(1, 2, 3) }
+check(R.Tier(2, { he }) == "Body", "players: a row he sees is a body")
+check(R.Tier(3, { he }) == "Body", "players: a row he could soon see is a body")
+check(R.Tier(40, { he }) == "Abstract", "players: a row nobody can see may be abstract")
+check(R.Tier(0, { he }) == "Body", "players: a row with no nav area under it is a body, to be safe")
+check(R.Tier(40, { he, { Soon = nil } }) == "Body", "players: a player whose sight is unknown may see anything")
+check(R.Tier(40, {}) == "Abstract", "players: with nobody watching, every row on a cell may be abstract")
+local seen = R.Witness({}, he.Now, 3, { 11, 12, 13 }, { 1, 40, 41 })
+check(seen[11] and not seen[12], "players: a row in his Now is witnessed, one out of it is not")
+seen = R.Witness(seen, Set(40), 2, { 11, 12 }, { 41, 40 })
+check(seen[11] and seen[12], "players: a witnessed row stays witnessed after he looks away")
+seen = R.Witness(seen, Set(), 1, { 12 }, { 40 })
+check(not seen[11], "players: a row that is gone is no longer listed")
+check(R.Heard(2500 ^ 2, true) and not R.Heard(2500 ^ 2, false), "players: a shot carries 3000 u on open ground, 1000 u through walls")
+check(R.Heard(900 ^ 2, false) and not R.Heard(3100 ^ 2, true), "players: near shots are heard through walls, none past 3000 u")
+
+-- Minds
+check(R.Target(nil) == nil and R.Target({}) == nil, "minds: a side that knows of no enemy has no target")
+local t = R.Target({ rebels = { T = 5, X = 1, Y = 2, Z = 3 }, zombies = { T = 9, X = 7, Y = 8, Z = 9 } })
+check(t.Enemy == "zombies" and t.X == 7 and t.T == 9, "minds: the target is the freshest place an enemy was known")
+
+-- Map
+local vis = { Set(1, 2, 3, 4, 5, 6, 7, 8), Set(2, 3), Set(3, 1, 2), Set(4, 1, 2), Set(5, 1, 2), Set(6) }
+local uses, mid = R.Uses(vis, 6)
+check(mid == 3, "map: the median cell sees 3 cells")
+check(uses[1] == "watch" and uses[3] == "open" and uses[6] == "cover", "map: many is a watch post, few is cover, the rest is open")
+
+-- Install
+local kinds = { zombie = { "z.mdl" }, hunter = { "h.mdl" }, both = { "z.mdl", "h.mdl" } }
+local server = { SProps = true, Models = { ["z.mdl"] = true, ["h.mdl"] = true } }
+local client = { SProps = false, Models = { ["z.mdl"] = true } }
+local names, sprops = R.Allowed(kinds, { server, client })
+check(#names == 1 and names[1] == "zombie", "install: a kind is fielded only if every machine has all its models")
+check(sprops == false, "install: SProps only if every machine has it")
+names, sprops = R.Allowed(kinds, { server })
+check(#names == 3 and sprops == true, "install: the server alone allows all it has")
+check(#R.Allowed(kinds, {}) == 0, "install: with no machine known, nothing is fielded")
+
+-- Bodies
+local hp, dead = R.Hit(100, 30)
+check(hp == 70 and not dead, "bodies: a hit takes its amount")
+hp, dead = R.Hit(20, 50)
+check(hp == 0 and dead, "bodies: a hit past zero kills and leaves 0")
+check(R.Hit(50, -10) == 50 and R.Hit(50, 0 / 0) == 50 and R.Hit(50, "9") == 50, "bodies: a bad amount does nothing")
+check(R.Hit(50, math.huge) == 0, "bodies: an infinite hit kills, never goes below 0")
+
+-- Forces
+local p1 = R.Purpose(1234, "cmdr_nova", "combine")
+check(p1 == R.Purpose(1234, "cmdr_nova", "combine"), "forces: the same world gives the same purpose")
+local all = {}
+for seed = 1, 60 do all[R.Purpose(seed, "cmdr_nova", "rebels")] = true end
+check(all.hold and all.raid and all.emerge, "forces: seeds reach every purpose")
+
+-- History
+local marks = R.Marks({ { T = 1, Side = "a", X = 10, Y = 10, Z = 0 }, { T = 2, Side = "a", X = 100, Y = 60, Z = 20 }, { T = 3, Side = "b", X = 900, Y = 10, Z = 0 } })
+check(#marks == 2 and marks[1].N == 2 and marks[1].First == 1 and marks[1].Last == 2, "history: deaths in one place make one mark with a count")
+check(#R.Marks({}) == 0, "history: no deaths, no marks")
+
+-- Cost
+check(R.BodyCap({ TickMs = 15, WorstGapMs = 48, HeapGrowKBs = 1000, EdictRoom = 5000 }, 24) == 24, "cost: within budget the war's cap stands")
+check(R.BodyCap({ TickMs = 15, WorstGapMs = 120, EdictRoom = 5000 }, 24) == 12, "cost: a worst gap of 8 ticks halves the cap")
+check(R.BodyCap({ TickMs = 15, HeapGrowKBs = 8192, EdictRoom = 5000 }, 24) == 6, "cost: heap growth of 8 MB/s quarters it")
+check(R.BodyCap({ TickMs = 15, EdictRoom = 1034 }, 24) == 10, "cost: the last 1024 edicts are kept")
+check(R.BodyCap({ TickMs = 15, WorstGapMs = 10000 }, 24) == 4, "cost: never under 4")
+
+print(("rules: %d passed, %d failed"):format(passed, failed))
+if failed > 0 then os.exit(1) end
