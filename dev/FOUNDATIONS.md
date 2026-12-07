@@ -354,3 +354,49 @@ Open, before level 5 (also in dev/STATE.md):
 - The suite stops at `soldier_vis_test.lua:70` (its fake soldier has no `GetSequence`, which other unfinished
   animation work added) and, past it, at `world_test.lua:18` (`GetVelocity`): every test after run_tests.lua line
   1685 is skipped in a normal run. With those two files skipped the suite runs to the end: 23392 passed, 2 failed.
+
+## Level 5 built: the player sees, every pillar (2026-12-07 03:25)
+
+Asked the same way as levels 3 and 4. Built as one dev reading, no change to shipped code: `lua/tw/dev/cl_live_sees.lua`
+(his machine: for 3 s, every 0.25 s, which soldiers are on his screen: networked, drawn, inside the frame and with no
+wall between his eye and their middle; his frame times; whether his machine can draw every soldier model it was sent;
+then a screenshot from where he stands, or a picture rendered from another point without moving him) and
+`lua/tw/dev/sv_live_sees.lua` (`tw_live_sees look <tag> | shoot | scar` -> data/tw_live/sees.json; the server samples
+which soldiers it keeps frozen at the same moments and joins the two). Both load with `tw_live_reload
+tw/dev/sv_live_sees.lua` (the server file sends the client file). Read live on cmdr_nova (prison yard), owner away, the
+game window unfocused; `tw_arena combine 6 rebels 6`, then `combine 24 rebels 24`. Report.json errors stayed at 5
+(the baseline) and the tick at 15.0 ms average throughout.
+
+| Pillar | What he sees (measured on his machine) | Verdict |
+| --- | --- | --- |
+| Players | 8 readings, 7-31 soldiers on his screen at a time: 0 frozen while on his screen in 1267 (sample, soldier) pairs. Screenshot: combine, rebels and a hunter fighting in front of him. | verified for an arena in front of him; a soldier walking in from far off (B) was not staged |
+| Minds | after `tw_live_rules search` 16 squads took `sweep/search` to the last place their side heard the enemy fire; 8 s and 17 s later a rebel squad of 3, all on his screen, stood 570-590 u from it. The war re-ordered most of the others within seconds (as at level 4). | verified for sides; "they search where *he* was" cannot show: the player is no side's enemy here (Hostile empty) |
+| Map | the watch-post / cover branch was never taken: every side always had a fresh target in these fights | unverified (headless only, as at level 4) |
+| Install | every soldier model his machine was sent is drawable (combine, super soldier, 10 rebel faces, hunter, vortigaunt); 0 bad in every reading; the rule allowed all 10 kinds | verified |
+| Bodies | a bullet fired as him (his eye, his name): 138 -> 113 for 25, as `R.Hit` says; a limb hit of 6.25: 60 -> 54 (rule 53.75: the engine keeps whole points); a lethal bullet: `OnKilled` ran at once (0 s) and the soldier was never drawn on his screen again, though the server entity stays 2.0 s (at -10 health) | verified |
+| Forces | both sides still draw "emerge"; the squads on his screen carry the war's own orders (capture, raid, retreat) almost always, the rule's only when forced | verified as decided; "acts like an occupier" needs one purpose per side (owner question) |
+| History | 48 scars kept. The one under his feet, filmed from 120 u above: **no scorch on screen** before; none after his decals were wiped; a clear scorch after `TW.Memory.Restore` (what a cleanup runs) | kept and laid again after a cleanup: verified; "still there" on his screen: **fails**, the decal was gone before any cleanup |
+| Cost | the cap stayed 260 / 260 through a 48-soldier arena (heap growth 1.4-1.7 MB/s, under the 2 MB/s limit; worst gap 48 ms, under 60); his client ran 20 FPS, average 50 ms, worst 58-66 ms, but every frame was unfocused (the background frame limit) | cap verified; client frame rate unverified until he plays in the window; "while the cap moves" not reached |
+
+The open questions of the level-5 handoff, settled:
+- A. How to see his screen: a client dev file reached his machine by `include` after the server's `AddCSLuaFile`, and
+  `render.Capture` from where he stands is the Players evidence; a view from elsewhere is `render.RenderView` into a
+  picture, so `Live.Film`'s noclip, god mode and move are not needed at all.
+- B. A pop-in while watched: not seen (0 of 1267). The arena stands in his Soon, so the 0.5 s + 1 s lag never shows
+  there; a fighter crossing from Abstract into view was not staged. Open, smaller than feared.
+- C. Abstract soldiers still exist and fight: nothing frozen was ever on his screen, so he cannot tell. Holds.
+- D. Vehicles on `TW.HumanSees`: no vehicle was in these fights; not seen. Still a follow-up.
+- E. Minds and Map live: Minds shown for sides; Map's branch not reached (above).
+- F. Forces: unanswered; both "emerge".
+- G. Client cost: the old probes exist (`tw_live_cl_fps` in cl_live.lua); the new reading times frames itself and
+  says whether the window had focus. It did not.
+- H. History saving: the scar survives `tw_arena_clear` and is laid again after a cleanup; it does not survive on his
+  screen (above). Hypothesis, unverified: the engine's decal limits (overlapping blood and bullet decals from the
+  fights on the same spot) drop the oldest decal.
+
+Found on the way, not fixed (follow-ups in dev/STATE.md): a scar is lost on screen without a cleanup; a killed soldier
+stays a server entity for 2.0 s after `OnKilled` (invisible to him; cause unread, `SafeRemoveEntityDelayed(self, 0.2)`
+should take 0.2 s); `TW.Apply.Scarred` counts a scar even when `TW.Memory.Scar` lays nothing (here both read 36 and 43,
+so it did not differ); the level 1-3 and level 5 dev readings (`sv_live_truth.lua`, `sv_live_sees.lua`) load only through `tw_live_reload`,
+and a reload emptied sees.json (fixed: readings are kept across a reload; the figures above from before that were read
+from the tool's output).

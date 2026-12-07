@@ -1,0 +1,79 @@
+-- Dev tool, level 5 of dev/FOUNDATIONS.md (the player sees), the client's part: what this machine actually drew. Run by
+-- the server (sv_live_sees.lua). Writes data/tw_live/sees_cl_<tag>.json and data/tw_shots/sees_<tag>.jpg; never moves
+-- the player (a view from elsewhere is rendered, not walked to).
+local WINDOW, STEP = 3, 0.25 -- seconds read, and how often the soldiers on screen are sampled
+
+local hit = {}
+local trace = { mask = MASK_VISIBLE, output = hit }
+--- A soldier is on his screen when it is networked to him, drawn, inside the frame, and no wall stands between his eye
+--- and its middle. Called only inside a 3D render hook, where ToScreen uses the frame's own view.
+local function OnScreen(ent, eye, w, h)
+	if ent:IsDormant() or ent:GetNoDraw() then return false end
+	local centre = ent:WorldSpaceCenter()
+	local s = centre:ToScreen()
+	if not s.visible or s.x < 0 or s.y < 0 or s.x > w or s.y > h then return false end
+	trace.start, trace.endpos, trace.filter = eye, centre, LocalPlayer()
+	util.TraceLine(trace)
+	return hit.Fraction > 0.97 or hit.Entity == ent
+end
+
+local function Shot(name)
+	hook.Add("PostRender", "TW_LiveSeesShot", function()
+		hook.Remove("PostRender", "TW_LiveSeesShot")
+		file.CreateDir("tw_shots")
+		file.Write("tw_shots/sees_" .. name .. ".jpg", render.Capture({ format = "jpeg", x = 0, y = 0, w = ScrW(), h = ScrH(), quality = 85 }))
+	end)
+end
+
+concommand.Add("tw_live_cl_sees", function(_, _, args)
+	local tag = tostring(args[1] or "x"):gsub("[^%w_]", "")
+	local samples, frames, nextAt, unfocused = {}, {}, 0, 0
+	hook.Add("Think", "TW_LiveSees", function()
+		frames[#frames + 1] = RealFrameTime()
+		if not system.HasFocus() then unfocused = unfocused + 1 end
+	end)
+	hook.Add("PostDrawTranslucentRenderables", "TW_LiveSees", function(_, sky, sky3d)
+		if sky or sky3d then return end
+		local now = CurTime()
+		if now < nextAt then return end
+		nextAt = now + STEP
+		local eye, w, h, seen = EyePos(), ScrW(), ScrH(), {}
+		for _, ent in ipairs(ents.FindByClass("tw_soldier")) do
+			if OnScreen(ent, eye, w, h) then seen[#seen + 1] = ent:EntIndex() end
+		end
+		samples[#samples + 1] = { T = now, Seen = seen }
+	end)
+	timer.Simple(WINDOW, function()
+		hook.Remove("Think", "TW_LiveSees")
+		hook.Remove("PostDrawTranslucentRenderables", "TW_LiveSees")
+		local models, networked = {}, 0 -- every soldier model this machine was sent, and whether it can draw it
+		for _, ent in ipairs(ents.FindByClass("tw_soldier")) do
+			if not ent:IsDormant() then networked = networked + 1 end
+			local mdl = ent:GetModel() or "?"
+			local m = models[mdl] or { N = 0, Valid = mdl ~= "models/error.mdl" and util.IsValidModel(mdl) }
+			m.N, models[mdl] = m.N + 1, m
+		end
+		table.sort(frames)
+		local n, sum = #frames, 0
+		for _, ft in ipairs(frames) do sum = sum + ft end
+		file.CreateDir("tw_live")
+		file.Write("tw_live/sees_cl_" .. tag .. ".json", util.TableToJSON({ Tag = tag, Samples = samples, Models = models,
+			Networked = networked, Frames = n, AvgMs = n > 0 and sum / n * 1000 or 0, WorstMs = (frames[n] or 0) * 1000,
+			FPS = n / WINDOW, Unfocused = unfocused, Eye = { EyePos():Unpack() } }, true))
+		Shot(tag)
+	end)
+end)
+
+-- Films the world from x y z looking at pitch yaw, as a picture only: the player stays where he is.
+concommand.Add("tw_live_cl_sees_from", function(_, _, args)
+	local x, y, z, p, yaw = tonumber(args[1]), tonumber(args[2]), tonumber(args[3]), tonumber(args[4]), tonumber(args[5])
+	local tag = tostring(args[6] or "from"):gsub("[^%w_]", "")
+	if not (x and y and z and p and yaw) then return end
+	hook.Add("PostRender", "TW_LiveSeesFrom", function()
+		hook.Remove("PostRender", "TW_LiveSeesFrom")
+		render.RenderView({ origin = Vector(x, y, z), angles = Angle(p, yaw, 0), x = 0, y = 0, w = ScrW(), h = ScrH(), fov = 80,
+			drawhud = false, drawviewmodel = false })
+		file.CreateDir("tw_shots")
+		file.Write("tw_shots/sees_" .. tag .. ".jpg", render.Capture({ format = "jpeg", x = 0, y = 0, w = ScrW(), h = ScrH(), quality = 85 }))
+	end)
+end)

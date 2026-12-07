@@ -143,3 +143,8 @@ tick 15.0 ms average.
 ## Progress notes
 
 (Append one entry per finished unit, newest last.)
+
+- 2026-12-07 03:30, level 5 built (Opus). `tw_live_sees look|shoot|scar` (lua/tw/dev/sv_live_sees.lua, cl_live_sees.lua)
+  reads every pillar on the player's machine; results in dev/FOUNDATIONS.md "Level 5 built", follow-ups F5-1..F5-8 in
+  dev/STATE.md "Now", owner questions added. A-H settled there. Step 6 (an independent reviewer) was not run: the
+  owner's global rule U026 says no external reviewer unless he asks; the screenshots were looked at directly instead.
