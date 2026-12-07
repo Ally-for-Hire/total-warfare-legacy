@@ -72,5 +72,23 @@ check(R.BodyCap({ TickMs = 15, HeapGrowKBs = 8192, EdictRoom = 5000 }, 24) == 6,
 check(R.BodyCap({ TickMs = 15, EdictRoom = 1034 }, 24) == 10, "cost: the last 1024 edicts are kept")
 check(R.BodyCap({ TickMs = 15, WorstGapMs = 10000 }, 24) == 4, "cost: never under 4")
 
+-- Level 4 reads: what a spare squad is sent to, where a use is nearest, Body now, fielded now
+local home, near, far = { X = 0, Y = 0, Z = 0 }, { X = 1500, Y = 0, Z = 0 }, { X = 9000, Y = 0, Z = 0 }
+local post = { X = 10, Y = 20, Z = 0 }
+check(R.Order("raid", home, far, post).Why == "search", "order: a raiding side goes after what it knew, however far")
+check(R.Order("hold", home, near, post).Why == "search", "order: a holding side goes after what it knew close to home")
+local held = R.Order("hold", home, far, post)
+check(held.Why == "watch" and held.X == 10, "order: a holding side does not chase; it takes its watch post")
+check(R.Order("emerge", home, far, post).Why == "cover", "order: an emerging side waits in cover")
+check(R.Order("raid", home, nil, post) == nil and R.Order("hold", home, far, nil) == nil, "order: nothing known and no post, no order")
+local nuses = { "open", "watch", "cover", "watch" }
+check(R.Nearest(nuses, { 0, 100, 0, 900 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 4, "watch", 800, 0, 0) == 4, "map: the nearest cell of a use")
+check(R.Nearest(nuses, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 4, "none", 0, 0, 0) == nil, "map: no cell of that use, none")
+R.Viewers, R.Now = nil, nil
+check(R.IsBody(40) and not R.Fielded("zombie"), "apply: before the first decision every row is a body and no kind is fielded")
+R.Viewers, R.Now = { he }, { KindSet = { zombie = true } }
+check(R.IsBody(2) and not R.IsBody(40), "apply: after it, Body follows the players' sight")
+check(R.Fielded("zombie") and not R.Fielded("hunter"), "apply: only decided kinds are fielded")
+
 print(("rules: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

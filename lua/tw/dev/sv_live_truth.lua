@@ -103,9 +103,14 @@ Guarded("tw_live_know", Know)
 -- Level 3: the rules (sv_rules.lua). Decides afresh and writes every decision, summed per pillar, to rules.json.
 include("tw/sv_rules.lua")
 local R = TW.Rules
-local function Rules(ply)
+-- `tw_live_rules search` also runs level 4's search on every squad first, as if the war had nothing for any of them
+-- (on a map with zones it rarely has nothing); the war re-orders them at its next plan.
+local function Rules(ply, _, args)
 	if IsValid(ply) and not ply:IsListenServerHost() then return end
 	R.Decide()
+	if args and args[1] == "search" and TW.Apply then
+		for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do TW.Apply.Search(squad) end
+	end
 	local d, r, m = R.Now, K.Rows, K.Map
 	if not d then file.Write("tw_live/rules.json", util.TableToJSON({ Waiting = "cells or profile not built" })) return end
 	local out = { T = math.floor(CurTime()), Ms = d.Ms }
@@ -146,6 +151,20 @@ local function Rules(ply)
 	table.sort(d.Marks, function(a, b) return a.N > b.N end)
 	out.History = { Deaths = #K.Chronicle, Marks = #d.Marks, Top = { d.Marks[1], d.Marks[2], d.Marks[3] } }
 	out.Cost = { Cap = d.Cap, Ceiling = d.Ceiling, Bodies = r.N, Budget = d.Budget }
+	-- Level 4: what the world did with the decisions (sv_apply.lua and its callers)
+	local frozen, soldiers = 0, 0
+	for _, soldier in ipairs(ents.FindByClass("tw_soldier")) do
+		soldiers = soldiers + 1
+		if soldier.TW_Far then frozen = frozen + 1 end
+	end
+	local a, squadOrders = TW.Apply or {}, {}
+	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+		local o = squad.Order
+		local key = o and (o.Type .. (o.Rule and ("/" .. o.Rule) or "")) or "none"
+		squadOrders[key] = (squadOrders[key] or 0) + 1
+	end
+	out.Applied = { Orders = a.Orders, Scarred = a.Scarred, SoldierCap = TW.Infantry and TW.Infantry.NPCCap(), Soldiers = soldiers,
+		Frozen = frozen, Hits = a.Hits, BadHits = a.BadHits, SquadOrders = squadOrders }
 	file.Write("tw_live/rules.json", util.TableToJSON(out, true))
 	MsgN("[TW-live] rules written")
 end

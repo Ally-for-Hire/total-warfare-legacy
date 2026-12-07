@@ -306,3 +306,51 @@ Open for the owner before level 4 (also in dev/STATE.md "Questions for the owner
 - Players: hearing now follows the rule, but its effect was not measured live (each player's Known list was already
   full at 200 records, so a count cannot show it). Unverified.
 - Players: up to a third of the fighters stood off the nav areas (spread fight), and are Bodies only because of that.
+
+## Level 4 built: the world does, every pillar (2026-12-07 01:30)
+
+Owner, after level 3: "ok so level 4". The four questions above were not answered, so the safest choice was taken for
+each (project rule: record and keep going): the rules as decided, no fading, purposes as drawn, marks not saved apart
+from the scars below, rows with no cell stay Bodies.
+
+Each decision is applied where the game already does that job, so nothing is a second system
+(`lua/tw/sv_apply.lua` names the places):
+
+| Pillar | The world does | Where |
+| --- | --- | --- |
+| Players | a soldier animates and shows tracers only while he is a Body (`R.IsBody` on his cell); the old distance and view cone guess is gone | tw_soldier.lua `Watched` |
+| Bodies | every hit goes through `R.Hit`: an amount it rejects is set to 0; a good one is left to the engine, which subtracts and calls OnKilled (base_nextbot: OnTakeDamage returning nothing keeps the default) | tw_soldier.lua `ENT:OnTakeDamage` |
+| Install | a creature or special body is spawned only if `R.Fielded` (every machine has its models); was the server's own `util.IsValidModel` | sv_infantry.lua `SpawnSoldier` |
+| Cost | the soldier cap is the rule's `BodyCap` | sv_infantry.lua `Inf.NPCCap` |
+| Minds, Map, Forces | a squad the war gives nothing (no salvage, garrison, event, frontier, zone or hunt) gets `R.Order`: its side's last-known enemy (raid anywhere; hold and emerge within 2000 u of home), else the watch post (hold) or cover (emerge) nearest home, as a `sweep` order tagged `Rule` | sv_infantry.lua `Inf.AssignSpare` -> `TW.Apply.Search` |
+| History | each place that gets its first death from now on is scarred once (`TW.Memory.Scar`: a scorch decal, saved and laid again after a cleanup) | `TW.Apply.Tick` |
+
+`tw_live_rules` now adds `Applied` (frozen soldiers, hits, rejected hits, scars, the live soldier cap, every squad's
+order type); `tw_live_rules search` also runs the search on every squad once. Headless: rules_test 42, apply_test 4
+(new), soldier_vis_test rewritten for the rule (see below).
+
+Read live on cmdr_nova, owner away:
+
+| Pillar | What the world did |
+| --- | --- |
+| Players | Spread fight: 12 soldiers frozen against 11 the rule called Abstract (soldiers re-test every 0.5 s, the rule each 1 s); close fight: 6 frozen, 6 Abstract. |
+| Bodies | 239 hits through the rule, none rejected. |
+| Install | 10 kinds allowed for both machines; no creature arena was run. |
+| Cost | the live soldier cap followed the rule: 260, then 173 while the heap grew 3.0 MB/s as the arena spawned (2048/3072 of 260), back to 260 once it settled. |
+| Minds, Map, Forces | in the war's own fight every squad had a war order (17 capture, 2 raid, 1 retreat), so the rule gave none; on this map the war rarely leaves a squad empty. `tw_live_rules search`: all 22 squads took `sweep/search` to the place their side last heard the enemy fire (0 s old, inside 2000 u for "emerge"); 15 s later the war had taken back 20 of them. The watch and cover branch was not reached live (headless only). |
+| History | deaths 25 -> 65 gave 17 new places, each scarred once (19 -> 36). |
+| Cost of it | tick average 15.0 ms, worst 55.5 ms, as before. |
+
+Found on the way: on the reload, the first History tick read a decision made by the old rules file, whose marks had
+no keys (`sv_apply.lua:46: table index is nil`, once). It left the "already there" set empty, so the 19 marks of the
+earlier fight this session were scarred too (real places of death on cmdr_nova, older than "from now on"). Fixed (a
+decision without keys is skipped) with apply_test.lua written first and seen failing.
+
+Open, before level 5 (also in dev/STATE.md):
+- Vehicles still use the old sight test (`TW.HumanSees`) for their own detail; soldiers and vehicles no longer share
+  one. Vehicles become rows later.
+- Abstract soldiers are only frozen (no animation, no tracers); they still exist as entities and fight. Rows without
+  entities are the next step for this pillar.
+- The suite stops at `soldier_vis_test.lua:70` (its fake soldier has no `GetSequence`, which other unfinished
+  animation work added) and, past it, at `world_test.lua:18` (`GetVelocity`): every test after run_tests.lua line
+  1685 is skipped in a normal run. With those two files skipped the suite runs to the end: 23392 passed, 2 failed.

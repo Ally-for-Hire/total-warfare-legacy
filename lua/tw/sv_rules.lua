@@ -71,7 +71,31 @@ function R.Target(known)
 	return best and { Enemy = enemy, T = best.T, X = best.X, Y = best.Y, Z = best.Z } or nil
 end
 
+--- What a squad with nothing else to do is sent to: what its side last knew, when its purpose lets it go that far
+--- (raid: anywhere; hold and emerge: within REACH of home), else the post its purpose keeps near home (hold: the nearest
+--- watch post, emerge: the nearest cover). home, target, post: { X, Y, Z } or nil. Returns { X, Y, Z, Why } or nil.
+R.REACH = 2000
+R.POST = { hold = "watch", emerge = "cover" }
+function R.Order(purpose, home, target, post)
+	if target and (purpose == "raid" or (target.X - home.X) ^ 2 + (target.Y - home.Y) ^ 2 + (target.Z - home.Z) ^ 2 < R.REACH * R.REACH) then
+		return { X = target.X, Y = target.Y, Z = target.Z, Why = "search" }
+	end
+	if post and R.POST[purpose] then return { X = post.X, Y = post.Y, Z = post.Z, Why = R.POST[purpose] } end
+end
+
 -- Map -----------------------------------------------------------------------------------------------------------------
+
+--- The cell of use `want` nearest a point (cells 1..n at xs, ys, zs), or nil when none has that use.
+function R.Nearest(uses, xs, ys, zs, n, want, x, y, z)
+	local best, bestD
+	for c = 1, n do
+		if uses[c] == want then
+			local d = (xs[c] - x) ^ 2 + (ys[c] - y) ^ 2 + (zs[c] - z) ^ 2
+			if not bestD or d < bestD then best, bestD = c, d end
+		end
+	end
+	return best
+end
 
 --- Each cell's use from how many cells it sees: twice the median or more is a watch post, half or less is cover, the
 --- rest is open ground. Returns the uses (cell -> name) and the median.
@@ -137,7 +161,7 @@ function R.Marks(chronicle)
 		local key = (floor(e.X / R.MARK) + 1024) * 4194304 + (floor(e.Y / R.MARK) + 1024) * 2048 + floor(e.Z / R.MARK) + 1024
 		local m = by[key]
 		if not m then
-			m = { X = floor(e.X), Y = floor(e.Y), Z = floor(e.Z), N = 0, First = e.T, Side = e.Side }
+			m = { Key = key, X = floor(e.X), Y = floor(e.Y), Z = floor(e.Z), N = 0, First = e.T, Side = e.Side }
 			by[key], list[#list + 1] = m, m
 		end
 		m.N, m.Last = m.N + 1, e.T
@@ -160,7 +184,16 @@ function R.BodyCap(b, ceiling)
 	return max(min(R.CAP_MIN, ceiling), cap)
 end
 
--- The decisions, once a second (they are read, not applied) ----------------------------------------------------------
+-- The decisions, once a second; level 4 (sv_apply.lua and the callers it names) reads them ---------------------------
+
+--- Is a row in `cell` a Body now? Until the first decision every row is (nobody's sight is known yet).
+function R.IsBody(cell)
+	return not R.Viewers or R.Tier(cell, R.Viewers) == "Body"
+end
+--- May kind `name` (a TW.Arch name) be fielded now? Not until the first decision has heard from the machines.
+function R.Fielded(name)
+	return R.Now ~= nil and R.Now.KindSet[name] == true
+end
 
 R.Seen = R.Seen or {} -- [UserID] = { [row id] = true }: what each player witnessed
 local mapUses = {} -- { Name, Uses, Mid } for the loaded map, once its cells are built
@@ -189,6 +222,7 @@ function R.Decide()
 		out.Tier[i] = R.Tier(r.Cell[i], viewers)
 		out.Ids[i] = IsValid(r.Ent[i]) and r.Ent[i]:EntIndex() or -i
 	end
+	R.Viewers = viewers
 	for _, v in ipairs(viewers) do
 		R.Seen[v.Id] = R.Witness(R.Seen[v.Id] or {}, v.Now, r.N, out.Ids, r.Cell)
 		out.Witnessed[v.Id] = R.Seen[v.Id]
@@ -206,6 +240,8 @@ function R.Decide()
 	for name, def in pairs(TW.Arch and TW.Arch.ByName or {}) do kinds[name] = def.Models end
 	local machines, waiting = Machines(k)
 	out.Kinds, out.SProps = R.Allowed(kinds, machines)
+	out.KindSet = {}
+	for _, name in ipairs(out.Kinds) do out.KindSet[name] = true end
 	out.Machines, out.Waiting = #machines, waiting
 	-- Forces
 	local f = k.Forces()
