@@ -47,5 +47,18 @@ M.WriteSnapshot(none, M.Snapshot({ Regions = {}, Chronicle = {}, Scars = {} }))
 local empty = M.ReadSnapshot(none)
 check(empty and empty.Scars and #empty.Scars == 0, "scars: no scars, an empty list")
 
+-- Drawing step: a map's ground can be drawn after the opaque renderables (rp_salla's snow is), and it covers anything
+-- drawn there, even lifted 30 u; after the translucent renderables nothing of the world is drawn over a scar.
+local steps = {}
+local cenv = setmetatable({}, { __index = env })
+cenv._G, cenv.SERVER, cenv.CLIENT = cenv, false, true
+cenv.TW = setmetatable({ Memory = M }, { __index = function() return Any end })
+cenv.hook = { Add = function(event, name) steps[name] = event end, Remove = function() end }
+local cl = assert(loadfile("lua/tw/cl_memory.lua"))
+setfenv(cl, cenv)
+local okLoad, why = pcall(cl) if not okLoad then print("cl_memory load: " .. tostring(why)) end
+check(steps.TW_MemoryScars == "PostDrawTranslucentRenderables",
+	"scars: drawn after the translucent renderables, where the world's ground cannot cover them (got " .. tostring(steps.TW_MemoryScars) .. ")")
+
 print(("memory_scars: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

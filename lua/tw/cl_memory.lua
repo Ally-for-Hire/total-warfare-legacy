@@ -72,7 +72,10 @@ function M.SetScars(list)
 	end
 	M.ScarList = out
 end
-hook.Add("PostDrawOpaqueRenderables", "TW_MemoryScars", function(depth, sky)
+-- Drawn after the translucent renderables: some maps draw their ground after the opaque ones (rp_salla's snow), and it
+-- covered every scar drawn before it, even lifted 30 u. A reload takes the drawing off the older step.
+hook.Remove("PostDrawOpaqueRenderables", "TW_MemoryScars")
+hook.Add("PostDrawTranslucentRenderables", "TW_MemoryScars", function(depth, sky)
 	if M.ScarsOff or depth or sky or #M.ScarList == 0 or not TW.CV.Memory:GetBool() then return end
 	local eye = EyePos()
 	for _, s in ipairs(M.ScarList) do
