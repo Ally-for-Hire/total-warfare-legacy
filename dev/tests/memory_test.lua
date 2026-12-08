@@ -206,7 +206,7 @@ return function(check, root)
 
 	-- The vehicle provider's events ---------------------------------------------------------------------------------
 	dofile(root .. "lua/tw/sv_acf_memory.lua")
-	local part = { Valid = true, GetClass = function() return "prop_physics" end, IsPlayer = function() return false end, GetNoDraw = function() return false end, GetModel = function() return "models/hunter/plates/plate4x8.mdl" end,
+	local part = { Valid = true, GetClass = function() return "prop_physics" end, IsPlayer = function() return false end, GetNoDraw = function() return false end, GetColor = function() return { r = 255, g = 255, b = 255, a = 255 } end, GetModel = function() return "models/hunter/plates/plate4x8.mdl" end,
 		OBBMins = function() return Vector(-10, -10, -1) end, OBBMaxs = function() return Vector(10, 10, 1) end, GetPos = function() return Vector(7, 8, 9) end,
 		GetAngles = function() return Angle(1, 2, 3) end }
 	local unit = { Entry = { Name = "Challenger" }, Base = base, Ents = { part }, DeathWhy = "health", Pos = Vector(7, 8, 9), Alive = false }

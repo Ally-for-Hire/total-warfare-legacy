@@ -159,16 +159,19 @@ return function(check, root)
 	check(not victim.Valid and Broken() == before + 1, "hulk acf: ACF damage breaks a hulk exactly once")
 
 	-- The hulk's model: the largest part that is a real drawn model, never a generated plate's placeholder.
-	local function Part(class, model, size, isPlayer)
+	local function Part(class, model, size, isPlayer, alpha)
 		return { Valid = true, IsPlayer = function() return isPlayer or false end, GetNoDraw = function() return false end,
 			GetClass = function() return class end, GetModel = function() return model end,
+			GetColor = function() return { r = 255, g = 255, b = 255, a = alpha or 255 } end,
 			OBBMaxs = function() return Vector(size, size, size) end, OBBMins = function() return Vector(0, 0, 0) end }
 	end
 	local hull = Part("prop_physics", "models/hull.mdl", 100)
 	local plate = Part("starfall_prop", "models/error.mdl", 900)
 	local errorProp = Part("prop_physics", "models/Error.mdl", 800)
 	local rider = Part("player", "models/player.mdl", 950, true)
+	local wheel = Part("prop_physics", "models/hunter/misc/sphere1x1.mdl", 700, false, 0) -- a chassis wheel, hidden by alpha
 	check(mValue.HulkPart({ plate, errorProp, hull, rider }) == hull, "hulk part: plates, error models and players are passed over for the real hull")
+	check(mValue.HulkPart({ wheel, hull }) == hull, "hulk part: a part drawn fully transparent (a hidden wheel) is never the hulk")
 	check(mValue.HulkPart({ plate, errorProp }) == nil and mValue.HulkPart(nil) == nil, "hulk part: no real part, no hulk")
 
 	-- Sight: a hulk across the line blocks it (the anti-armour sight passes through props, not through hulks).
