@@ -29,5 +29,30 @@ check(K.Sees(c1, c3) and K.Sees(c3, c1), "know: the navmesh's visibility carries
 check(K.Sees(c1, c1), "know: a cell sees itself")
 check(not K.Sees(c1, c4) and not K.Sees(c4, c1), "know: what the navmesh does not see stays unseen")
 check(K.CellAt(100, 100, 8) == c1 and K.CellAt(9999, 9999, 0) == nil, "know: a point finds its cell, or none")
+
+-- Level 6, Minds: a side he is hostile to knows him as it knows an enemy side: where it last saw him (the cell he stands
+-- in is in what its fighters see), kept when he breaks sight. A side he is not hostile to does not note him.
+dofile("lua/tw/sv_know_players.lua")
+local function Ply(id, x, y, z) return { UserID = function() return id end, GetPos = function() return V(x, y, z) end } end
+local he = Ply(7, 100, 100, 400) -- in cell c3, which the soldier's cell c1 sees
+player = { GetHumans = function() return { he } end }
+ents = { FindByClass = function() return {} end }
+K.Rows.N = 1
+K.Rows.Side[1], K.Rows.Cell[1], K.Rows.X[1], K.Rows.Y[1], K.Rows.Z[1] = "combine 1", c1, 100, 100, 0
+K.HostileTo = function(ply, side) return side == "combine 1" end
+K.SyncObservers(50)
+local saw = K.Sides["combine 1"] and K.Sides["combine 1"].Known["player 7"]
+check(saw and saw.T == 50 and saw.X == 100 and saw.Z == 400, "minds: a hostile side that sees him knows where he is")
+K.Rows.Side[1] = "rebels 2"
+K.HostileTo = function() return false end
+K.SyncObservers(51)
+check(not (K.Sides["rebels 2"] and K.Sides["rebels 2"].Known["player 7"]), "minds: a side he is not hostile to does not note him")
+K.Rows.Side[1] = "combine 1"
+K.HostileTo = function(ply, side) return side == "combine 1" end
+he.GetPos = function() return V(5000, 5000, 0) end -- he breaks sight: cell c4, seen by nobody
+K.SyncObservers(60)
+saw = K.Sides["combine 1"].Known["player 7"]
+check(saw and saw.T == 50 and saw.X == 100, "minds: when he breaks sight they keep where he was, not where he is")
+
 print(("know: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

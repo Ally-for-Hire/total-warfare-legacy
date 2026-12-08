@@ -47,12 +47,23 @@ function Ev.State()
 			local base, squad = ent.TW_Base, ent.TW_Squad
 			if IsValid(base) and base.GetFactionName then row.Side = base:GetFactionName() end
 			if ent.TW_Far ~= nil then row.Frozen = ent.TW_Far end
-			if squad and squad.Order then row.Order, row.Rule = squad.Order.Type, squad.Order.Rule end
+			if squad and squad.Order then
+				row.Order, row.Rule = squad.Order.Type, squad.Order.Rule
+				if isvector(squad.Order.Pos) then row.Goal = Vec(squad.Order.Pos) end
+			end
 			out.NPCs[#out.NPCs + 1] = row
 		end
 	end
 	local d, mem = rules and rules.Now, TW.Memory
 	out.TW = { Purposes = d and d.Purposes, Cap = d and d.Cap, Marks = d and d.Marks and #d.Marks, Scars = mem and mem.Scars and #mem.Scars }
+	local host = player.GetHumans()[1] -- the kept scars nearest him, so a camera can be put over one
+	if IsValid(host) and mem and mem.Scars then
+		local at, near = host:GetPos(), {}
+		for _, s in ipairs(mem.Scars) do near[#near + 1] = { s.x, s.y, s.z, math.floor(at:Distance(Vector(s.x, s.y, s.z))) } end
+		table.sort(near, function(a, b) return a[4] < b[4] end)
+		for k = #near, 9, -1 do near[k] = nil end
+		out.TW.NearScars = near
+	end
 	return out
 end
 

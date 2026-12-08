@@ -21,12 +21,13 @@ function A.Search(squad)
 	if not purpose then return end
 	local bx, by, bz = base:GetPos():Unpack()
 	local home, post = { X = bx, Y = by, Z = bz }, nil
-	local want = R.POST[purpose]
-	if want and d.Uses then
-		local c = R.Nearest(d.Uses, m.X, m.Y, m.Z, m.N, want, bx, by, bz)
+	local want, target = R.POST[purpose], d.Targets[side]
+	if want and d.Uses then -- the post is counted from where the enemy was last known (level 6)
+		local threat = target and TW.Know.CellAt and TW.Know.CellAt(target.X, target.Y, target.Z)
+		local c = R.Post(d.Uses, m.Vis, m.X, m.Y, m.Z, m.N, want, bx, by, bz, threat)
 		if c then post = { X = m.X[c], Y = m.Y[c], Z = m.Z[c] } end
 	end
-	local o = R.Order(purpose, home, d.Targets[side], post)
+	local o = R.Order(purpose, home, target, post)
 	if not o then return end
 	local pos = Vector(o.X, o.Y, o.Z)
 	local order = squad.Order

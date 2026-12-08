@@ -7,7 +7,7 @@
 --   Map      each cell's use from how much it sees: watch post, open, cover
 --   Install  a kind is fielded, and SProps used, only if every machine has the content
 --   Bodies   one Hit for every row and every body
---   Forces   each side's purpose from the seed and the map: hold, raid or emerge
+--   Forces   each side's purpose from what it is (else the seed and the map): hold, raid or emerge
 --   History  deaths leave marks where they happened
 --   Cost     the body cap: the war's cap, cut by the measured worst gap and heap growth
 TW = TW or {}
@@ -97,6 +97,26 @@ function R.Nearest(uses, xs, ys, zs, n, want, x, y, z)
 	return best
 end
 
+--- The post a side takes near home (level 6): `want` counted from the threat's cell when one is known. Cover is the
+--- nearest cell to (x, y, z) that the threat cannot see, a cover cell first; a watch post is the nearest cell that sees
+--- it, a watch cell first. With no threat cell (or no cell that fits), the nearest cell of the use (R.Nearest).
+--- vis: each cell's seen set (words); the threat sees a cell when that cell is in vis[threat].
+function R.Post(uses, vis, xs, ys, zs, n, want, x, y, z, threat)
+	if threat and vis[threat] and (want == "cover" or want == "watch") then
+		local seeing = want == "watch"
+		local best, bestD, bestUse
+		for c = 1, n do
+			if In(vis[threat], c) == seeing then
+				local use = uses[c] == want
+				local d = (xs[c] - x) ^ 2 + (ys[c] - y) ^ 2 + (zs[c] - z) ^ 2
+				if not bestD or (use and not bestUse) or (use == bestUse and d < bestD) then best, bestD, bestUse = c, d, use end
+			end
+		end
+		if best then return best end
+	end
+	return R.Nearest(uses, xs, ys, zs, n, want, x, y, z)
+end
+
 --- Each cell's use from how many cells it sees: twice the median or more is a watch post, half or less is cover, the
 --- rest is open ground. Returns the uses (cell -> name) and the median.
 function R.Uses(vis, n)
@@ -145,9 +165,15 @@ local function Hash(s)
 	for i = 1, #s do h = band(h * 33 + s:byte(i), 0x7fffffff) end
 	return h
 end
---- A side's purpose in this world: fixed by the seed, the map and the side's name, so it is the same every time it is
---- asked (written once per world by construction).
+--- What a faction is sent to do, from the owner's premise (dev/FOUNDATIONS.md "Paths", Forces): the Combine is sent to
+--- hold, the Resistance raids, creatures emerged. The faction is the side's name before its number ("combine 1").
+R.NATURE = { combine = "hold", civil_protection = "hold", police = "hold", overwatch = "hold", rebels = "raid", resistance = "raid",
+	citizens = "raid", antlions = "emerge", zombies = "emerge", headcrabs = "emerge", xen = "emerge" }
+--- A side's purpose in this world: its faction's nature, else fixed by the seed, the map and the side's name, so it is
+--- the same every time it is asked (written once per world by construction).
 function R.Purpose(seed, map, side)
+	local nature = R.NATURE[(tostring(side):match("^(%S+)") or ""):lower()]
+	if nature then return nature end
 	return R.PURPOSES[Hash(tostring(seed) .. "|" .. tostring(map) .. "|" .. tostring(side)) % #R.PURPOSES + 1]
 end
 

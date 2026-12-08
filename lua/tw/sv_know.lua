@@ -2,7 +2,7 @@
 -- level-1 getters (sv_truth.lua). Nothing here decides; level 3 (the rules) reads only this.
 --   Map      cells: the navmesh's areas grouped into 512 u cells, each with the set of cells seen from it
 --   Players  per player: his cell, Now (cells seen from it), Soon (seen from the cells around it), Known (witnessed)
---   Minds    per side: Now (cells its fighters see) and Known (where each enemy side was last seen or heard)
+--   Minds    per side: Now (cells its fighters see) and Known (where each enemy side, or player hostile to it, was last seen or heard)
 --   Bodies   rows: every TW fighter as numbers, read from the engine once a second
 --   Install  the server's profile and each client's, and what they share
 --   Forces   the sides present, their souls, the seed
@@ -134,7 +134,8 @@ end
 K.Players = K.Players or {} -- [UserID] = { Cell, Soon, Known = { {T, Kind, X, Y, Z}, ... } }
 K.Sides = K.Sides or {} -- [side] = { Souls, Now = words, Known = { [enemy side] = {T, X, Y, Z} } }
 
-local function SyncObservers()
+local function SyncObservers(now)
+	now = now or CurTime()
 	local m = K.Map
 	for _, ply in ipairs(player.GetHumans()) do
 		local o = K.Players[ply:UserID()] or { Known = {} }
@@ -155,7 +156,9 @@ local function SyncObservers()
 			for w = 1, m.W do s.Now[w] = bor(s.Now[w] or 0, row[w]) end
 		end
 	end
+	if K.NotePlayers then K.NotePlayers(now) end -- Minds: the players each side has seen (sv_know_players.lua)
 end
+K.SyncObservers = SyncObservers
 
 -- History: the chronicle --------------------------------------------------------------------------------------------
 
@@ -220,7 +223,10 @@ T.Listener = function(ring, i)
 						end
 					end
 				end
-				if knows then s.Known[side] = { T = rec.T, X = x, Y = y, Z = z } end
+				-- A player's shot is known under his own name, and only to a side he is hostile to (level 6).
+				local who = side
+				if side == "player" then who = IsValid(shooter) and shooter:IsPlayer() and K.HostileTo and K.HostileTo(shooter, name) and K.PlayerKey(shooter) or nil end
+				if knows and who then s.Known[who] = { T = rec.T, X = x, Y = y, Z = z } end
 			end
 		end
 	end

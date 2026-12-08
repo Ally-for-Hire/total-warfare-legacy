@@ -57,7 +57,7 @@ check(R.Hit(50, math.huge) == 0, "bodies: an infinite hit kills, never goes belo
 local p1 = R.Purpose(1234, "cmdr_nova", "combine")
 check(p1 == R.Purpose(1234, "cmdr_nova", "combine"), "forces: the same world gives the same purpose")
 local all = {}
-for seed = 1, 60 do all[R.Purpose(seed, "cmdr_nova", "rebels")] = true end
+for seed = 1, 60 do all[R.Purpose(seed, "cmdr_nova", "drifters")] = true end
 check(all.hold and all.raid and all.emerge, "forces: seeds reach every purpose")
 
 -- History
@@ -84,6 +84,30 @@ check(R.Order("raid", home, nil, post) == nil and R.Order("hold", home, far, nil
 local nuses = { "open", "watch", "cover", "watch" }
 check(R.Nearest(nuses, { 0, 100, 0, 900 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 4, "watch", 800, 0, 0) == 4, "map: the nearest cell of a use")
 check(R.Nearest(nuses, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, { 0, 0, 0, 0 }, 4, "none", 0, 0, 0) == nil, "map: no cell of that use, none")
+-- Level 6, Map: a post is counted from the threat (live, the nearest "cover" cell was open toward the enemy).
+-- Five cells on a line; the threat stands in cell 5 and sees cells 2 and 4 (and itself). Home is at cell 1.
+local function Words(...) local w = { 0 } for _, c in ipairs({ ... }) do w[1] = bit.bor(w[1], bit.lshift(1, c - 1)) end return w end
+local pvis = { Words(1, 2), Words(1, 2, 5), Words(3), Words(4, 5), Words(2, 4, 5) }
+local px, py, pz = { 0, 100, 200, 300, 400 }, { 0, 0, 0, 0, 0 }, { 0, 0, 0, 0, 0 }
+local puses = { "open", "cover", "cover", "watch", "open" }
+check(R.Post(puses, pvis, px, py, pz, 5, "cover", 0, 0, 0, 5) == 3,
+	"map: cover is the nearest cover cell the threat cannot see, not the nearest cover cell")
+check(R.Post(puses, pvis, px, py, pz, 5, "watch", 0, 0, 0, 5) == 4, "map: a watch post sees the threat")
+local blind = { "open", "open", "open", "open", "open" }
+check(R.Post(blind, pvis, px, py, pz, 5, "cover", 0, 0, 0, 5) == 1, "map: no cover cell hidden from it: the nearest hidden cell")
+check(R.Post(blind, pvis, px, py, pz, 5, "watch", 0, 0, 0, 5) == 2, "map: no watch cell sees it: the nearest cell that does")
+check(R.Post(puses, pvis, px, py, pz, 5, "cover", 0, 0, 0, nil) == 2, "map: no threat known: the nearest cell of the use")
+
+-- Level 6, Forces: a purpose comes from what a side is (the owner's premise: the Combine sent to hold, the Resistance
+-- raids, antlions emerged); the seed decides only for a side with no known nature.
+for seed = 1, 20 do
+	check(R.Purpose(seed, "cmdr_nova", "combine 1") == "hold" and R.Purpose(seed, "gm_x", "rebels 2") == "raid"
+		and R.Purpose(seed, "cmdr_nova", "antlions 3") == "emerge", "forces: a side's nature decides its purpose (seed " .. seed .. ")")
+end
+local free = {}
+for seed = 1, 60 do free[R.Purpose(seed, "cmdr_nova", "scavengers 4")] = true end
+check(free.hold and free.raid and free.emerge, "forces: a side with no known nature still draws from the seed")
+
 R.Viewers, R.Now = nil, nil
 check(R.IsBody(40) and not R.Fielded("zombie"), "apply: before the first decision every row is a body and no kind is fielded")
 R.Viewers, R.Now = { he }, { KindSet = { zombie = true } }

@@ -2,7 +2,7 @@
 -- puts it beside what the rules decided at the same moments. Never moves the player. Results: data/tw_live/sees.json
 -- (one section per step), the client's data/tw_live/sees_cl_<tag>.json and data/tw_shots/sees_<tag>.jpg.
 --   tw_live_sees look <tag>  3 s: soldiers on his screen against those the server kept frozen; orders of what he sees
---   tw_live_sees shoot       a 25-damage bullet fired as him at the nearest soldier in his view, then a lethal one
+--   tw_live_sees shoot       a 25-damage bullet hit from the world on the nearest soldier in his view, then a lethal one
 --   tw_live_sees scar        films the nearest scar, wipes the decals on his machine, runs the cleanup's restore, films again
 AddCSLuaFile("tw/dev/cl_live_sees.lua")
 local WINDOW, STEP = 3, 0.25
@@ -85,26 +85,40 @@ local function Look(host, tag)
 	end)
 end
 
--- Bodies: a bullet fired as him (his eye, his name as attacker) at the nearest soldier in his view with a clear line,
+-- Bodies: a bullet-type hit dealt by the world (never in his name) to the nearest soldier in his view with a clear line,
 -- then one that must kill; each result is set beside R.Hit on the amount the soldier was dealt.
-local function Shoot(host)
-	local eye, aim, best, bestDot = host:GetShootPos(), host:GetAimVector(), nil, 0.7
+local function Shoot(host, minDot, engineOnly) -- minDot -1: any soldier with a clear line, in view or not
+	local eye, aim, best, bestDot = host:GetShootPos(), host:GetAimVector(), nil, tonumber(minDot) or 0.7
 	for _, s in ipairs(ents.FindByClass("tw_soldier")) do
 		local centre = s:WorldSpaceCenter()
 		local dot = (centre - eye):GetNormalized():Dot(aim)
 		if s:Health() > 0 and dot > bestDot then
 			local tr = util.TraceLine({ start = eye, endpos = centre, filter = host, mask = MASK_SHOT })
-			if tr.Entity == s then best, bestDot = s, dot end
+			if tr.Entity == s or minDot then best, bestDot = s, dot end -- minDot given: line not needed (the world deals it)
 		end
 	end
 	if not best then Out.shoot = { Error = "no soldier in his view with a clear line" } Save() return end
 	local dealt = {}
 	hook.Add("EntityTakeDamage", "TW_LiveSees", function(target, dmg) if target == best then dealt[#dealt + 1] = dmg:GetDamage() end end)
+	-- The world deals the hit, not him: a shot in his name gave him aggro with the side and career kills (level 5).
 	local function Fire(amount)
-		host:FireBullets({ Src = eye, Dir = (best:WorldSpaceCenter() - eye):GetNormalized(), Damage = amount, Num = 1,
-			Spread = vector_origin, Tracer = 1, Attacker = host })
+		local dmg = DamageInfo()
+		dmg:SetDamage(amount)
+		dmg:SetDamageType(DMG_BULLET)
+		dmg:SetAttacker(game.GetWorld())
+		dmg:SetInflictor(game.GetWorld())
+		dmg:SetDamagePosition(best:WorldSpaceCenter())
+		dmg:SetDamageForce((best:WorldSpaceCenter() - eye):GetNormalized() * 1000)
+		best:TakeDamageInfo(dmg)
 	end
-	local row = { Soldier = best:EntIndex(), Before = best:Health(), Far = best.TW_Far or false }
+	-- Where the removal the soldier asks for comes from (another addon may have replaced either function).
+	local function Src(f) local i = isfunction(f) and debug.getinfo(f, "S") return i and (i.short_src .. ":" .. i.linedefined) or "?" end
+	local row = { Soldier = best:EntIndex(), Before = best:Health(), Far = best.TW_Far or false, Attacker = "world",
+		Remover = Src(SafeRemoveEntityDelayed), Timer = Src(timer.Simple), OnRemove = Src(best.OnRemove) }
+	-- How late a 0.2 s timer really fires here, each way a removal can be scheduled (Q3 of the level-6 handoff).
+	local asked = SysTime()
+	timer.Simple(0.2, function() row.SimpleLate = SysTime() - asked end)
+	timer.Create("TW_LiveSeesLate", 0.2, 1, function() row.CreateLate = SysTime() - asked end)
 	Fire(25)
 	timer.Simple(0.3, function()
 		row.Dealt1, row.After1 = dealt[1], IsValid(best) and best:Health() or "gone"
@@ -112,8 +126,37 @@ local function Shoot(host)
 		if not IsValid(best) then hook.Remove("EntityTakeDamage", "TW_LiveSees") Out.shoot = row Save() return end
 		local shotAt, killed = CurTime(), best.OnKilled
 		best.OnKilled = function(self, d) row.KilledAfter = CurTime() - shotAt return killed(self, d) end -- this doomed one only
+		local at = best:GetPos()
+		row.Pos = { math.floor(at.x), math.floor(at.y), math.floor(at.z) }
+		local function Corpses(key) -- server ragdolls within 300 u of where it died
+			local n = 0
+			for _, r in ipairs(ents.FindInSphere(at, 300)) do if r:GetClass() == "prop_ragdoll" then n = n + 1 end end
+			row[key] = n
+		end
+		Corpses("CorpsesBefore")
+		timer.Simple(0.1, function() Corpses("Corpses01") end)
+		timer.Simple(1, function() Corpses("Corpses1") end)
+		timer.Simple(2.5, function() Corpses("Corpses25") end)
+		timer.Simple(0.15, function()
+			host:ConCommand(string.format("tw_live_cl_evidence shootbody0 cam %d %d %d 60 %d", at.x - 90, at.y, at.z + 160, 0))
+		end)
+		timer.Simple(1, function() -- the corpse a killed soldier leaves (sv_infantry.lua's corpse rule), filmed from above
+			host:ConCommand(string.format("tw_live_cl_evidence shootbody cam %d %d %d 60 %d", at.x - 90, at.y, at.z + 160, 0))
+		end)
+		row.RagOnClient, row.SafeRemover = isfunction(best.BecomeRagdollOnClient), Src(SafeRemoveEntity)
+		timer.Simple(0.25, function() row.ValidAt025 = IsValid(best) end)
 		row.ScanIn, row.HasGoal, row.HasEnemy = (best.NextScan or 0) - shotAt, best.Goal ~= nil, IsValid(best.Enemy)
+		local realAt = SysTime()
+		hook.Add("EntityRemoved", "TW_LiveSeesGone", function(ent)
+			if ent == best then row.RemovedAfter, row.RemovedReal = CurTime() - shotAt, SysTime() - realAt
+				row.RemovedBy = (debug.traceback("", 2) or ""):gsub("\n", " <"):sub(1, 600) hook.Remove("EntityRemoved", "TW_LiveSeesGone") end
+		end)
+		-- "engine": this one kill without TW's own removal (the global is put back on the next line), to compare corpses
+		local keep = SafeRemoveEntityDelayed
+		if engineOnly then SafeRemoveEntityDelayed = function() end end
 		Fire(best:Health() + 10)
+		SafeRemoveEntityDelayed = keep
+		row.EngineOnly = engineOnly or nil
 		timer.Create("TW_LiveSeesGone", 0.03, 100, function() -- when the killed body leaves the world
 			if not IsValid(best) and not row.GoneAfter then row.GoneAfter = CurTime() - shotAt timer.Remove("TW_LiveSeesGone") end
 		end)
@@ -158,7 +201,7 @@ concommand.Add("tw_live_sees", function(ply, _, args)
 	local host = Host()
 	if not host then return end
 	local step = args[1] or "look"
-	if step == "shoot" then Shoot(host)
+	if step == "shoot" then Shoot(host, args[2], args[3] == "engine")
 	elseif step == "scar" then Scar(host)
 	else Look(host, tostring(args[2] or "now"):gsub("[^%w_]", "")) end
 end)

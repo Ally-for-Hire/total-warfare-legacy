@@ -162,6 +162,11 @@ local function Rules(ply, _, args)
 		local o = squad.Order
 		local key = o and (o.Type .. (o.Rule and ("/" .. o.Rule) or "")) or "none"
 		squadOrders[key] = (squadOrders[key] or 0) + 1
+		if o and o.Rule and isvector(o.Pos) and IsValid(squad.Base) then -- where the rule sent it, to put a camera there
+			out.Posts = out.Posts or {}
+			local side = squad.Base.GetFactionName and squad.Base:GetFactionName() or "?"
+			out.Posts[#out.Posts + 1] = { Side = side, Why = o.Rule, X = math.floor(o.Pos.x), Y = math.floor(o.Pos.y), Z = math.floor(o.Pos.z) }
+		end
 	end
 	out.Applied = { Orders = a.Orders, Scarred = a.Scarred, SoldierCap = TW.Infantry and TW.Infantry.NPCCap(), Soldiers = soldiers,
 		Frozen = frozen, Hits = a.Hits, BadHits = a.BadHits, SquadOrders = squadOrders }

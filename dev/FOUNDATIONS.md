@@ -401,8 +401,126 @@ so it did not differ); the level 1-3 and level 5 dev readings (`sv_live_truth.lu
 and a reload emptied sees.json (fixed: readings are kept across a reload; the figures above from before that were read
 from the tool's output).
 
-## Level 6: open (2026-12-07)
+## Level 6: the path's end holds on his screen (decided 2026-12-07 13:40)
 
-Not yet defined by the owner ("handoff for level 6"). Working answer, to be settled first by the next session
-(`dev/HANDOFF_LEVEL6_OPUS.md` Q1): "seen right": every pillar's level-5 fact made true on his screen and judged by
-looking (the glance method, `dev/docs/LIVE.md` "Seeing"), before any pillar deepens.
+The owner named no level 6 ("handoff for level 6"). Chosen, for him to overrule (STATE "Questions for the owner"):
+**level 6 makes the last clause of each pillar's path ("Paths, bottom to top" above) true on his screen at its
+smallest correct size, and shows it with glance views.** It is H1 of the handoff ("seen right") made exact: not "fix
+what level 5 found", but one new fact per pillar, the one the owner himself wrote at 23:08 as where the path ends.
+
+Why this one:
+- The owner's 23:04/23:06 words ("entirely down into actual reality ... nothing guesses") and 23:08 ("each pillar runs
+  one path ... ending in the player sees") make the path's end the target; level 5 only measured how far each pillar
+  was from it, and three are short (History fails, Map never fired, Players B never staged).
+- The working rule at the top of this file: smallest correct size of all before depth. H2 (depth) would stand on a
+  History that fails on screen. H3 (the player acts) has no owner words yet, and needs Minds to know him first, which
+  is inside this level's Minds target anyway.
+- It has a test the owner can apply without us: each pillar's sentence below is something he can stand and look for.
+
+The smallest form of each target, as it can be true in an arena on cmdr_nova today:
+
+| Pillar | The path's end (owner, 23:08) | Smallest form for level 6 | Owner-present? |
+| --- | --- | --- | --- |
+| Players | "never sees one appear" | a fighter crossing from Abstract into his view is never frozen on screen (FOUNDATIONS level 5 B) | no |
+| Minds | "they search where he was, not where he is" | a side he is hostile to knows him as it knows an enemy side (last seen, last heard), and searches there | his hostility needs him to fight: yes for the live half |
+| Map | "rebels in the station's rooms and on the wall" | the watch-post / cover order fires for a side with no target, and the place it walks to is, on a view, a place that watches or hides | no |
+| Install | "nothing is missing or broken" | held at level 5 (every model drawable, all kinds allowed); nothing new | no |
+| Bodies | "he shoots ... and it dies" | a killed soldier leaves the server when its body leaves his screen (0.2 s), and a test shot leaves no trace on him | no |
+| Forces | "watches occupiers act like occupiers" | as drawn (both "emerge") until he answers the purpose question; nothing new | his answer |
+| History | "the APC he saw burning at minute 2 is still there at minute 20" | a kept scar is on his screen after a fight over it, and on a fresh join | no |
+| Cost | "while he keeps 66 ticks and 60 FPS" | his client's frame rate read with the window focused | yes |
+
+## Level 6 built (2026-12-07 14:30)
+
+Read live on cmdr_nova (prison yard), his player dead since level 5 and the game window unfocused (20 FPS, background
+limit). Everything went through `data/tw_live/cmd.txt` and the glance mailbox; every picture below was read and
+written as a glance node. Report.json errors stayed at the 5 of the baseline and the tick at 15.0 ms average through the
+whole session. Headless: truth 4, know 6, rules 42, apply 4, evidence 19 (unchanged), soldier_death 3 of 4 (see Bodies).
+Dev tools changed (no shipped code changed in the end): `sv_live_sees.lua` (shoot dealt by the world; `shoot -1`
+targets any soldier; `shoot -1 engine` holds back TW's removal for one kill; it reports removal time, who removed it,
+timer lateness, corpses near the kill, and films the kill), `cl_live_sees.lua` (the client's decal limits in every
+look), `sv_evidence.lua` (`state` lists the 8 kept scars nearest him and every soldier's order goal).
+
+| Pillar | The path's end | What the views and readings showed | Verdict |
+| --- | --- | --- | --- |
+| Players | never sees one appear | 0 frozen on screen in 24 samples during a 6000 u spread arena, but also 0 soldiers on screen: his dead view stays on his own body | not reached: needs him alive and looking (F6-4) |
+| Minds | they search where he was | not attempted: he is no side's enemy unless he fights, and level 5's shots in his name were the trap | owner-present (F6-6) |
+| Map | rebels in rooms and on the wall | **the watch/cover branch fired live for the first time**: `tw_live_rules search` gave all 8 squads `sweep/cover` (each side's last-known enemy ~4300 u from home, beyond the 2000 u an "emerge" side may go); the war took back all but one within ~3 s. That squad's cover cell, filmed from above (`m2`: a terrace corner, concrete wall west, metal stair north, tiled roof edge south) and at eye height facing the enemy (`m3`: an open lane, a railing, a brick wall and a tank to the right, 7 soldiers in the open 600-800 u away) | branch verified; **the cell is not cover from the enemy**: it sees few cells because two walls shut it in, while the side the enemy comes from is open. The rule counts sight in all directions; cover must be counted from the threat (F6-1) |
+| Install | nothing missing or broken | every model drawable, all kinds allowed (level 5); nothing new read | held |
+| Bodies | it dies when he shoots it | `tw_live_sees shoot` now deals its hits from the world: no aggro, no career credit (`TW.DamageCredit` gives no player for the world). The 25 hit and the lethal one follow `R.Hit` (360 -> 335; 60 -> 35; dead). **Q3 settled**: on his build a NextBot has no `BecomeRagdollOnClient`, so `OnKilled` takes the `BecomeRagdoll` branch, which never asked for TW's 0.2 s removal; the engine removes the bot itself at 1.995 s (`EntityRemoved` with no Lua caller on the stack). Timers are on time (0.19 s for 0.2 s, though GProfiler wraps `timer.Simple`). Adding the 0.2 s removal to that branch (test `soldier_death_test.lua` first, red then green) removed the bot at 0.21 s live, but **the killed soldier's body was then not seen**: two kills with the fix showed no body where it died (`shootbody` slope and channel views); one kill with TW's removal held back showed a Combine body falling against a rock 1 s after death. No server ragdoll exists in either case (0 within 300 u at 0.1, 1 and 2.5 s), so the corpse is the client's, and it seems to need the bot alive. The fix was taken back out of his game at once | cause verified; fix withdrawn (the 2 s are the price of the falling body until a second view says otherwise, F6-2) |
+| Forces | occupiers act like occupiers | both sides still "emerge" | waits for his answer |
+| History | still there at minute 20 | **Q2 settled, and the hypothesis was wrong.** With no fight there since level 5's restore, the scar under his body showed as a clear scorch (`l6s1`, 120 u above) and about ten more across the yard (`l6s2`, 440 u above). His limits: `r_decals` 2048, `r_decal_overlap_count` 3, `mp_decals` 4194304. After a 60-soldier fight ~600 u away (`tw_arena combine 6 rebels 6` plus the war), the same two cameras: that scorch gone, with no blood or bullet mark on the spot (`l6s4`), and every older scorch in the yard gone, only those laid during the fight left (`l6s3`). So it is the **engine's global decal budget** (2048, oldest dropped first), not marks piling on the spot. Also: the kept list is a ring of 48 (`MAX_SCARS`), and the fight's new scars pushed the 6 nearest old ones out of it, so they would not come back after a cleanup either | cause verified; a decal cannot hold a mark through a busy war: the form of a lasting mark is his question (F6-3) |
+| Cost | while he keeps 60 FPS | 20 FPS, every frame unfocused (60 of 60) | owner-present (F5-8) |
+
+What level 6 leaves true on his screen today: the Map's post branch exists live and sends squads; Bodies' test tool
+no longer touches him. What it found false, with the cause seen: scars cannot last as decals; "cover" by count is not
+cover from the enemy; the dead bot's extra 2 s carry its falling body. The rest needs him at the PC (Players B, Minds,
+Cost) or his answer (Forces, the form of a mark).
+
+### Level 6 finished (2026-12-07 15:12-16:00), after the owner's answers
+
+He answered "yes yes and yes": TW draws a lasting mark itself, more than 48 places are kept, each side gets its own
+purpose; "fix everything up to the current level". Live on cmdr_nova again (his player still dead, so his own screen
+could not be used: everything below is glance views from cameras, read as nodes). Headless: truth 4, know 9, rules 68,
+apply 4, evidence 19, memory_scars 6, soldier_death 4; memory_test + memory_marks_test 137 and live_reload_test 7 in a
+small harness built from run_tests.lua's preamble (the same 137 on the files before the change). report.json: the same
+5 old errors (last at T 21597), tick 15.0 ms throughout.
+
+| Pillar | What changed | Seen |
+| --- | --- | --- |
+| Forces | `R.Purpose` takes a side's nature from its faction (`R.NATURE`, the owner's premise: Combine and Civil Protection hold, Resistance raids, antlions and zombies emerge); the seed decides only for a faction with no known nature | rules.json: `combine 1` hold, `rebels 2` raid (were both emerge) |
+| Map | `R.Post`: cover is the nearest cell the threat's cell cannot see (a cover cell first), a watch post the nearest that sees it (a watch cell first); `A.Search` passes the last-known enemy's cell | the Combine's watch post (`w1`, `w2`): on top of the prison's outer wall, the whole yard and the guard tower open below it toward where the rebels were. The owner's own "on the wall" |
+| History | scars are no longer engine decals: kept places (up to 512, was 48) travel in the memory snapshot (wire version 3) and each client draws them (`cl_memory.lua`): one of the engine's two scorch images (`decals/scorch1`, `scorch2`) on a patch lying on the ground, lit like the spot, within 3000 u | `h11`/`h15`/`h16`: the scar under his body, which the engine had dropped (`l6s4`), is back as a soft streaked scorch beside him; `h13`/`h17`: scorches lying flat on grass and gravel, none floating. Two wrong turns seen and fixed on the way: the Scorch material is a patch of the shared decal sheet, which drawn whole showed every decal (`h9`); a faint straight line below the scar is a seam in the map's ground, there before any drawing (`h5` crop) |
+| Minds | a side he is hostile to (`TW.PlayerHostileTo`) records him under his own name where its fighters see his cell, and where it hears his shot; the record stays when he breaks sight, so `R.Target`/`A.Search` send it to where he was. Before, any player's shot was "player" to every side, hostile or not | headless only (know_test 3 new): he is dead, and hostility needs him alive and fighting |
+| Bodies | decided: on the server-ragdoll branch the engine keeps the bot 2 s for its falling body; a 0.2 s removal took the body away. For those 2 s the bot stays in its squad's list (only relations and the soldier cap read it) | `shootbody` views (level 6 built); `soldier_death_test` states the decision |
+| Players, Cost | nothing new: need him alive at the PC | |
+| Install | held | |
+
+Dev tools: `tw_live_reload` made clients run the copy of a file they had at startup, silently (`include`); a client
+now compiles the file as it reads it now (`LiveCmd.ClientCode`, tested). The loader loads `sv_live_truth.lua`,
+`sv_live_sees.lua`, `sv_evidence.lua` and `cl_live_sees.lua` with the other dev tools (dev mode only; seen at the next
+map load). `tw_live_rules` lists each rule-sent squad's goal (`Posts`); `tw_live_sees look` reports the client's scar
+list and which scorch textures it has.
+
+### Level 6 checks closed (2026-12-07 17:30)
+
+Run on a copy of his checkout in the cloud session (LuaJIT 2.1, Python 3; no shell on his PC). The whole suite, with
+the two files that crash it skipped as at level 4 (soldier_vis_test, world_test: `GetSequence`), first gave 23194
+passed, 7 failed; after the fix below, with the Linux stand-ins, 23199 passed and 2 failed, the two old ones (ride,
+drop). One failure came from level 6 and is fixed: `hulk_break_test` still counted an engine
+decal for a broken hulk's scar, which level 6 replaced with a kept place each client draws; the test now says a break
+leaves one kept scar and no engine decal. `sv_know_players.lua` (F6-8) was in no layer: added to `dev/tools/layers.py`
+CORE. REFERENCE.md regenerated (one new row: `sv_know_players.lua`). check.py --internal shows only the known failures
+of the level-6 handoff. Three suite checks list files with Windows `dir` and one reads a CRLF file in text mode, so
+they fail on Linux only (voice, tips x2, slow steps); with a `dir` stand-in and LF endings they pass. Not run: the
+regression guard (it lives outside this folder) and the commit (no git on his PC from here): STATE H6-2, H6-4.
+
+## Level 7: the player acts (decided 2026-12-07 17:30)
+
+The owner named no level 7. Chosen, for him to overrule (STATE "Questions for the owner"): **H3, the player acts:
+what he does reaches level 1 again, so his presence, shots and kills become truth, knowledge and history that each
+pillar's rule reads, at the smallest correct size, shown with glance views.**
+
+Why this one:
+- VISION "Alive means five things", 4 and 5: "What happens leaves marks, and the marks change what happens next"; "a
+  player can step in, and it notices". Levels 1-6 run every path down to "the player sees"; nothing yet runs back up
+  from what he does. Level 6 found H3 had "no owner words yet": these two lines are his page's words.
+- Its precondition is met: Minds knows him by name where it saw or heard him (level 6, F6-6, know_test).
+- H2 (depth: rows without entities, vehicles onto the rule) is real but makes nothing new true on his screen; the
+  working rule at the top of this file keeps depth for after every path is whole, and a path that only runs one way
+  is not whole yet.
+- It closes level 6's open live checks on the way: Players B and Minds both need him alive and acting (F6-7).
+
+| Pillar | Smallest form for level 7 | Owner-present? |
+| --- | --- | --- |
+| Players | his own shots and kills are truth at level 1 (where, when, at whom), read the same way a soldier's are | no for the record, yes to see it |
+| Minds | a side he hurt searches where he was (F6-6 code, live half in F6-7) | yes |
+| Map | nothing new | no |
+| Install | held | no |
+| Bodies | his hits go through `R.Hit` like everyone's (held since level 5; one rule for everyone) | no |
+| Forces | nothing new: a side answers him by its nature (level 6) | no |
+| History | a soldier he kills is a chronicle entry naming him, at the place, and its scar is kept; on screen: the place of his kill keeps its mark after he leaves and comes back | build headless, see live |
+| Cost | his client's frame rate, focused (F5-8) | yes |
+
+Most of level 7's seeing needs him at the PC and alive. The headless half (Players' record of his acts, History's
+named entry) can be built and tested first; STATE F7-n.

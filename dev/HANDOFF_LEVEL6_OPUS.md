@@ -148,3 +148,9 @@ built" holds every figure.
 ## Progress notes
 
 (Append one entry per finished unit, newest last.)
+- 2026-12-07 14:30 (Opus, no shell on his PC: files and the live game only). Q1 decided: level 6 = each pillar's path
+  end true on his screen (FOUNDATIONS "Level 6"). Q2: decals lost to the global budget (r_decals 2048), not overlap;
+  views l6s1-l6s4. Q3: the engine's BecomeRagdoll branch holds the bot 2.0 s; a 0.2 s removal ran live (0.21 s) but
+  the body was then not seen, withdrawn. Q5: the cover branch fired (8 squads); the cell is open toward the enemy.
+  Q4 not reachable (player dead), Q6 owner-present. "Level 6 built" written; STATE F6-1..F6-6, H6-1..H6-3, row 846.
+  Next: `dev/HANDOFF_LEVEL7_OPUS.md`. check.py, guard and the commit were not run (H6-2, H6-3).

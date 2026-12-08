@@ -56,8 +56,31 @@ concommand.Add("tw_live_cl_sees", function(_, _, args)
 		table.sort(frames)
 		local n, sum = #frames, 0
 		for _, ft in ipairs(frames) do sum = sum + ft end
+		local decals = {} -- the engine limits that decide whether a scar can stay on this screen (History, level 6)
+		for _, name in ipairs({ "r_decals", "r_decal_overlap_count", "r_decal_overlap_area", "r_decal_cullsize", "mp_decals" }) do
+			local cv = GetConVar(name)
+			decals[name] = cv and cv:GetString() or "missing"
+		end
+		local code = CompileString(file.Read("tw/cl_memory.lua", "LUA") or "", "tw/cl_memory.lua", false) -- run the client's copy here
+		local loaded, why
+		if isfunction(code) then loaded, why = pcall(code) else loaded, why = false, code end
+		local mem = TW.Memory or {} -- the scars this client draws (cl_memory.lua, level 6)
+		decals.MemoryFile = loaded and "ok" or tostring(why)
+		decals.HasSetScars = isfunction(mem.SetScars)
+		decals.Textures = {} -- which scorch textures this client has, alone or on a sheet
+		for _, name in ipairs({ "decals/scorch1", "decals/scorch2", "decals/scorchfade", "decals/scorch1_subrect", "decals/smscorch1",
+			"decals/rollermine_crater", "decals/explosionscorch", "particle/particle_smokegrenade", "particle/particle_noisesphere" }) do
+			local m = Material(name)
+			local t = m and not m:IsError() and m:GetTexture("$basetexture")
+			decals.Textures[name] = t and (t:GetName() .. " " .. t:Width() .. "x" .. t:Height() .. " " .. m:GetShader()) or "missing"
+		end
+		local src = file.Read("tw/cl_memory.lua", "LUA") or ""
+		decals.ClientCopy = { Bytes = #src, HasScars = src:find("SetScars", 1, true) ~= nil }
+		local first = mem.ScarList and mem.ScarList[1]
+		decals.Scars = { N = mem.ScarList and #mem.ScarList or -1, Off = mem.ScarsOff, Texture = mem.ScarTexture,
+			Drawn = mem.ScarsDrawn, First = first and tostring(first.Pos), Light = first and first.Light, Size = first and first.Size }
 		file.CreateDir("tw_live")
-		file.Write("tw_live/sees_cl_" .. tag .. ".json", util.TableToJSON({ Tag = tag, Samples = samples, Models = models,
+		file.Write("tw_live/sees_cl_" .. tag .. ".json", util.TableToJSON({ Tag = tag, Samples = samples, Models = models, Decals = decals,
 			Networked = networked, Frames = n, AvgMs = n > 0 and sum / n * 1000 or 0, WorstMs = (frames[n] or 0) * 1000,
 			FPS = n / WINDOW, Unfocused = unfocused, Eye = { EyePos():Unpack() } }, true))
 		Shot(tag)
