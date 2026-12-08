@@ -19,6 +19,8 @@ The last row is the release blocker. Everything below it exists to close it.
 
 ## Before upload
 
+First: every line of [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) (what the owner has caught by hand) passes.
+
 1. Run the live checklist below and fix what it finds.
 2. Measure the performance floor (66 tick, 60 fps, prop2mesh rendering on) in a full war on a small and a large map; put the numbers in BENCH.md and the Workshop text.
 3. Confirm the Workshop names and links of the required items (ACF-3, Wiremod, Primitive, prop2mesh, Tank Track Tool). "Tank Track Tool" was named here from the class `sent_tanktracks_auto` and is unconfirmed.
