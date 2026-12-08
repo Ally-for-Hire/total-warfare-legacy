@@ -13,6 +13,7 @@ include("tw/sv_rules.lua") -- hearing is a Players rule (R.Heard)
 TW.Know = TW.Know or {}
 local K, T, Rules = TW.Know, TW.Truth, TW.Rules
 local band, bor, lshift, floor = bit.band, bit.bor, bit.lshift, math.floor
+include("tw/sv_know_grid.lua") -- cells from TW's walking grid on a map with no navmesh
 
 K.CELL, K.BAND = 512, 128 -- a cell's width, and its height band (storeys are told apart)
 K.KNOWN_MAX, K.CHRONICLE_MAX, K.SAVE_S = 200, 500, 30
@@ -29,8 +30,8 @@ function K.BuildMap()
 	local areas = navmesh.IsLoaded() and navmesh.GetAllNavAreas() or {}
 	local m = { Name = game.GetMap(), N = 0, Of = {}, Key = {}, X = {}, Y = {}, Z = {}, Vis = {}, AreaCell = {}, Areas = #areas, Done = 0, BuildMs = 0 }
 	K.Map = m
-	if #areas == 0 then m.NoNav, m.Ready = true, true return end -- level 3 falls back to the PVS alone
 	local t0 = SysTime()
+	if #areas == 0 and not K.GridCells(m, Key) then m.NoNav, m.Ready = true, true return end -- no grid yet: K.MapStale
 	for _, area in ipairs(areas) do
 		local x, y, z = area:GetCenter():Unpack()
 		local key = Key(x, y, z)
@@ -57,6 +58,7 @@ end
 function K.Step()
 	local m = K.Map
 	if not m or m.Ready then return end
+	if m.Grid then return K.GridStep(m, K.BUILD_MS) end
 	local t0, queue, cellOf = SysTime(), m.Queue, m.AreaCell
 	while m.Done < #queue and SysTime() - t0 < K.BUILD_MS / 1000 do
 		m.Done = m.Done + 1
@@ -87,6 +89,7 @@ local P = Vector()
 function K.CellAt(x, y, z)
 	local m = K.Map
 	if not (m and m.N > 0) then return nil end
+	if m.Grid then return K.GridCellAt(m, Key, x, y, z) end
 	P:SetUnpacked(x, y, z)
 	local area = navmesh.GetNavArea(P, 200)
 	return area and m.AreaCell[area:GetID()] or nil
@@ -298,12 +301,18 @@ function K.Budget()
 		EdictRoom = last and 8192 - last.y, KnowMs = K.SelfMs, MapBuildMs = K.Map and K.Map.BuildMs }
 end
 
+--- Must the cells be (re)built? A new map, or a map with no navmesh whose walking grid was built since.
+function K.MapStale()
+	local m = K.Map
+	return not m or m.Name ~= game.GetMap() or (m.NoNav == true and K.GridReady())
+end
+
 -- The heartbeat -------------------------------------------------------------------------------------------------------
 
 hook.Add("Think", "TW_Know", K.Step)
 timer.Create("TW_Know", 1, 0, function()
 	local t0 = SysTime()
-	if not K.Map or K.Map.Name ~= game.GetMap() then K.BuildMap() end
+	if K.MapStale() then K.BuildMap() end
 	if not (K.Install.Server and K.Install.Server.Models and K.Install.Server.Providers) then K.Install.Server = ServerProfile() end -- kept profiles lack these
 	if K.ChronicleMap ~= game.GetMap() then Load() end
 	SyncRows()

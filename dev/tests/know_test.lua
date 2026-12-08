@@ -54,5 +54,30 @@ K.SyncObservers(60)
 saw = K.Sides["combine 1"].Known["player 7"]
 check(saw and saw.T == 50 and saw.X == 100, "minds: when he breaks sight they keep where he was, not where he is")
 
+-- A map with no navmesh: the cells come from TW's own walking grid (TW.Nav), and sight from world traces between cell
+-- centres within K.GRID_SIGHT. A wall stands between the nodes at x < 500 on either side of y = 1500.
+navmesh.GetAllNavAreas, navmesh.GetNavArea = function() return {} end, function() return nil end
+TW.Nav = { Ready = false, Count = 0, Pos = {} }
+K.BuildMap()
+check(K.Map.NoNav and K.Map.Ready and not K.MapStale(), "grid: no navmesh and no grid yet: no cells, nothing to rebuild")
+TW.Nav = { Ready = true, Count = 5, Pos = { V(100, 100, 0), V(300, 300, 0), V(2000, 100, 0), V(100, 2000, 0), V(9000, 100, 0) } }
+check(K.MapStale(), "grid: once the grid is built the empty map is rebuilt")
+MASK_SOLID_BRUSHONLY = 1
+util.TraceLine = function(t)
+	local a, b = t.start, t.endpos
+	local hit = (a.y > 1500 or b.y > 1500) and a.x < 500 and b.x < 500
+	if t.output then t.output.Hit = hit end
+	return t.output or { Hit = hit }
+end
+K.BuildMap()
+m = K.Map
+check(m.Grid and not m.NoNav and m.N == 4, "grid: five nodes make four cells (the first two share one)")
+while not m.Ready do K.Step() end
+local g1, g3, g4, g5 = K.CellAt(110, 110, 8), K.CellAt(2000, 100, 8), K.CellAt(100, 2000, 8), K.CellAt(9000, 100, 8)
+check(g1 and g1 == K.CellAt(300, 300, 8) and K.CellAt(20000, 0, 0) == nil, "grid: a point finds its cell from the grid, or none")
+check(K.Sees(g1, g3) and K.Sees(g3, g1) and K.Sees(g3, g4) and K.Sees(g1, g1), "grid: open ground is seen both ways")
+check(not K.Sees(g1, g4) and not K.Sees(g4, g1), "grid: a wall hides a cell")
+check(not K.Sees(g1, g5) and not K.Sees(g3, g5), "grid: nothing is seen past K.GRID_SIGHT")
+
 print(("know: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end
