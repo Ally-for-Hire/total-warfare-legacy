@@ -2725,6 +2725,15 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   shows 0 vehicles, incl. hang-gm_construct (12:15, before them) and the freeze session's ten runs. Open: RQ5 (paid
   vehicles never appear), now the main gap in the product.
 
+### Round 3 installs, 2026-12-15 (commits 28dd6f2, aef02a6)
+
+- Ship A (S1 smoothness probe, sv_smooth.lua dev probe, selftest S1 gate): installed 28dd6f2. Judge verdict pending (engine S1 runs on slot 4).
+- Building B (F3): pillbox module (28dd6f2); door leaves, built ladder as a Ways rail (W.SetBuilt), gun pit sized from measured gun bounds (aef02a6). Judge verdict pending. Known gap, not fixed: ENT:Block blocks the whole footprint, so Ways never routes into a pillbox interior; the lattice (48-112 u) is coarser than the 56 u door. Owner decision (coordinator, under "yes to everything"): rework routing with per-piece blocks and a finer local lattice as a next-round Ways/World slice. door01_left stays the door model.
+- Minds 2: sv_choose joint squad plan, new sv_belief and sv_mind, behind tw_mind (default 0, a squad count; registry setting, Infantry page). tw_soldier SetSchedule yields when TW_Mind is set; sv_wounded.Aid skips mind men. Headless 64 checks pass. Cost not met: 3-5 ms per man per decision (target 1 ms), capped at 1 ms per tick. Engine verdict pending: judge baseline --mind 0 on slot 1 (gm_construct seeds 1-2: S1 FAIL, S1x PASS, S4 FAIL, S5 FAIL, S5x PASS, B1a FAIL); --mind 1 run follows. Decision: at self-regard 1.5 a squad hides from a lone gunner in the open unless the place is worth holding; the old "they shoot it out" fixture was replaced by the derived place-value case.
+- Show A (X3 menu): PASSED by the judge, all four checks (COVER, a, b, c) on live, scan exit 0, selftest 7/7. The 10 settings that created their own convars now come from sh_config; dev-only console commands carry "Dev: " help. Decisions: server tw_atlas and tw_nemesis stay unregistered; tw_army stays a dev readout; tw_infantry_command and tw_preload are now saved settings; the 14 "Dev:" commands stay dev tools.
+- Gates after aef02a6: full suite TW_TEST_ALL=1 25511 passed, 0 failed; regression guard PASS (804 files); naming 0; layers PASS (baseline 2); l10n current; REFERENCE regenerated.
+- Preload test failures (specialist_warm_test) were the freeze session's test counting only WarmModels; fixed there.
+
 ## Minds lane (dev/docs/BUILD_PLAN.md), 2026-12-12; unmarked until the judge scores it
 
 - Slice 1 (`sv_predict.lua`, dev log `sv_choice_log.lua`): the judge's first fail was SourceTV freezing engine spread.
