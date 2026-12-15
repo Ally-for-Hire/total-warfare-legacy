@@ -175,5 +175,5 @@ if concommand and concommand.Add then
 		if not (keyA and keyB) then TW.Print("[TW] trial: not started: unknown kind or vehicle " .. tostring(keyA and args[2] or args[1])) return end
 		local ok, why = T.Start({ keyA, keyB }, math.Clamp(tonumber(args[3]) or 2, 1, 20), math.Clamp(tonumber(args[4]) or 8, 1, 60), math.Clamp(tonumber(args[5]) or 90, 20, 600))
 		TW.Print("[TW] trial: " .. (ok and "started" or ("not started: " .. tostring(why))))
-	end, nil, "Proving ground: tw_trial <A> <B> [rounds] [size] [seconds] fights two infantry kinds or library vehicles (id, or name with _ for spaces) in the arena, sides swapped each round, and prints the ranked table. tw_trial stop ends it.")
+	end, nil, "Dev: proving ground: tw_trial <A> <B> [rounds] [size] [seconds] fights two infantry kinds or library vehicles (id, or name with _ for spaces) in the arena, sides swapped each round, and prints the ranked table. tw_trial stop ends it.")
 end

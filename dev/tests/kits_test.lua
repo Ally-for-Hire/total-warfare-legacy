@@ -275,7 +275,7 @@ return function(check, root)
 	check(Blocked(46, 100, 60, 46, 0, 60), "pillbox: a corner block stops a shot at eye height")
 	local stages = {}
 	for _, p in ipairs(bits) do stages[p.Stage] = (stages[p.Stage] or 0) + 1 end
-	check(stages[3] == 4 and stages[4] == 3 and stages[5] == 1, "pillbox: posts, then sills, then the roof last")
+	check(stages[3] == 4 and stages[4] == 4 and stages[5] == 1, "pillbox: posts, then sills and ladder, then the roof last")
 	local sited = 0
 	for _, style in ipairs({ "rebels", "police", "blufor", "opfor" }) do
 		for n = 0, 49 do
@@ -284,4 +284,78 @@ return function(check, root)
 		end
 	end
 	check(sited == 200, "pillbox: every side but the Combine and the creatures puts one in an outpost headquarters (" .. sited .. " of 200)")
+	-- Doors: each gap a kit leaves is a door of the structure (S.New Doors), sized from the gap and placed from the data.
+	for _, kind in ipairs(kinds) do
+		local st = s.New(k.Def(kind, 0, 0, 0, 0, "side"))
+		local def, door = k.Get(kind), st.Doors[1]
+		check(#st.Doors == 1 and door.W == k.DOOR and door.H == def.H and door.Yaw == 0, "doors: the plain " .. kind .. " has one door, the width and height of its gap")
+		s.Work(st, 1e6)
+		check(s.PieceAtPoint(st, door.X, door.Y, door.Z + door.H / 2, 0) == nil and s.PieceAtPoint(st, door.X, door.Y + door.W / 2 + 2, door.Z + door.H / 2, 0) ~= nil,
+			"doors: the " .. kind .. "'s door sits in its gap, wall on both sides")
+	end
+	local pillDoors = 0
+	for _, style in ipairs({ "rebels", "police", "blufor", "opfor" }) do
+		for n = 0, 29 do
+			local seed = k.SeedFor(1, n)
+			local st = s.New(k.Def("hq", 0, 0, 0, 0, "side", 0, style, seed))
+			s.Work(st, 1e6)
+			local gen = k.Generate(style, "hq", seed)
+			local pills = 0
+			for _, name in pairs(gen.Placed) do if name == "pill" then pills = pills + 1 end end
+			local fits = #st.Doors == pills
+			for _, door in ipairs(st.Doors) do
+				local a = math.rad(door.Yaw)
+				local ax, ay = -math.sin(a), math.cos(a) -- across the gap
+				local fx, fy = math.cos(a), math.sin(a) -- through it
+				local mid = door.Z + 30
+				local function At(across, through) return s.PieceAtPoint(st, door.X + ax * across + fx * through, door.Y + ay * across + fy * through, mid, 0) end
+				-- open on the line through the gap, closed by the blocks of its own module either side
+				fits = fits and At(0, 0) == nil and At(0, 40) == nil and At(0, -40) == nil and At(door.W / 2 + 4, 0) ~= nil and At(-door.W / 2 - 4, 0) ~= nil
+					and st.Pieces[At(door.W / 2 + 4, 0)].Group == door.Group
+			end
+			if not fits then pillDoors = -1000 end
+			pillDoors = pillDoors + pills
+		end
+	end
+	check(pillDoors == 120, "doors: every pillbox has a door in the gap its blocks leave, whichever way it is turned (" .. pillDoors .. " of 120)")
+	-- A door leaf's size comes from the gap and the model: a narrow gap and a wide one get leaves of different sizes, each
+	-- no taller than its gap and together covering it; the model stands centred in its place with its wide side along the gap.
+	local model = { mins = { x = -3, y = 0, z = 0 }, maxs = { x = 3, y = 54, z = 112 } }
+	local sizes = {}
+	for _, gap in ipairs({ { W = 56, H = 80 }, { W = 96, H = 128 }, { W = 200, H = 100 } }) do
+		local door = { X = 40, Y = 10, Z = 8, W = gap.W, H = gap.H, Yaw = 30 }
+		local leaves = s.DoorLeaves(door, model)
+		local cover = 0
+		local ok = leaves ~= nil and #leaves >= 1
+		for _, leaf in ipairs(leaves or {}) do
+			cover = cover + 54 * leaf.Scale
+			ok = ok and 112 * leaf.Scale <= gap.H + 1e-6 and math.abs(leaf.Along) < gap.W / 2
+		end
+		check(ok and cover >= 0.85 * gap.W and cover <= gap.W + 1e-6, "doors: leaves fit a " .. gap.W .. " x " .. gap.H .. " gap (" .. #(leaves or {}) .. " leaf, covering " .. math.floor(cover) .. ")")
+		sizes[#sizes + 1] = leaves[1].Scale .. "/" .. #leaves
+	end
+	check(sizes[1] ~= sizes[2] and sizes[2] ~= sizes[3], "doors: leaf size follows the gap, not a fixed door (" .. table.concat(sizes, " ") .. ")")
+	check(s.DoorLeaves({ W = 56, H = 80 }, { mins = { x = 0, y = 0, z = 0 }, maxs = { x = 0, y = 0, z = 0 } }) == nil and s.DoorLeaves({ W = 56, H = 80 }, nil) == nil,
+		"doors: a model with no size gives no leaf")
+	local turned = s.New({ Kind = "x", Cost = 1, X = 100, Y = 200, Z = 50, Yaw = 30, Pieces = { { X = 0, Y = 0, Z = 4, HX = 4, HY = 4, HZ = 4, Stage = 2, Group = 1 } },
+		Doors = { { X = 40, Y = 10, Z = 8, W = 56, H = 80, Yaw = 90, Group = 1 } } })
+	turned.Seats = { [1] = 5 }
+	local door = turned.Doors[1]
+	local leaf = s.DoorLeaves(door, model)[1]
+	local at = s.DoorPlace(turned, door, leaf, model)
+	local c, sn = math.cos(math.rad(at.Yaw)), math.sin(math.rad(at.Yaw))
+	local cx, cy = (model.mins.x + model.maxs.x) / 2 * at.Scale, (model.mins.y + model.maxs.y) / 2 * at.Scale
+	local wx, wy = at.X + cx * c - cy * sn, at.Y + cx * sn + cy * c -- the model's box centre in the world
+	local a = math.rad(turned.Yaw)
+	local gx, gy = 100 + 40 * math.cos(a) - 10 * math.sin(a), 200 + 40 * math.sin(a) + 10 * math.cos(a) -- the gap's centre (the door's own across axis is its yaw + 90)
+	local ex, ey = gx - math.sin(math.rad(turned.Yaw + door.Yaw)) * leaf.Along, gy + math.cos(math.rad(turned.Yaw + door.Yaw)) * leaf.Along
+	check(math.abs(wx - ex) < 1e-6 and math.abs(wy - ey) < 1e-6, "doors: the model's box is centred on the leaf's place in the gap")
+	check(math.abs(at.Z + model.mins.z * at.Scale - (50 + 8 + 5)) < 1e-6, "doors: the leaf stands on the gap's floor, lifted with its group's seat")
+	check(math.abs(((at.Yaw - (turned.Yaw + door.Yaw + 90)) % 360)) < 1e-6 or math.abs(((at.Yaw - (turned.Yaw + door.Yaw)) % 360)) < 1e-6, "doors: its wide side runs along the gap")
+	local hostile = s.New({ Kind = "x", Cost = 1, X = 0, Y = 0, Z = 0, Pieces = { { X = 0, Y = 0, Z = 4, HX = 4, HY = 4, HZ = 4, Stage = 2 } },
+		Doors = { { X = 0, Y = 0, Z = 0, W = 0 / 0, H = 80 }, { X = 0, Y = 0, Z = 0, W = 1e12, H = -5 }, "x", { X = 0, Y = 0, W = 40, H = 40 }, { X = 1, Y = 1, W = 40, H = 40 },
+			{ X = 2, Y = 2, W = 40, H = 40 }, { X = 3, Y = 3, W = 40, H = 40 }, { X = 4, Y = 4, W = 40, H = 40 } } })
+	local good = true
+	for _, d in ipairs(hostile.Doors) do good = good and d.W >= s.MIN_DOOR and d.W <= s.MAX_HALF and d.H >= s.MIN_DOOR end
+	check(#hostile.Doors == s.MAX_DOORS and good, "doors: hostile door data is refused or bounded, and at most " .. s.MAX_DOORS .. " doors stand")
 end

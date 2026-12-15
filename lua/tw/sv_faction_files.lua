@@ -169,7 +169,7 @@ local function AddFromWords(ply, _, args)
 	if not made then TW.Print("[TW] row not added: " .. tostring(why)) return end
 	TW.Print(string.format("[TW] faction %s: added %s %s (%d rows)", made.Id, provider, entry, #made.Roster))
 end
-concommand.Add("tw_faction_add", AddFromWords, nil, "Add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role]")
+concommand.Add("tw_faction_add", AddFromWords, nil, "Dev: add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role]")
 
 concommand.Add("tw_faction_remove", function(ply, _, args)
 	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
@@ -179,7 +179,7 @@ concommand.Add("tw_faction_remove", function(ply, _, args)
 	if not made then TW.Print("[TW] row not removed: " .. tostring(result)) return end
 	F.Save(made.Id)
 	TW.Print(string.format("[TW] faction %s: removed %s %s (%d rows)", made.Id, provider, entry, #made.Roster))
-end, nil, "Take a roster row out of a faction: tw_faction_remove <id> <provider> <entry>")
+end, nil, "Dev: take a roster row out of a faction: tw_faction_remove <id> <provider> <entry>")
 
 concommand.Add("tw_faction_set", function(ply, _, args)
 	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
@@ -189,7 +189,7 @@ concommand.Add("tw_faction_set", function(ply, _, args)
 	if not made then TW.Print("[TW] not changed: " .. tostring(why)) return end
 	F.Save(made.Id)
 	TW.Print(string.format("[TW] faction %s: %s (%s, %s)", made.Id, made.Name, tostring(made.Look), tostring(made.Doctrine)))
-end, nil, "Change a faction: tw_faction_set <id> <name|look|doctrine|color> <value> (name with underscores; color r g b)")
+end, nil, "Dev: change a faction: tw_faction_set <id> <name|look|doctrine|color> <value> (name with underscores; color r g b)")
 
 concommand.Add("tw_faction_show", function(_, _, args)
 	local faction = F.Get(Safe(args[1]))
@@ -201,9 +201,9 @@ concommand.Add("tw_faction_show", function(_, _, args)
 		local found = matches and (" -> " .. #matches .. " entr" .. (#matches == 1 and "y" or "ies")) or ""
 		TW.Print(string.format("[TW]   %s %s (%s)%s", row.Provider, row.Entry, tostring(row.Role), found))
 	end
-end, nil, "Show a faction's roster: tw_faction_show <id>")
+end, nil, "Dev: show a faction's roster: tw_faction_show <id>")
 concommand.Add("tw_faction_list", function()
 	for _, faction in ipairs(F.List) do TW.Print(string.format("[TW] faction %s: %s (%s, %s)", faction.Id, faction.Name, tostring(faction.Look), tostring(faction.Doctrine))) end
-end, nil, "List the registered factions.")
+end, nil, "Dev: list the registered factions.")
 
 if file and file.Find then F.LoadAll() end

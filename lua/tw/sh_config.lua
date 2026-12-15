@@ -12,20 +12,21 @@ local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
 	main = { "performance", "enabled", "max_units", "max_npcs", "war_rounds", "pace", "lethality", "player_role" },
 	war = { "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
-		"bypass_player_check", "hunt_players", "player_friend", "rival", "map_scale", "battle_mass", "vehicle_livery", "req_drop", "req_cap", "req_income", "factions" },
+		"bypass_player_check", "hunt_players", "player_friend", "rival", "map_scale", "battle_mass", "vehicle_livery", "req_drop", "req_cap", "req_income", "factions",
+		"arrive", "haul" },
 	territory = { "spawn_exclusion", "territory_layer", "territory_layer_z", "safe_zone", "safe_zone_time" },
 	access = { "menu_admin_only", "ai_insert_max" },
 	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "legion_cap", "legion_real", "soldier_vehicle_damage", "infantry_damage",
-		"ways", "foreign" },
+		"ways", "foreign", "infantry_command", "mind" },
 	at = { "squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
 		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
-	world = { "memory", "memory_hulks", "director", "drama", "banter", "banter_gap", "colony" },
-	perf = { "living_world", "spectacle", "render_trim", "unseen_rescue", "vnav" },
+	world = { "memory", "memory_hulks", "director", "drama", "banter", "banter_gap", "colony", "reason" },
+	perf = { "living_world", "spectacle", "render_trim", "unseen_rescue", "vnav", "preload" },
 	debug = { "debug_draw", "debug_record", "debug_print", "task_popups" },
-	maintenance = { "nav_source", "compat_patches", "vehicle_gen" },
+	maintenance = { "nav_source", "compat_patches", "vehicle_gen", "builder" },
 }) do for _, name in ipairs(names) do GROUP_OF[name] = group end end
 for _, name in ipairs({ "spawn_exclusion", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
-	"infantry_engine", "vehicle_livery" }) do APPLY_OF[name] = "new" end
+	"infantry_engine", "vehicle_livery", "builder", "haul" }) do APPLY_OF[name] = "new" end
 APPLY_OF.nav_source = "rebuild"
 APPLY_OF.vehicle_gen = "new" -- the generator applies to the vehicles created next; the ones already built stay until the next map
 APPLY_OF.territory_layer, APPLY_OF.territory_layer_z = "rebuild", "rebuild"
@@ -126,6 +127,15 @@ TW.CV = {
 	PlayerRole     = Var("player_role", 1, "You in the war: 0 neutral (no side hunts you), 1 fair game (shot on sight), 2 hunted (barely any spawn protection).", 0, 2),
 	LivingWorld    = Var("living_world", 50, "How much happens around the fighting: the chronicle and hulks, the director, banter, settlements, supply drops. 0 bare war.", 0, 100),
 	Spectacle      = Var("spectacle", 50, "Spectacle against smoothness: how long wrecks stay and whether vehicles draw every prop. 0 smoothest, 100 everything shown.", 0, 100),
+	-- Settings whose files create them (sv_arrive, sv_haul, sv_army, sv_reason, sv_infantry_warmup, sv_foundry): the same
+	-- name, default and help, so the menu and the server's setting check reach them like every other.
+	Arrive         = Var("arrive", 1, "1 = a war starts by itself when you arrive on a map (singleplayer or the listen host), and a patrol comes to see who you are. 2 = for bots and dedicated servers too, with a log (testing).", 0, 2),
+	Haul           = Var("haul", 0, "1 = a fort's cover is carried to its place and fixed by the crew (unproven in play). 0 = pieces rise out of the ground as before. Applies to pieces bought next.", 0, 1),
+	InfantryCommand = Var("infantry_command", 1, "In a war without vehicles each side's general commands its squads: scout, mass, strike or refuse (0: every squad on its own).", 0, 1),
+	Reason         = Var("reason", 1, "1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing).", 0, 2),
+	Preload        = Var("preload", 1, "Load the war's models at map load.", 0, 1),
+	Mind           = Var("mind", 0, "How many squads decide by the Total Warfare mind (0 none)", 0, 64),
+	Builder        = Var("builder", 0, "1 = tanks, IFVs, APCs and the Rival's hunters are designed by the new builder from their purpose. 0 = today's generator. Applies to the vehicles created next.", 0, 1),
 }
 
 -- TW's notes go to the console only with tw_debug_print 1; errors (ErrorNoHalt) always show. Each looks the engine's
@@ -177,6 +187,9 @@ TW.ClientCV = {
 	ChatTitles    = ClientVar("chat_titles", 0, "1 = chat lines show each player's TW career title. Off by default: TW then leaves every chat line to the gamemode and other addons.", false),
 	ChatNews      = ClientVar("chat_news", 0, "1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show.", true, nil, nil, { Group = "hud" }),
 	Radio         = ClientVar("radio", 1, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
+	AtlasBanner   = ClientVar("atlas_banner", 1, "1 = a place's name and history are projected ahead of you as you walk into it.", false, 0, 1),
+	ReasonTags    = ClientVar("reason_tags", 1, "1 = squad leaders show who they are and why they are there.", false, 0, 1),
+	RivalReadout  = ClientVar("rival_readout", 1, "The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full", false, 0, 2),
 }
 
 -- Vehicle types: the same type names the vehicle mod uses for its bundled public dupes

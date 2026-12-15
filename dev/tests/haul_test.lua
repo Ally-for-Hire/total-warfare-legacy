@@ -208,7 +208,8 @@ return function(check, root)
 	
 	check(ftext:find("haul.Start(", 1, true), "fort: a wall piece is brought by a man")
 	local hsrc = io.open(root .. "lua/tw/sv_haul.lua", "rb") local htext = hsrc:read("*a") hsrc:close()
-	check(htext:find('CreateConVar("tw_haul", "0"', 1, true), "tw_haul: defaults to 0")
+	local csrc = io.open(root .. "lua/tw/sh_config.lua", "rb") local ctext = csrc:read("*a") csrc:close()
+	check(ctext:find('Var("haul", 0,', 1, true) and htext:find("TW.CV.Haul", 1, true), "tw_haul: the registry creates it, defaulting to 0")
 	for _, word in ipairs({ "player", "IsPlayer", "PVS", "Visible", "ViewEntity", "InViewCone", "SetModelScale", "SetColor", "SetRenderMode" }) do
 		check(not htext:gsub("%-%-[^\n]*", ""):find(word, 1, true), "look away: the haul has no " .. word)
 	end

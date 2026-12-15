@@ -89,8 +89,29 @@ function W.LadderRail(ladder, ground)
 	return { Foot = foot, Head = head, Low = low, High = high }
 end
 
---- Every rail of this map (cached until the map changes).
+W.BUILT_MAX = 128 -- rails the works of a war may hold at once
+W.Built = W.Built or {} -- [owner] = its rails: ladders built into the world (a structure's ladder piece), alongside the map's
+
+-- Every rail laid by the works, in no order.
+local function BuiltRails()
+	local out = {}
+	for _, list in pairs(W.Built) do for _, rail in ipairs(list) do out[#out + 1] = rail end end
+	return out
+end
+
+--- Every rail of this map (cached until the map changes) and every rail built into it.
 function W.MapRails()
+	local mapRails = W.MapOnlyRails()
+	local built = BuiltRails()
+	if #built == 0 then return mapRails end
+	local all = {}
+	for _, rail in ipairs(mapRails) do all[#all + 1] = rail end
+	for _, rail in ipairs(built) do all[#all + 1] = rail end
+	return all
+end
+
+--- The map file's own rails (cached until the map changes).
+function W.MapOnlyRails()
 	if W.Rails and W.RailsMap == game.GetMap() then return W.Rails end
 	local text = TW.Lifts and TW.Lifts.EntityText and TW.Lifts.EntityText()
 	local rails = {}
@@ -136,10 +157,10 @@ function W.JoinLadders(g, rails)
 		if a and b and a ~= b then
 			if not W.Linked(g, a, b) then W.Link(g, a, b, W.LADDER) end
 			if not W.Linked(g, b, a) then W.Link(g, b, a, W.LADDER) end
-			rail.FootNode, rail.HeadNode = g.Pos[a], g.Pos[b]
+			rail.FootNode, rail.HeadNode, rail.FootN, rail.HeadN = g.Pos[a], g.Pos[b], a, b
 			joined = joined + 1
 		else
-			rail.FootNode, rail.HeadNode = nil, nil
+			rail.FootNode, rail.HeadNode, rail.FootN, rail.HeadN = nil, nil, nil, nil
 			missed = missed + 1
 		end
 	end
@@ -148,7 +169,10 @@ end
 
 --- The rail a route's ladder step to To climbs, for a man at Pos: the rail, and true when he goes up it.
 function W.RailFor(to, pos)
-	for _, rail in ipairs(W.Rails or {}) do
+	local all = {}
+	for _, rail in ipairs(W.Rails or {}) do all[#all + 1] = rail end
+	for _, rail in ipairs(BuiltRails()) do all[#all + 1] = rail end
+	for _, rail in ipairs(all) do
 		local f, h = rail.FootNode, rail.HeadNode
 		if f then
 			if (h.x - to.x) ^ 2 + (h.y - to.y) ^ 2 + (h.z - to.z) ^ 2 < 64 and pos.z < to.z - 40 then return rail, true end
@@ -181,4 +205,68 @@ function W.RailAt(c, now)
 		gone = gone - c.Lens[i]
 	end
 	return c.To, true
+end
+
+-- Built rails: a ladder a work carries (TW.Structure.Rails) is a rail like the map's. SetBuilt lays or takes away one
+-- owner's rails; a laid rail is joined to the live floors by a job (W.DrainBuilt), and a graph built later takes it in
+-- through MapRails. A taken-away rail loses its links at once.
+W.BuiltQueue = W.BuiltQueue or {}
+
+local function Finite(v) return type(v) == "number" and v == v and v > -65536 and v < 65536 end
+local function Point(p) return p ~= nil and Finite(p.x) and Finite(p.y) and Finite(p.z) end
+
+--- Takes Owner's rails away (Rails nil) or sets them (a list of { Foot, Head, Low, High } Vectors, at most BUILT_MAX in all).
+--- Returns how many rails Owner now holds.
+function W.SetBuilt(owner, rails)
+	if owner == nil then return 0 end
+	local old = W.Built[owner] or {}
+	W.Built[owner] = nil
+	for _, rail in ipairs(old) do W.Unjoin(rail) end
+	local held = 0
+	for _, list in pairs(W.Built) do held = held + #list end
+	local kept = {}
+	for _, rail in ipairs(type(rails) == "table" and rails or {}) do
+		if held + #kept < W.BUILT_MAX and type(rail) == "table" and Point(rail.Foot) and Point(rail.Head) and Point(rail.Low) and Point(rail.High)
+			and rail.Head.z - rail.Foot.z >= 48 then
+			kept[#kept + 1] = rail
+		end
+	end
+	if #kept == 0 then return 0 end
+	W.Built[owner] = kept
+	if W.Ready and TW.Job then
+		for _, rail in ipairs(kept) do W.BuiltQueue[#W.BuiltQueue + 1] = rail end
+		if not (TW.JobRunning and TW.JobRunning("ways_built")) then TW.Job("ways_built", W.DrainBuilt) end
+	end
+	return #kept
+end
+
+--- Gives a rail's floors back their links (and forgets its nodes). Safe on a rail that never joined.
+function W.Unjoin(rail)
+	local a, b = rail.FootN, rail.HeadN
+	rail.FootN, rail.HeadN, rail.FootNode, rail.HeadNode = nil, nil, nil, nil
+	if not (a and b and W.Adj) then return end
+	for _, other in ipairs(BuiltRails()) do -- links another rail over the same two floors still needs stay
+		if (other.FootN == a and other.HeadN == b) or (other.FootN == b and other.HeadN == a) then return end
+	end
+	for _, pair in ipairs({ { a, b }, { b, a } }) do
+		local adj = W.Adj[pair[1]]
+		for i = #adj - 1, 1, -2 do
+			if adj[i] == pair[2] and adj[i + 1] == W.LADDER then
+				table.remove(adj, i + 1)
+				table.remove(adj, i)
+				W.Kinds[W.LADDER] = math.max(0, W.Kinds[W.LADDER] - 1)
+			end
+		end
+	end
+	W.Cache, W.CacheN = {}, 0
+end
+
+--- The job that joins the queued built rails to the live floors, then adopts the graph again so the routes see the links.
+function W.DrainBuilt()
+	local queue = W.BuiltQueue
+	W.BuiltQueue = {}
+	if #queue == 0 or not W.Ready then return end
+	local live = { Pos = W.Pos, Adj = W.Adj, Col = W.Col, Cols = W.Cols, Count = W.Count, Spacing = W.Spacing, Kinds = W.Kinds }
+	local joined = W.JoinLadders(live, queue)
+	if joined > 0 then W.Adopt(live, W.Source) end
 end

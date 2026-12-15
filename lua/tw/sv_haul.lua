@@ -14,7 +14,7 @@ H.REACH, H.FLOOR = 150, 96 -- a man this near (soldiers stop 120 u from a goal) 
 H.WORK_S, H.SLIDE = 6, 160 -- working time at the slot before a piece is fixed; u/s a piece moves into or out of a man's arms
 H.LIFETIME, H.EVERY, H.KNOCK_EVERY, H.ORDER_EVERY = 300, 0.1, 0.6, 1 -- s: a piece not fixed by then is lost; tick; hammer blow; re-order a walker
 H.BODY_R, H.CARRY_FWD, H.CARRY_UP, H.LOG_MAX = 16, 20, 8, 256 -- a carried piece rides in front of him, its foot CARRY_UP off the ground
-H.CV = H.CV or (CreateConVar and CreateConVar("tw_haul", "0", FCVAR_ARCHIVE, "1 = a fort's cover is carried to its place and fixed by the crew (unproven in play). 0 = pieces rise out of the ground as before. Applies to pieces bought next.", 0, 1))
+H.CV = H.CV or (TW.CV and TW.CV.Haul)
 H.Jobs = H.Jobs or {}
 H.ByMan = H.ByMan or setmetatable({}, { __mode = "k" })
 H.Transit = H.Transit or setmetatable({}, { __mode = "k" }) -- side -> pieces in transit

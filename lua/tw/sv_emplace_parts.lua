@@ -64,10 +64,59 @@ local function Installed(list, valid)
 	return out
 end
 
+EP.CLEAR = 16 -- room left between the weapon and the cover round it (about a hand and a sleeve)
+
+-- A part's half extent along the emplacement's F (toward the enemy) and S axes once turned Yaw degrees, from its model's
+-- Bounds (mins, maxs tables of the model frame); nil when the bounds are unknown.
+local function Half(bounds, yaw)
+	if not (bounds and bounds.mins and bounds.maxs) then return nil end
+	local hx, hy = (bounds.maxs.x - bounds.mins.x) / 2, (bounds.maxs.y - bounds.mins.y) / 2
+	local c, s = math.abs(math.cos(math.rad(yaw))), math.abs(math.sin(math.rad(yaw)))
+	return hx * c + hy * s, hx * s + hy * c
+end
+EP.Half = Half
+
+-- The pit round the weapon: the cover's rows moved out until the weapon and what it stands on lie inside, with CLEAR to
+-- spare. Wall: its inner face stands CLEAR past the weapon's front. Post: its inner face stands CLEAR off the weapon's
+-- side. Rows keep their plan places when the weapon's bounds are unknown.
+local function Fit(parts, index, plan, bounds)
+	local function Origin(part) -- a part on another stands where that one does
+		while part.On and parts[part.On] do part = parts[part.On] end
+		return part.F, part.S
+	end
+	local front, side
+	for i, row in ipairs(plan) do
+		local at = index[i]
+		if at and (row.Weapon or row[1] == "stand" or row[1] == "pedestal" or row[1] == "plate") then
+			local part = parts[at]
+			local b = bounds(part.Model)
+			if b and b.mins and b.maxs then
+				local hf, hs = Half(b, part.Yaw)
+				local f, sd = Origin(part)
+				front = math.max(front or -math.huge, f + (b.maxs.x + b.mins.x) / 2 + hf)
+				side = math.max(side or 0, math.abs(sd) + hs)
+			end
+		end
+	end
+	if not front then return end
+	for i, row in ipairs(plan) do
+		local at = index[i]
+		local part = at and parts[at]
+		if part and (row[1] == "wall" or row[1] == "post") then
+			local hf, hs = Half(bounds(part.Model), part.Yaw)
+			if hf then
+				if row[1] == "wall" then part.F = front + EP.CLEAR + hf
+				else part.S = (part.S < 0 and -1 or 1) * (side + EP.CLEAR + hs) end
+			end
+		end
+	end
+end
+
 --- The parts of a Kind emplacement for a side of Look, varied by Seed (an integer from the post), with only models
 --- Valid(model) accepts: { Role, Stage, F, S, Yaw, Pitch, Model, On, Weapon }. Empty when its weapon or the weapon's
---- stand is not installed; a cover or kit part with no installed model is left out.
-function EP.Layout(kind, look, seed, valid)
+--- stand is not installed; a cover or kit part with no installed model is left out. Bounds (optional, model -> { mins,
+--- maxs } or nil) sizes the pit from the weapon it holds (Fit).
+function EP.Layout(kind, look, seed, valid, bounds)
 	local plan = EP.PLANS[kind]
 	if not plan then return {} end
 	seed = math.floor(tonumber(seed) or 0)
@@ -91,5 +140,6 @@ function EP.Layout(kind, look, seed, valid)
 			index[i] = #parts
 		end
 	end
+	if bounds then Fit(parts, index, plan, bounds) end
 	return parts
 end

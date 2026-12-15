@@ -8,7 +8,7 @@ TW.Arrive = TW.Arrive or {}
 local A = TW.Arrive
 local IsValid, CurTime, ipairs, math = IsValid, CurTime, ipairs, math
 
-local CV = CreateConVar("tw_arrive", "1", FCVAR_ARCHIVE, "1 = a war starts by itself when you arrive on a map (singleplayer or the listen host), and a patrol comes to see who you are. 2 = for bots and dedicated servers too, with a log (testing).", 0, 2)
+local CV = TW.CV.Arrive
 
 A.SETTLE, A.NAV_WAIT, A.GIVE_UP = 5, 90, 240 -- s: stand in the world, then wait for navigation, then stop trying
 A.PARLEY, A.GRACE, A.STAY = 150, 10, 30     -- s: fire held for the walk over; after the words; the patrol lingers

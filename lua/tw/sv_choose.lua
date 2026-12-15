@@ -25,6 +25,7 @@
 TW = TW or {}
 TW.Choose = TW.Choose or {}
 local C = TW.Choose
+C.Yield = C.Yield or nil -- optional: called before each value, so a caller with a time budget can pause between acts
 local exp, sqrt, max, min, acos, deg, log = math.exp, math.sqrt, math.max, math.min, math.acos, math.deg, math.log
 
 local function Range(world, a, b)
@@ -118,20 +119,24 @@ end
 --- man.Mates: { { At = cell, W, HP, Size, Item }, ... }, where each mate will be.
 function C.Field(world, man, enemies, horizon)
 	local field, mates, shakes = {}, man.Mates or {}, {}
-	for k, m in ipairs(mates) do shakes[k] = Shake(world, enemies, m.At, horizon) end
+	for k, m in ipairs(mates) do shakes[k] = not m.Down and Shake(world, enemies, m.At, horizon) or nil end
 	for i, e in ipairs(enemies) do
 		local each, pull, dealt, fire, feed = {}, {}, {}, {}, {}
 		for c in pairs(e.Belief.P) do
 			fire[c] = world.Fire and world.Fire(c) or 0
 			local f = 0
-			for _, m in ipairs(mates) do f = f + Feed(world, m.Item, m.At, c) end
+			for _, m in ipairs(mates) do if not m.Down then f = f + Feed(world, m.Item, m.At, c) end end
 			feed[c] = f
 			local spoil = TW.Infantry.Heat.Spread(Level(fire[c], f, horizon))
 			local list, sum, d = {}, 0, 0
 			for k, m in ipairs(mates) do
-				local q, hurt = Draw(world, e, c, m, m.At, man.SelfRegard, horizon, spoil, shakes[k])
-				list[k], sum = { Q = q, Hurt = hurt }, sum + q
-				d = d + Reach(world, m.Item, e.Size, e.HP, m.At, c, shakes[k]) * 2 * horizon
+				if m.Down then -- a man down is not shot at and does not fire
+					list[k] = { Q = 0, Hurt = 0 }
+				else
+					local q, hurt = Draw(world, e, c, m, m.At, man.SelfRegard, horizon, spoil, shakes[k])
+					list[k], sum = { Q = q, Hurt = hurt }, sum + q
+					d = d + Reach(world, m.Item, e.Size, e.HP, m.At, c, shakes[k]) * 2 * horizon
+				end
 			end
 			each[c], pull[c], dealt[c] = list, sum, d
 		end
@@ -140,17 +145,43 @@ function C.Field(world, man, enemies, horizon)
 	return field
 end
 
---- act: { To = cell, Path = { cells walked through, To last }, Info = worth of what it would find out }. horizon: how
---- far ahead a man looks (seconds). enemies: { { Belief, Item, Size, HP, W, Facing?, Look?, Arc?, Turn? }, ... }.
---- field: C.Field (made here when nil). Returns the value in requisition points, and the harm he expects to take (shares
---- of his health).
-function C.Value(world, man, act, enemies, horizon, field)
-	field = field or C.Field(world, man, enemies, horizon)
-	local regard, mates = man.SelfRegard, man.Mates or {}
+-- What going to the act's cell would find out: act.Info (the worth of what it would find out, if the caller knows it) plus
+-- world.Knowing(cell, mates, man), the worth of looking from there beyond what the mates' cells already show (sv_belief.lua).
+local function Knowing(world, man, act)
+	return (act.Info or 0) + (world.Knowing and world.Knowing(act.To, man.Mates or {}, man) or 0)
+end
+
+--- The chance a mate who is down (m.Down = { Left = seconds until he bleeds out, Kneel = seconds a helper needs by him })
+--- dies: 1 with nobody coming; with this act ending on his cell in time (`arrive` seconds from now), the chance the man
+--- does not live to kneel by him (`harm`, shares of his health taken); 0 when a mate the plan has on his cell is there
+--- (what becomes of that mate is that mate's own harm). Two men sent to one are not worth more than one.
+function C.Lost(m, mates, act, arrive, harm)
+	for _, o in ipairs(mates) do
+		if o ~= m and not o.Down and o.At == m.At then return 0 end
+	end
+	if act and act.To == m.At and arrive + m.Down.Kneel <= m.Down.Left then return 1 - exp(-harm) end
+	return 1
+end
+
+--- When he is there and for how long: he arrives after the walk and stays to two look-aheads from now, or for act.Stay
+--- seconds when the act is one he finishes by that time and leaves (kneeling by a mate).
+function C.Window(world, man, act, horizon)
 	local spent, at = 0, man.At
 	for _, cell in ipairs(act.Path) do spent, at = spent + Range(world, at, cell) / man.Speed, cell end
 	local left = max(0, horizon - spent)
-	local arrive, window = horizon - left, left + horizon -- he is there from `arrive`, for `window` seconds
+	return horizon - left, min(left + horizon, act.Stay or math.huge)
+end
+
+--- act: { To = cell, Path = { cells walked through, To last }, Info = worth of what it would find out, Stay = seconds he
+--- stays there if he leaves after a fixed time }. horizon: how
+--- far ahead a man looks (seconds). enemies: { { Belief, Item, Size, HP, W, Facing?, Look?, Arc?, Turn? }, ... }.
+--- field: C.Field (made here when nil). Returns the value in requisition points, the harm he expects to take (shares
+--- of his health) and the first term alone: the worth he takes off the enemy that his mates' planned rounds do not.
+function C.Value(world, man, act, enemies, horizon, field)
+	field = field or C.Field(world, man, enemies, horizon)
+	local regard, mates = man.SelfRegard, man.Mates or {}
+	local arrive, window = C.Window(world, man, act, horizon)
+	local spent, at
 	local shake = Shake(world, enemies, act.To, arrive + window / 2) -- ours, where he ends up, over his window
 	local taken, late, shot, alive, own = {}, {}, {}, {}, {}
 	for i, e in ipairs(enemies) do
@@ -207,17 +238,121 @@ function C.Value(world, man, act, enemies, horizon, field)
 		gain, harm = gain + e.W * dealt, harm + taken[i]
 	end
 	local harmW = man.W * (1 - exp(-harm)) -- ours: a life ends once, however much is taken
-	for k, m in ipairs(mates) do harmW = harmW + m.W * (1 - exp(-(theirs[k] or 0))) end
+	for k, m in ipairs(mates) do
+		if m.Down then
+			harmW = harmW + m.W * C.Lost(m, mates, act, arrive, harm)
+		else
+			harmW = harmW + m.W * (1 - exp(-(theirs[k] or 0)))
+		end
+	end
 	local place = world.Place and world.Place[act.To] or 0
-	return TW.Place.Sum(gain, harmW, regard, place * window / horizon, act.Info), harm
+	return TW.Place.Sum(gain, harmW, regard, place * window / horizon, Knowing(world, man, act)), harm, gain
 end
 
 --- The most valuable of `acts`, its value.
 function C.Best(world, man, acts, enemies, horizon)
 	local field, best, value = C.Field(world, man, enemies, horizon), nil, nil
 	for _, act in ipairs(acts) do
+		if C.Yield then C.Yield() end
 		local v = C.Value(world, man, act, enemies, horizon, field)
 		if not value or v > value then best, value = act, v end
 	end
 	return best, value
+end
+
+-- The man as the plan sees him: his mates at `spot`, each on the cell the plan puts him.
+local function View(men, spot, i)
+	local mates = {}
+	for j, o in ipairs(men) do
+		if j ~= i then mates[#mates + 1] = { At = spot[j], W = o.W, HP = o.HP, Size = o.Size, Item = o.Item, Down = o.Down } end
+	end
+	return setmetatable({ Mates = mates }, { __index = men[i] })
+end
+
+-- Best responses in turn from the cells in `spot` (the plan so far), passes repeated until no man changes his act. A man
+-- who is down acts for nobody; he only stands where he lies.
+local function Settle(world, men, actsOf, enemies, horizon, passes, spot)
+	local plan = {}
+	for _ = 1, passes do
+		local moved = false
+		for i, m in ipairs(men) do
+			if not m.Down then
+				local best = C.Best(world, View(men, spot, i), actsOf(i), enemies, horizon)
+				if best and (not plan[i] or best.To ~= plan[i].To) then moved = true end
+				plan[i] = best
+				if best then spot[i] = best.To end
+			end
+		end
+		if not moved then return plan, true end
+	end
+	return plan, false
+end
+
+-- What a plan is worth to the squad, each thing counted once: every man's own harm (a man's value counts his mates' harm
+-- too, so summed it would count each seven times), place and knowing, a man down who dies for want of help, and the
+-- enemy's worth from the rounds all of them put on each believed enemy place (a man's own value credits him only with
+-- the kills his mates leave him).
+local function Joint(world, men, plan, spot, enemies, horizon)
+	local sum, window, arrive, shake, taken, regard = 0, {}, {}, {}, {}, 0
+	for i, m in ipairs(men) do
+		local act = plan[i]
+		if act then
+			local _, harm = C.Value(world, View(men, spot, i), act, enemies, horizon)
+			taken[i] = harm
+			local left
+			arrive[i], left = C.Window(world, m, act, horizon)
+			window[i], shake[i], regard = left, Shake(world, enemies, spot[i], arrive[i] + left / 2), m.SelfRegard
+			sum = sum - regard * m.W * (1 - exp(-harm)) + (world.Place and world.Place[act.To] or 0) * left / horizon + Knowing(world, View(men, spot, i), act)
+		end
+	end
+	for _, d in ipairs(men) do
+		if d.Down then
+			local lost = 1
+			for j in pairs(plan) do
+				if spot[j] == d.At and arrive[j] + d.Down.Kneel <= d.Down.Left then lost = min(lost, 1 - exp(-taken[j])) end
+			end
+			sum = sum - regard * d.W * lost
+		end
+	end
+	for _, e in ipairs(enemies) do
+		for c, p in pairs(e.Belief.P) do
+			local dealt = 0
+			for i, m in ipairs(men) do
+				if plan[i] then dealt = dealt + Reach(world, m.Item, e.Size, e.HP, spot[i], c, shake[i]) * window[i] end
+			end
+			sum = sum + e.W * p * (1 - exp(-dealt))
+		end
+	end
+	return sum
+end
+--- What a plan (acts by man) is worth to the whole squad, in requisition points, each thing counted once.
+function C.Worth(world, men, plan, enemies, horizon)
+	local spot = {}
+	for i, m in ipairs(men) do spot[i] = plan[i] and plan[i].To or m.At end
+	return Joint(world, men, plan, spot, enemies, horizon)
+end
+
+--- A squad's plan: each man's best act while his mates stand where the plan puts them. Joint plans of mutual best answers
+--- are many (all in the open, all behind the wall), so two are settled, one from where the men stand and one from each
+--- man's best act on his own, and the squad takes the one worth more (C.Worth). men[i] = { At, Speed, HP, W, SelfRegard,
+--- Size, Item }, or { At, W, HP, Size, Item, Down = { Left, Kneel } } for a man who is down (he acts for nobody, and a
+--- mate who reaches him in time and lives saves him: C.Lost); actsOf(i) lists man i's acts. Returns the acts by man (none for a
+--- man down), and whether that plan settled.
+function C.Plan(world, men, actsOf, enemies, horizon, passes)
+	passes = passes or 3
+	local here, alone = {}, {}
+	for i, m in ipairs(men) do
+		here[i] = m.At
+		local best = not m.Down and C.Best(world, m, actsOf(i), enemies, horizon)
+		alone[i] = best and best.To or m.At
+	end
+	local same = true
+	for i, m in ipairs(men) do same = same and alone[i] == m.At end
+	local planA, settledA = Settle(world, men, actsOf, enemies, horizon, passes, here)
+	if same then return planA, settledA end -- both start from the same cells: one plan
+	local planB, settledB = Settle(world, men, actsOf, enemies, horizon, passes, alone)
+	local spotA, spotB = {}, {}
+	for i, m in ipairs(men) do spotA[i], spotB[i] = planA[i] and planA[i].To or m.At, planB[i] and planB[i].To or m.At end
+	if Joint(world, men, planB, spotB, enemies, horizon) > Joint(world, men, planA, spotA, enemies, horizon) then return planB, settledB end
+	return planA, settledA
 end

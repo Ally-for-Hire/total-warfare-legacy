@@ -286,7 +286,16 @@ function K.Def(kind, x, y, z, yaw, owner, drop, style, seed)
 		local slab = pieces[1] -- the foundation slab is the first piece of every kit (Pieces)
 		slab.Z, slab.HZ = (K.SLAB - drop) / 2, (K.SLAB + drop) / 2
 	end
-	return { Kind = kind, Owner = owner, Cost = template.Cost, X = x, Y = y, Z = z, Yaw = yaw, Pieces = pieces, Drop = drop, Style = style, Seed = seed }
+	local field = style and K.Field(style, kind, seed)
+	return { Kind = kind, Owner = owner, Cost = template.Cost, X = x, Y = y, Z = z, Yaw = yaw, Pieces = pieces, Drop = drop, Style = style, Seed = seed,
+		Doors = field and (K.FieldDoors and K.FieldDoors(style, kind, seed) or {}) or K.PlainDoors(kind, style) }
+end
+
+--- The doors of the plain kit of Kind (in Style, for its wall height): the gap in the front (+x) wall, its floor on the slab.
+function K.PlainDoors(kind, style)
+	local def, look = K.DEFS[kind], style and K.STYLES[style]
+	if not def then return {} end
+	return { { X = def.W * K.GRID / 2 - K.WALL / 2, Y = 0, Z = K.SLAB, W = K.DOOR, H = def.H * (look and look.H or 1), Yaw = 0 } }
 end
 
 --- The door's world point of a placed structure St of a known kind: the middle of the front wall's gap, on the slab.

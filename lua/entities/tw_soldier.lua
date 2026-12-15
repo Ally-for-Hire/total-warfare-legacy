@@ -202,6 +202,7 @@ end
 
 function ENT:SetLastPosition(pos) self.TWGoalPos = pos end
 function ENT:SetSchedule(sched)
+	if self.TW_Mind then return end -- a squad driven by sv_mind.lua chooses its own acts
 	if self.TW_Down then return end -- down wounded or dying (sv_wounded.lua): no order moves him
 	if self.TW_Seat then self.TWGoalPos = self.TW_Seat end -- a gunner's every order is his emplacement (ENT:Seat)
 	if not self.TWGoalPos then return end

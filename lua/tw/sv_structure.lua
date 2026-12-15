@@ -8,9 +8,10 @@ TW.Structure = S
 
 S.STAGES = { "plan", "foundation", "frame", "walls", "done" }
 S.MAX_PIECES, S.MAX_HALF, S.MIN_HALF, S.MAX_OFFSET, S.MAX_HP = 64, 2048, 1, 4096, 1e6
+S.MAX_DOORS, S.MIN_DOOR = 4, 16 -- doors a structure may hold, and the narrowest or lowest gap one fills
 S.ROUTE_MARGIN = 16 -- routes keep this far (units) off a structure's footprint: half a soldier's hull
 local DONE, FOUNDATION = #S.STAGES, 2
-local abs, cos, sin, rad, min, max, floor = math.abs, math.cos, math.sin, math.rad, math.min, math.max, math.floor
+local abs, cos, sin, rad, min, max, floor, ceil = math.abs, math.cos, math.sin, math.rad, math.min, math.max, math.floor, math.ceil
 
 local function Finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
 local function Clamp(v, lo, hi, def) if not Finite(v) then return def end return min(hi, max(lo, v)) end
@@ -24,6 +25,15 @@ function S.New(def)
 		Yaw = Clamp(def.Yaw, -360, 360, 0), Cost = Clamp(def.Cost, 1, 1e7, 100), Stage = 1, Progress = 0, Pieces = {},
 		Drop = Clamp(def.Drop, 0, S.MAX_OFFSET, 0), -- the kit's plinth depth, networked so clients build the same slab
 		Style = type(def.Style) == "string" and #def.Style <= 16 and def.Style or nil, Seed = floor(Clamp(def.Seed, 0, 65535, 0)) } -- the side's build
+	st.Doors = {}
+	for _, d in ipairs(type(def.Doors) == "table" and def.Doors or {}) do
+		if #st.Doors >= S.MAX_DOORS then break end
+		if type(d) == "table" and Finite(d.X) and Finite(d.Y) and Finite(d.W) and Finite(d.H) then
+			st.Doors[#st.Doors + 1] = { X = Clamp(d.X, -S.MAX_OFFSET, S.MAX_OFFSET, 0), Y = Clamp(d.Y, -S.MAX_OFFSET, S.MAX_OFFSET, 0),
+				Z = Clamp(d.Z, -S.MAX_OFFSET, S.MAX_OFFSET, 0), W = Clamp(d.W, S.MIN_DOOR, S.MAX_HALF, S.MIN_DOOR),
+				H = Clamp(d.H, S.MIN_DOOR, S.MAX_HALF, S.MIN_DOOR), Yaw = Clamp(d.Yaw, -360, 360, 0), Group = Finite(d.Group) and floor(Clamp(d.Group, 0, 255, 0)) or nil }
+		end
+	end
 	for i = 1, min(#def.Pieces, S.MAX_PIECES) do
 		local p = type(def.Pieces[i]) == "table" and def.Pieces[i] or {}
 		local hp = Clamp(p.HP, 1, S.MAX_HP, 100)
@@ -112,6 +122,60 @@ function S.PieceAt(st, index)
 	local p = st.Pieces[index]
 	local x, y = ToWorld(st, p.X, p.Y)
 	return x, y, st.Z + p.Z
+end
+
+--- The leaves that fill Door's gap, for a model with Bounds ({ mins, maxs } tables): the fewest of one size whose width
+--- covers the gap, the size no taller than the gap. Returns a list of { Scale, Along (the leaf's centre across the gap from
+--- its middle, in units) }, or nil when the model or the gap has no size.
+function S.DoorLeaves(door, bounds)
+	if not (bounds and bounds.mins and bounds.maxs and door) then return nil end
+	local dx, dy, dz = bounds.maxs.x - bounds.mins.x, bounds.maxs.y - bounds.mins.y, bounds.maxs.z - bounds.mins.z
+	local width = max(dx, dy)
+	if not (Finite(width) and Finite(dz) and width > 0 and dz > 0) then return nil end
+	local tall = Clamp(door.H / dz, 0.25, 4, 1)
+	local n = max(1, ceil(door.W / (width * tall) - 0.1))
+	local scale = min(tall, door.W / (n * width))
+	local out = {}
+	for i = 1, n do out[i] = { Scale = scale, Along = -door.W / 2 + (i - 0.5) * door.W / n } end
+	return out
+end
+
+--- Where one leaf (S.DoorLeaves) of Door stands in the world and how it turns: the model's origin and yaw such that its
+--- box is centred on the leaf's place in the gap with its wide side along the gap, standing on the floor. Returns
+--- { X, Y, Z, Yaw, Scale }. Door.Group's seat shift (S.SeatPieces) lifts it with the pieces it sits among.
+function S.DoorPlace(st, door, leaf, bounds)
+	local face = rad(door.Yaw)
+	local lx = door.X - sin(face) * leaf.Along
+	local ly = door.Y + cos(face) * leaf.Along
+	local x, y = ToWorld(st, lx, ly)
+	local alongX = bounds.maxs.x - bounds.mins.x >= bounds.maxs.y - bounds.mins.y
+	local yaw = st.Yaw + door.Yaw + 90 - (alongX and 0 or 90)
+	local c, s = cos(rad(yaw)), sin(rad(yaw))
+	local ox, oy = (bounds.mins.x + bounds.maxs.x) / 2 * leaf.Scale, (bounds.mins.y + bounds.maxs.y) / 2 * leaf.Scale
+	local seat = door.Group and st.Seats and st.Seats[door.Group] or 0
+	return { X = x - (ox * c - oy * s), Y = y - (ox * s + oy * c), Z = st.Z + door.Z + seat - bounds.mins.z * leaf.Scale, Yaw = yaw, Scale = leaf.Scale }
+end
+
+S.LADDER_OUT, S.LADDER_STAND = 24, 20 -- a ladder's foot and head floors lie this far off its face; a climbing body hangs this far off it
+
+--- The rails of the standing ladder pieces (Role "ladder": a thin box up a wall) of a structure, in the world, as plain
+--- { x, y, z } points: { Foot, Head (the floors at the two ends), Low, High (where a body's climb starts and ends) }. A
+--- ladder faces away from the structure's middle along its thin axis; its foot is on the ground at its base and its head
+--- on the floor at its top, a step in from the face. A piece under 48 tall is no ladder.
+function S.Rails(st)
+	local out = {}
+	for _, p in ipairs(st.Pieces) do
+		if p.Role == "ladder" and p.Stage <= st.Stage and p.HP > 0 and 2 * p.HZ >= 48 then
+			local thinX = p.HX <= p.HY
+			local ox, oy = 0, 0
+			if thinX then ox = p.X >= 0 and 1 or -1 else oy = p.Y >= 0 and 1 or -1 end
+			local fx, fy = p.X + ox * p.HX, p.Y + oy * p.HY -- the climbing face
+			local z0, z1 = st.Z + p.Z - p.HZ, st.Z + p.Z + p.HZ -- (seated pieces already carry their shift in Z)
+			local function At(d, z) local x, y = ToWorld(st, fx + ox * d, fy + oy * d) return { x = x, y = y, z = z } end
+			out[#out + 1] = { Foot = At(S.LADDER_OUT, z0), Head = At(-S.LADDER_OUT, z1), Low = At(S.LADDER_STAND, z0 + 4), High = At(S.LADDER_STAND, z1 + 4) }
+		end
+	end
+	return out
 end
 
 --- The oriented rectangle that covers every piece: centre x, y, half extents hx, hy (in the structure's frame), yaw,

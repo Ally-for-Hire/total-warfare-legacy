@@ -115,6 +115,45 @@ return {
 			end,
 		},
 		{
+			name = "A finished pillbox stands a door in its gap that a trace meets and opening clears, and lays its ladder into the route map",
+			when = function() return scripted_ents.GetStored("tw_structure") ~= nil and TW.Kits ~= nil and TW.Kits.FIELD_MODULES ~= nil and TW.Kits.FIELD_MODULES.pill ~= nil and TW.Ways ~= nil and TW.Ways.SetBuilt ~= nil end,
+			async = true,
+			coroutine = true,
+			timeout = 8,
+			func = function(state)
+				TWTest.WaitForReady()
+				local spot = TWTest.Spot()
+				local mod, pieces = TW.Kits.FIELD_MODULES.pill, {}
+				for i, part in ipairs(mod.Parts) do
+					pieces[i] = { X = part.X, Y = part.Y, Z = (part.Z or 0) + part.Box[3] / 2, HX = part.Box[1] / 2, HY = part.Box[2] / 2, HZ = part.Box[3] / 2, Stage = part.Stage, Role = part.Role }
+				end
+				local st = TW.Structure.New({ Kind = "test", Cost = 100, X = spot.x, Y = spot.y, Z = spot.z, Yaw = 0, Pieces = pieces, Doors = mod.Doors })
+				local ent = ents.Create("tw_structure")
+				ent:SetStructure(st)
+				ent:Spawn()
+				TWTest.Track(state, ent)
+				expect(ent.TW_DoorEnts).to.beNil() -- a plan has no door
+				TW.Structure.Work(st, 1e6)
+				expect(ent:Rebuild()).to.beTrue()
+				TWTest.WaitTicks(2)
+				expect(#(ent.TW_DoorEnts or {}) >= 1).to.beTrue()
+				for _, leaf in ipairs(ent.TW_DoorEnts) do expect(leaf:GetClass()).to.equal("prop_door_rotating") end
+				local gap = spot + Vector(46, 0, 40)
+				local function Through() return util.TraceLine({ start = gap + Vector(60, 0, 0), endpos = gap - Vector(60, 0, 0), mask = MASK_SOLID }) end
+				expect(IsValid(Through().Entity) and Through().Entity:GetClass() == "prop_door_rotating").to.beTrue()
+				for _, leaf in ipairs(ent.TW_DoorEnts) do leaf:Fire("Open") end
+				TWTest.WaitTicks(150)
+				expect(Through().Entity).notTo.equal(ent.TW_DoorEnts[1])
+				expect(#(TW.Ways.Built[ent] or {})).to.equal(1)
+				local doors = ent.TW_DoorEnts
+				ent:Remove()
+				TWTest.WaitTicks(2)
+				expect(TW.Ways.Built[ent]).to.beNil()
+				for _, leaf in ipairs(doors) do expect(IsValid(leaf)).to.beFalse() end
+				done()
+			end,
+		},
+		{
 			name = "Soldiers' routes go round a structure built after the floors were mapped, and through once it is gone",
 			when = function() return scripted_ents.GetStored("tw_structure") ~= nil and TW.Ways ~= nil and TW.Ways.Block ~= nil end,
 			async = true,

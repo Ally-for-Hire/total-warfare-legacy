@@ -40,4 +40,25 @@ return function(check, root)
 	local again = ep.Layout("mortar", "rebels", 1, all)
 	check(again[1].Model == a[1].Model and again[#again].S == a[#a].S, "emplace parts: the same post is laid out the same way")
 	check(#ep.Layout("mg", "rebels", 1, function() return false end) == 0, "emplace parts: nothing installed, nothing built")
+	-- The pit follows the gun: the weapon and its stand lie inside the cover with room to spare, whatever the gun's size, and a
+	-- bigger gun gets a bigger pit. Without the gun's bounds the cover keeps its plan places, which a big gun overruns.
+	local function Box(x, y, z) return { mins = { x = -x / 2, y = -y / 2, z = 0 }, maxs = { x = x / 2, y = y / 2, z = z } } end
+	local function Pit(gunX, gunY, withBounds)
+		local bounds = { ["models/machinegun/machinegun_20mm.mdl"] = Box(gunX, gunY, 40), ["models/props_junk/wood_crate001a.mdl"] = Box(30, 30, 30),
+			["models/props_wasteland/barricade002a.mdl"] = Box(64, 34, 64), ["models/props_c17/concrete_barrier001a.mdl"] = Box(21, 112, 48),
+			["models/props/de_prodigy/tirestack.mdl"] = Box(40, 40, 40), ["models/props/de_prodigy/tirestack2.mdl"] = Box(40, 40, 40),
+			["models/props_c17/oildrum001.mdl"] = Box(30, 30, 40) }
+		local parts = ep.Layout("mg", "rebels", 1, all, withBounds and function(m) return bounds[m] end or nil)
+		local wall, post, gun = Pick(parts, "wall"), Pick(parts, "post"), Pick(parts, "gun")
+		local hf = ep.Half(bounds[wall.Model], wall.Yaw)
+		local _, hs = ep.Half(bounds[post.Model], post.Yaw)
+		local stand = parts[gun.On]
+		return { Rear = wall.F - hf, Inner = math.abs(post.S) - hs, Front = stand.F + gunX / 2, Side = gunY / 2, Wall = wall.F, Post = math.abs(post.S) }
+	end
+	local small, large = Pit(40, 20, true), Pit(120, 60, true)
+	check(small.Front + ep.CLEAR <= small.Rear + 1e-6 and small.Side + ep.CLEAR <= small.Inner + 1e-6, "emplace parts: a small gun sits inside its pit with room to spare")
+	check(large.Front + ep.CLEAR <= large.Rear + 1e-6 and large.Side + ep.CLEAR <= large.Inner + 1e-6, "emplace parts: a large gun sits inside its pit with room to spare")
+	check(large.Wall > small.Wall and large.Post > small.Post, "emplace parts: a bigger gun gets a bigger pit (wall " .. small.Wall .. " -> " .. large.Wall .. ", posts " .. small.Post .. " -> " .. large.Post .. ")")
+	local fixed = Pit(120, 60, false)
+	check(not (fixed.Front <= fixed.Rear and fixed.Side <= fixed.Inner), "emplace parts: without the gun's bounds a large gun overruns the plan's fixed pit")
 end

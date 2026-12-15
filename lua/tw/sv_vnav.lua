@@ -999,7 +999,7 @@ concommand.Add("tw_vnav_draw", function(ply)
 		end
 	end
 	TW.MsgN(string.format("[TW] vehicle lanes drawn around you (step %d u, %d searches, %d fallbacks)", VN.Step, VN.Stats.Searches, VN.Stats.Fallbacks))
-end, nil, "Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer).")
+end, nil, "Dev: draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer).")
 
 concommand.Add("tw_vnav_rebuild", function(ply)
 	if not TW.Allowed(ply, "destructive") then return end

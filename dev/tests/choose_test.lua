@@ -143,6 +143,57 @@ return function(check, root)
 		"choose: the value is exactly TW.Place.Sum(hurtW, harmW, selfRegard, place, knowing) (MIND-SUM)")
 	check(calls and calls[2] > 0, "choose: harmW sums the squad's worth (man and mates), not only his own")
 
+	-- A mate down in a watched street (BUILD_PLAN situation 4). His death is harm in the sum, avoided only by a man who reaches
+	-- him in time and lives; a mate fire on the gun makes the way cheap, and two men are not sent to one. Cells: 1 and 2
+	-- cover, 3 where he lies, 4 the gun, 5 a mate's firing spot.
+	local rxy = { { 0, -300 }, { 60, -300 }, { 0, 0 }, { 1200, 0 }, { 700, 700 } }
+	local function Down(left) return { At = 3, W = 50, HP = 30, Size = body, Item = rifle, Down = { Left = left, Kneel = 5 } } end
+	local function Street(seen)
+		local w = World(rxy, { [4] = { [3] = seen }, [3] = {}, [5] = { [4] = 0.5 }, [4.5] = {} })
+		w.Exposed = function(from, at)
+			if from == 4 then return at == 3 and seen or at == 5 and 0.5 or 0 end
+			if from == 5 and at == 4 then return 0.5 end
+			if from == 3 and at == 4 then return seen * 0.5 end
+			return 0
+		end
+		return w
+	end
+	local goTo, here = { To = 3, Path = { 3 }, Stay = 5 }, { To = 1, Path = { 1 } }
+	local function Rescuer(left, covered, seen)
+		local w = Street(seen)
+		w.Fire = function() return covered and h.PIN or 0 end
+		local man = Man(1)
+		man.Mates = { Down(left) }
+		if covered then man.Mates[2] = Mate(5) end
+		local g = Gun(4, Dir(rxy[4], rxy[5]))
+		local go, harm = c.Value(w, man, goTo, { g }, horizon)
+		return go, c.Value(w, man, here, { g }, horizon), harm
+	end
+	local goQuiet, stayQuiet = Rescuer(30, false, 0)
+	check(goQuiet > stayQuiet + 1.5 * 50 * 0.99, "choose: a mate down unseen by any gun is worth a man's going (his death is harm in the sum)")
+	local goWatched, stayWatched, harmWatched = Rescuer(30, false, 1)
+	local goCovered, stayCovered, harmCovered = Rescuer(30, true, 1)
+	print(string.format("     rescue under a gun: go %.1f stay %.1f (harm %.2f); rounds on the gun: go %.1f stay %.1f (harm %.2f)",
+		goWatched, stayWatched, harmWatched, goCovered, stayCovered, harmCovered))
+	check(goWatched < stayWatched and goCovered > stayCovered, "choose: the way is too dear until rounds are on the gun, then one goes (the path is made cheap, then one goes)")
+	local goLate, stayLate = Rescuer(3, false, 0)
+	check(goLate <= stayLate + 1e-9, "choose: a mate who bleeds out before a helper could kneel by him is not worth going to")
+	do -- take the fact away: the same mate, standing, is nothing to go to
+		local standing = Mate(3)
+		local man = Man(1)
+		man.Mates = { standing }
+		local w = Street(0)
+		local g = Gun(4, Dir(rxy[4], rxy[5]))
+		check(c.Value(w, man, goTo, { g }, horizon) <= c.Value(w, man, here, { g }, horizon) + 1e-9, "choose: with the mate not down, going to him is worth nothing (the rescue rests on that one fact)")
+	end
+	-- two men and one mate down: one goes, not both
+	local pair = { Man(1), Man(2), Down(30) }
+	local quiet = Street(0)
+	local plan = c.Plan(quiet, pair, function(i) return { { To = pair[i].At, Path = { pair[i].At } }, goTo } end, { Gun(4, Dir(rxy[4], rxy[5])) }, horizon, 4)
+	local going = 0
+	for i = 1, 2 do if plan[i].To == 3 then going = going + 1 end end
+	check(going == 1 and plan[3] == nil, "choose: two men with one mate down: exactly one goes (a queue of rescuers is worth nothing)")
+
 	-- cost: per man, one decision over a ten-man squad (nine mates), five acts, two enemies
 	local ten = Man(1)
 	ten.Mates = {}

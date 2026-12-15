@@ -76,4 +76,4 @@ concommand.Add("tw_nemesis_dump", function(ply)
 	end
 	file.CreateDir("tw_live")
 	file.Write("tw_live/nemesis.json", util.TableToJSON(out, true))
-end)
+end, nil, "Dev: write the commanders' roster and who is on the field to data/tw_live/nemesis.json.")

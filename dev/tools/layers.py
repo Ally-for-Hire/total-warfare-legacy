@@ -35,12 +35,12 @@ SOLDIER = [
     "sv_infantry", "sv_infantry_aim", "sv_infantry_at", "sv_infantry_brain", "sv_infantry_cover", "sv_infantry_horde", "sv_infantry_horde_move", "sv_infantry_horde_wave", "sv_infantry_pieces", "sv_infantry_vault", "sv_brush", "sv_infantry_hitrun", "sv_infantry_support", "sv_infantry_posts", "sv_infantry_idle", "sv_infantry_occupy", "sv_infantry_heat", "sv_infantry_hear", "sv_garrison", "sv_garrison_send", "sv_infantry_armor", "sv_infantry_missile", "sv_infantry_nerve", "sv_infantry_tube",
     "sv_infantry_ride", "sv_infantry_board", "sv_seats", "sv_infantry_swep", "sv_infantry_targets", "sv_infantry_warmup", "sv_infection", "sv_medic", "sv_technicals",
 ]
-CORE = ["sh_config", "sh_broad", "sh_debuglog", "sh_arch", "sh_factions", "sv_faction_files", "sv_cascade", "sv_predict", "sv_choose", "sv_patches", "sv_migrate", "sv_tick", "sv_speed", "sh_task", "sv_governor", "sv_persist", "sv_brain",
+CORE = ["sh_config", "sh_broad", "sh_debuglog", "sh_arch", "sh_factions", "sv_faction_files", "sv_cascade", "sv_predict", "sv_choose", "sv_belief", "sv_patches", "sv_migrate", "sv_tick", "sv_speed", "sh_task", "sv_governor", "sv_persist", "sv_brain",
         "sv_adapt", "sv_debug", "sv_debug_cmd", "sv_debug_overlay",
         "sv_truth", "sv_know", "sv_know_grid", "sv_know_players", "cl_know", "sv_rules", "sv_place", "sv_abstract", "sv_apply"]  # the foundations, levels 1-6 (dev/FOUNDATIONS.md)
 ENGINE = [
     "sh_doctrine", "sv_army", "sv_assault", "sv_campaign", "sv_caps", "sv_carrier", "sv_commander", "sv_contract", "sv_drop",
-    "sv_emplace_parts", "sv_emplace", "sv_events", "sv_expand", "sv_factions", "sv_farfight", "sv_foreign", "sv_fort", "sv_haul", "sv_fort_why", "sv_works", "sv_structure", "sv_kits", "sv_kits_field", "sv_kits_gen", "sv_colony", "sv_colony_site", "sv_colony_road", "sh_ribbon", "sv_colony_run", "sv_general",
+    "sv_emplace_parts", "sv_emplace", "sv_events", "sv_expand", "sv_factions", "sv_farfight", "sv_foreign", "sv_fort", "sv_haul", "sv_mind", "sv_fort_why", "sv_works", "sv_structure", "sv_kits", "sv_kits_field", "sv_kits_gen", "sv_colony", "sv_colony_site", "sv_colony_road", "sh_ribbon", "sv_colony_run", "sv_general",
     "sv_general_think", "sv_grief", "sv_intel", "sv_ledger", "sv_legion", "sv_net", "sv_netcheck", "sv_problems",
     "sv_providers", "sv_quota", "sv_resupply", "sv_strike", "sv_supply", "sv_sound_warm", "sv_extract", "cl_extract", "sv_trials", "sv_war",
     "sv_war_place", "sv_warplan", "sv_switch", "sv_watch", "sv_ripple", "sv_combined",

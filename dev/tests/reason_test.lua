@@ -107,7 +107,7 @@ return function(check, root)
 	TW.Nemesis = { Field = {}, School = function() return "resistance" end }
 	TW.Rules = { Now = { Purposes = { Rebels = "raid" } } }
 	TW.Atlas, TW.FactionData = nil, nil
-	TW.CV = { Enabled = { GetBool = function() return true end } }
+	TW.CV = { Enabled = { GetBool = function() return true end }, Reason = { GetInt = function() return value end } }
 	TW.PlayerHostileTo = function() return hostile end
 	dofile(root .. "lua/tw/sv_reason.lua")
 
@@ -181,6 +181,7 @@ return function(check, root)
 		for _, d in ipairs(drawn) do out[#out + 1] = d[1] end
 		return table.concat(out, "|")
 	end
+	TW.ClientCV = { ReasonTags = { GetBool = function() return true end } }
 	dofile(root .. "lua/tw/cl_reason.lua")
 	local tag = "Sergeant Varr\n4 5 6\nMarching on the Ford\nCaptain Vex, who never learned to wait, died there a year ago."
 	men = { Soldier(300, tag) }

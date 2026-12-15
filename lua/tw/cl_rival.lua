@@ -9,8 +9,7 @@ local Intel, At = nil, 0
 local STALE = 6 -- s without word: the readout goes
 local CARD_S = 6 -- s the seated card stays after a change
 local Changed, ChangedAt = nil, -CARD_S
-local Readout = CreateClientConVar("tw_rival_readout", "1", true, false,
-	"The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full", 0, 2)
+local Readout = TW.ClientCV.RivalReadout
 
 net.Receive("TW_Rival", function()
 	local msg = util.JSONToTable(net.ReadString() or "")

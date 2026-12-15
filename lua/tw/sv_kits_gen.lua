@@ -109,7 +109,10 @@ local MOD = {
 		{ Box = { 36, 36, 80 }, X = -46, Y = 46, Stage = 3, Role = "post" }, { Box = { 36, 36, 80 }, X = -46, Y = -46, Stage = 3, Role = "post" },
 		{ Box = { 8, 56, 52 }, X = -60, Y = 0, Stage = 4, Role = "wall" }, { Box = { 56, 8, 52 }, X = 0, Y = 60, Stage = 4, Role = "wall" },
 		{ Box = { 56, 8, 52 }, X = 0, Y = -60, Stage = 4, Role = "wall" },
-		{ Box = { 136, 136, 28 }, X = 0, Y = 0, Z = 80, Stage = 5, Role = "roof" } } },
+		{ Box = { 6, 24, 108 }, X = -71, Y = 40, Stage = 4, Role = "ladder" }, -- up the back wall to the roof, which is above a man's mantle
+		{ Box = { 136, 136, 28 }, X = 0, Y = 0, Z = 80, Stage = 5, Role = "roof" } },
+		Doors = { { X = 46, Y = 0, Z = 0, W = 56, H = 80, Yaw = 0 } }, -- the gap between the front blocks, filled by a door when it is done
+		Keep = { { X = 96, Y = 0, SX = 56, SY = 56 } } }, -- the way to the door stays open: nothing else is placed there
 }
 for name, mod in pairs(K.FIELD_SIDES and K.FIELD_SIDES.Modules or {}) do MOD[name] = mod end -- sv_kits_field.lua
 K.FIELD_MODULES = MOD
@@ -182,7 +185,7 @@ local function Resolve(name, pick)
 	for _, e in ipairs(mod.Decor or {}) do
 		decor[#decor + 1] = { M = e.M, X = e.X, Y = e.Y, Z = e.Z or 0, Size = e.Size, W = e.W or e.Size, Stage = e.Stage, Yaw = e.Yaw or 0 }
 	end
-	return parts, decor
+	return parts, decor, mod.Doors or {}, mod.Keep or {}
 end
 
 -- (X, Y) turned by R right angles.
@@ -192,7 +195,7 @@ local function Turn(x, y, r)
 end
 
 -- The boxes of a module's items placed at (AX, AY) turned R right angles, and their union.
-local function Place(parts, decor, ax, ay, r)
+local function Place(parts, decor, ax, ay, r, keep)
 	local boxes, ux0, uy0, ux1, uy1 = {}, math.huge, math.huge, -math.huge, -math.huge
 	local function Add(b)
 		boxes[#boxes + 1] = b
@@ -205,6 +208,10 @@ local function Place(parts, decor, ax, ay, r)
 	for _, e in ipairs(decor) do
 		local x, y = Turn(e.X, e.Y, r)
 		Add(Box(ax + x, ay + y, e.Size, e.W, e.Yaw + 90 * r))
+	end
+	for _, e in ipairs(keep or {}) do
+		local x, y = Turn(e.X, e.Y, r)
+		Add(Box(ax + x, ay + y, e.SX, e.SY, 90 * r))
 	end
 	return boxes, ux0, uy0, ux1, uy1
 end
@@ -238,7 +245,7 @@ function K.Generate(style, kind, seed)
 	local out = false
 	if recipe and def then
 		local hx, hy = def.W * K.GRID / 2, def.D * K.GRID / 2
-		local parts, decor, taken, placed = {}, {}, {}, {}
+		local parts, decor, taken, placed, doors = {}, {}, {}, {}, {}
 		if tier >= 2 then -- the base: the side's hand layout, every item of it taken
 			for _, p in ipairs(K.FieldHand(style, kind, seed) or {}) do
 				parts[#parts + 1] = p
@@ -252,12 +259,12 @@ function K.Generate(style, kind, seed)
 		for i, role in ipairs(recipe) do
 			local pick = Hash(seed, 50 + i)
 			local name = role.Pick[1 + floor(pick * #role.Pick)]
-			local mp, md = Resolve(name, Hash(seed, 800 + i))
+			local mp, md, mdoors, mkeep = Resolve(name, Hash(seed, 800 + i))
 			if #parts + #decor + #mp + #md <= BUDGET then
 				-- Every anchor and turn as one number: its score (best first) and its index, sorted without a comparator.
 				-- A module's outline turned by a right angle is its outline turned, so no item is placed until tried.
 				local out4, keys, cx, cy, cr, n = {}, {}, {}, {}, {}, 0
-				for r = 0, 3 do out4[r] = { select(2, Place(mp, md, 0, 0, r)) } end
+				for r = 0, 3 do out4[r] = { select(2, Place(mp, md, 0, 0, r, mkeep)) } end
 				for ax = -hx, hx, STEP do
 					for ay = -hy, hy, STEP do
 						for r = 0, role.Where == "back" and 0 or 3 do -- a shelter at the back keeps its open side to the door
@@ -276,7 +283,7 @@ function K.Generate(style, kind, seed)
 				for j = 1, n do -- the best anchor whose items all stand clear of what is taken
 					local c = keys[j] % 8192
 					local ax, ay, r = cx[c], cy[c], cr[c]
-					local boxes, free = Place(mp, md, ax, ay, r), true
+					local boxes, free = Place(mp, md, ax, ay, r, mkeep), true
 					for _, b in ipairs(boxes) do
 						for _, t in ipairs(taken) do if Hit(b, t) then free = false break end end
 						if not free then break end
@@ -289,6 +296,10 @@ function K.Generate(style, kind, seed)
 							parts[#parts + 1] = { M = p.M, SX = p.SX, SY = p.SY, SZ = p.SZ, Yaw = (p.Yaw + 90 * r) % 360, X = ax + x, Y = ay + y,
 								Z = p.Z, Stage = p.Stage, Role = p.Role, Group = i } -- a module is seated on the ground as one (TW.Structure.SeatPieces)
 						end
+						for _, d in ipairs(mdoors) do
+							local x, y = Turn(d.X, d.Y, r)
+							doors[#doors + 1] = { X = ax + x, Y = ay + y, Z = d.Z, W = d.W, H = d.H, Yaw = (d.Yaw + 90 * r) % 360, Group = i }
+						end
 						for _, e in ipairs(md) do
 							local x, y = Turn(e.X, e.Y, r)
 							decor[#decor + 1] = { M = e.M, X = ax + x, Y = ay + y, Z = e.Z, Size = e.Size, Stage = e.Stage, Yaw = (e.Yaw + 90 * r) % 360, Group = i }
@@ -300,11 +311,22 @@ function K.Generate(style, kind, seed)
 		end
 		local stages = {}
 		for _, p in ipairs(parts) do stages[p.Stage] = true end
-		if stages[3] and stages[4] then out = { Parts = parts, Decor = decor, Placed = placed } end -- a build that shows every stage, or the hand one
+		if stages[3] and stages[4] then out = { Parts = parts, Decor = decor, Placed = placed, Doors = doors } end -- a build that shows every stage, or the hand one
 	end
 	if Cached >= 512 then Cache, Cached = {}, 0 end
 	Cache[key], Cached = out, Cached + 1
 	return out or nil
+end
+
+--- The doors of Kind in Style for Seed, in the structure's frame (TW.Structure.New Doors form): each gap a module
+--- leaves for a door, its floor on the slab. Empty for a hand layout and for modules with no door.
+function K.FieldDoors(style, kind, seed)
+	local gen = K.Generate(style, kind, seed)
+	local out = {}
+	for i, d in ipairs(gen and gen.Doors or {}) do
+		out[i] = { X = d.X, Y = d.Y, Z = K.SLAB + d.Z, W = d.W, H = d.H, Yaw = d.Yaw, Group = d.Group }
+	end
+	return out
 end
 
 -- The server precaches every model a module draws (sv_kits_field.lua says why).

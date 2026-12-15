@@ -150,7 +150,6 @@ end
 -- loads are freezes in the middle of the war.
 -- tw_preload 0 (command line, short test runs only): no models are loaded ahead at map load, so a server boots about a
 -- minute sooner and pays for each first load in the war instead. Never measure stalls with it off.
-if CreateConVar then CreateConVar("tw_preload", "1", FCVAR_NONE, "Load the war's models at map load") end
 
 -- Spread: true when running as a job (a base added after map load): one model a tick, so a war that starts with four new
 -- armies is not one stall of tens of seconds (a dedicated server answers nothing, and a harness reads it as a hang).

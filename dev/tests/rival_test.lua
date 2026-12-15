@@ -315,7 +315,7 @@ return function(check, root)
 			LocalToWorld = function(_, v) return cVec(v.x, v.y, v.z) end }
 		local holo = { LIGHT = { 1, 2, 3 }, WARN = { 4, 5, 6 }, Calm = function() return true end, Flicker = function() return 1 end,
 			PanelScale = function() return 0.14 end }
-		local env = setmetatable({ TW = { Holo = holo }, SERVER = false, Vector = cVec, Angle = nop, Color = nop, IsValid = function(e) return e ~= nil end,
+		local env = setmetatable({ TW = { Holo = holo, ClientCV = { RivalReadout = { GetInt = function() return mode end } } }, SERVER = false, Vector = cVec, Angle = nop, Color = nop, IsValid = function(e) return e ~= nil end,
 			Entity = function() return root end, CurTime = function() return now end, EyePos = function() return cVec(eye.x, eye.y, eye.z) end,
 			EyeAngles = function() return { y = 0 } end, istable = function(x) return type(x) == "table" end,
 			LocalPlayer = function() return { InVehicle = function() return seated end } end,

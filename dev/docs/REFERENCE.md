@@ -8,7 +8,7 @@ when it is out of date).
 | Convar | Default | Range | What it does | File |
 |---|---|---|---|---|
 | `tw_ai_insert_max` | 2 | 0 - 8 | How many of their own vehicles each player may give to the TW AI at once. | lua/tw/sh_config.lua |
-| `tw_arrive` | 1 | 0 - 2 | 1 = a war starts by itself when you arrive on a map (singleplayer or the listen host), and a patrol comes to see who you are. 2 = for bots and dedicated servers too, with a log (testing). | lua/tw/sv_arrive.lua |
+| `tw_arrive` | 1 | 0 - 2 | 1 = a war starts by itself when you arrive on a map (singleplayer or the listen host), and a patrol comes to see who you are. 2 = for bots and dedicated servers too, with a log (testing). | lua/tw/sh_config.lua |
 | `tw_at_aim_error` | 1 | 0 - 10 | Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range). | lua/tw/sh_config.lua |
 | `tw_at_ammo` | 3 | 0 - 50 | Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited). | lua/tw/sh_config.lua |
 | `tw_at_cooldown` | 5 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value. | lua/tw/sh_config.lua |
@@ -25,7 +25,7 @@ when it is out of date).
 | `tw_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/tw/sh_config.lua |
 | `tw_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/tw/sh_config.lua |
 | `tw_battle_mass` | 3 | 1 - 6 | An event battle (tw_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. | lua/tw/sh_config.lua |
-| `tw_builder` | 0 | 0 - 1 | 1 = tanks, IFVs, APCs and the Rival's hunters are designed by the new builder from their purpose. 0 = today's generator. Applies to the vehicles created next. | lua/tw/sv_foundry.lua |
+| `tw_builder` | 0 | 0 - 1 | 1 = tanks, IFVs, APCs and the Rival's hunters are designed by the new builder from their purpose. 0 = today's generator. Applies to the vehicles created next. | lua/tw/sh_config.lua |
 | `tw_bypass_player_check` | 1 | 0 - 1 | 1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply). | lua/tw/sh_config.lua |
 | `tw_choice_log` | 0 |  | Log each shot's predicted and actual hit to data/tw_live/choices.txt. | lua/tw/dev/sv_choice_log.lua |
 | `tw_colony` | 1 | 0 - 1 | Factions found settlements and build them up (the seed colony; dev/docs/COLONY.md). | lua/tw/sh_config.lua |
@@ -40,10 +40,10 @@ when it is out of date).
 | `tw_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which TW vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/tw/sh_config.lua |
 | `tw_factions` |  |  | Factions new bases become, in order, comma separated (ids). Empty = the shipped order. | lua/tw/sh_config.lua |
 | `tw_foreign` | 1 | 0 - 1 | 1 = TW soldiers fight hostile NPCs and NextBots that are not TW's own (zombie-survival maps, spawned NPCs). | lua/tw/sh_config.lua |
-| `tw_haul` | 0 | 0 - 1 | 1 = a fort's cover is carried to its place and fixed by the crew (unproven in play). 0 = pieces rise out of the ground as before. Applies to pieces bought next. | lua/tw/sv_haul.lua |
+| `tw_haul` | 0 | 0 - 1 | 1 = a fort's cover is carried to its place and fixed by the crew (unproven in play). 0 = pieces rise out of the ground as before. Applies to pieces bought next. | lua/tw/sh_config.lua |
 | `tw_hunt_players` | 1 | 0 - 1 | 1 = a player who has not joined a side is fair game: every side shoots and hunts them on sight. 0 = such a player is neutral until they attack a side. Joining a side always makes it and its allies friendly. | lua/tw/sh_config.lua |
 | `tw_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/tw/sh_config.lua |
-| `tw_infantry_command` | 1 |  | In a war without vehicles each side's general commands its squads: scout, mass, strike or refuse (0: every squad on its own). | lua/tw/sv_army.lua |
+| `tw_infantry_command` | 1 | 0 - 1 | In a war without vehicles each side's general commands its squads: scout, mass, strike or refuse (0: every squad on its own). | lua/tw/sh_config.lua |
 | `tw_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage TW infantry deal to each other. | lua/tw/sh_config.lua |
 | `tw_infantry_engine` | 1 | 0 - 1 | Infantry body: 0 = HL2 engine NPCs, 1 = TW's lightweight NextBot soldiers (no engine AI, client-side corpses). | lua/tw/sh_config.lua |
 | `tw_legion_cap` | 8 | 0 - 40 | Units from other mods (spawn-menu NPC packs) each base fields at once. 0 fields none. | lua/tw/sh_config.lua |
@@ -58,14 +58,15 @@ when it is out of date).
 | `tw_memory_hulks` | 10 | 0 - 32 | Most hulks of destroyed vehicles left standing as cover, the oldest going first; 0 = none. | lua/tw/sh_config.lua |
 | `tw_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the TW Menu. | lua/tw/sh_config.lua |
 | `tw_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/tw/sh_config.lua |
+| `tw_mind` | 0 | 0 - 64 | How many squads decide by the Total Warfare mind (0 none) | lua/tw/sh_config.lua |
 | `tw_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with tw_nav_rebuild). | lua/tw/sh_config.lua |
 | `tw_nemesis` | 1 | 0 - 1 | 1 = each side is led by remembered commanders whose temperament changes how it fights. | lua/tw/sv_nemesis.lua |
 | `tw_pace` | 50 | 0 - 100 | How fast the war moves: vehicle arrivals, rocket cadence and the size of event battles. 0 slow, 100 frantic. | lua/tw/sh_config.lua |
 | `tw_performance` | 2 | 1 - 3 | Performance level, 1 Low, 2 Medium, 3 High: how many fights the war keeps going at once (Low 1-2, Medium 2-4, High 4-6, more on a bigger war) and how much background the world keeps. What happens and how fast it happens is the same at every level. | lua/tw/sh_config.lua |
 | `tw_player_friend` | 0 | 0 - 1 | 1 = players on foot are powerful friends: no side targets or hurts them (a player in a war vehicle follows the usual rules), and nearby squads work around them and back their pushes. 0 = the usual rules (hunt_players, sides, provocation). | lua/tw/sh_config.lua |
 | `tw_player_role` | 1 | 0 - 2 | You in the war: 0 neutral (no side hunts you), 1 fair game (shot on sight), 2 hunted (barely any spawn protection). | lua/tw/sh_config.lua |
-| `tw_preload` | 1 |  | Load the war's models at map load | lua/tw/sv_infantry_warmup.lua |
-| `tw_reason` | 1 | 0 - 2 | 1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing). | lua/tw/sv_reason.lua |
+| `tw_preload` | 1 | 0 - 1 | Load the war's models at map load. | lua/tw/sh_config.lua |
+| `tw_reason` | 1 | 0 - 2 | 1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing). | lua/tw/sh_config.lua |
 | `tw_render_trim` | 0 | 0 - 1 | 1 = a TW vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts. | lua/tw/sh_config.lua |
 | `tw_req_cap` | 500 | 50 - 5000 | The most requisition points a side can bank, whatever they came from. | lua/tw/sh_config.lua |
 | `tw_req_drop` | 60 | 0 - 5000 | Requisition points in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/tw/sh_config.lua |
@@ -98,7 +99,7 @@ when it is out of date).
 | Convar | Default | What it does | File |
 |---|---|---|---|
 | `tw_ambience` | 1 | Hear and see distant TW battles (directional, delayed by the speed of sound). | lua/tw/sh_config.lua |
-| `tw_atlas_banner` | 1 | 1 = a place's name and history are projected ahead of you as you walk into it. | lua/tw/cl_atlas.lua |
+| `tw_atlas_banner` | 1 | 1 = a place's name and history are projected ahead of you as you walk into it. | lua/tw/sh_config.lua |
 | `tw_battlecam_dead` | 1 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
 | `tw_chat_news` | 0 | 1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show. | lua/tw/sh_config.lua |
 | `tw_chat_titles` | 0 | 1 = chat lines show each player's TW career title. Off by default: TW then leaves every chat line to the gamemode and other addons. | lua/tw/sh_config.lua |
@@ -117,8 +118,8 @@ when it is out of date).
 | `tw_hud_tactics` | 0 | Label every TW vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/tw/sh_config.lua |
 | `tw_hud_units` | 0 | Show TW unit markers and labels. | lua/tw/sh_config.lua |
 | `tw_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |
-| `tw_reason_tags` | 1 | 1 = squad leaders show who they are and why they are there. | lua/tw/cl_reason.lua |
-| `tw_rival_readout` | 1 | The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full | lua/tw/cl_rival.lua |
+| `tw_reason_tags` | 1 | 1 = squad leaders show who they are and why they are there. | lua/tw/sh_config.lua |
+| `tw_rival_readout` | 1 | The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full | lua/tw/sh_config.lua |
 | `tw_spot_key` | 109 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/tw/sh_config.lua |
 
 ## Console commands
@@ -130,13 +131,13 @@ when it is out of date).
 | `tw_arena` | Dev: two squads of the named kinds fight in front of the first player. | lua/tw/dev/sv_arena.lua |
 | `tw_arena_clear` | Dev: remove the arena's bases and squads. | lua/tw/dev/sv_arena.lua |
 | `tw_arena_status` | Dev: living soldiers by kind (men, then creature archetypes), and built cover by model. | lua/tw/dev/sv_arena.lua |
-| `tw_army` | Print each side's infantry plan: its objective, whether it is staging or assaulting, and what its squads do. | lua/tw/sv_army.lua |
+| `tw_army` | Dev: print each side's infantry plan: its objective, whether it is staging or assaulting, and what its squads do. | lua/tw/sv_army.lua |
 | `tw_atlas` | Open the atlas: this map's places and the war it has had. | lua/tw/cl_atlas.lua |
 | `tw_battlecam` | Watch the war from a drone that finds the fighting itself. Mouse looks, wheel zooms; W A S D, Space or Escape leaves. | lua/tw/cl_battlecam.lua |
 | `tw_campaign_reset` | Forget the campaign: sides, records and the day count start over. | lua/tw/sv_campaign.lua |
 | `tw_chronicle` | Open the chronicle: what this map's war has left behind, newest first. | lua/tw/cl_chronicle.lua |
 | `tw_clear_units` | Remove every live TW vehicle (admins). | lua/tw/sv_unit.lua |
-| `tw_compat` | Probe a spawn-menu NPC: what a war can ask of it. | lua/tw/sv_spawnmenu_provider.lua |
+| `tw_compat` | Dev: probe a spawn-menu NPC: what a war can ask of it. | lua/tw/sv_spawnmenu_provider.lua |
 | `tw_concept_vehicle` | (no help text) | lua/tw/dev/sv_concept_probe.lua |
 | `tw_debrief` | Print what was fielded, lost and killed since the last debrief, with the best and worst equipment. | lua/tw/sv_ledger.lua |
 | `tw_debug` | TW debug status (same as tw_debug_status) | lua/tw/sv_debug_cmd.lua |
@@ -166,13 +167,13 @@ when it is out of date).
 | `tw_debug_why` | Debug (superadmins): tw_debug_why <id\|look> | lua/tw/sv_debug_cmd.lua |
 | `tw_director_force` | Run a director entry now (radio). | lua/tw/sv_director.lua |
 | `tw_enlist` | Enlist the ACF vehicle you are aiming at: bases build copies of your design. | lua/tw/sv_insert.lua |
-| `tw_faction_add` | Add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role] | lua/tw/sv_faction_files.lua |
-| `tw_faction_list` | List the registered factions. | lua/tw/sv_faction_files.lua |
+| `tw_faction_add` | Dev: add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role] | lua/tw/sv_faction_files.lua |
+| `tw_faction_list` | Dev: list the registered factions. | lua/tw/sv_faction_files.lua |
 | `tw_faction_make` | Make a faction: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b] | lua/tw/sv_faction_files.lua |
-| `tw_faction_remove` | Take a roster row out of a faction: tw_faction_remove <id> <provider> <entry> | lua/tw/sv_faction_files.lua |
-| `tw_faction_set` | Change a faction: tw_faction_set <id> <name\|look\|doctrine\|color> <value> (name with underscores; color r g b) | lua/tw/sv_faction_files.lua |
-| `tw_faction_show` | Show a faction's roster: tw_faction_show <id> | lua/tw/sv_faction_files.lua |
-| `tw_faction_vehicles` | Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... \| clear | lua/tw/sv_acf_provider.lua |
+| `tw_faction_remove` | Dev: take a roster row out of a faction: tw_faction_remove <id> <provider> <entry> | lua/tw/sv_faction_files.lua |
+| `tw_faction_set` | Dev: change a faction: tw_faction_set <id> <name\|look\|doctrine\|color> <value> (name with underscores; color r g b) | lua/tw/sv_faction_files.lua |
+| `tw_faction_show` | Dev: show a faction's roster: tw_faction_show <id> | lua/tw/sv_faction_files.lua |
+| `tw_faction_vehicles` | Dev: give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... \| clear | lua/tw/sv_acf_provider.lua |
 | `tw_live_aim` | Dev: count why war vehicles are not firing. | lua/tw/dev/sv_probe_aim.lua |
 | `tw_live_at` | Dev: what stands at a spot. | lua/tw/dev/sv_probe_trip.lua |
 | `tw_live_bigtables` | (no help text) | lua/tw/dev/sv_live_reading.lua |
@@ -209,7 +210,7 @@ when it is out of date).
 | `tw_menu` | Open TW Command (optional area: command, forces, factions, garage, battlefield, world, settings, systems). | lua/tw/cl_menu.lua |
 | `tw_mine` | Bury an anti-tank mine in the ground you aim at (costs your side supply). | lua/tw/sv_fort.lua |
 | `tw_nav_rebuild` | Rebuild TW's navigation for this map (slow; the result is cached). | lua/tw/sv_nav.lua |
-| `tw_nemesis_dump` | (no help text) | lua/tw/sv_nemesis_net.lua |
+| `tw_nemesis_dump` | Dev: write the commanders' roster and who is on the field to data/tw_live/nemesis.json. | lua/tw/sv_nemesis_net.lua |
 | `tw_nemesis_forget` | (no help text) | lua/tw/sv_nemesis_net.lua |
 | `tw_ping` | Mark the region you are aiming at (or region number [push\|ignore]) for your side for 2 minutes. | lua/tw/sv_escort.lua |
 | `tw_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/tw/sv_escort.lua |
@@ -218,16 +219,16 @@ when it is out of date).
 | `tw_showroom` | (no help text) | lua/tw/dev/sv_showroom.lua |
 | `tw_speed` | (no help text) | lua/tw/sv_speed.lua |
 | `tw_spot` | Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it). | lua/tw/sv_escort.lua |
-| `tw_status` | Print the server's tick time, TW's running jobs, units and navigation state. | lua/tw/sv_tick.lua |
+| `tw_status` | Dev: print the server's tick time, TW's running jobs, units and navigation state. | lua/tw/sv_tick.lua |
 | `tw_strike` | tw_strike <he\|smoke> x y z: buy a strike there for your side. | lua/tw/sv_strike.lua |
-| `tw_trial` | Proving ground: tw_trial <A> <B> [rounds] [size] [seconds] fights two infantry kinds or library vehicles (id, or name with _ for spaces) in the arena, sides swapped each round, and prints the ranked table. tw_trial stop ends it. | lua/tw/sv_trials.lua |
-| `tw_vnav_draw` | Draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/tw/sv_vnav.lua |
+| `tw_trial` | Dev: proving ground: tw_trial <A> <B> [rounds] [size] [seconds] fights two infantry kinds or library vehicles (id, or name with _ for spaces) in the arena, sides swapped each round, and prints the ranked table. tw_trial stop ends it. | lua/tw/sv_trials.lua |
+| `tw_vnav_draw` | Dev: draw the vehicle lanes around you for a while (debug overlay, listen/singleplayer). | lua/tw/sv_vnav.lua |
 | `tw_vnav_rebuild` | Rebuild the vehicle lanes for this map (cached afterwards). | lua/tw/sv_vnav.lua |
 | `tw_war_end` | End the current war: the bases it placed and their units are removed; hand-placed bases stay. 'tw_war_end all' (host/superadmin) removes every base. | lua/tw/sv_war.lua |
 | `tw_war_start` | Start a war: two armies equidistant from the map's centre on an axis the war picks, same as the menu's Start war. 'tw_war_start battle' starts an event battle: tw_battle_mass times the armies, deployed at once. 'tw_war_start one' places one army near you that takes the map alone (add more with the menu's Add side). | lua/tw/sv_war.lua |
-| `tw_watch` | Watch the war: tw_watch (free camera, again to stop), tw_watch next (follow the next fight), tw_watch stop | lua/tw/sv_watch.lua |
+| `tw_watch` | Dev: watch the war: tw_watch (free camera, again to stop), tw_watch next (follow the next fight), tw_watch stop | lua/tw/sv_watch.lua |
 | `tw_ways_rebuild` | Rebuild the soldiers' map of every floor, ledge, gap and ladder (slow; the result is cached). | lua/tw/sv_ways_path.lua |
-| `tw_ways_show` | Draw the soldiers' moves around you for 20 s (singleplayer or listen host with developer 1). | lua/tw/sv_ways_path.lua |
+| `tw_ways_show` | Dev: draw the soldiers' moves around you for 20 s (singleplayer or listen host with developer 1). | lua/tw/sv_ways_path.lua |
 
 ## Hooks TW fires
 
@@ -382,6 +383,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/dev/sv_probe_trip.lua` | Dev probe: tw_live_trip x y z [seconds] sends one war vehicle (the one nearest the goal that fits the lanes) there, holds that order against the... |
 | `lua/tw/dev/sv_probe_zones.lua` | Zone probe (sv_extract.lua): every resource site with its kind, holder, post, rig stage, pieces standing and reason. |
 | `lua/tw/dev/sv_showroom.lua` | Showroom (dev only): `tw_showroom <mission> [seed]` stands one generated design in the map as a full-size model to look at: a frozen, non-solid... |
+| `lua/tw/dev/sv_smooth.lua` | Smoothness probe for headless runs (developer tool, not shipped, not in the loader). |
 | `lua/tw/dev/sv_spikes.lua` | Spike recorder (developer tool, loaded only with tw_dev): when the frame time climbs or one frame stalls, it writes what was going on to... |
 | `lua/tw/dev/use_testbeds.lua` | Dev only: the owner's ACF-3 volumetric test beds 2, 3 and 4 become the whole roster (bundled dupes off). |
 | `lua/tw/licenses.lua` | Licence texts. |
@@ -429,6 +431,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_battlecam_acf.lua` | Vehicle guns and the hits on vehicles, for the battle cam's war reporter (sv_battlecam_action.lua). |
 | `lua/tw/sv_battlecam_action.lua` | The battle cam's war reporter (news desk: sv_battlecam.lua). |
 | `lua/tw/sv_battlecam_clash.lua` | The battle cam's live fights (news desk: sv_battlecam.lua). |
+| `lua/tw/sv_belief.lua` | What one side believes about one enemy it has sensed (BUILD_PLAN.md section 4, "Belief"): for each cell of ground, the chance he is there. |
 | `lua/tw/sv_brain.lua` | TW brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/tw/sv_brief.lua` | The threat brief: a player's own vehicle, measured the way TW measures its own (sv_matchup.lua), so the sides can flank it, call for help against... |
 | `lua/tw/sv_brush.lua` | Concealment: what a soldier can spot through the map's brush and fog. |
@@ -549,6 +552,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_memory.lua` | Battlefield memory (server): the war leaves a trace. |
 | `lua/tw/sv_memory_ruins.lua` | Ruins (dev/docs/REDESIGN.md section 3, phase 3): a work a blast wrecks (sv_works.lua: TW_WorkLost with "wrecked") leaves a pile of stock rubble... |
 | `lua/tw/sv_migrate.lua` | One-time carry-over from PB NPC Bases: the mod became Total Warfare and its data folders became tw_bases and tw. |
+| `lua/tw/sv_mind.lua` | One squad on the algorithm (BUILD_PLAN.md section 4): what its men sense becomes a belief per enemy (sv_belief.lua), the squad's men are planned... |
 | `lua/tw/sv_mission.lua` | Mission: the requirements language. |
 | `lua/tw/sv_morale.lua` | Nerve. |
 | `lua/tw/sv_mount.lua` | Mount validator (dev/docs/VEHICLE_GEN.md, task G2): a fitting is placed where a ray meets the armour, aligned to the surface normal, and must pass... |

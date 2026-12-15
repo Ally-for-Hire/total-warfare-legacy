@@ -409,6 +409,8 @@ function ENT:Rebuild()
 	local hulls, owners = TW.Structure.Hulls(st)
 	self.TW_HullPiece = owners
 	self:Block(#hulls > 0)
+	self:SyncDoors()
+	self:SyncRails()
 	if #hulls == 0 then
 		self:PhysicsDestroy()
 		self:SetSolid(SOLID_NONE)
@@ -436,10 +438,84 @@ function ENT:Block(on)
 	if not (ways and ways.Block) then return end
 	if not on then return ways.Unblock(self) end
 	local cx, cy, hx, hy, yaw, z0, z1 = TW.Structure.Footprint(self.TW_Structure)
-	ways.Block(self, { X = cx, Y = cy, HX = hx + TW.Structure.ROUTE_MARGIN, HY = hy + TW.Structure.ROUTE_MARGIN, Yaw = yaw, Z0 = z0, Z1 = z1 })
+	-- A floor on top (a roof a ladder reaches) is a step up from the walls' top, not under them: only floors below it are blocked.
+	ways.Block(self, { X = cx, Y = cy, HX = hx + TW.Structure.ROUTE_MARGIN, HY = hy + TW.Structure.ROUTE_MARGIN, Yaw = yaw, Z0 = z0, Z1 = math.max(z0, z1 - (ways.STEP or 0)) })
 end
 
-function ENT:OnRemove() self:Block(false) end
+-- The door leaf: a stock rotating door, the one class the soldiers' routes pass and open (TW.Ways.Passable, the follower's
+-- ClearAhead). Its bounds are read once from a throw-away prop.
+local DOOR_MODEL = "models/props_c17/door01_left.mdl"
+local DoorBounds
+local function MeasureDoor()
+	if DoorBounds ~= nil then return DoorBounds or nil end
+	DoorBounds = false
+	local probe = ents.Create("prop_dynamic")
+	if IsValid(probe) then
+		probe:SetModel(DOOR_MODEL)
+		local mins, maxs = probe:OBBMins(), probe:OBBMaxs()
+		DoorBounds = { mins = { x = mins.x, y = mins.y, z = mins.z }, maxs = { x = maxs.x, y = maxs.y, z = maxs.z } }
+		probe:Remove()
+	end
+	return DoorBounds or nil
+end
+
+--- Stands a door in each door gap of a finished structure (the leaves S.DoorLeaves sizes to the gap) and takes them away
+--- when it is not finished or gone.
+function ENT:SyncDoors()
+	local st = self.TW_Structure
+	local want = st and TW.Structure.Done(st) and #(st.Doors or {}) > 0
+	if not want then
+		for _, leaf in ipairs(self.TW_DoorEnts or {}) do if IsValid(leaf) then leaf:Remove() end end
+		self.TW_DoorEnts = nil
+		return
+	end
+	if self.TW_DoorEnts then return end
+	local bounds = MeasureDoor()
+	if not bounds then return end
+	util.PrecacheModel(DOOR_MODEL)
+	self.TW_DoorEnts = {}
+	for _, door in ipairs(st.Doors) do
+		for _, leaf in ipairs(TW.Structure.DoorLeaves(door, bounds) or {}) do
+			local at = TW.Structure.DoorPlace(st, door, leaf, bounds)
+			local ent = ents.Create("prop_door_rotating")
+			if IsValid(ent) then
+				ent:SetModel(DOOR_MODEL)
+				ent:SetPos(Vector(at.X, at.Y, at.Z))
+				ent:SetAngles(Angle(0, at.Yaw, 0))
+				ent:SetKeyValue("hardware", "1")
+				ent:SetKeyValue("distance", "90")
+				ent:SetKeyValue("speed", "100")
+				ent:SetKeyValue("returndelay", "-1")
+				ent:Spawn()
+				ent:Activate()
+				ent:SetModelScale(at.Scale, 0)
+				ent.PhysgunDisabled, ent.DoNotDuplicate = true, true
+				self.TW_DoorEnts[#self.TW_DoorEnts + 1] = ent
+			end
+		end
+	end
+end
+
+--- Lays the structure's ladders (TW.Structure.Rails) into the soldiers' floor map once it is done, and takes them away when
+--- it is not or gone.
+function ENT:SyncRails()
+	local ways, st = TW.Ways, self.TW_Structure
+	if not (ways and ways.SetBuilt) then return end
+	local list = {}
+	if st and TW.Structure.Done(st) then
+		for i, rail in ipairs(TW.Structure.Rails(st)) do
+			list[i] = { Foot = Vector(rail.Foot.x, rail.Foot.y, rail.Foot.z), Head = Vector(rail.Head.x, rail.Head.y, rail.Head.z),
+				Low = Vector(rail.Low.x, rail.Low.y, rail.Low.z), High = Vector(rail.High.x, rail.High.y, rail.High.z) }
+		end
+	end
+	ways.SetBuilt(self, #list > 0 and list or nil)
+end
+
+function ENT:OnRemove()
+	self:Block(false)
+	if TW.Ways and TW.Ways.SetBuilt then TW.Ways.SetBuilt(self, nil) end
+	for _, leaf in ipairs(self.TW_DoorEnts or {}) do if IsValid(leaf) then leaf:Remove() end end
+end
 
 -- A trace's hit lands on a face: this close (units) still names the piece. A blast's centre may stand off the wall:
 -- the nearest piece this close takes the damage.

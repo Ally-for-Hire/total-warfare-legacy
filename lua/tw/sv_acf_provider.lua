@@ -241,4 +241,4 @@ concommand.Add("tw_faction_vehicles", function(ply, _, args)
 	TW.Print(string.format("[TW] faction %s: %d vehicle rows, %d library vehicles match, %d of them drivable", faction.Id, added, count, drivable))
 	for reason, n in pairs(why) do TW.Print(string.format("[TW]   %d not: %s", n, reason)) end
 	if count > 0 and drivable == 0 then TW.Print("[TW]   this faction will buy no vehicles: pick another pack") end
-end, nil, "Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear")
+end, nil, "Dev: give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear")

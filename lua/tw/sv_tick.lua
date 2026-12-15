@@ -173,4 +173,4 @@ concommand.Add("tw_status", function(ply)
 			TW.Ways.Count or 0, ways.Routed, ways.Arrived, ways.Climbs, ways.Ladders, ways.Gaps, ways.Stuck)
 	end
 	if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, message) else print(message) end
-end, nil, "Print the server's tick time, TW's running jobs, units and navigation state.")
+end, nil, "Dev: print the server's tick time, TW's running jobs, units and navigation state.")

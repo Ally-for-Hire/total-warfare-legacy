@@ -266,10 +266,28 @@ function Em.Raise(rec)
 	if TW.Tell then TW.Tell("nest_built", { Side = post.Owner, What = Em.KINDS[rec.Kind].Label, Pos = rec.Ent:GetPos() }) end
 end
 
+-- A model's bounds as plain tables, measured once on a prop that is removed at once.
+local Measured = {}
+local function ModelBounds(model)
+	local known = Measured[model]
+	if known ~= nil then return known or nil end
+	local probe = ents.Create("prop_physics")
+	local out = false
+	if IsValid(probe) then
+		probe:SetModel(model)
+		local mins, maxs = probe:OBBMins(), probe:OBBMaxs()
+		out = { mins = { x = mins.x, y = mins.y, z = mins.z }, maxs = { x = maxs.x, y = maxs.y, z = maxs.z } }
+		probe:Remove()
+	end
+	Measured[model] = out
+	return out or nil
+end
+Em.ModelBounds = ModelBounds
+
 local function Build(post, kind, yaw)
 	if kind == "dupe" then return BuildDupe(post, yaw) end
 	local def, layout = Em.KINDS[kind], TW.EmplaceParts
-	local parts = layout and layout.Layout(kind, LookOf(post.Owner), SeedOf(post), util.IsValidModel) or {}
+	local parts = layout and layout.Layout(kind, LookOf(post.Owner), SeedOf(post), util.IsValidModel, ModelBounds) or {}
 	if #parts == 0 then return end
 	local radians = math.rad(yaw)
 	local dirX, dirY = math.cos(radians), math.sin(radians)

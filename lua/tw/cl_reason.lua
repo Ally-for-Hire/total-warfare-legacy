@@ -1,7 +1,7 @@
 -- The reason over a leader's head (sv_reason.lua writes it on the man): who he is, what he is doing, why, and what he
 -- says to you. In the world's own holographic light, only where you could see him, the nearest few at a time.
 -- tw_reason_tags 0: none.
-local CV = CreateClientConVar("tw_reason_tags", "1", true, false, "1 = squad leaders show who they are and why they are there.", 0, 1)
+local CV = TW.ClientCV.ReasonTags
 
 local FAR, TRUE_SIZE, MAX_TAGS = 2600, 450, 5
 local SCAN, SAID_FOR, FADE = 0.25, 9, 3

@@ -146,7 +146,7 @@ end)
 -- The name of the ground you have just walked onto, and what it is remembered for: a survey marker projected into the
 -- world ahead of the walker, never laid over the screen. It stands where it was thrown until it is left behind, then
 -- comes round in front again. tw_atlas_banner 0 hides it.
-local Banner = CreateClientConVar("tw_atlas_banner", "1", true, false, "1 = a place's name and history are projected ahead of you as you walk into it.", 0, 1)
+local Banner = TW.ClientCV.AtlasBanner
 local HOLD, FADE = 7, 0.8
 local AHEAD, RISE, FAR, SCALE = 260, 34, 460, 0.16
 local Here

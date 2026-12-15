@@ -8,7 +8,7 @@ TW.Reason = TW.Reason or {}
 local S = TW.Reason -- the words (sv_reason_words.lua) live in the same table
 local IsValid, CurTime, ipairs, pairs = IsValid, CurTime, ipairs, pairs
 
-local CV = CreateConVar("tw_reason", "1", FCVAR_ARCHIVE, "1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing).", 0, 2)
+local CV = TW.CV.Reason
 
 local GREET_DIST, GREET_AGAIN, GREET_GAP = 600, 240, 12
 -- One stock Half-Life 2 line per voice, for a greeting that is a warning and for one that is not.

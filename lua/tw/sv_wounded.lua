@@ -130,7 +130,7 @@ local function Revive(npc)
 	npc:NextThink(CurTime())
 end
 
--- A squadmate comes: a medic if one is up, else any man with nothing to shoot at. He kneels by him, then both rise.
+-- A squadmate comes: a medic if one is up, else any man with nothing to shoot at (not one the squad mind decides for: it names its own helper, sv_mind.lua). He kneels by him, then both rise.
 local function Aid(npc, down, now)
 	local squad = npc.TW_Squad
 	if not squad then return end
@@ -140,7 +140,7 @@ local function Aid(npc, down, now)
 		if now < (down.LookAt or down.Since + 4) then return end
 		down.LookAt = now + 2
 		for _, m in ipairs(squad.Members) do
-			if IsValid(m) and m ~= npc and not (m.TW_Down or m.TW_Ride or m.TW_Panic or m.Arch) and (m.TW_Medic or not IsValid(m.Enemy))
+			if IsValid(m) and m ~= npc and not (m.TW_Down or m.TW_Ride or m.TW_Panic or m.Arch or m.TW_Mind) and (m.TW_Medic or not IsValid(m.Enemy))
 				and m:GetPos():DistToSqr(npc:GetPos()) < 700 * 700 and (not helper or m.TW_Medic) then helper = m end
 		end
 		down.Helper = IsValid(helper) and helper or nil

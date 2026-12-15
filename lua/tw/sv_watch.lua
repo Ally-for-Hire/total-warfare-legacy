@@ -106,4 +106,4 @@ concommand.Add("tw_watch", function(ply, _, args)
 	if word == "next" then W.Next(ply)
 	elseif word == "stop" or (word == nil and W.State[ply]) then W.Stop(ply)
 	else W.Start(ply) end
-end, nil, "Watch the war: tw_watch (free camera, again to stop), tw_watch next (follow the next fight), tw_watch stop")
+end, nil, "Dev: watch the war: tw_watch (free camera, again to stop), tw_watch next (follow the next fight), tw_watch stop")

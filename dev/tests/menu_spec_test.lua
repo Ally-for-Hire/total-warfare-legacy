@@ -79,5 +79,45 @@ return function(check, root)
 	end
 	check(text:find("Spec = TW.MenuSpec", 1, true) and text:find("Spec.Rows(", 1, true) and text:find("Spec.Search(", 1, true) and #named == 0,
 		"menu spec: the Settings area draws its rows from the spec and names no setting by hand (" .. table.concat(named, " ") .. ")")
+
+	-- Settings that once lived outside the registry (their own CreateConVar) are rows now, with the kind their bounds give.
+	local function Kind(name) local row = Row(name) return row and row.Kind end
+	check(Kind("builder") == "toggle" and Kind("haul") == "toggle" and Kind("rival") == "toggle" and Kind("infantry_command") == "toggle",
+		"menu spec: tw_builder, tw_haul, tw_rival and tw_infantry_command are on/off rows")
+	check(Kind("vehicle_gen") == "slider" and Kind("arrive") == "slider" and Kind("reason") == "slider" and Kind("preload") == "toggle",
+		"menu spec: tw_vehicle_gen, tw_arrive and tw_reason are number rows, tw_preload a toggle")
+	check(Row("builder").Realm == "server" and Row("builder").Info.Apply == "new" and Row("haul").Info.Apply == "new",
+		"menu spec: tw_builder and tw_haul say they apply to what is made next")
+	check(seen["client:atlas_banner"] and seen["client:reason_tags"] and seen["client:rival_readout"], "menu spec: the player's own atlas, tag and Rival readout settings are rows")
+
+	-- No shipped file creates a tw_ convar of its own: the registry does, so the menu and the server's setting check see it.
+	-- Held out: tw_atlas shares its name with the client command that opens the atlas; tw_nemesis is switched by the Commanders area's own buttons; tw_frame_ms and tw_warmap_open are internal client values.
+	local own = { tw_atlas = true, tw_nemesis = true, tw_frame_ms = true, tw_warmap_open = true }
+	local stray = {}
+	local loader = io.open(root .. "lua/autorun/tw_total_warfare.lua", "rb")
+	local loaderText = loader:read("*a")
+	loader:close()
+	for name in loaderText:gmatch('[SCl][a-z]+%("([%w_]+%.lua)"%)') do
+		local fh = io.open(root .. "lua/tw/" .. name, "rb")
+		local body = fh and fh:read("*a") or ""
+		if fh then fh:close() end
+		if name ~= "sh_config.lua" then
+			for convar in body:gmatch('Create%a*ConVar%(%s*"(tw_[%w_]+)"') do
+				if not own[convar] then stray[#stray + 1] = name .. ":" .. convar end
+			end
+		end
+	end
+	check(#stray == 0, "menu spec: every tw_ setting is created by the registry (" .. table.concat(stray, " ") .. ")")
+
+	-- Every player action the server takes through the menu channel has a button that sends it.
+	local net = io.open(root .. "lua/tw/sv_net.lua", "rb")
+	local netText = net:read("*a")
+	net:close()
+	local menuText = dofile(root .. "dev/tests/menu_source.lua")(root)
+	local unreached = {}
+	for name in netText:gmatch("\nCommands%.([%w_]+)%s*=") do
+		if name ~= "cvar" and not menuText:find('TW.Cmd("' .. name .. '"', 1, true) then unreached[#unreached + 1] = name end
+	end
+	check(#unreached == 0, "menu spec: every server command has a menu control (" .. table.concat(unreached, " ") .. ")")
 	Restore()
 end

@@ -266,7 +266,7 @@ end
 
 -- The new builder (sv_builder.lua: a purpose and physics, no styles) behind one setting, off until it wins. Its files
 -- load on first use, so with the setting off nothing of it runs.
-local BUILDER = CreateConVar and CreateConVar("tw_builder", "0", FCVAR_ARCHIVE, "1 = tanks, IFVs, APCs and the Rival's hunters are designed by the new builder from their purpose. 0 = today's generator. Applies to the vehicles created next.", 0, 1)
+local BUILDER = TW.CV and TW.CV.Builder
 
 local function Builder()
 	if not (TW.Builder and TW.Builder.Dupe) and include then

@@ -79,6 +79,8 @@ return function(check, root)
 
 	TW.Arrive, TW.Acquaint, TW.Reason = nil, nil, nil
 	dofile(root .. "lua/tw/sv_acquaint.lua")
+	TW.CV = TW.CV or {}
+	TW.CV.Arrive = { GetInt = function() return cv end }
 	dofile(root .. "lua/tw/sv_arrive.lua")
 	dofile(root .. "lua/tw/sv_reason_words.lua")
 	local a, q, w = TW.Arrive, TW.Acquaint, TW.Reason

@@ -7,7 +7,6 @@ local A = TW.Army or {}
 TW.Army = A
 local floor, max, huge = math.floor, math.max, math.huge
 
-if CreateConVar then CreateConVar("tw_infantry_command", "1", FCVAR_NONE, "In a war without vehicles each side's general commands its squads: scout, mass, strike or refuse (0: every squad on its own).") end
 
 A.LOOK_S = 45 -- how long a look at a place stays good
 A.UNIT = 100 -- what the general's thresholds (Gen.Cfg) take one fighting unit to cost: a full squad is one
@@ -132,7 +131,7 @@ if concommand then
 			if state and state.Army and state.General then say(A.Describe(base:GetFactionName(), state.General, TW.Infantry.ForBase(base)))
 			else say(base:GetFactionName() .. ": no infantry army (it has vehicles, or tw_infantry_command is 0)") end
 		end
-	end, nil, "Print each side's infantry plan: its objective, whether it is staging or assaulting, and what its squads do.")
+	end, nil, "Dev: print each side's infantry plan: its objective, whether it is staging or assaulting, and what its squads do.")
 end
 
 return A

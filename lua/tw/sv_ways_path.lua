@@ -394,4 +394,4 @@ concommand.Add("tw_ways_show", function(ply, _, args)
 		end
 	end
 	ply:ChatPrint(string.format("Ways: %d moves near you for 20 s (amber walk, orange drop, white mantle, blue gap, green ladder; needs developer 1)", shown))
-end, nil, "Draw the soldiers' moves around you for 20 s (singleplayer or listen host with developer 1).")
+end, nil, "Dev: draw the soldiers' moves around you for 20 s (singleplayer or listen host with developer 1).")
