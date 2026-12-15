@@ -9,8 +9,6 @@ return function(check, root)
 	local lx, ly, lz = from.x + v.x * t, from.y + v.y * t, from.z + v.z * t - 0.5 * g * t * t
 	check(math.abs(lx - to.x) < 1 and math.abs(ly - to.y) < 1 and math.abs(lz - to.z) < 1, "smoke grenade: the throw lands where it was aimed")
 	local sq = {}
-	check(inf.SmokeDue(sq, 100, 0) == true and inf.SmokeDue(sq, 110, 0) == false, "smoke grenade: one throw per squad per cooldown")
-	check(inf.SmokeDue({}, 100, 3) == false, "smoke grenade: not when there is cover to hide behind")
 	-- Frag grenades: in a firefight on foot a rifleman lobs a frag at an enemy soldier or player inside the throw (not
 	-- point blank, not one of ours close to the mark), on the squad's grenade cooldown.
 	local function Ent(x, y, extra)
@@ -96,8 +94,6 @@ return function(check, root)
 	check(cl == mates.Members[2] and close == true, "charge: close enough, he tears it off")
 	check(inf.ChargeClearer(chg, { { Base = "blue", Members = { Runner(3000) } } }, hostileB) == nil, "charge: nobody near, nobody goes")
 	local function Src(f) local h = io.open(root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close() return s end
-	check(Src("sv_infantry_cover.lua"):find('ents.Create("prop_physics")', 1, true) and Src("sv_infantry_cover.lua"):find("Inf.ThrowSmoke(", 1, true)
-		and Src("sv_strike.lua"):find("TW.Infantry.ThrowSmoke", 1, true), "smoke grenade: a real prop, thrown when caught in the open and for a smoke call nobody else can lay")
 	check(Src("sv_infantry_cover.lua"):find('"PlayerUse", "TW_Satchel"', 1, true) and Src("sv_infantry_cover.lua"):find("e.TW_Satchel = true", 1, true), "satchel: planted charges can be used")
 	check(Src("sv_infantry_brain.lua"):find("Inf.FragTarget(", 1, true) and Src("sv_infantry_cover.lua"):find("TW.Boom(", 1, true), "frag grenade: thrown in firefights and goes off as a real blast")
 end

@@ -30,7 +30,7 @@ function Units.Wet(x, y, z, ground)
 	local wet = WetCache[cellKey]
 	if wet ~= nil then return wet end
 	local groundZ = ground and z or Units.GroundAt and Units.GroundAt(x, y, z) or z
-	WetPoint:SetUnpacked(x, y, (groundZ or z) + 24)
+	WetPoint:SetUnpacked(x, y, (groundZ or z) + TW.FORD_DEPTH) -- deeper than a ford
 	wet = bit.band(util.PointContents(WetPoint) or 0, CONTENTS_WATER) ~= 0
 	if WetCount >= 4096 then WetCache, WetCount = {}, 0 end
 	WetCache[cellKey], WetCount = wet, WetCount + 1
@@ -52,12 +52,25 @@ end
 
 local SeenData = { output = {}, mask = MASK_SOLID_BRUSHONLY }
 local SeenEnd, SeenEye = Vector(), Vector()
+local CAM_REACH2 = 3500 * 3500 -- u around the story on a battle-cam screen (the camera stands up to 2000 u from it)
+--- True when the point is near what a battle-cam watcher is shown: the camera is not where their body is.
+function TW.CamSees(x, y, z)
+	local cam = TW.Cam
+	if not (cam and cam.Watchers) then return false end
+	for _, watch in pairs(cam.Watchers) do
+		local at, after = cam.Where[watch.Cur], cam.Where[watch.Next]
+		if at and (x - at.x) ^ 2 + (y - at.y) ^ 2 + (z - at.z) ^ 2 < CAM_REACH2 then return true end
+		if after and (x - after.x) ^ 2 + (y - after.y) ^ 2 + (z - after.z) ^ 2 < CAM_REACH2 then return true end
+	end
+	return false
+end
 TW.SEAT_VIEW_RISE = 150 -- a driver looks through a vehicle camera above the hull, not from the seat inside it
 --- True when a living human could see the point (px, py, pz): within near2 of their eye always; within far2 when closer
 --- than open2 or inside their view cone (cosHalf: of its half-angle), with no world brush in between (one trace). In a
 --- vehicle the eye is SEAT_VIEW_RISE above the seat and every direction counts (the camera's is not the seat's aim).
 --- Used by the unseen rescue (Unit:Rescue) and soldier animation (tw_soldier.lua).
 function TW.HumanSees(px, py, pz, near2, far2, cosHalf, open2)
+	if TW.CamSees(px, py, pz) then return true end
 	for _, human in ipairs(player.GetHumans()) do
 		if human:Alive() then
 			local eye = human:EyePos()

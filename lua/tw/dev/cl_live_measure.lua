@@ -1,0 +1,1 @@
+-- Emptied: a failed client measuring attempt (the server-side tw_live_bounds in sv_live_models.lua replaces it). Safe to delete.

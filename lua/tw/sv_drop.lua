@@ -98,16 +98,41 @@ local function SendRunners(at)
 	end
 end
 
+--- Whether Ground is somewhere the sides can walk or drive to: a navigation node within SITE_NODE_R of it, at about its height,
+--- in the same connected piece of the map as the zone it lands in (crates landed on roofs, ledges and
+--- islands nobody could reach). Nav is TW.Nav; a map with no graph yet has nothing to judge by, so every spot passes.
+drop.SITE_NODE_R, drop.SITE_DZ, drop.SITE_TRIES = 160, 96, 12
+function drop.Reachable(nav, ground, zonePos)
+	if not (nav and nav.Ready and nav.Nearest and nav.Pos and nav.Comp) then return true end
+	local zoneNode = nav.Nearest(zonePos)
+	if not zoneNode then return true end
+	local node, distSqr = nav.Nearest(ground)
+	if not node then return false end
+	return distSqr <= drop.SITE_NODE_R ^ 2 and math.abs(nav.Pos[node].z - ground.z) <= drop.SITE_DZ and nav.Comp[node] == nav.Comp[zoneNode]
+end
+
+--- Where a crate lands in Zone: the first of SITE_TRIES random spots inside the zone's spread that is dry, level and
+--- reachable; none: the zone's own centre, snapped to its nearest navigation node.
+function drop.Site(zone)
+	local center, spread = zone:GetPos(), drop.Spread(zone:GetRadius())
+	for try = 1, drop.SITE_TRIES do
+		local angle, reach = math.random() * 6.2832, spread * (try == 1 and 1 or math.random())
+		local x, y = center.x + math.cos(angle) * reach, center.y + math.sin(angle) * reach
+		local down = util.TraceLine({ start = Vector(x, y, center.z + 600), endpos = Vector(x, y, center.z - 1200), mask = MASK_SOLID_BRUSHONLY })
+		if down.Hit and down.HitNormal.z > 0.7 and bit.band(util.PointContents(down.HitPos + Vector(0, 0, 8)) or 0, CONTENTS_WATER) == 0
+			and drop.Reachable(TW.Nav, down.HitPos, center) then return down.HitPos end
+	end
+	local nav = TW.Nav
+	local node = nav and nav.Ready and nav.Nearest and nav.Nearest(center)
+	return node and Vector(nav.Pos[node].x, nav.Pos[node].y, nav.Pos[node].z) or Vector(center.x, center.y, center.z)
+end
+
 --- Drops a crate somewhere inside Zone (none: clears the last one).
 function drop.Spawn(zone)
 	Clear()
 	local supply = TW.CV.SupplyDrop and TW.CV.SupplyDrop:GetInt() or 0
 	if supply <= 0 or not IsValid(zone) then return end
-	local center, angle = zone:GetPos(), math.random() * 6.2832
-	local spread = drop.Spread(zone:GetRadius())
-	local x, y = center.x + math.cos(angle) * spread, center.y + math.sin(angle) * spread
-	local down = util.TraceLine({ start = Vector(x, y, center.z + 600), endpos = Vector(x, y, center.z - 1200), mask = MASK_SOLID_BRUSHONLY })
-	local ground = down.Hit and down.HitPos or Vector(x, y, center.z)
+	local ground = drop.Site(zone)
 	local crate = ents.Create("prop_physics")
 	if not IsValid(crate) then return end
 	crate:SetModel(drop.MODEL)
@@ -115,10 +140,8 @@ function drop.Spawn(zone)
 	crate:Spawn()
 	drop.Crate, drop.Ground, drop.Zone = crate, ground, zone
 	SetGlobal2Vector("TW_Drop", ground)
-	if TW.Strike and TW.Strike.Smoke then TW.Strike.Smoke(ground, TW.Strike.KINDS.smoke) end
 	SendRunners(ground)
-	local name = zone.GetName and zone:GetName() or "the front"
-	if TW.Notify then TW.Notify("Supply cache on " .. name .. ": the first side to reach it gets " .. supply .. " supply.", Color(255, 200, 60)) end
+	if TW.Tell then TW.Tell("drop_landed", { Place = zone.GetName and zone:GetName() or nil, Supply = supply, Pos = ground, Color = Color(255, 200, 60) }) end
 end
 
 -- Reused contender records: one per live vehicle, squad and side player.
@@ -157,13 +180,13 @@ local function Claim()
 	if not side then return end
 	local supply = TW.CV.SupplyDrop:GetInt()
 	side:SetPoints(side:GetPoints() + supply)
-	local who = side:GetFactionName()
 	if IsValid(ply) then
-		who = ply:Nick() .. " (" .. who .. ")"
 		local promo = TW.Campaign and TW.Campaign.Award(ply, "c")
-		if promo and TW.NotifyPlayer then TW.NotifyPlayer(ply, "Promoted to " .. promo .. "!", Color(255, 220, 90)) end
+		if promo and TW.NotifyPlayer then TW.NotifyPlayer(ply, TW.L("drop.promoted", "Promoted to %s!", promo), Color(255, 220, 90)) end
 	end
-	if TW.Notify then TW.Notify(who .. " claimed the supply drop: +" .. supply .. " supply.", Color(255, 200, 60)) end
+	if TW.Tell then
+		TW.Tell("drop_claimed", { Side = side, Who = IsValid(ply) and ply:Nick() or nil, Supply = supply, Pos = crate:GetPos(), Color = Color(255, 200, 60) })
+	end
 	Clear()
 end
 drop.Claim = Claim
@@ -177,20 +200,18 @@ local function SalvageTick()
 		salvage.Side:SetPoints(salvage.Side:GetPoints() + salvage.Supply)
 		TW.Vehicles.RemoveEnts(salvage.Wreck.Ents)
 		if IsValid(salvage.Ply) and TW.Campaign then TW.Campaign.Award(salvage.Ply, "a") end
-		if TW.NotifySide then TW.NotifySide(salvage.Side, (IsValid(salvage.Ply) and salvage.Ply:Nick() or "Your infantry") .. " salvaged the " .. tostring(salvage.Wreck.Name) .. " wreck: +" .. salvage.Supply .. " supply.", Color(255, 200, 60)) end
+		if TW.Tell then
+			TW.Tell("salvaged", { Side = salvage.Side, Who = IsValid(salvage.Ply) and salvage.Ply:Nick() or nil, Wreck = tostring(salvage.Wreck.Name),
+				Supply = salvage.Supply, Pos = salvage.Wreck.Pos, Color = Color(255, 200, 60) })
+		end
 	end
 end
 
 if hook and hook.Add then
 	hook.Add("TW_AssaultLaunched", "TW_Drop", function(_, region) drop.Spawn(region) end)
 	hook.Add("TW_AssaultEnded", "TW_Drop", function(_, region) if drop.Zone == region then drop.Spawn(nil) end end)
-	hook.Add("TW_UnitDied", "TW_Salvage", function(unit)
-		if unit.Inserted or not unit.Pos then return end
-		if #drop.Wrecks >= drop.WRECKS_MAX then table.remove(drop.Wrecks, 1) end
-		drop.Wrecks[#drop.Wrecks + 1] = { Pos = Vector(unit.Pos.x, unit.Pos.y, unit.Pos.z), Price = unit.Price or 100, Name = unit.Entry and unit.Entry.Name or "vehicle",
-			Ents = unit.Ents, Until = CurTime() + TW.CV.WreckTime:GetFloat() - 1 }
-		Publish()
-	end)
+	hook.Remove("TW_UnitDied", "TW_Salvage") -- no wrecks, so nothing to strip; a reload drops the old hook
 end
+drop.Wrecks = {}
 timer.Create("TW_DropClaim", 2, 0, function() if TW.CV.Enabled:GetBool() then Claim(CurTime()) end end)
 timer.Create("TW_Salvage", 2, 0, function() if TW.CV.Enabled:GetBool() then SalvageTick(CurTime()) end end)

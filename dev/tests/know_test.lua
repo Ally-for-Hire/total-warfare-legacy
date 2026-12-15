@@ -79,5 +79,17 @@ check(K.Sees(g1, g3) and K.Sees(g3, g1) and K.Sees(g3, g4) and K.Sees(g1, g1), "
 check(not K.Sees(g1, g4) and not K.Sees(g4, g1), "grid: a wall hides a cell")
 check(not K.Sees(g1, g5) and not K.Sees(g3, g5), "grid: nothing is seen past K.GRID_SIGHT")
 
+-- A navmesh that was never analyzed for visibility (every area sees nothing): sight is traced instead.
+for _, a in pairs(A) do a.GetVisibleAreas = function() return {} end end
+navmesh.GetAllNavAreas = function() return { A[1], A[2], A[3], A[4] } end
+navmesh.GetNavArea = function(p) for _, a in pairs(A) do local c = a:GetCenter() if math.abs(c.x - p.x) < 50 and math.abs(c.y - p.y) < 50 and math.abs(c.z - p.z) < 100 then return a end end end
+util.TraceLine = function(t) t.output.Hit = false return t.output end
+K.BuildMap()
+m = K.Map
+while not m.Ready do K.Step() end
+local low, high, distant = K.CellAt(100, 100, 0), K.CellAt(100, 100, 400), K.CellAt(5000, 5000, 0)
+check(m.Traced and K.Sees(low, high) and K.Sees(high, low), "traced: with no visibility data, open sight is found by traces")
+check(not K.Sees(low, distant), "traced: still nothing past K.GRID_SIGHT")
+
 print(("know: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

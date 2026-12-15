@@ -73,6 +73,18 @@ return function(check, root)
 	check(wide and not through and row4, "vnav: a wide hull takes the detour instead of the gap it cannot pass")
 	check(vn.Search(s, g, 4) == nil, "vnav: no lane at all for a hull wider than every edge")
 
+	-- A search pauses between slices; another one run meanwhile must not touch its working tables (live: a shared path
+	-- chain looped until "table overflow" and froze the game 50 s). The other search runs from inside the first here.
+	local ran = false
+	local trap = setmetatable({}, { __index = function()
+		if not ran then ran = true vn.Search(g, s, 1) end
+		return -1e6
+	end })
+	local mid = vn.Search(s, g, 1, { { trap, 1, 0 } })
+	local same = mid ~= nil and #mid == #narrow
+	for i = 1, same and #narrow or 0 do same = same and mid[i] == narrow[i] end
+	check(ran and same, "vnav: a search interrupted by another still returns its own route (" .. tostring(mid and #mid) .. " nodes)")
+
 	-- Floors: the road under the bridge and the deck over it are separate nodes; neither route changes floor.
 	check(Node(7, 2) ~= Node(7, 2, 300), "vnav: the road and the bridge deck in one column are two nodes")
 	local function OneFloor(path, fz)
@@ -95,6 +107,10 @@ return function(check, root)
 	for i = 1, #(rerouted or {}) - 1 do if rerouted[i] == Node(5, 2) and rerouted[i + 1] == Node(6, 2) then usedGap = true end end
 	check(rerouted and not usedGap, "vnav: an edge that failed three times is dropped from routing")
 	check(vn.EdgeKey(Node(6, 2), 5) == k, "vnav: both directions of an edge share one trust key")
+	-- gm_genesis: 166 links dropped by old jams cut the whole lowest floor off the lanes. A failed link is a last resort,
+	-- never a hole in the map.
+	for i = 1, vn.N do for d = 1, 8 do local key = vn.EdgeKey(i, d) if key then vn.Trust[key] = -6 end end end
+	check(vn.Search(s, g, 1) ~= nil, "vnav: when every way has failed before, the lanes still give one")
 	vn.Trust = {}
 	vn.Drove(Vector(550, 250, 0), Vector(650, 250, 0))
 	check(vn.Trust[k] == 1, "vnav: driving across a column boundary proves that edge")
@@ -111,7 +127,36 @@ return function(check, root)
 	check(#dLegs >= 3 and #dLegs < #wide, "vnav: the detour keeps its corners but drops straight runs (" .. #dLegs .. " legs from " .. #wide .. " nodes)")
 	local dk = vn.Smooth(deck, 1)
 	check(#dk == 1 and dk[1].z == 308, "vnav: the deck lane is one leg at deck height")
-	check(vn.NeedClass(100) == 2 and vn.NeedClass(500) == nil, "vnav: hull half-width picks the clearance class")
+	check(vn.NeedClass(100) == 3 and vn.NeedClass(78) == 2 and vn.NeedClass(500) == nil, "vnav: hull half-width picks the clearance class")
+
+	-- Regions: the deck (z 300) joins nothing at road level, as a far bank across a river. A goal on it is out of reach from
+	-- the road: the vehicle is sent to the road node nearest the goal, its own bank. Unknown regions (job not run) say nil.
+	local savedJob, savedRunning = TW.Job, TW.JobRunning
+	local queued
+	TW.Job, TW.JobRunning = function(_, fn) queued = fn end, function() return false end
+	check(vn.NearestReachable(Vector(150, 250, 0), Vector(750, 50, 300), 3) == nil, "vnav regions: nothing is known before the job runs")
+	local co = coroutine.create(queued)
+	while coroutine.status(co) ~= "dead" do assert(coroutine.resume(co)) end
+	local bank = vn.NearestReachable(Vector(150, 250, 0), Vector(750, 50, 300), 3)
+	check(bank and bank.x == 750 and bank.y == 250 and bank.z == 8, "vnav regions: a goal across a gap no lane crosses becomes the near bank ("
+		.. tostring(bank and (bank.x .. "," .. bank.y .. "," .. bank.z)) .. ")")
+	check(vn.NearestReachable(Vector(150, 250, 0), Vector(850, 450, 0), 3) == nil, "vnav regions: a goal the lanes reach (by the detour) stays as it is")
+	TW.Job, TW.JobRunning = savedJob, savedRunning
+
+	-- Edges cross no water deeper than a ford (STATE 853): a channel 40 wide between two dry banks at z 0, its surface at
+	-- -10 and its bed `bed` deep.
+	local savedPC, savedLine, savedWater, savedNavWater = util.PointContents, util.TraceLine, CONTENTS_WATER, TW.Nav.HasWater
+	CONTENTS_WATER, TW.Nav.HasWater = 32, true
+	local bed = -90
+	local function InChannel(x) return x > 100 and x < 140 end
+	util.PointContents = function(p) return (InChannel(p.x) and p.z < -10 and p.z > bed) and 32 or 0 end
+	util.TraceLine = function(tr) return { Hit = true, StartSolid = false, HitPos = Vector(tr.start.x, tr.start.y, InChannel(tr.start.x) and bed or 0) } end
+	check(not vn.EdgeDry(0, 0, 160, 0, 0), "vnav water: an edge over a channel 80 deep just under its banks is not a lane")
+	check(vn.EdgeDry(0, 0, 80, 0, 0), "vnav water: an edge on the dry bank is a lane")
+	check(not vn.RingDry(60, 0, 0, 72), "vnav water: a node whose ring reaches the deep channel is not dry")
+	bed = -10 - TW.FORD_DEPTH + 10
+	check(vn.EdgeDry(0, 0, 160, 0, 0), "vnav water: an edge through water shallower than TW.FORD_DEPTH is a ford, so a lane")
+	util.PointContents, util.TraceLine, CONTENTS_WATER, TW.Nav.HasWater = savedPC, savedLine, savedWater, savedNavWater
 
 	-- Cache check: inconsistent layouts are refused.
 	local bad = { Step = step, X0 = 0, Y0 = 0, W = w, H = h, Start = start, Z = z, Cl = t.Cl, E = t.E:sub(2), L = t.L }

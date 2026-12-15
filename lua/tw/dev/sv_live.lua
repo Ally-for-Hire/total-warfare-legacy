@@ -53,13 +53,65 @@ local function SideOf(ent)
 	if ent.TW_ATM then return ent.TW_ATM.Squad and ent.TW_ATM.Squad.Base end
 end
 hook.Remove("OnNPCKilled", "TW_LiveTK")
+-- The last few team kills with who did it (report.json TeamKillLog), so a burst names its cause.
+Live.TKLog = Live.TKLog or {}
+local TK_LOG = 12
+local function LogTK(row)
+	table.insert(Live.TKLog, 1, row)
+	Live.TKLog[TK_LOG + 1] = nil
+end
+local function Who(ent)
+	if not IsValid(ent) then return "none" end
+	return ent:GetClass() .. (ent.TWArch and ("/" .. tostring(ent.TWArch)) or ent.TWWeapon and ("/" .. tostring(ent.TWWeapon)) or "")
+end
+-- A vehicle part that killed: which unit, which of its guns, and whether the victim stood short of the gun's aim point
+-- (in the line of fire) or past it (an overshoot).
+local function GunNote(inf, victim)
+	local unit = IsValid(inf) and inf.TW_Unit
+	if not unit then return end
+	local role = inf == unit.Gun1 and "main" or inf == unit.Gun2 and "mg" or inf == unit.Gun3 and "missile" or "part"
+	local note = { Gun = tostring(unit.Name) .. " " .. role .. " " .. tostring(inf.Caliber or "?") }
+	if unit.AimPoint then
+		local from = inf:GetPos()
+		local toAim, toVictim = from:Distance(unit.AimPoint), from:Distance(victim:GetPos())
+		note.Beyond = toVictim > toAim + 100
+		note.FromAim = floor(victim:GetPos():Distance(unit.AimPoint))
+	end
+	return note
+end
 hook.Add("TW_NPCKilled", "TW_LiveTK", function(npc, attacker, inflictor)
 	if not (LiveCvar:GetBool() and npc.TW_Squad) then return end
 	local side = SideOf(attacker) or SideOf(inflictor)
-	if side and not TW.BasesHostile(side, npc.TW_Squad.Base) then Live.TeamKills = Live.TeamKills + 1 end
+	if side and not TW.BasesHostile(side, npc.TW_Squad.Base) then
+		Live.TeamKills = Live.TeamKills + 1
+		local from = IsValid(attacker) and attacker or IsValid(inflictor) and inflictor or nil
+		local row = { T = floor(CurTime()), Victim = Who(npc), VictimSide = npc.TW_Squad.Base:GetFactionName(), Attacker = Who(attacker),
+			Inflictor = Who(inflictor), AttackerSide = IsValid(side) and side:GetFactionName() or "?", SameBase = side == npc.TW_Squad.Base,
+			Dist = from and floor(from:GetPos():Distance(npc:GetPos())) or -1 }
+		if attacker == npc then row.Attacker = "self" end -- the engine credits a victim with damage that named no attacker
+		local note = GunNote(inflictor, npc)
+		if note then row.Gun, row.Beyond, row.FromAim = note.Gun, note.Beyond, note.FromAim end
+		LogTK(row)
+	end
+end)
+-- Damage a TW soldier is credited with dealing itself (the "self" team-kill rows): type, amount, where, whether it rode.
+-- The last SELF_HIT_KEEP go into the report (SelfHits).
+Live.SelfHits = Live.SelfHits or {}
+local SELF_HIT_KEEP = 12
+hook.Add("EntityTakeDamage", "TW_LiveSelfHit", function(target, dmg)
+	if not (LiveCvar:GetBool() and target.TW_Squad and dmg:GetAttacker() == target) then return end
+	local at = dmg:GetDamagePosition()
+	table.insert(Live.SelfHits, 1, { T = floor(CurTime()), Type = dmg:GetDamageType(), Amount = floor(dmg:GetDamage()), Health = target:Health(),
+		Inflictor = Who(dmg:GetInflictor()), Riding = target.TW_Ride and true or false, Parent = Who(target:GetParent()),
+		FromSelf = at and floor(at:Distance(target:GetPos())) or -1, Weapon = target.TWWeapon })
+	Live.SelfHits[SELF_HIT_KEEP + 1] = nil
 end)
 hook.Add("TW_UnitDied", "TW_LiveTK", function(unit, killer)
-	if LiveCvar:GetBool() and killer and killer ~= unit and not TW.BasesHostile(killer.Base, unit.Base) then Live.TeamKills = Live.TeamKills + 1 end
+	if LiveCvar:GetBool() and killer and killer ~= unit and not TW.BasesHostile(killer.Base, unit.Base) then
+		Live.TeamKills = Live.TeamKills + 1
+		LogTK({ T = floor(CurTime()), Victim = "unit " .. tostring(unit.Name), VictimSide = IsValid(unit.Base) and unit.Base:GetFactionName() or "?",
+			Attacker = "unit " .. tostring(killer.Name), AttackerSide = IsValid(killer.Base) and killer.Base:GetFactionName() or "?", SameBase = killer.Base == unit.Base })
+	end
 end)
 
 --- Why a player's own seat would refuse them, without asking hooks (no side effects): ACF crew and legality state.
@@ -108,13 +160,22 @@ function Live.Build(withHooks)
 		Map = game.GetMap(), Time = floor(CurTime()), Window = floor(CurTime() - Live.Since),
 		Tick = { N = Live.Ticks, AvgMs = Live.Ticks > 0 and Live.TickSum / Live.Ticks or 0, MaxMs = Live.TickMax, Over50 = Live.Over50, Over100 = Live.Over100 },
 		TW = { TickAvgMs = tickTime.AvgMs, TickPeakMs = tickTime.PeakMs, HeapKB = floor(collectgarbage("count")), },
-		TeamKills = Live.TeamKills, Errors = {}, Units = {}, Players = {},
+		TeamKills = Live.TeamKills, TeamKillLog = Live.TKLog, SelfHits = Live.SelfHits, Errors = {}, Units = {}, Players = {},
 		Counters = {
 			Recycled = TW.Units and TW.Units.Recycled or 0, GaveUp = TW.Units and TW.Units.GaveUp or 0,
 			TurnChanges = TW.Units and TW.Units.TurnChanges or 0, ThrottleChanges = TW.Units and TW.Units.ThrottleChanges or 0, WallReplans = TW.Units and TW.Units.WallReplans or 0, Rearmed = TW.Units and TW.Units.Rearmed or 0, RearmedForward = TW.Units and TW.Units.RearmedForward or 0, Resupplied = TW.Resupply and TW.Resupply.Served or 0,
+			Tales = TW.Tales and TW.Tales.Count or {}, Meets = TW.Attention and TW.Attention.Meets or 0,
+			Caps = { Gov = TW.Gov and { Scale = TW.Gov.Scale, WarScale = TW.Gov.WarScale and TW.Gov.WarScale(), Max = TW.Gov.MaxNPCs and TW.Gov.MaxNPCs(), Squads = TW.Gov.SquadsPerBase and TW.Gov.SquadsPerBase() } or nil,
+				Rules = TW.Rules and TW.Rules.Now and { Cap = TW.Rules.Now.Cap, Ceiling = TW.Rules.Now.Ceiling, Budget = TW.Rules.Now.Budget } or nil,
+				NPCCap = TW.Infantry and TW.Infantry.NPCCap and TW.Infantry.NPCCap() or nil,
+				Warmup = TW.JobRunning and TW.JobRunning("inf_warmup") or false, NPCCount = TW.Infantry and TW.Infantry.NPCCount and TW.Infantry.NPCCount() or nil,
+				Bases = (function() local out = {} for _, b in ipairs(TW.ActiveBases and TW.ActiveBases() or {}) do local st = b.TWState or {}
+					out[#out + 1] = { Name = b:GetFactionName(), Points = b:GetPoints(), NextSquad = st.NextSquad, Now = CurTime(), Backoff = st.BackoffUntil, RifleCap = TW.Infantry.RifleCap(b), Squads = #TW.Infantry.ForBase(b) } end return out end)() },
+			Flow = TW.Flow and { Phase = TW.Flow.Phase, Pull = TW.Flow.Strength, Changes = TW.Flow.Changes, Nudges = TW.Flow.Nudges } or nil,
 			BanterSaid = TW.Banter and TW.Banter.Said or 0, SeatSkipped = TW.ACFGuards and TW.ACFGuards.SeatSkipped or 0, SeatGuard = TW.ACFGuards and ACF and ACF.GenerateLuaSeat == TW.ACFGuards.SeatGuarded or false,
 			Stalls = TW.Units and TW.Units.StallWhy or {}, Deaths = TW.Units and TW.Units.DeathWhy or {}, WaterEscapes = TW.Units and TW.Units.WaterEscapes or 0, Drowned = TW.Units and TW.Units.Drowned or 0,
 			NavStrictMiss = TW.Nav and TW.Nav.Stats and TW.Nav.Stats.StrictMiss or 0,
+			OffGraphMoved = TW.Infantry and TW.Infantry.OffGraphMoved or 0, Unvoided = TW.Infantry and TW.Infantry.Unvoided or 0, UnvoidLog = TW.Infantry and TW.Infantry.UnvoidLog or nil,
 			Patches = PatchState(),
 			PPRejected = TW.ACFGuards and TW.ACFGuards.CPPISwallowed or 0, PPWorld = TW.ACFGuards and TW.ACFGuards.CPPIWorld or 0,
 			NPCs = TW.Infantry and TW.Infantry.NPCCount and TW.Infantry.NPCCount() or 0,
@@ -133,7 +194,7 @@ function Live.Build(withHooks)
 	report.Recycles = TW.Units and TW.Units.Recycles or {}
 	report.Rescue = TW.Units and { Rescued = TW.Units.Rescued or 0, Righted = TW.Units.Righted or 0, Relocations = TW.Units.Relocations or 0 } or nil
 	report.Brain = TW.Brain and { Stats = TW.Brain.Stats, Last = { unpack(TW.Brain.Log or {}, 1, 10) } } or nil
-	report.Nav = { Source = TW.Nav.Source, Nodes = TW.Nav.Count, Lanes = TW.VNav and TW.VNav.Ready or false, LaneStats = TW.VNav and TW.VNav.Stats }
+	report.Nav = { Source = TW.Nav.Source, Nodes = TW.Nav.Count, Stats = TW.Nav.Stats, Lanes = TW.VNav and TW.VNav.Ready or false, LaneStats = TW.VNav and TW.VNav.Stats }
 	-- The war at a glance, for following a whole match from the report: each side's zones, supply, vehicles and
 	-- soldiers, plus the round clock (sv_campaign.lua RoundTick: who holds the map and for how long).
 	local war = { Sides = {}, Zones = 0, Neutral = 0 }
@@ -186,6 +247,14 @@ function Live.Build(withHooks)
 				humanInfo.Seats[#humanInfo.Seats + 1] = seatState
 			end
 		end
+		-- Why the sides do or do not count this player as an enemy (TW.PlayerHostileTo's gates, in order)
+		local side = TW.PlayerBase(ply)
+		humanInfo.Alive, humanInfo.Ignored, humanInfo.Side = ply:Alive(), TW.IgnoresPlayer(ply), IsValid(side) and side:GetFactionName() or nil
+		local ignoreCV = GetConVar("ai_ignoreplayers")
+		humanInfo.IgnoredBy = humanInfo.Ignored and ((ignoreCV and ignoreCV:GetBool()) and "ai_ignoreplayers"
+			or ply:GetObserverMode() ~= OBS_MODE_NONE and "observer"
+			or ply:IsFlagSet(FL_NOTARGET) and "notarget" or "tw_player_friend") or nil
+		humanInfo.Hunt = TW.CV.HuntPlayers and TW.CV.HuntPlayers:GetBool() or false
 		humanInfo.Hostile = {} -- seconds each side stays hostile to this player
 		for _, base in ipairs(TW.ActiveBases()) do
 			local left = TW.AggroLeft(ply, base)
@@ -231,8 +300,32 @@ end
 local PROF_EVENTS = { "Think", "Tick", "PlayerTick", "SetupMove", "Move", "FinishMove", "PlayerPostThink", "ShouldCollide",
 	"EntityTakeDamage", "OnEntityCreated", "PlayerThink", "PhysicsCollide", "Tick" }
 local function FrameMs() if engine.ServerFrameTime then local avgSec, stdSec = engine.ServerFrameTime() return avgSec * 1000, (stdSec or 0) * 1000 end return -1, -1 end
+--- Puts wrapped hooks back: only those still in the hook table (an owner that removed its hook meanwhile, such as a
+--- removed entity's per-entity hook, keeps it removed; putting it back left a hook calling a dead entity every tick).
+local function RestoreHooks(saved)
+	local all = hook.GetTable()
+	for _, savedHook in ipairs(saved) do
+		local event = all[savedHook[1]]
+		local now = event and event[savedHook[2]]
+		if now ~= nil and (savedHook[4] == nil or now == savedHook[4]) then hook.Add(savedHook[1], savedHook[2], savedHook[3]) end
+	end
+end
+
+--- Notes for every hook in Saved the function the table holds now (the wrapper just added): RestoreHooks puts the
+--- original back only over that wrapper. A hook named after an entity index (ACF crews' GForceCalculation<index>) can
+--- be removed with its entity and added again by a new entity that took the index; the old function put back over it
+--- called a removed crew every tick.
+local function MarkWrappers(saved)
+	local all = hook.GetTable()
+	for _, savedHook in ipairs(saved) do
+		if savedHook[4] == nil then
+			local event = all[savedHook[1]]
+			savedHook[4] = event and event[savedHook[2]]
+		end
+	end
+end
 function Live.Profile(seconds, done)
-	for _, savedHook in ipairs(Live.ProfSaved or {}) do hook.Add(savedHook[1], savedHook[2], savedHook[3]) end -- a run that died left its wrappers
+	RestoreHooks(Live.ProfSaved or {}) -- a run that died left its wrappers
 	local saved, cost, calls = {}, {}, {}
 	Live.ProfSaved = saved
 	local seen = {}
@@ -256,11 +349,12 @@ function Live.Profile(seconds, done)
 			end
 		end
 	end
+	MarkWrappers(saved)
 	local frameMsBefore = FrameMs()
 	local windowStart, ticks = SysTime(), 0
 	hook.Add("Tick", "TW_LiveProfTicks", function() ticks = ticks + 1 end)
 	timer.Simple(seconds, function()
-		for _, savedHook in ipairs(saved) do hook.Add(savedHook[1], savedHook[2], savedHook[3]) end
+		RestoreHooks(saved)
 		Live.ProfSaved = nil
 		hook.Remove("Tick", "TW_LiveProfTicks")
 		local wall = SysTime() - windowStart
@@ -311,6 +405,126 @@ Probes.prof = function(ply, args)
 		file.Write("tw_live/prof.json", util.TableToJSON(profile, true))
 		MsgN("[TW-live] profile written: data/tw_live/prof.json")
 	end)
+end
+
+-- slowticks [seconds]: what the slow ticks spent their time on. For the window (default 60 s) every string-named hook
+-- of PROF_EVENTS is timed per tick; each tick over SLOW_TICK_MS keeps its length, the hooks' total in it and its five
+-- costliest hooks, plus TW job slices that ran long in the window (TW.JobSlow). A slow tick whose hooks add up to little
+-- spent its time outside Lua hooks (entity thinks, NextBots, physics, the engine). -> data/tw_live/slowticks.json
+local SLOW_TICK_MS = 100
+-- unstale: removes per-entity Tick hooks ACF crews add (GForceCalculation<index>) whose entity is gone or no longer
+-- a crew; a hook put back for a removed crew errors every tick. -> data/tw_live/unstale.json
+-- Client checks through SendLua, for a client whose console cannot be read: `clcheck` includes cl_live.lua again in
+-- pcall and says whether that failed and whether its commands exist (tw_live/clcheck.json); `clprof` runs the client
+-- profiler in pcall (tw_live/clrun.json, then tw_live/cl_prof.json after 5 s). Fixed snippets: SendLua caps a chunk
+-- at 254 bytes.
+local CL_CHECK = [[local a,b=pcall(include,"tw/dev/cl_live.lua") local t=concommand.GetTable() file.Write("tw_live/clcheck.json",util.TableToJSON({Include=a,Err=tostring(b),Fps=t.tw_live_cl_fps~=nil,Prof=t.tw_live_cl_prof~=nil}))]]
+local CL_PROF = [[local f=concommand.GetTable().tw_live_cl_prof local a,b=pcall(f or error,"no tw_live_cl_prof") file.Write("tw_live/clrun.json",util.TableToJSON({Ok=a,Err=tostring(b)}))]]
+Probes.clcheck = function() for _, human in ipairs(player.GetHumans()) do human:SendLua(CL_CHECK) end end
+-- `clclassab`: the client's hide-by-class frame A/B over the classes that fill a war scene (tw_live/cl_classab.json).
+local CL_CLASSAB = [[local f=concommand.GetTable().tw_live_cl_classab f(nil,nil,{"1","tw_soldier","primitive_shape","prop_physics","sent_prop2mesh","base_anim","acf_gun","env_sprite","prop_dynamic"})]]
+Probes.clclassab = function() for _, human in ipairs(player.GetHumans()) do human:SendLua(CL_CLASSAB) end end
+Probes.clprof = function() for _, human in ipairs(player.GetHumans()) do human:SendLua(CL_PROF) end end
+-- `cltracks`: each track entity as the client has it: [index, data arrived, suspension mode, draw mode set, dormant] (tw_live/cltt.txt).
+local CL_TRACKS = [[local t={}for _,e in ipairs(ents.FindByClass("sent_tanktracks_auto"))do local v=(e.netvar or{}).values t[#t+1]={e:EntIndex(),v~=nil,v and v.suspensionType,e.tanktracktool_mode~=nil,e:IsDormant()}end file.Write("tw_live/cltt.txt",util.TableToJSON(t))]]
+Probes.cltracks = function() for _, human in ipairs(player.GetHumans()) do human:SendLua(CL_TRACKS) end end
+-- `clbase`: each tw_base as the client has it: [index, class has MakeCrates, props made, stand up, build style] (tw_live/clbase.txt).
+local CL_BASE = [[local t={}for _,e in ipairs(ents.FindByClass("tw_base"))do t[#t+1]={e:EntIndex(),e.MakeCrates~=nil,#(e.TW_Crates or{}),e.TW_Stand==true,e:GetNW2String("TW_Build")}end file.Write("tw_live/clbase.txt",util.TableToJSON(t))]]
+Probes.clbase = function() for _, human in ipairs(player.GetHumans()) do human:SendLua(CL_BASE) end end
+
+Probes.unstale = function()
+	local removed, rebound = {}, {}
+	for name in pairs(table.Copy(hook.GetTable().Tick or {})) do
+		local index = isstring(name) and tonumber(name:match("^GForceCalculation(%d+)$"))
+		if index then
+			local ent = Entity(index)
+			if IsValid(ent) and ent:GetClass() == "acf_crew" then
+				-- The crew that holds the index now, bound the way ACF binds it (an older crew's function may sit there).
+				hook.Add("Tick", name, function() ent:EnforceGForces() end)
+				rebound[#rebound + 1] = name
+			else
+				hook.Remove("Tick", name)
+				removed[#removed + 1] = name
+			end
+		end
+	end
+	file.Write("tw_live/unstale.json", util.TableToJSON({ Removed = removed, Rebound = rebound }, true))
+end
+
+Probes.slowticks = function(_, args)
+	local seconds = math.Clamp(tonumber(args and args[2]) or 60, 5, 600)
+	RestoreHooks(Live.SlowSaved or {})
+	local saved, tickCost, slow = {}, {}, {}
+	Live.SlowSaved = saved
+	local jobSlowBefore = #(TW.JobSlow or {})
+	local seen = {}
+	for _, eventName in ipairs(PROF_EVENTS) do
+		if not seen[eventName] then
+			seen[eventName] = true
+			for name, fn in pairs(table.Copy(hook.GetTable()[eventName] or {})) do
+				if isfunction(fn) and isstring(name) and name ~= "TW_LiveSlowTicks" then -- object-keyed hooks stay as they are (see Live.Profile)
+					local key = eventName .. " / " .. name
+					saved[#saved + 1] = { eventName, name, fn }
+					hook.Add(eventName, name, function(...) -- gmod-guard: ignore GMOD_HOOK_REWRAP_OBJECT_KEY (string names only)
+						local callStart = SysTime()
+						local a, b, c, d, e, f = fn(...)
+						tickCost[key] = (tickCost[key] or 0) + (SysTime() - callStart)
+						return a, b, c, d, e, f
+					end)
+				end
+			end
+		end
+	end
+	MarkWrappers(saved)
+	-- Entity methods too (each live entity carries its own copy; see entthink): NextBot behaviour, thinks.
+	local entSaved = {}
+	for _, ent in ipairs(ents.GetAll()) do
+		local entTable = ent:GetTable()
+		if entTable then
+			local className = ent:GetClass()
+			for _, methodName in ipairs({ "Think", "BehaveUpdate", "BodyUpdate" }) do
+				local fn = entTable[methodName]
+				if isfunction(fn) then
+					local key = "ent " .. className .. ":" .. methodName
+					entSaved[#entSaved + 1] = { entTable, methodName, rawget(entTable, methodName) }
+					entTable[methodName] = function(...)
+						local callStart = SysTime()
+						local a, b, c = fn(...)
+						tickCost[key] = (tickCost[key] or 0) + (SysTime() - callStart)
+						return a, b, c
+					end
+				end
+			end
+		end
+	end
+	local lastAt, ticks, started = SysTime(), 0, SysTime()
+	hook.Add("Tick", "TW_LiveSlowTicks", function()
+		local now = SysTime()
+		local ms = (now - lastAt) * 1000
+		lastAt, ticks = now, ticks + 1
+		if ms > SLOW_TICK_MS and ms < 20000 then
+			local rows, sum = {}, 0
+			for key, sec in pairs(tickCost) do rows[#rows + 1] = { key, sec * 1000 } sum = sum + sec * 1000 end
+			table.sort(rows, function(a, b) return a[2] > b[2] end)
+			local top = {}
+			for i = 1, math.min(5, #rows) do top[i] = rows[i][1] .. " " .. math.floor(rows[i][2]) .. " ms" end
+			slow[#slow + 1] = { At = math.floor(CurTime()), Ms = math.floor(ms), HooksMs = math.floor(sum), Top = top,
+				Units = TW.Units and #TW.Units.List or 0, Soldiers = #ents.FindByClass("tw_soldier"), Paste = TW.Paste and TW.Paste.Active and true or false, Ents = #ents.GetAll() }
+			if #slow > 200 then table.remove(slow, 1) end
+		end
+		for key in pairs(tickCost) do tickCost[key] = nil end
+	end)
+	timer.Simple(seconds, function()
+		RestoreHooks(saved)
+		for _, savedEntry in ipairs(entSaved) do savedEntry[1][savedEntry[2]] = savedEntry[3] end
+		Live.SlowSaved = nil
+		hook.Remove("Tick", "TW_LiveSlowTicks")
+		local jobs = {}
+		for i = jobSlowBefore + 1, #(TW.JobSlow or {}) do jobs[#jobs + 1] = TW.JobSlow[i] end
+		file.Write("tw_live/slowticks.json", util.TableToJSON({ Seconds = seconds, Ticks = ticks, Wall = math.floor((SysTime() - started) * 10) / 10,
+			Slow = slow, JobSlow = jobs, JobSlowAll = TW.JobSlow }, true))
+	end)
+	file.Write("tw_live/slowticks.json", util.TableToJSON({ Running = true, Seconds = seconds }, true))
 end
 
 -- libadd <data path> [name]: puts a dupe file under data/advdupe2 or data/tw_vehicles into the vehicle library (what the
@@ -379,9 +593,14 @@ Probes.expand = function()
 end
 
 --- Films Name (data/tw_shots/<name>.jpg) on the first human's client: noclip and god mode at Eye, looking at At.
+--- Eye is pulled in along the line from At until the player's whole body is in open air: a player put inside the
+--- map's solid sees nothing and is sent no entities (on gm_bigcity the fixed offsets landed in city blocks).
+local EYE_HULL_MIN, EYE_HULL_MAX = Vector(-16, -16, -64), Vector(16, 16, 8)
 local function Film(at, eye, name)
 	local ply = player.GetHumans()[1]
 	if not IsValid(ply) then return false end
+	local tr = util.TraceHull({ start = at, endpos = eye, mins = EYE_HULL_MIN, maxs = EYE_HULL_MAX, mask = MASK_PLAYERSOLID_BRUSHONLY })
+	if not tr.StartSolid then eye = tr.HitPos end
 	if not ply:Alive() then ply:Spawn() end
 	ply:GodEnable()
 	ply:SetMoveType(MOVETYPE_NOCLIP)
@@ -394,6 +613,7 @@ local function Film(at, eye, name)
 	end)
 	return true
 end
+Live.Film = Film
 
 Probes.emplace = function()
 	-- Drives the emplacement paths once (sv_emplace.lua): a side whose doctrine builds them gets a post on a cell it holds,
@@ -939,7 +1159,7 @@ Probes.menushot = function()
 	-- the menus are drawn, PostRender is before them), to check no hostile setting or indicator is left.
 	local ply = player.GetHumans()[1]
 	if not IsValid(ply) then MsgN("[TW-menu] needs a human") return end
-	local areas = { "command", "forces", "garage", "battlefield", "tuning", "systems" }
+	local areas = { "command", "forces", "factions", "garage", "battlefield", "world", "settings", "systems" }
 	for i, area in ipairs(areas) do
 		timer.Simple(i * 2.5, function()
 			if not IsValid(ply) then return end
@@ -953,6 +1173,67 @@ Probes.menushot = function()
 		end)
 	end
 	timer.Simple(#areas * 2.5 + 2.5, function() if IsValid(ply) then ply:SendLua("if IsValid(TW_MenuFrame) then TW_MenuFrame:Close() end") ply:ConCommand("tw_menu") end end)
+end
+
+-- Ammo, misses and crew (`tw_live_report ammo [seconds]`, default 120): every live vehicle sampled each 2 s; per vehicle the
+-- main gun's rounds left, whether it reads out of ammo and is withdrawing, its longest miss streak, how often it laid
+-- the gun again after misses and how many targets it gave up; each vehicle death in the window logs its living and
+-- dead crew and how many bail. Written to data/tw_live/ammo.json when the window ends.
+local AMMO_EVERY = 2
+local function MainRounds(unit)
+	local gun = unit.Gun1
+	if not IsValid(gun) or not TW.ACFEach then return nil end
+	local rounds, seen = 0, 0
+	TW.ACFEach(gun, "Crates", function(crate) rounds, seen = rounds + (tonumber(crate.Amount) or 0), seen + 1 end)
+	return seen > 0 and rounds or nil
+end
+Probes.ammo = function(_, args)
+	local span = math.Clamp(tonumber(args and args[2]) or 120, 10, 900)
+	local rows, deaths, started = {}, {}, CurTime()
+	local function Sample()
+		local now = CurTime()
+		for _, unit in ipairs(TW.Units.List) do
+			if unit.Alive then
+				local key = tostring(unit.Name) .. "#" .. tostring(unit.Id)
+				local row = rows[key]
+				if not row then
+					row = { Name = tostring(unit.Name), Side = IsValid(unit.Base) and unit.Base:GetFactionName() or "?", MaxMisses = 0, Relays = 0,
+						GaveUp = 0, OutSamples = 0, OutWithdrawing = 0, Samples = 0, FirstRounds = MainRounds(unit) }
+					rows[key] = row
+				end
+				row.Samples = row.Samples + 1
+				row.Rounds, row.Gun = MainRounds(unit), IsValid(unit.Gun1) and unit.Gun1.State or "none"
+				row.MaxMisses = math.max(row.MaxMisses, unit.Misses or 0)
+				if (unit.RelayUntil or 0) > now and unit.RelayUntil ~= row.LastRelay then row.Relays, row.LastRelay = row.Relays + 1, unit.RelayUntil end
+				local skipped = 0
+				for _, untilAt in pairs(unit.MissSkip or {}) do if untilAt > now then skipped = skipped + 1 end end
+				row.GaveUp = math.max(row.GaveUp, skipped)
+				if unit.OutOfAmmo and unit:OutOfAmmo() then
+					row.OutSamples = row.OutSamples + 1
+					if unit.Order and unit.Order.Type == "retreat" or unit.Retreating then row.OutWithdrawing = row.OutWithdrawing + 1 end
+				end
+				row.Order = unit.Order and unit.Order.Type or nil
+			end
+		end
+	end
+	hook.Add("TW_UnitDied", "TW_LiveAmmo", function(unit)
+		local alive, dead = 0, 0
+		for _, ent in ipairs(unit.Ents or {}) do
+			if IsValid(ent) and ent:GetClass() == "acf_crew" then if ent.IsAlive == false then dead = dead + 1 else alive = alive + 1 end end
+		end
+		deaths[#deaths + 1] = { T = math.floor(CurTime() - started), Name = tostring(unit.Name), CrewAlive = alive, CrewDead = dead,
+			Bails = TW.Infantry and TW.Infantry.CrewLeft and TW.Infantry.CrewLeft(unit.Ents) or -1, Inserted = unit.Inserted or false }
+	end)
+	timer.Create("TW_LiveAmmo", AMMO_EVERY, math.floor(span / AMMO_EVERY), function()
+		Sample()
+		if CurTime() - started < span - AMMO_EVERY then return end
+		hook.Remove("TW_UnitDied", "TW_LiveAmmo")
+		local list = {}
+		for _, row in pairs(rows) do row.LastRelay = nil list[#list + 1] = row end
+		table.sort(list, function(a, b) return a.Name < b.Name end)
+		file.Write("tw_live/ammo.json", util.TableToJSON({ Span = span, Map = game.GetMap(), Units = list, Deaths = deaths }, true))
+	end)
+	file.Write("tw_live/ammo.json", util.TableToJSON({ Running = true, Span = span }, true))
 end
 
 Probes.unitshots = function()
@@ -1494,6 +1775,7 @@ Probes.alloc = function(ply, args)
 			end
 		end
 	end
+	MarkWrappers(saved)
 	local windowStart, heapStart, grown, heapLast = SysTime(), collectgarbage("count"), 0, collectgarbage("count")
 	hook.Add("Tick", "TW_LiveAllocHeap", function()
 		local heapNow = collectgarbage("count")
@@ -1501,7 +1783,7 @@ Probes.alloc = function(ply, args)
 		heapLast = heapNow
 	end)
 	timer.Simple(10, function()
-		for _, savedHook in ipairs(saved) do hook.Add(savedHook[1], savedHook[2], savedHook[3]) end
+		RestoreHooks(saved)
 		hook.Remove("Tick", "TW_LiveAllocHeap")
 		local wall = SysTime() - windowStart
 		local out = {}
@@ -2254,7 +2536,8 @@ Probes.squads = function(ply, args)
 	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
 		local squadRow = { Role = squad.Role, Kind = tostring(squad.Kind), Base = IsValid(squad.Base) and squad.Base:GetFactionName() or "?", Escort = squad.Escort and squad.Escort.Id or nil,
 			OrderDist = squad.Order and squad.Pos and math.floor(squad.Pos:Distance(squad.Order.Pos)) or nil, Reach = squad.Reach and squad.Reach.Key or nil,
-			Path = squad.Path and #squad.Path or nil, Members = {} }
+			Path = squad.Path and #squad.Path or nil, Members = {}, Type = squad.Order and squad.Order.Type, Fort = squad.Order and squad.Order.Fort and squad.Order.Fort.Pos and tostring(squad.Order.Fort.Pos) or nil,
+			To = squad.Order and tostring(squad.Order.Pos), BaseAt = IsValid(squad.Base) and tostring(squad.Base:GetPos()) or nil }
 		for _, member in ipairs(squad.Members or {}) do
 			if IsValid(member) then
 				local memberPos = member:GetPos()
@@ -2269,7 +2552,16 @@ Probes.squads = function(ply, args)
 							DownHit = down.Hit, DownZ = math.floor(down.HitPos.z), DownDisp = down.DispFlags, DownTex = down.HitTexture, DownStartSolid = down.StartSolid, DownAllSolid = down.AllSolid } end)(), Speed = math.floor(member:GetVelocity():Length2D()),
 					Goal = member.Goal and math.floor(memberPos:Distance(member.Goal)) or nil, Leg = member.TW_Leg and math.floor(memberPos:Distance(member.TW_Leg)) or nil,
 					Enemy = IsValid(member.Enemy) and member.Enemy:GetClass() or nil, AT = member.TW_AT or nil, ATAmmo = member.TW_ATAmmo,
-					Fake = member.WalkD ~= nil, Unseen = member.TW_Far or false }
+					Fake = member.WalkD ~= nil, Unseen = member.TW_Far or false,
+					Way = (function()
+						local st = member.TW_Way
+						local rest = member.TW_WayRest and member.TW_WayRest - CurTime() or 0
+						if not st then return { Rest = rest > 0 and math.floor(rest) or nil } end
+						local step = st.Steps and st.Steps[st.I]
+						return { I = st.I, N = st.Steps and #st.Steps or nil, Pending = st.Pending or nil, Climb = st.Climb ~= nil or nil, Fails = st.Fails,
+							Kind = step and step.kind or nil, StepXY = step and math.floor(math.sqrt((step.x - memberPos.x) ^ 2 + (step.y - memberPos.y) ^ 2)) or nil,
+							StepDz = step and math.floor(step.z - memberPos.z) or nil, Stuck = member.loco and member.loco:IsStuck() or nil }
+					end)() }
 			end
 		end
 		out[#out + 1] = squadRow
@@ -2278,6 +2570,25 @@ Probes.squads = function(ply, args)
 	file.Write("tw_live/squads.json", util.TableToJSON({ Legged = TW.Infantry and TW.Infantry.Legged and TW.Infantry.Legged() or false,
 		NavmeshLoaded = navmesh.IsLoaded(), NavAreas = navmesh.GetNavAreaCount(), Squads = out }, true))
 	MsgN("[TW-live] squads written")
+end
+
+Probes.ways = function(ply, args) -- Ways counters since map start, and the graph's links by kind -> data/tw_live/ways.json
+	local w = TW.Ways or {}
+	local kinds, names = {}, { "walk", "drop", "mantle", "gap", "ladder" }
+	for _, links in ipairs(w.Adj or {}) do
+		for i = 2, #links, 2 do local k = names[links[i]] or "?" kinds[k] = (kinds[k] or 0) + 1 end
+	end
+	local flatMantles = 0 -- mantle links between floors within a step of each other: a climb over something on level ground
+	for n, links in ipairs(w.Adj or {}) do
+		local p = w.Pos[n]
+		for i = 1, #links, 2 do
+			local q = w.Pos[links[i]]
+			if links[i + 1] == w.MANTLE and q and math.abs(q.z - p.z) <= (w.STEP or 20) then flatMantles = flatMantles + 1 end
+		end
+	end
+	file.CreateDir("tw_live")
+	file.Write("tw_live/ways.json", util.TableToJSON({ Stats = w.Stats, Links = kinds, FlatMantles = flatMantles, Spacing = w.Spacing, Floors = w.Pos and #w.Pos or 0 }, true))
+	MsgN("[TW-live] ways written")
 end
 
 Probes.anims = function(ply, args)
@@ -2301,9 +2612,14 @@ Probes.anims = function(ply, args)
 		end
 		local animSet = member.AnimSet or {}
 		local chosen = {}
-		for role, activity in pairs(animSet) do chosen[role] = { Act = util.GetActivityNameByID and util.GetActivityNameByID(activity) or activity, Seq = SeqOf(member, activity) } end
+		for role, activity in pairs(animSet) do
+			local seqIndex = activity and member:SelectWeightedSequence(activity) or -1
+			chosen[role] = { Act = util.GetActivityNameByID and util.GetActivityNameByID(activity) or activity, Seq = SeqOf(member, activity),
+				Ground = seqIndex >= 0 and math.floor(member:GetSequenceGroundSpeed(seqIndex)) or nil }
+		end
 		soldiers[#soldiers + 1] = { Id = member:EntIndex(), Model = model, Weapon = member.WeaponClass, Seq = member:GetSequenceName(member:GetSequence()), Chosen = chosen,
-			WepModel = member:GetNW2String("TWWep", ""), OldProp = IsValid(member.WeaponEnt) } -- the weapon is drawn client-side
+			WepModel = member:GetNW2String("TWWep", ""), OldProp = IsValid(member.WeaponEnt), RunSpeed = member.RunSpeed, WalkSpeed = member.WalkSpeed, Hops = member.TW_Hops or 0, Stucks = member.TW_Stucks or 0, Shuffles = member.TW_Shuffles or 0, Nudged = member.TW_Nudged or 0,
+			Rate = member:GetPlaybackRate() } -- the weapon is drawn client-side
 	end)
 	file.CreateDir("tw_live")
 	file.Write("tw_live/anims.json", util.TableToJSON({ Models = models, Soldiers = soldiers }, true))
@@ -3042,10 +3358,26 @@ Probes.owners = function(ply, args)
 	MsgN("[TW-live] owners written: data/tw_live/owners.json")
 end
 
+-- Probes that keep sampling after the call, and for how long unless the command says (seconds).
+local PROBE_SECONDS = { slowticks = 60, ammo = 120, gc = 90, gcspy = 120 }
+local function Announce(name, args, ok, err)
+	local task = TW.Task
+	if not (task and task.Start) then return end
+	local id, seconds = "probe:" .. name, ok and PROBE_SECONDS[name] and (tonumber(args[2]) or PROBE_SECONDS[name])
+	task.Start(id, "Measuring: " .. name, { Eta = seconds or nil })
+	if seconds then timer.Simple(seconds, function() TW.Task.End(id, true) end) else task.End(id, ok, not ok and err or nil) end
+end
+
 concommand.Add("tw_live_report", function(ply, _, args)
 	if not TW.Allowed(ply, "debug") then return end
 	local probe = Probes[args[1] or ""]
-	if probe then return probe(ply, args) end
+	if probe then
+		-- A probe that fails says so in a file: the console is not always readable from outside the game.
+		local ok, err = pcall(probe, ply, args)
+		file.Write("tw_live/probe_error.json", util.TableToJSON({ Probe = args[1], T = math.floor(CurTime()), Ok = ok, Err = not ok and tostring(err) or nil }, true))
+		Announce(args[1], args, ok, err)
+		return
+	end
 	Live.Write(args[1] == "seats")
 	MsgN("[TW-live] report written: data/tw_live/report.json" .. (args[1] == "seats" and " (with seat hooks)" or ""))
 end, nil, "Live testing: write data/tw_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md).")
@@ -3155,6 +3487,30 @@ Probes.vehiclebait = function() include("tw/dev/probe_vehiclebait.lua") end -- a
 Probes.veh = function() include("tw/dev/smoke_veh.lua") end
 Probes.chassis = function(_, args) TW.ChassisProbe = TW.ChassisProbe or {} TW.ChassisProbe.Clean = args[2] == "clean" TW.ChassisProbe.Shot = args[2] == "shot" and (tonumber(args[3]) or 1) or nil TW.ChassisProbe.Drive = args[2] == "drive" TW.ChassisProbe.Fire = args[2] == "fire" TW.ChassisProbe.PickArgs = args[2] == "show" and { args[3], args[4], args[5] } or nil include((args[2] == "show" or args[2] == "shot" or args[2] == "drive" or args[2] == "fire") and "tw/dev/probe_chassis_show.lua" or "tw/dev/probe_chassis.lua") end -- a generated vehicle pasted and checked (G8)
 Probes.tb23 = function() include("tw/dev/only_tb23.lua") end
+Probes.streets = function() include("tw/dev/probe_streets.lua") end
+Probes.forts = function() include("tw/dev/probe_forts.lua") end -- why each side fortifies or not (sv_fort_why.lua) -- the map's street widths and corners for the realism audit (REALISM.md)
+Probes.groundgap = function() include("tw/dev/probe_groundgap.lua") end
+Probes.ford = function() include("tw/dev/probe_ford.lua") end
+Probes.engines = function() include("tw/dev/probe_engines.lua") end
+-- `tw_live_report restyle`: the version 2 tanks built again (Foundry.Prebuild's job) with the dress as it is now; once the
+-- job is done, the generated tanks' cached builds are dropped so the next paste of each uses the new one.
+Probes.restyle = function()
+	if not (TW.Foundry and TW.Vehicles) or TW.JobRunning("foundry_v2") then return end
+	TW.Foundry.Prebuild(TW.Vehicles.Library)
+	timer.Create("TW_LiveRestyle", 2, 60, function()
+		if TW.JobRunning("foundry_v2") then return end
+		timer.Remove("TW_LiveRestyle")
+		local dropped = 0
+		for id, entry in pairs(TW.Vehicles.Library) do
+			if istable(entry) and entry.Generated and entry.Generated.Class == "tank" and TW.Vehicles.Cache[id] then TW.Vehicles.Cache[id], dropped = nil, dropped + 1 end
+		end
+		MsgN("[TW-live] restyle: v2 tanks rebuilt, " .. dropped .. " cached builds dropped")
+	end)
+end
+Probes.vguns = function() include("tw/dev/probe_vguns.lua") end -- each vehicle: roster entry, ACF guns, visual meshes
+Probes.vdress = function() include("tw/dev/probe_vdress.lua") end -- why a generated vehicle is or is not dressed
+Probes.vstuck = function() include("tw/dev/probe_vstuck.lua") end -- each ordered vehicle: route, water, floors, deck overhead, headway
+Probes.clengines = function() for _, human in ipairs(player.GetHumans()) do human:SendLua("local t={} for _,e in ipairs(ents.FindByClass('acf_engine')) do local p=e:GetParent() t[#t+1]=tostring(e:GetPos())..'/'..tostring(p:IsValid() and p:GetPos())..'/'..tostring(e.Sound~=nil) end file.Write('tw_live/eng_cl.txt',table.concat(t,'|'))") end end -- each engine the client knows: its position and its parent's -- each vehicle's engine on the server and the client (engine sound) -- a river's depth and decks across the map (navigation) -- how high each vehicle's plate, wheels and lowest armour ride over the ground
 
 -- doctrine (stroke B, sh_doctrine.lua): each side's live doctrine, mood and the general's force pick; then one side's
 -- mood is pushed past the shift threshold and D.Think runs, so the switch, its announcement and the general's new

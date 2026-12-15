@@ -65,6 +65,7 @@ local function LoadPB(cfg)
 	local w = assert(loadfile(Here .. "world.lua"))(m)
 	TW = {}
 	dofile(Root .. "lua/tw/sh_config.lua")
+	TW.FORD_DEPTH = 40 -- sv_nav.lua's value: no nav graph here, and sv_ground.lua reads it
 	for k, x in pairs(cfg.CV or {}) do m.SetCV(k, x) end
 	for _, f in ipairs({ "sv_acf_compat.lua", "sv_tick.lua", "sv_adapt.lua", "sv_brain.lua" }) do dofile(Root .. "lua/tw/" .. f) end
 	TW.BasesHostile = function(a, b) return a ~= b end

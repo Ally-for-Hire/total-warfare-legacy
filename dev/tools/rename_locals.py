@@ -387,6 +387,10 @@ def stripped_bytecode(path_or_src, is_src=False):
 
 
 def main():
+    unknown = [a for a in sys.argv[1:] if a.startswith("--") and a not in ("--check", "--gate")]
+    if unknown:
+        # This tool rewrites files in place, so a mistyped "preview" flag must not fall through to a write
+        sys.exit("unknown option(s): " + " ".join(unknown) + "; use --check for a read-only run")
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     check_only = "--check" in sys.argv
     files = []

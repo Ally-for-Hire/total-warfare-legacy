@@ -14,11 +14,19 @@ ENT.AutomaticFrameAdvance = true
 
 -- The weapon is drawn by the client: a clientside model bonemerged onto the soldier, drawn right after the body (its bones
 -- are set up then). A server prop_dynamic bonemerge was valid, parented and merged on the server (live anims probe), yet
--- clients drew it floating at the soldier's origin with zero angles. The server only names the model (NW2 "TWWep").
+-- clients drew it floating at the soldier's origin with zero angles. The server only names the model, in the soldier's
+-- own data table: the engine sends that whenever he comes into a client's view. The NW2 "TWWep" alone, set at spawn,
+-- never reached clients for soldiers born out of their sight.
+function ENT:SetupDataTables() self:NetworkVar("String", 0, "TWWepModel") end
+function ENT:NameWeapon(model)
+	self:SetNW2String("TWWep", model)
+	if self.SetTWWepModel then self:SetTWWepModel(model) end
+end
 if CLIENT then
 	function ENT:Draw()
 		self:DrawModel()
-		local wepModel = self:GetNW2String("TWWep", "")
+		local wepModel = self.GetTWWepModel and self:GetTWWepModel() or ""
+		if wepModel == "" then wepModel = self:GetNW2String("TWWep", "") end -- soldiers spawned before a Lua refresh
 		local wep = self.TW_Wep
 		if wepModel == "" then
 			if IsValid(wep) then wep:Remove() self.TW_Wep = nil end
@@ -34,46 +42,106 @@ if CLIENT then
 			wep.TW_Mdl = wepModel
 			self.TW_Wep = wep
 		end
+		-- A client-side model loses its parent when the soldier goes out of view and back: the gun stayed where it was,
+		-- thousands of units away (measured on a client: 40 of 40 guns unparented). Re-attach before drawing.
+		if wep:GetParent() ~= self then
+			wep:SetParent(self)
+			wep:AddEffects(EF_BONEMERGE)
+		end
 		wep:DrawModel()
 	end
 	function ENT:OnRemove()
 		if IsValid(self.TW_Wep) then self.TW_Wep:Remove() end
 	end
+	-- Coming back into view, the engine still holds where a soldier was when it left and slides him from there (men seen
+	-- dragged across the map, or dropping out of the sky). While the engine's position is far from the server's he is
+	-- drawn where the server says he is; near it, the engine is left alone (overriding it then is itself a hitch). A rider's networked origin is relative to his vehicle, so riders are left alone.
+	local SNAP_FOR, SNAP_FAR2 = 0.5, 100 * 100
+	local Snapping = {}
+	local function Snap(ent)
+		local at = ent:GetNetworkOrigin()
+		local stale = ent:GetPos():DistToSqr(at) > SNAP_FAR2
+		ent:SetRenderOrigin(stale and at or nil)
+		ent:SetRenderAngles(stale and ent:GetNetworkAngles() or nil)
+	end
+	hook.Add("NotifyShouldTransmit", "TW_SoldierSnap", function(ent, transmit)
+		if not (transmit and IsValid(ent) and ent:GetClass() == "tw_soldier") or IsValid(ent:GetParent()) then return end
+		Snapping[ent] = CurTime() + SNAP_FOR
+		Snap(ent)
+	end)
+	hook.Add("Think", "TW_SoldierSnap", function()
+		if next(Snapping) == nil then return end
+		local now = CurTime()
+		for ent, untilAt in pairs(Snapping) do
+			if IsValid(ent) and now < untilAt and not IsValid(ent:GetParent()) then
+				Snap(ent)
+			else
+				if IsValid(ent) then
+					ent:SetRenderOrigin(nil)
+					ent:SetRenderAngles(nil)
+				end
+				Snapping[ent] = nil
+			end
+		end
+	end)
 	-- Client-side corpses of TW soldiers (servers without server ragdolls; both infantry engines mark theirs with NWBool
 	-- TW_Inf): the server's rule (sv_infantry.lua CORPSE_TIME, MAX_CORPSES), so a long war does not pile up ragdolls
-	-- that cost every client frames.
+	-- that cost every client frames. Nothing vanishes on screen: a body goes when it is old or over the cap and outside
+	-- the drawn view, the battle cam's too (cl_drama.lua F.Seen). Only far over the cap does the farthest go anyway.
 	local CLIENT_CORPSE_TIME, CLIENT_MAX_CORPSES = 8, 6
 	local Corpses = {}
+	local function Sweep()
+		local seen, now = TW and TW.DramaFx and TW.DramaFx.Seen, CurTime()
+		local i = 1
+		while i <= #Corpses do
+			local body = Corpses[i]
+			if IsValid(body.Ent) and (now - body.At >= CLIENT_CORPSE_TIME or #Corpses > CLIENT_MAX_CORPSES) and not (seen and seen(body.Ent:GetPos())) then body.Ent:Remove() end
+			if IsValid(body.Ent) then i = i + 1 else table.remove(Corpses, i) end
+		end
+		while #Corpses > CLIENT_MAX_CORPSES * 4 do
+			local eye, far, worst = EyePos(), 1, -1
+			for k, body in ipairs(Corpses) do
+				local d = eye:DistToSqr(body.Ent:GetPos())
+				if d > worst then far, worst = k, d end
+			end
+			table.remove(Corpses, far).Ent:Remove()
+		end
+	end
+	if timer and timer.Create then timer.Create("TW_CorpseSweep", 1, 0, Sweep) end
 	hook.Add("CreateClientsideRagdoll", "TW_Corpses", function(owner, rag)
 		if not (IsValid(owner) and IsValid(rag) and owner:GetNWBool("TW_Inf", false)) then return end
-		for i = #Corpses, 1, -1 do if not IsValid(Corpses[i]) then table.remove(Corpses, i) end end
-		Corpses[#Corpses + 1] = rag
-		while #Corpses > CLIENT_MAX_CORPSES do
-			local old = table.remove(Corpses, 1)
-			if IsValid(old) then old:Remove() end
-		end
-		timer.Simple(CLIENT_CORPSE_TIME, function() if IsValid(rag) then rag:Remove() end end)
+		local fx = TW and TW.DramaFx
+		if fx and fx.Keep and fx.Keep(rag) then return end -- it stays where it falls (cl_drama.lua)
+		Corpses[#Corpses + 1] = { Ent = rag, At = CurTime() }
+		Sweep()
 	end)
 	return
 end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
+-- Script sounds go through TW.Emit (sv_sound_warm.lua: the engine's own lookup of a script name costs milliseconds).
+local function Emit(ent, name, level)
+	if TW.Emit then return TW.Emit(ent, name, level) end
+	ent:EmitSound(name, level)
+end
 local SCAN_EVERY, LOS_CHECKS = 0.5, 3
+local HEAR2, REAR_COS = 350 * 350, math.cos(math.rad(110)) -- heard inside 350 u; blind to the rear 140 degrees beyond it
 -- Animation is server-side: a soldier nobody can see is not animated (it still walks on the engine's NextBot
--- movement). Watched = within WATCH_NEAR of a human, or within ANIM_VIEW and
--- either within ANIM_NEAR or inside the human's view cone (half-angle acos(ANIM_VIEW_COS)), with no world brush
--- between (one trace; TW.HumanSees in sv_ground.lua).
-local WATCH_NEAR2, ANIM_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS = 2500 * 2500, 5000 * 5000, 25000 * 25000, 0.5
+-- movement). Watched = a Body by the Players rule (sv_rules.lua R.IsBody): his cell is in some player's sight now or
+-- soon, or he stands off the cells, where nobody can say he is unseen.
 local EYE = Vector(0, 0, 60)
 
 -- Weapon table: world model, damage per bullet, bullets per shot, seconds between shots, burst length, spread. How far
 -- the soldier looks is the infantry code's one table (ENT:ViewRange).
 local WEAPONS = {
 	weapon_smg1    = { Model = "models/weapons/w_smg1.mdl",    Dmg = 5,  Num = 1, Gap = 0.09, Burst = 5, Spread = 0.05, Act = "smg" },
-	weapon_ar2     = { Model = "models/weapons/w_irifle.mdl",  Dmg = 8,  Num = 1, Gap = 0.11, Burst = 4, Spread = 0.035, Act = "ar2" },
+	weapon_ar2     = { Model = "models/weapons/w_irifle.mdl",  Dmg = 8,  Num = 1, Gap = 0.11, Burst = 4, Spread = 0.035, Act = "ar2", Tracer = "AR2Tracer", Impact = "AR2Impact" },
 	weapon_shotgun = { Model = "models/weapons/w_shotgun.mdl", Dmg = 6,  Num = 7, Gap = 0.9,  Burst = 1, Spread = 0.09, Act = "shotgun" },
 	weapon_pistol  = { Model = "models/weapons/w_pistol.mdl",  Dmg = 6,  Num = 1, Gap = 0.35, Burst = 3, Spread = 0.04, Act = "pistol" },
 	weapon_rpg     = { Model = "models/weapons/w_rocket_launcher.mdl", Dmg = 0, Num = 0, Gap = 9, Burst = 0, Spread = 0, Act = "rpg" },
+	-- Marksman: one slow, precise, heavy shot; punishes standing in the open at long range.
+	weapon_crossbow = { Model = "models/weapons/w_crossbow.mdl", Dmg = 40, Num = 1, Gap = 2.4, Burst = 1, Spread = 0.006, Act = "ar2", Sound = "Weapon_Crossbow.Single", Tracer = false },
+	weapon_357     = { Model = "models/weapons/w_357.mdl",     Dmg = 22, Num = 1, Gap = 0.8,  Burst = 2, Spread = 0.02, Act = "pistol", Sound = "Weapon_357.Single" },
 }
 local DEFAULT_WEAPON = "weapon_smg1"
 for _, weaponDef in pairs(WEAPONS) do util.PrecacheModel(weaponDef.Model) end
@@ -82,10 +150,12 @@ for _, weaponDef in pairs(WEAPONS) do util.PrecacheModel(weaponDef.Model) end
 WEAPONS.tw_hmg = { Model = "", Dmg = 12, Num = 1, Gap = 0.07, Burst = 12, Spread = 0.03, Act = "ar2", Look = 5200 }
 local PROF_SPREAD = { [0] = 2, [1] = 1.6, [2] = 1.25, [3] = 1, [4] = 0.8 } -- WEAPON_PROFICIENCY_* -> spread multiplier
 
---- True when some living human could see Pos (near, or far but in front of them).
+--- True when a soldier at Pos is a Body by the Players rule (level 4). Without the rules (headless tests) every one is.
 local function Watched(pos)
 	-- TW.WatchAll: test runs with no human (selftest --watch-all) judge every soldier's animation
-	return TW.WatchAll or TW.HumanSees(pos.x, pos.y, pos.z + 48, WATCH_NEAR2, ANIM_VIEW2, ANIM_VIEW_COS, ANIM_NEAR2)
+	local know, rules = TW.Know, TW.Rules
+	if TW.CamSees and TW.CamSees(pos.x, pos.y, pos.z) then return true end
+	return TW.WatchAll or not (know and rules) or rules.IsBody(know.CellAt(pos.x, pos.y, pos.z + 8) or 0)
 end
 TW.SoldierWatched = Watched
 
@@ -116,7 +186,7 @@ function ENT:Initialize()
 	self.NextScan, self.NextShot, self.BurstLeft, self.SpreadMul = 0, 0, 0, 1
 	if arch then
 		self.Wep, self.WeaponClass = ARCH_WEP, "melee"
-		self:SetNW2String("TWWep", "")
+		self:NameWeapon("")
 	else
 		self:SelectWeapon(self.TWWeapon or DEFAULT_WEAPON)
 	end
@@ -125,12 +195,14 @@ function ENT:Initialize()
 	local idle = self:PickAnims().idle
 	self.CurAct = idle
 	self:StartActivity(idle)
+	self.TW_ActSeq = self:GetSequence()
 end
 
 -- NPC compatibility ---------------------------------------------------------------------------------------------------
 
 function ENT:SetLastPosition(pos) self.TWGoalPos = pos end
 function ENT:SetSchedule(sched)
+	if self.TW_Down then return end -- down wounded or dying (sv_wounded.lua): no order moves him
 	if self.TW_Seat then self.TWGoalPos = self.TW_Seat end -- a gunner's every order is his emplacement (ENT:Seat)
 	if not self.TWGoalPos then return end
 	if self.Arch and IsValid(self.Enemy) then return end -- a creature with an enemy chases it; the squad's order waits
@@ -150,6 +222,29 @@ function ENT:Seat(pos)
 	self.TW_Seat = pos
 	if pos then self.TWGoalPos = pos self:SetSchedule(SCHED_FORCED_GO_RUN) end
 end
+-- Fleeing: Dist straight away from a danger (stopping short of a wall), run for at most Secs as a detour, then back to
+-- his order. A rider, a gunner, a creature, or a soldier in the middle of a climb or a jump stays where he is.
+local FleeTr = { mask = MASK_NPCSOLID_BRUSHONLY, mins = Vector(-14, -14, 4), maxs = Vector(14, 14, 60), output = {} }
+function ENT:Flee(from, dist, secs)
+	local way = self.TW_Way
+	if self.TW_Down or self.TW_Ride or self.TW_Seat or self.Arch or (way and (way.Climb or way.JumpAt)) then return false end
+	local pos = self:GetPos()
+	local away = pos - from
+	away.z = 0
+	if away:LengthSqr() < 1 then away = Vector(math.random() - 0.5, math.random() - 0.5, 0) end
+	away:Normalize()
+	FleeTr.start, FleeTr.endpos, FleeTr.filter = pos, pos + away * dist, self
+	util.TraceHull(FleeTr)
+	local out = FleeTr.output
+	if out.StartSolid or out.Fraction * dist < 48 then return false end -- a wall at his back: he cannot back away
+	local to = out.HitPos - away * 16
+	self.Detour, self.DetourUntil = { to }, CurTime() + secs
+	if not self.Goal then self.Goal = to end
+	self.loco:SetDesiredSpeed(self.RunSpeed or 200)
+	self.StillSince = nil
+	self:NewGoalAnim(CurTime())
+	return true
+end
 --- Fires the emplacement weapon Class (a WEAPONS entry) and sees as far as it reaches; nil: back to his own weapon.
 function ENT:Man(class)
 	local weaponDef = class and WEAPONS[class]
@@ -157,16 +252,18 @@ function ENT:Man(class)
 		if self.Wep == weaponDef then return end
 		if not self.TW_Manned then self.TW_Manned, self.TW_OwnLook = true, self.LookDist end
 		self.Wep, self.LookDist, self.AnimSet = weaponDef, weaponDef.Look or self.LookDist, nil
-		self:SetNW2String("TWWep", weaponDef.Model)
+		if weaponDef.Model ~= "" then self:NameWeapon(weaponDef.Model) end -- a mounted gun: he keeps his own in his hands
 	elseif self.TW_Manned then
 		self.TW_Manned, self.LookDist = nil, self.TW_OwnLook
 		self:SelectWeapon(self.WeaponClass)
 	end
 end
---- How far this soldier looks for enemies: what the infantry code set, else Inf.WeaponRange for its weapon.
+--- How far this soldier looks for enemies: what the infantry code set, else Inf.WeaponRange for its weapon; never
+--- farther than anyone can see on this map now (TW.Truth.Sight).
 function ENT:ViewRange()
-	local inf = TW.Infantry
-	return self.LookDist or inf and inf.WeaponRange and inf.WeaponRange(self.WeaponClass) or 3200
+	local inf, truth = TW.Infantry, TW.Truth
+	local range = self.LookDist or inf and inf.WeaponRange and inf.WeaponRange(self.WeaponClass) or 3200
+	return truth and truth.Sight and math.min(range, truth.Sight()) or range
 end
 function ENT:Give(class) self.Weapons = self.Weapons or {} self.Weapons[class] = true return NULL end
 function ENT:SelectWeapon(class)
@@ -174,7 +271,7 @@ function ENT:SelectWeapon(class)
 	self.WeaponClass, self.Wep = WEAPONS[class] and class or DEFAULT_WEAPON, weaponDef
 	self.AnimSet = nil -- activities depend on the weapon: picked again on the next animation change
 	if IsValid(self.WeaponEnt) then self.WeaponEnt:Remove() self.WeaponEnt = nil end -- the old server prop (Lua refresh)
-	self:SetNW2String("TWWep", weaponDef.Model)
+	self:NameWeapon(weaponDef.Model)
 end
 -- A Lua refresh: soldiers already alive drop the old server weapon prop for the client-drawn one.
 if ents and ents.FindByClass then
@@ -188,13 +285,36 @@ end
 -- Targets -------------------------------------------------------------------------------------------------------------
 
 local LosTr = { mask = MASK_SHOT, output = {} }
+local function Root(ent)
+	for _ = 1, 8 do
+		local parent = ent:GetParent()
+		if not IsValid(parent) then return ent end
+		ent = parent
+	end
+	return ent
+end
+--- True when Hit is part of the vehicle Ply sits in: the seat, anything parented with it, or the same contraption.
+local function RidesIn(ply, hit)
+	local seat = ply:IsPlayer() and ply:GetVehicle()
+	if not (IsValid(seat) and IsValid(hit)) then return false end
+	if hit == seat or Root(hit) == Root(seat) then return true end
+	local con = hit.GetContraption and hit:GetContraption()
+	return con ~= nil and seat.GetContraption ~= nil and seat:GetContraption() == con
+end
+-- World geometry this close to the aim point is the target's own footing or cover it leans on, not a wall between
+-- (shared with Shoot). A fraction of the line would be tens of units on a long sight line: a thin wall beside the target.
+local WORLD_SLACK = 20
+--- Whether a trace output stopped on world geometry more than WORLD_SLACK u short of a line of length Len.
+local function WorldBlocks(o, len) return o.HitWorld and (1 - o.Fraction) * len > WORLD_SLACK end
 local function Visible(me, pos, ent)
 	local eye = me:GetPos() + EYE
 	if TW.Strike and TW.Strike.Blocks(eye, pos) then return false end -- nobody sees through smoke
 	LosTr.start, LosTr.endpos, LosTr.filter = eye, pos, me
 	util.TraceLine(LosTr)
 	local o = LosTr.output
+	if WorldBlocks(o, eye:Distance(pos)) then return false end
 	return o.Fraction > 0.97 or o.Entity == ent or (IsValid(o.Entity) and o.Entity.TW_Unit and o.Entity.TW_Unit == ent.TW_Unit and ent.TW_Unit ~= nil)
+		or RidesIn(ent, o.Entity) -- a seated player is seen through the vehicle he rides, and shot through it
 end
 
 --- Candidates: hostile TW soldiers and vehicles, and hostile players, nearest first; only the nearest LOS_CHECKS get a trace.
@@ -234,26 +354,46 @@ function ENT:Scan()
 			-- Soldiers by their grid position (at most a grid period old): engine calls only for the few checked below.
 			-- No spawn camping (tw_safe_zone): enemies still at home are targets only while they fight.
 			local soldierBase = aux[slot].Base
-			if not entry.Burrowed and TW.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and TW.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
+			if not (entry.Burrowed or entry.TW_Down) and TW.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and TW.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
 		elseif kindOf == 1 then
 			local unit = entry
 			if not self.Arch and unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
 				and not (camp and unit.AtHome and not (unit.Target and unit.Target.Visible)) then Add(unit.Baseplate, unit.Pos) end
 		elseif kindOf == 4 then
-			if IsValid(entry) and TW.Foreign.Hostile[entry] then Add(entry, entry:GetPos()) end -- sv_foreign.lua
+			if IsValid(entry) and TW.Foreign.HostileTo(entry, self.TW_Squad and self.TW_Squad.Kind) then Add(entry, entry:GetPos()) end -- sv_foreign.lua: never its own kin
 		elseif IsValid(entry) and entry:Alive() and (self.Rel[entry] == D_HT and not TW.IgnoresPlayer(entry) or TW.PlayerHostileTo(entry, base)) then
 			Add(entry, entry:GetPos())
 		end
 	end
+	-- Whoever has attacked this side (sv_alarm.lua) is a candidate at any range, first in line, in front or behind.
+	local known = TW.Alarm and TW.Alarm.Of(base)
+	if known then
+		for who, untilAt in pairs(known) do
+			local e = who.KeyParts and who.Baseplate or who
+			if untilAt > CurTime() and IsValid(e) and (not self.Arch or not who.KeyParts) and (not e:IsPlayer() or e:Alive() and TW.PlayerHostileTo(e, base)) then
+				if not CandD[e] then N = N + 1 Cands[N] = e end
+				CandD[e] = Here:DistToSqr(e:GetPos()) * 0.1
+			end
+		end
+	end
 	table.sort(Cands, ByDist)
 	local checked = 0
+	local front = self:GetForward()
+	local brush, now = TW.Brush, CurTime()
 	for i = 1, N do
 		local e = Cands[i]
 		if IsValid(e) and (not e.TW_Squad or e:Health() > 0) then -- a soldier that died since the grid was built is skipped
-			checked = checked + 1
 			local aim = e:IsPlayer() and e:EyePos() or e:WorldSpaceCenter()
-			if Visible(self, aim, e) then self.Enemy = e return end
-			if checked >= LOS_CHECKS then break end
+			-- Nobody sees behind him: past 350 u, a target in his rear arc is not noticed (a creature smells, so it is exempt).
+			local dx, dy = aim.x - Here.x, aim.y - Here.y
+			local len2 = dx * dx + dy * dy
+			local attacker = known and known[e.TW_Unit or e]
+			if attacker or (self.Arch or len2 < HEAR2 or dx * front.x + dy * front.y >= REAR_COS * math.sqrt(len2))
+				and not (brush and brush.Hides(self, e, aim, now)) then -- lost in the leaves or the fog (sv_brush.lua)
+				checked = checked + 1
+				if Visible(self, aim, e) then self.Enemy, self.TW_Saw, self.TW_SawAt = e, e, now return end
+				if checked >= LOS_CHECKS then break end
+			end
 		end
 	end
 	self.Enemy = nil
@@ -303,9 +443,9 @@ for setName, acts in pairs(PLAYER) do
 		end
 	end
 end
+-- The first of these the model has, else nil: told to play an activity it lacks, a model stands in its T-pose.
 local function Pick(me, items)
-	for _, act in ipairs(items or {}) do if act and me:SelectWeightedSequence(act) >= 0 then return act end end
-	return items and items[#items] or ACT_IDLE
+	for _, act in ipairs(items or {}) do if act and (me:SelectWeightedSequence(act) or -1) >= 0 then return act end end
 end
 --- A creature's animations: the first activity in each list that its model has.
 local function ArchAnims(me)
@@ -313,39 +453,111 @@ local function ArchAnims(me)
 	local function Choose(names)
 		local acts = {}
 		for _, name in ipairs(names) do if _G[name] then acts[#acts + 1] = _G[name] end end
-		return Pick(me, acts)
+		return Pick(me, acts) or ACT_IDLE
 	end
 	local run, walk = Choose(def.run), Choose(def.walk)
 	me.AnimSet = { run = run, walk = walk, runAim = run, walkAim = walk, idle = Choose(def.idle), angry = Choose(def.angry), fire = Choose(def.attack) }
 	return me.AnimSet
 end
 
+-- Crouching in cover: HL2 NPC activities first, then the player model's crouch for what it holds.
+local DUCK = {}
+for kind, hold in pairs({ rifle = "AR2", ar2 = "AR2", pistol = "PISTOL", rpg = "RPG", shotgun = "SHOTGUN" }) do
+	DUCK[kind] = { ACT_COVER_LOW, ACT_RANGE_AIM_SMG1_LOW, ACT_CROUCHIDLE, _G["ACT_HL2MP_IDLE_CROUCH_" .. hold] }
+end
 local function AnimSet(me)
 	if me.AnimSet then return me.AnimSet end
 	if me.Arch then return ArchAnims(me) end
 	local kind = me.Wep and me.Wep.Act
 	local animTable = ANIMS[kind] or RIFLE
-	me.AnimSet = { run = Pick(me, animTable.run), walk = Pick(me, animTable.walk), runAim = Pick(me, animTable.runAim), walkAim = Pick(me, animTable.walkAim),
-		idle = Pick(me, animTable.idle), angry = Pick(me, animTable.angry), fire = animTable.fire[1] and Pick(me, animTable.fire) or nil }
+	-- A weapon the model has no pose for (a Combine soldier with a pistol) is carried like a rifle.
+	local function Of(key) return Pick(me, animTable[key]) or Pick(me, RIFLE[key]) or ACT_IDLE end
+	me.AnimSet = { run = Of("run"), walk = Of("walk"), runAim = Of("runAim"), walkAim = Of("walkAim"), idle = Of("idle"), angry = Of("angry"),
+		fire = Pick(me, animTable.fire), duck = Pick(me, DUCK[kind] or DUCK.rifle) }
 	return me.AnimSet
 end
 ENT.PickAnims = AnimSet
 
 -- Fire ----------------------------------------------------------------------------------------------------------------
 
-local Bullet = { Num = 1, Tracer = 2, TracerName = "Tracer", Force = 2, Spread = Vector() }
+-- While SourceTV runs the engine keeps one random seed and every round leaves at the same offset from the aim, so the
+-- spread is drawn here then, in the engine's own shape (two uniforms averaged per axis, inside the circle). What was
+-- aimed stays on the man: the hooks on a bullet see only where it went. Pellets keep the engine's.
+local TV = GetConVar and GetConVar("tv_enable") -- headless tests load this file without ConVars
+local function Scatter(man, bullet)
+	man.TW_AimDir, man.TW_AimSpread = nil, nil
+	if bullet.Num ~= 1 or not (TV and TV:GetBool()) then return end
+	local spread, dir, x, y = bullet.Spread.x, bullet.Dir, 0, 0
+	repeat x, y = math.random() - math.random(), math.random() - math.random() until x * x + y * y <= 1
+	local right = dir:Cross(Vector(0, 0, 1))
+	right:Normalize()
+	local up = right:Cross(dir)
+	man.TW_AimDir, man.TW_AimSpread = dir, spread
+	bullet.Dir = (dir + right * (x * spread) + up * (y * spread)):GetNormalized()
+	bullet.Spread:SetUnpacked(0, 0, 0)
+end
+
+local Bullet = { Num = 1, Tracer = 2, TracerName = "tw_tracer", Force = 2, Spread = Vector() }
+-- Each bullet reports where it hit to TW's truth (sv_truth.lua): the trace's own hit position, exact.
+-- A gun with its own impact (the AR2's) draws it there.
+local ImpactFx -- one reused EffectData, made on the first hit
+Bullet.Callback = function(attacker, tr, dmg)
+	if not tr.Hit then return end
+	if TW.Truth then TW.Truth.Hit(tr.Entity, tr.HitPos, dmg:GetDamage()) end
+	local weapon = attacker.Wep
+	if not (weapon and weapon.Impact) or tr.HitSky or attacker.TW_Far then return end
+	ImpactFx = ImpactFx or EffectData()
+	ImpactFx:SetOrigin(tr.HitPos)
+	ImpactFx:SetNormal(tr.HitNormal)
+	util.Effect(weapon.Impact, ImpactFx, true, true)
+end
 local FFTr = { mask = MASK_SHOT, output = {} }
+local BEYOND = 160 -- u past the target checked for allies: a near miss flies on into whoever stands behind (a man in melee)
+local BeyondFilter = {}
+local FFHull = { mask = MASK_SHOT, mins = Vector(-10, -10, -10), maxs = Vector(10, 10, 10), output = {} }
+-- Spread carries a round off the line by up to spread * distance on each axis, so the ally check is a cone: the line in
+-- FF_SEGMENTS pieces plus BEYOND past the target, each swept with a hull as wide as the spread at its far end (a hull as
+-- wide as the far end everywhere would catch the squadmate beside the shooter). Tall boxes would stop on the floor.
+local FF_SEGMENTS, FF_MIN, FF_MAX, FF_TALL, FF_DIAG = 3, 10, 64, 20, 1.4
+--- True when an ally of Base stands where a round from Src along Aim (length Len, spread Spread) can land.
+local function AllyInCone(base, src, aim, len, spread)
+	local reach = 1 + BEYOND / len
+	for k = 1, FF_SEGMENTS + 1 do
+		local from, to = (k - 1) / FF_SEGMENTS, k / FF_SEGMENTS
+		if k > FF_SEGMENTS then from, to = 1, reach end
+		local half = math.min(FF_MIN + spread * len * to * FF_DIAG, FF_MAX)
+		local tall = math.min(half, FF_TALL)
+		FFHull.mins:SetUnpacked(-half, -half, -tall)
+		FFHull.maxs:SetUnpacked(half, half, tall)
+		FFHull.start, FFHull.endpos = src + aim * from, src + aim * to
+		util.TraceHull(FFHull)
+		if TW.Friendly(FFHull.output.Entity, base) then return true end
+	end
+	return false
+end
 function ENT:Shoot(now)
 	local enemy, weapon = self.Enemy, self.Wep
 	if not (IsValid(enemy) and weapon and weapon.Num > 0) then return end
 	if now < self.NextShot then return end
 	local src = self:GetPos() + EYE
 	local aim = (enemy:IsPlayer() and enemy:EyePos() or enemy:WorldSpaceCenter()) - src
-	-- Never fire through an ally (soldier, TW vehicle) or a friendly player standing in the line.
+	-- Never fire through an ally (soldier, TW vehicle) or a friendly player standing in the line, or just behind the target.
 	FFTr.start, FFTr.endpos, FFTr.filter = src, src + aim, self
 	util.TraceLine(FFTr)
 	local hitEnt = FFTr.output.Entity
 	if hitEnt ~= enemy and TW.Friendly(hitEnt, self.TW_Base) then self.NextShot = now + 0.4 return end
+	local len = aim:Length()
+	if WorldBlocks(FFTr.output, len) then self.NextShot = now + 0.4 return end -- a wall in the line: no shot into it
+	BeyondFilter[1], BeyondFilter[2] = self, enemy
+	-- Bullets hit hit boxes, which reach past a soldier's movement box (arms, weapon), and spread carries them off the
+	-- line: an ally anywhere a round can land holds the shot.
+	FFHull.filter = BeyondFilter
+	if len > 1 and AllyInCone(self.TW_Base, src, aim, len, weapon.Spread * (self.SpreadMul or 1) * (self.TW_ShakeMul or 1)) then self.NextShot = now + 0.4 return end
+	if len > 1 then
+		FFTr.start, FFTr.endpos, FFTr.filter = src + aim, src + aim * (1 + BEYOND / len), BeyondFilter
+		util.TraceLine(FFTr)
+		if TW.Friendly(FFTr.output.Entity, self.TW_Base) then self.NextShot = now + 0.4 return end
+	end
 	if not self.TW_Ride then
 		local off = math.abs(math.NormalizeAngle(aim:Angle().y - self:GetAngles().y))
 		if off > (self.AimYawMax or 60) then -- outside what the arms can turn: turn the body first
@@ -355,14 +567,18 @@ function ENT:Shoot(now)
 		end
 		self.loco:FaceTowards(enemy:GetPos())
 	end
-	local spread = weapon.Spread * self.SpreadMul
+	local spread = weapon.Spread * self.SpreadMul * (self.TW_ShakeMul or 1) -- under fire he shoots worse (sv_infantry_heat.lua)
 	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), weapon.Dmg, weapon.Num, self
 	Bullet.Spread:SetUnpacked(spread, spread, 0)
+	-- The AR2 draws HL2's pulse tracer, a bolt none, every other gun TW's streak (cl_tracer.lua).
+	Bullet.TracerName, Bullet.Tracer = weapon.Tracer or "tw_tracer", weapon.Tracer == false and 0 or 2
+	Scatter(self, Bullet)
 	self:FireBullets(Bullet)
+	if TW.Truth then TW.Truth.Shot(self, src) end
 	if now >= (self.TW_AmbAt or 0) and TW.Amb then self.TW_AmbAt = now + 4 TW.Amb.Event(src, 2, 0) end -- distant firefight
 	local fire = AnimSet(self).fire
 	if fire then self:RestartGesture(fire) end
-	self:EmitSound(weapon.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (weapon.Act == "ar2" and "Weapon_AR2.NPC_Single" or (weapon.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
+	Emit(self, weapon.Sound or weapon.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (weapon.Act == "ar2" and "Weapon_AR2.NPC_Single" or (weapon.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
 	self.BurstLeft = self.BurstLeft - 1
 	if self.BurstLeft <= 0 then
 		self.BurstLeft = weapon.Burst
@@ -372,15 +588,48 @@ function ENT:Shoot(now)
 	end
 end
 
+--- Fire to keep heads down: a short burst at where the rounds came from (TW_SupAt), with nobody in sight. Held for the
+--- same allies a shot would be; cover in the way is hit, which is the point, unless it is right in front of him.
+function ENT:Suppress(now)
+	local mark, weapon = self.TW_SupAt, self.Wep
+	if not (mark and weapon and weapon.Num > 0) or now < self.NextShot then return end
+	local src = self:GetPos() + EYE
+	local aim = mark + Vector(0, 0, 40) - src
+	local len = aim:Length()
+	if len < 1 then return end
+	FFTr.start, FFTr.endpos, FFTr.filter = src, src + aim, self
+	util.TraceLine(FFTr)
+	local o = FFTr.output
+	FFHull.filter = self
+	if TW.Friendly(o.Entity, self.TW_Base) or (o.HitWorld and o.Fraction * len < 120)
+		or AllyInCone(self.TW_Base, src, aim, len, weapon.Spread * self.SpreadMul * 2.5) then
+		self.NextShot = now + 0.5
+		return
+	end
+	self.loco:FaceTowards(mark)
+	local spread = weapon.Spread * self.SpreadMul * 2.5
+	Bullet.Src, Bullet.Dir, Bullet.Damage, Bullet.Num, Bullet.Attacker = src, aim:GetNormalized(), weapon.Dmg, weapon.Num, self
+	Bullet.Spread:SetUnpacked(spread, spread, 0)
+	Bullet.TracerName, Bullet.Tracer = weapon.Tracer or "tw_tracer", weapon.Tracer == false and 0 or 2
+	Scatter(self, Bullet)
+	self:FireBullets(Bullet)
+	if TW.Truth then TW.Truth.Shot(self, src) end
+	local fire = AnimSet(self).fire
+	if fire then self:RestartGesture(fire) end
+	Emit(self, weapon.Sound or weapon.Act == "shotgun" and "Weapon_Shotgun.NPC_Single" or (weapon.Act == "ar2" and "Weapon_AR2.NPC_Single" or (weapon.Act == "pistol" and "Weapon_Pistol.NPC_Single" or "Weapon_SMG1.NPC_Single")), 80)
+	self.NextShot = now + weapon.Gap * 4 + math_random() * 0.4
+end
+
 -- Melee (creatures): run at the enemy, and strike when within reach. A creature's chase overrides the squad's order while it
 -- has an enemy (SetSchedule ignores orders then); the order resumes when the enemy is gone.
 local Strike = DamageInfo and DamageInfo() or nil
 -- Burrow (archetypes with Burrow): under the ground for Time s, out of sight and of every trace, then up on the walkable
 -- node nearest a spot short of the enemy. The squad's order and the chase resume once it is up.
+local SURFACE_S = 0.3
 function ENT:Burrow(to, now)
 	local burrow = self.Arch.Burrow
 	self.BurrowAt, self.Burrowed = now + burrow.Gap, true
-	self:EmitSound("NPC_Antlion.BurrowIn")
+	Emit(self, "NPC_Antlion.BurrowIn")
 	self:SetNoDraw(true)
 	self:SetNotSolid(true)
 	timer.Simple(burrow.Time, function()
@@ -390,11 +639,14 @@ function ENT:Burrow(to, now)
 		local nav = TW.Nav
 		local node = nav and nav.Ready and nav.Nearest(short)
 		self:SetPos((node and nav.Pos[node] or short) + Vector(0, 0, 4))
-		self:SetNoDraw(false)
-		self:SetNotSolid(false)
-		self.Burrowed = nil
-		self:EmitSound("NPC_Antlion.BurrowOut")
-		if ACT_ANTLION_BURROW_OUT then self:RestartGesture(ACT_ANTLION_BURROW_OUT) end
+		timer.Simple(SURFACE_S, function() -- shown once clients hold the new spot, or he is seen sliding to it
+			if not IsValid(self) then return end
+			self:SetNoDraw(false)
+			self:SetNotSolid(false)
+			self.Burrowed = nil
+			Emit(self, "NPC_Antlion.BurrowOut")
+			if ACT_ANTLION_BURROW_OUT then self:RestartGesture(ACT_ANTLION_BURROW_OUT) end
+		end)
 	end)
 end
 
@@ -411,10 +663,16 @@ function ENT:Melee(now)
 		far = tr.Hit
 	end
 	if far then
-		if now >= (self.ChaseAt or 0) then
+		if now >= (self.ChaseAt or 0) and not (self.HitDue and arch.Attack == "spit") then
 			self.ChaseAt = now + 0.4
-			self.TWGoalPos = to
-			self.Goal, self.GoalRun, self.GoalChanged, self.TWSched = to, true, true, SCHED_FORCED_GO_RUN
+			local go = arch.Attack == "melee" and TW.Horde and TW.Horde.Approach(self, from, to, now) or to
+			local goal, slack = self.Goal, math.max(96, from:Distance(go) * 0.12) -- a far goal that shifts a little is not rerouted
+			if not goal and from:DistToSqr(go) < 96 * 96 then
+				self.loco:FaceTowards(to) -- waiting with its pack, eyes on the prey
+			elseif not goal or goal:DistToSqr(go) > slack * slack then
+				self.TWGoalPos = go
+				self.Goal, self.GoalRun, self.GoalChanged, self.TWSched = go, true, true, SCHED_FORCED_GO_RUN
+			end
 		end
 		return
 	end
@@ -422,7 +680,26 @@ function ENT:Melee(now)
 	if now < self.NextShot then return end
 	self.NextShot = now + arch.Gap * (0.85 + math_random() * 0.3)
 	local fire = AnimSet(self).fire
-	if fire then self:RestartGesture(fire) end
+	if fire then
+		self:RestartGesture(fire)
+		local seq = self:SelectWeightedSequence(fire)
+		if seq and seq >= 0 then self.Swing, self.SwingEnd = fire, now + self:SequenceDuration(seq) end -- none: no swing to time
+	end
+	local sound = arch.Sound and (arch.Sound.charge or arch.Sound.attack)
+	if sound then Emit(self, sound) end
+	local wait = TW.Horde and TW.Horde.Windup and TW.Horde.Windup(self, arch, fire) or 0
+	if wait <= 0 then return self:Land(enemy) end
+	self.HitDue, self.HitOn, self.NextShot = now + wait, enemy, math.max(self.NextShot, now + wait + 0.1)
+	if arch.Attack == "spit" then self:StopGoal() end -- a spitter stands to cast
+end
+
+--- The moment an attack touches: the harm, if the target is still within it, with the shot and its sound.
+function ENT:Land(enemy)
+	local arch = self.Arch
+	self.HitDue, self.HitOn = nil, nil
+	if not IsValid(enemy) then return end
+	local from, to = self:GetPos(), enemy:GetPos()
+	if from:DistToSqr(to) > (arch.Range * 1.35) ^ 2 then return end -- it got away during the swing
 	Strike:SetAttacker(self)
 	Strike:SetInflictor(self)
 	Strike:SetDamage(arch.Dmg)
@@ -431,8 +708,7 @@ function ENT:Melee(now)
 	Strike:SetDamagePosition(enemy:WorldSpaceCenter())
 	enemy:TakeDamageInfo(Strike)
 	if (arch.Tracer or arch.Impact) and not self.TW_Far then self:Shot(arch, enemy) end
-	local sound = arch.Sound and arch.Sound.attack
-	if sound then self:EmitSound(sound) end
+	if arch.Sound and arch.Sound.charge then Emit(self, arch.Sound.attack) end
 end
 
 -- A ranged attack players can see: Arch.Tracer from the creature's chest to the target, Arch.Impact where it lands.
@@ -451,8 +727,9 @@ end
 
 function ENT:Think()
 	local now = CurTime()
+	if self.TW_Down then self:NextThink(now + 0.25) return true end
 	if now >= self.NextScan then
-		self.NextScan = now + SCAN_EVERY * (0.8 + math_random() * 0.4)
+		self.NextScan = now + SCAN_EVERY * (0.8 + math_random() * 0.4) * (self.TW_Post and 0.7 or 1) -- watching a line, he reacts sooner
 		self:Scan()
 		-- Nobody can see it: no server animation (hit boxes keep the last pose).
 		self.TW_Far = not Watched(self:GetPos())
@@ -461,12 +738,24 @@ function ENT:Think()
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
 	-- about twice a second instead of twenty times). A NextBot's behaviour and locomotion run in this same think, so a
 	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
+	local horde = TW.Horde
+	if self.Arch then
+		if horde and horde.Move then horde.Move(self, now) end
+	elseif horde and horde.Soldier then
+		horde.Soldier(self, now)
+	end
 	local nextOne = self.Goal and now or self.NextScan
+	if self.Swing then -- some attacks are looping animations (Hunter, fast zombie): off after one swing
+		if now >= self.SwingEnd then self:RemoveGesture(self.Swing) self.Swing = nil elseif self.SwingEnd < nextOne then nextOne = self.SwingEnd end
+	end
+	if self.HitDue then
+		if now >= self.HitDue then self:Land(self.HitOn) elseif self.HitDue < nextOne then nextOne = self.HitDue end
+	end
 	if self.Enemy then
 		if self.Arch then
 			self:Melee(now)
 			if now + 0.15 < nextOne then nextOne = now + 0.15 end -- chase and strike at a steady pace
-		else
+		elseif not (self.TW_Scale or self.TW_Panic) then -- no firing while running for his life, or while hauling himself over something
 			self:Shoot(now)
 		end
 		local shotAt = self.NextShot
@@ -475,6 +764,11 @@ function ENT:Think()
 		elseif now + 0.1 < nextOne then
 			nextOne = now + 0.1 -- could not fire this think (ally in the line, launcher): look again soon
 		end
+	end
+	if not (self.Enemy or self.Arch or self.TW_Scale or self.TW_Panic) and self.TW_SupUntil and now < self.TW_SupUntil then
+		self:Suppress(now)
+		self:AimPose()
+		if self.NextShot < nextOne then nextOne = math.max(self.NextShot, now + 0.1) end
 	end
 	self:NextThink(nextOne)
 	return true
@@ -485,7 +779,8 @@ end
 function ENT:AimPose()
 	local enemy, yawId, pitchId = self.Enemy, self.AimYaw or -1, self.AimPitch or -1
 	if yawId < 0 and pitchId < 0 then return end
-	if not IsValid(enemy) then
+	local mark = not IsValid(enemy) and self.TW_SupUntil and CurTime() < self.TW_SupUntil and self.TW_SupAt
+	if not (IsValid(enemy) or mark) then
 		if self.Aiming then
 			self.Aiming = false
 			if yawId >= 0 then self:SetPoseParameter("aim_yaw", 0) end
@@ -494,7 +789,7 @@ function ENT:AimPose()
 		return
 	end
 	self.Aiming = true
-	local myPos, targetPos = self:GetPos(), enemy:WorldSpaceCenter()
+	local myPos, targetPos = self:GetPos(), mark and mark + Vector(0, 0, 40) or enemy:WorldSpaceCenter()
 	local dx, dy, dz = targetPos.x - myPos.x, targetPos.y - myPos.y, targetPos.z - myPos.z - EYE.z
 	if yawId >= 0 then
 		local yaw = math.NormalizeAngle(math.deg(math.atan2(dy, dx)) - self:GetAngles().y)
@@ -508,23 +803,93 @@ end
 
 -- Movement ------------------------------------------------------------------------------------------------------------
 
+--- Turns a walking soldier: toward Point, or toward his enemy while he has one and a gun, so he strafes along his route
+--- with his legs following his movement (BodyUpdate's move_yaw) instead of the route and his aim taking turns at his
+--- facing every tick (seen as snapping, particularly when shooting). Creatures face where they go.
+function TW.SoldierFace(me, point)
+	local enemy = me.Enemy
+	if IsValid(enemy) and not me.Arch and not me.TW_Ride then point = enemy:GetPos() end
+	me.loco:FaceTowards(point)
+end
+
+local ON_POST2 = 100 * 100 -- walking counts as arrived this near (REACH2 90 u)
 local function Act(me, moving)
 	moving = moving and not me.TW_Ride -- a rider stands at his seat whatever orders reach him
+	if me.TW_Down then return end
+	if me.TW_Panic and moving then
+		local seq = TW.Wounded and TW.Wounded.PanicSeq(me)
+		if seq then
+			if me:GetSequence() ~= seq then me:ResetSequence(seq) me:SetPlaybackRate(1) end
+			me.TW_Moving, me.CurAct, me.TW_ActSeq = true, "panic", seq
+			return
+		end
+	end
 	local set = AnimSet(me)
 	local enemy = me.Enemy
-	local want = moving and (enemy and (me.GoalRun and set.runAim or set.walkAim) or (me.GoalRun and set.run or set.walk)) or (enemy and set.angry or set.idle)
+	-- At ease, sat or kneeling (sv_infantry_idle.lua).
+	local rest = not (moving or enemy) and me.TW_Idle and me.TW_Idle.Seq
+	if rest then
+		if me:GetSequence() ~= rest then me:ResetSequence(rest) me:SetPlaybackRate(1) end
+		me.TW_Moving, me.CurAct, me.TW_ActSeq = false, "rest", rest
+		return
+	end
+	local still = enemy and set.angry or set.idle
+	-- On his spot he stays ready (sv_infantry_posts.lua): weapon up, down behind cover between shots.
+	local post = not moving and me.TW_Post
+	if post and me:GetPos():DistToSqr(post.Pos) < ON_POST2 then
+		still = (post.Covered or post.Low) and set.duck and (not enemy or (me.NextShot or 0) - CurTime() > 0.5) and set.duck or set.angry
+		if me.TW_Idle and not (enemy or post.Covered) then still = set.idle end -- nothing about: weapon down, on his feet
+	end
+	-- A walking soldier keeps his weapon up; only a run lowers it without an enemy.
+	local want = moving and (me.GoalRun and (enemy and set.runAim or set.run) or set.walkAim) or still
 	me.TW_Moving = moving
-	if me.CurAct == want then return end
+	-- The engine can swap the sequence under us (a landing, a hop): re-apply when the sequence is no longer the one
+	-- StartActivity gave, or the soldier slid along in his standing pose (seen on gm_trench). Compared by
+	-- sequence, not activity: some models translate the activity, and re-applying on that restarted the animation
+	-- every 0.2 s (Combine "glitching", same day).
+	if me.CurAct == want and (me.TW_ActSeq == nil or me:GetSequence() == me.TW_ActSeq) then return end
 	me.CurAct = want
 	me:StartActivity(want)
+	-- The engine can leave the old walk playing (a zombie's idle is sequence 0): a standing man never plays a moving one.
+	if not moving and me.GetSequenceGroundSpeed and me:GetSequenceGroundSpeed(me:GetSequence()) > 40 then
+		local seq = me:SelectWeightedSequence(want) or -1
+		if seq >= 0 then me:ResetSequence(seq) me:SetPlaybackRate(1) end
+	end
+	me.TW_ActSeq = me:GetSequence()
 end
 
 -- The NextBot base only plays movement for plain ACT_RUN / ACT_WALK; weapon-named runs need BodyMoveXY too.
 -- Moving is the behaviour's own state (Act): no velocity Vector per bot per tick.
+local MOVE_YAW_MIN2, MOVE_YAW_RATE = 30 * 30, 720 -- legs follow above 30 u/s, turning at most 720 degrees a second
+-- A soldier nobody watches steps his animation FAR_STEP s at a time instead of every tick (the cycle still advances by the
+-- time passed): he is one a player can turn round to see within a few thousand units, and frozen he glided in the pose he
+-- stopped animating in (measured: 37 unanimated soldiers within 6000 u of a human, 20 of them at run speed).
+local FAR_STEP = 0.2
 function ENT:BodyUpdate()
-	if self.TW_Far then return end
+	if self.TW_Far then
+		local now = CurTime()
+		if now >= (self.FarStepAt or 0) then self.FarStepAt = now + FAR_STEP self:FrameAdvance() end
+		return
+	end
 	-- A rider (parented to his seat) never moves by animation: one that boarded mid-run walked across the deck.
-	if self.TW_Moving and not self.TW_Ride then self:BodyMoveXY() else self:FrameAdvance() end
+	if self.TW_Moving and not self.TW_Ride then
+		-- HL2 NPC models (Combine, zombies) blend their run by move_yaw, which BodyMoveXY leaves at 0: a soldier aiming
+		-- one way while moving another ran straight ahead and glided sideways ("ice skating"; measured: 6 of 29
+		-- moving soldiers 53-86 degrees off their facing). Point the legs where he is going.
+		local moveYaw = self.MoveYawId
+		if moveYaw == nil then moveYaw = self:LookupPoseParameter("move_yaw") self.MoveYawId = moveYaw end
+		if moveYaw >= 0 then
+			local vel = self.loco:GetVelocity()
+			if vel.x * vel.x + vel.y * vel.y > MOVE_YAW_MIN2 then -- turned at a limited rate: a jittery velocity must not flip the legs
+				local want = math.NormalizeAngle(math.deg(math.atan2(vel.y, vel.x)) - self:GetAngles().y)
+				local step = MOVE_YAW_RATE * engine.TickInterval()
+				self:SetPoseParameter("move_yaw", math.ApproachAngle(self:GetPoseParameter("move_yaw"), want, step))
+			end
+		end
+		self:BodyMoveXY()
+	else
+		self:FrameAdvance()
+	end
 end
 
 -- Movement runs in this per-tick update itself, with no behaviour coroutine. With a navmesh the soldier follows an engine
@@ -553,6 +918,57 @@ function TW.SoldierAim(path, cursor, from)
 end
 local NavLoaded, NavAt = false, -1
 
+-- A path search is a soldier's dearest step: one that cannot arrive searches the whole navmesh, which takes long on a
+-- big map. A failed one is not run again for DEAD_S s from the same ground to the same place, and once searches have
+-- had SEARCH_MS in SEARCH_WINDOW s the other soldiers wait their turn.
+local SEARCH_MS, SEARCH_WINDOW, DEAD_S, DEAD_MAX = 4, 0.1, 20, 256
+local Dead, DeadN, Spent, SpentFrom = {}, 0, 0, 0
+local floor = math.floor
+
+--- Where a search is aimed: the goal set onto the mesh. The engine searches the whole mesh, slowly, and fails when the
+--- goal is not a place it can stand (off the mesh, or in a blocked area), so a blocked area gives way to an open one
+--- beside it. nil: nowhere open near the goal.
+function TW.SearchGoal(goal)
+	if not (navmesh and navmesh.GetNearestNavArea) then return goal end
+	local area = navmesh.GetNearestNavArea(goal, false, 2000, false, false)
+	if not IsValid(area) then return goal end
+	if area:IsBlocked() then
+		local best, bestD
+		for _, other in ipairs(area:GetAdjacentAreas()) do
+			if not other:IsBlocked() then
+				local d = other:GetClosestPointOnArea(goal):DistToSqr(goal)
+				if not bestD or d < bestD then best, bestD = other, d end
+			end
+		end
+		if not best then return nil end
+		area = best
+	end
+	return area:GetClosestPointOnArea(goal)
+end
+
+--- "ok" once searched (a failed search still leaves the way to the nearest point), "dead" when this search is known to
+--- fail, "wait" when the others have used the time.
+function TW.SoldierSearch(me, path, goal, now)
+	local at = me:GetPos()
+	local key = floor(at.x / 512) .. " " .. floor(at.y / 512) .. " " .. floor(at.z / 128) .. " " .. floor(goal.x / 256) .. " " ..
+		floor(goal.y / 256) .. " " .. floor(goal.z / 128)
+	if (Dead[key] or 0) > now then return "dead" end
+	if now - SpentFrom >= SEARCH_WINDOW then Spent, SpentFrom = 0, now end
+	if Spent >= SEARCH_MS then return "wait" end
+	local aim = TW.SearchGoal(goal)
+	local arrives = false
+	if aim then
+		local began = SysTime()
+		arrives = path:Compute(me, aim)
+		Spent = Spent + (SysTime() - began) * 1000
+	end
+	if arrives == false then
+		if DeadN >= DEAD_MAX then Dead, DeadN = {}, 0 end
+		Dead[key], DeadN = now + DEAD_S, DeadN + 1
+	end
+	return aim and "ok" or "dead"
+end
+
 function ENT:BehaveStart() end -- no coroutine: BehaveUpdate moves the soldier
 
 local function Stop(me)
@@ -568,20 +984,33 @@ function ENT:StopGoal() self.TWPath, self.TWGoalPos = nil, nil Stop(self) end
 -- it is stuck: the safe nudge (HandleStuck) and a new route. Read every MOTION_EVERY s while someone could see it (one
 -- velocity Vector), not every tick.
 local STALL_SPEED2, STALL_S, STUCK_S, MOTION_EVERY = 20 * 20, 0.4, 4, 0.2
+local RUNNING2 = 120 * 120 -- unmistakably on the move
+local THERE2 = 120 * 120 -- a goal this near counts as reached (sv_ways_follow.lua calls it done)
 
 --- Picks the moving or standing animation from the soldier's horizontal speed squared (u/s) at time now.
 function ENT:MotionAnim(now, speed2)
 	if speed2 >= STALL_SPEED2 then
 		self.StillSince = nil
-		if not self.TW_Moving then Act(self, true) end
+		-- One who has just stopped and only creeps stays stopped a moment: a crawl round the threshold flicked him run, stand, run.
+		if self.TW_Moving and self:GetSequence() ~= self.TW_ActSeq or not self.TW_Moving and (speed2 >= RUNNING2 or now - (self.StoodAt or -1e9) >= STALL_S) then Act(self, true) end
 		return
 	end
 	local since = self.StillSince
 	if not since then self.StillSince = now return end
 	local still = now - since
-	if self.TW_Moving and still >= STALL_S then Act(self, false) end
+	if still >= STALL_S then
+		if self.TW_Moving then
+			self.StoodAt = now
+			Act(self, false)
+		elseif self.TW_ActSeq and self:GetSequence() ~= self.TW_ActSeq and (not self.loco or self.loco:IsOnGround()) then
+			Act(self, false) -- a jump or a landing replaced his stance, and nothing else puts it back while he has a goal
+		end
+	end
 	if still >= STUCK_S then
-		self.StillSince, self.GoalChanged = nil, true -- routed afresh next tick (SteerAt is BehaveUpdate's to clear)
+		-- Routed afresh next tick (SteerAt is BehaveUpdate's to clear). Still counts as standing still (not nil): a nil
+		-- let the new goal restart his run on the spot, a 0.6 s run burst every STUCK_S s in a soldier walled in by a
+		-- building (measured: 4 Combine soldiers at their HQ, 50 s at one spot, Idle/RunALL flipping).
+		self.StillSince, self.GoalChanged = now - STALL_S, true
 		self:HandleStuck()
 	end
 end
@@ -590,17 +1019,23 @@ end
 function ENT:NewGoalAnim(now)
 	local since = self.StillSince
 	if since and now - since >= STALL_S then return end
+	if self.Goal and self.GetPos and self:GetPos():DistToSqr(self.Goal) <= THERE2 then return end -- there already: no step to take
 	Act(self, true)
 end
 
 function ENT:BehaveUpdate()
-	if self.TW_Ride then return end -- riding a hull: parented, it does not walk
+	if self.TW_Ride or self.TW_Down then return end -- riding a hull: parented, it does not walk
 	local now = CurTime()
+	if (self.TW_Scale or self.TW_LeapUntil) and TW.Horde.Moving(self, now) then return end
 	if now >= NavAt then NavAt, NavLoaded = now + NAV_EVERY, navmesh.IsLoaded() end
 	local goal = self.Goal
 	if not goal then
 		-- Idle or angry stance follows the enemy state every IDLE_EVERY s; a held goal is routed afresh when resumed.
-		if self.TW_Moving or now >= (self.IdleAt or 0) then self.IdleAt = now + IDLE_EVERY Act(self, false) end
+		local coasting = self.TW_Moving and self.loco:GetVelocity():Length2DSqr() >= STALL_SPEED2 -- still sliding to a halt
+		if not coasting and (self.TW_Moving or now >= (self.IdleAt or 0)) then self.IdleAt = now + IDLE_EVERY Act(self, false) end
+		local post = self.TW_Post
+		local look = self.TW_IdleLook or post and self:GetPos():DistToSqr(post.Pos) < ON_POST2 and post.Look
+		if look and not self.Enemy then self.loco:FaceTowards(look) end
 		self.SteerAt = nil
 		return
 	end
@@ -614,7 +1049,8 @@ function ENT:BehaveUpdate()
 			if not self.Detour[1] then self.Detour, self.GoalChanged = nil, true end
 		else
 			loco:Approach(detour, 1)
-			loco:FaceTowards(detour)
+			TW.SoldierFace(self, detour)
+			if not self.TW_Moving and now - (self.StoodAt or -1e9) >= STALL_S and loco:GetVelocity():Length2DSqr() >= STALL_SPEED2 then Act(self, true) end
 			if loco:IsStuck() then self.loco:ClearStuck() self.Detour, self.GoalChanged = nil, true end
 			return
 		end
@@ -629,10 +1065,16 @@ function ENT:BehaveUpdate()
 		self.MotionAt = now + MOTION_EVERY
 		self:MotionAnim(now, loco:GetVelocity():Length2DSqr())
 	end
-	if not NavLoaded then
+	-- Ways (sv_ways.lua): the soldiers' own map of every floor, ledge, gap and ladder; the navmesh and straight steering
+	-- below remain for whatever it cannot route.
+	local ways = TW.Ways and TW.Ways.Follow and TW.Ways.Follow(self, now, goal, fresh)
+	if ways == "done" then return Stop(self) end
+	if ways then return end
+	-- no navmesh, or none that leads there: straight at it
+	if not NavLoaded or (self.NoRoute == goal and now < self.NoRouteUntil) then
 		if self:GetPos():DistToSqr(goal) <= REACH2 or now - self.SteerAt >= STEER_LIFE then return Stop(self) end
 		loco:Approach(goal, 1)
-		loco:FaceTowards(goal)
+		TW.SoldierFace(self, goal)
 		if loco:IsStuck() then
 			self:HandleStuck()
 			Stop(self)
@@ -646,7 +1088,13 @@ function ENT:BehaveUpdate()
 		path:SetGoalTolerance(70)
 		self.TWPath, fresh = path, true
 	end
-	if fresh then path:Compute(self, goal) end
+	if fresh or self.SearchOwed then
+		local how = TW.SoldierSearch(self, path, goal, now)
+		self.SearchOwed = how == "wait"
+		if how == "dead" then self.NoRoute, self.NoRouteUntil = goal, now + DEAD_S return end
+		if how == "wait" and not path:IsValid() then return end -- it stands a moment rather than give the goal up
+		fresh = how == "ok"
+	end
 	if not path:IsValid() then return Stop(self) end -- arrived, or no route there
 	if fresh or now >= (self.PathAt or 0) then
 		self.PathAt = now + PATH_EVERY * (0.8 + math_random() * 0.4)
@@ -660,7 +1108,7 @@ function ENT:BehaveUpdate()
 		local aim = self.PathAim
 		if aim then
 			loco:Approach(aim, 1)
-			loco:FaceTowards(aim)
+			TW.SoldierFace(self, aim)
 		end
 	end
 	if loco:IsStuck() then
@@ -675,6 +1123,9 @@ end
 -- by its own shape, another tall wall walked along DETOUR u toward the goal's side, then the route is taken again;
 -- anything else gets the safe nudge.
 local KNEE, HOP_CLEAR, DETOUR, DETOUR_S = 24, 52, 140, 4
+-- A nudge is walked for NUDGE_S s; a soldier still within NUDGE_MOVED u of where it started at his next stuck (within
+-- NUDGE_KEEP s of its end) is set there directly.
+local NUDGE_S, NUDGE_MOVED, NUDGE_KEEP = 1.5, 12, 6
 
 --- What a stuck soldier does about what is ahead of it: Blocked(h) says whether a short trace ahead at h u over its feet
 --- hits something. "hop", "detour" or "nudge".
@@ -742,6 +1193,7 @@ function ENT:HandleStuck()
 	end
 	local move = TW.SoldierUnstick(Blocked)
 	if move == "hop" then
+		self.TW_Hops = (self.TW_Hops or 0) + 1 -- how often it hopped (the anims probe, sv_live.lua)
 		self.loco:Jump()
 		local up = self.loco:GetVelocity().z -- the jump's lift, carried forward over the wall
 		self.loco:SetVelocity(Vector(ahead.x * 160, ahead.y * 160, up))
@@ -758,15 +1210,50 @@ function ENT:HandleStuck()
 	end
 	-- Only to a checked spot (inside the world, in reach, ground under it): a blind nudge pushed soldiers through walls and
 	-- displacements, and they fought on under the map (sv_world.lua).
+	-- The nudge is walked, as a person shuffles aside; only a soldier whose last walked nudge left him where he was (wedged
+	-- on a cliff face or in a prop) is set there directly. Set every time, it read as a jump toward where he was going.
 	local nudge = TW.Infantry.SafeNudge
-	local to = nudge and nudge(self:GetPos(), math_random(-40, 40), math_random(-40, 40))
-	if to then self:SetPos(to) end
+	local here = self:GetPos()
+	local to = nudge and nudge(here, math_random(-40, 40), math_random(-40, 40))
+	if not to then return end
+	local last = self.TW_NudgeFrom
+	if last and here:DistToSqr(last) < NUDGE_MOVED * NUDGE_MOVED and CurTime() < (self.TW_NudgeUntil or 0) + NUDGE_KEEP
+		and not (TW.SoldierWatched and TW.SoldierWatched(here)) then -- seen, he keeps shuffling instead
+		self.TW_NudgeFrom, self.TW_NudgeUntil = nil, nil
+		self.TW_Nudged = (self.TW_Nudged or 0) + 1 -- set in place (the anims probe, sv_live.lua)
+		self:SetPos(to)
+		return
+	end
+	self.TW_NudgeFrom, self.TW_NudgeUntil = here, CurTime() + NUDGE_S
+	self.Detour, self.DetourUntil = { to }, CurTime() + NUDGE_S
+	self.TW_Shuffles = (self.TW_Shuffles or 0) + 1
+	self.StillSince = nil
+	Act(self, true)
 end
 
 -- Death: no server ragdoll (the client builds its own, which cl_hud caps). TW's listeners hear TW_NPCKilled; the game's
 -- OnNPCKilled (and its kill feed) never sees a TW soldier.
+-- Every hit through the Bodies rule (sv_rules.lua R.Hit, level 4): an amount it rejects (not a number, NaN, negative)
+-- does nothing; a good one is left to the engine, which takes it from health and calls OnKilled at 0 (base_nextbot).
+function ENT:OnTakeDamage(dmg)
+	local rules, apply = TW.Rules, TW.Apply
+	if not rules then return end
+	local hp, amount = self:Health(), dmg:GetDamage()
+	if apply then apply.Hits = (apply.Hits or 0) + 1 end
+	if amount > 0 then self:NextThink(CurTime() + 0.05) end -- awake at once: a shove is checked before it carries him off (H.Calm)
+	if amount >= hp and TW.Wounded and TW.Wounded.Catch(self, dmg) then dmg:SetDamage(0) return end -- a death someone sees
+	if amount ~= 0 and rules.Hit(hp, amount) == hp then
+		dmg:SetDamage(0)
+		if apply then apply.BadHits = (apply.BadHits or 0) + 1 end
+	elseif amount > 0 and self.Arch and TW.Horde then
+		TW.Horde.Hurt(self, dmg:GetAttacker(), CurTime())
+	end
+end
+
 function ENT:OnKilled(dmg)
+	if TW.Truth then TW.Truth.Died(self) end
 	hook.Run("TW_NPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
+	if self.TW_Ride then self.loco:SetVelocity(vector_origin) end -- his body does not take a rider's false speed
 	if isfunction(self.BecomeRagdollOnClient) then
 		self:BecomeRagdollOnClient()
 		SafeRemoveEntityDelayed(self, 0.2)

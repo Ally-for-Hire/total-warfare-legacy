@@ -10,7 +10,7 @@
 TW.Campaign = TW.Campaign or {}
 local C = TW.Campaign
 C.FILE, C.MAX_SIDES, C.MAX_COUNT, C.MAX_PLAYERS = "tw_bases/campaign.json", 16, 100000, 256
-C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE, C.CONTRACT_SCORE, C.ASSIST_SCORE, C.OFFICER_BOUNTY = 5, 5, 0.25, 20, 2, 25
+C.VEHICLE_SCORE, C.SOLDIER_BOUNTY, C.BOUNTY_SHARE, C.CONTRACT_SCORE, C.ASSIST_SCORE, C.OFFICER_BOUNTY = 5, 2, 0.25, 20, 2, 8
 C.TITLES = { { 0, "Private" }, { 10, "Corporal" }, { 30, "Sergeant" }, { 75, "Lieutenant" }, { 150, "Captain" }, { 300, "Major" }, { 600, "Colonel" } }
 
 --- A career's score from its kills.
@@ -146,7 +146,7 @@ end
 --- Base config Cfg with returning side S's name, colour and rank.
 function C.Cfg(side, cfg)
 	cfg = cfg or {}
-	cfg.Name, cfg.Difficulty = side.Name, C.Rank(side)
+	cfg.Name = side.Name
 	cfg.Color = Vector(side.Color.x, side.Color.y, side.Color.z)
 	return cfg
 end
@@ -264,6 +264,37 @@ function C.Dominant(owners)
 	if bestCount >= 2 and bestCount >= n * C.DOMINANCE then return best end
 end
 
+--- The sides a day can be won among: every switched-on base, hand-placed or war-made, when two of them are enemies.
+function C.Counted(bases)
+	local sides = {}
+	for _, base in ipairs(bases) do if base:GetBaseActive() then sides[#sides + 1] = base end end
+	for i = 2, #sides do
+		for j = 1, i - 1 do if TW.BasesHostile(sides[i], sides[j]) then return sides end end
+	end
+	return {}
+end
+
+--- The new day after a round's win: war-made bases end and start again; hand-placed ones come back where they stood, as
+--- they were set up, with their armies, ground and supply fresh.
+function C.NewDay(host)
+	local made, old, placed = 0, {}, {}
+	for _, base in ipairs(TW.ActiveBases()) do
+		if base:GetWarMade() then made = made + 1
+		else
+			old[#old + 1] = base
+			placed[#placed + 1] = { Pos = base:GetPos(), Yaw = base:GetAngles().y, Cfg = base:GetConfig() }
+		end
+	end
+	if made > 0 then TW.War.End(host) else C.Scored = nil end -- War.End uses up the round's "already scored" mark
+	for _, base in ipairs(old) do base:Remove() end
+	if #old > 0 and TW.Fort and TW.Fort.Clear then TW.Fort.Clear() end
+	timer.Simple(0, function() -- removed bases are gone only after this tick
+		for _, rec in ipairs(placed) do TW.Persist.Restore(rec) end
+		C.Round = {}
+		if made > 0 and IsValid(host) then TW.War.Start(host, { sides = made + #placed }) end
+	end)
+end
+
 function C.RoundStep(roundState, dom, dt)
 	if dom ~= roundState.Dom then roundState.Dom, roundState.Hold, roundState.Warned = dom, 0, nil end
 	if not dom then roundState.Hold = 0 return nil end
@@ -316,7 +347,7 @@ end
 function C.EndDay(winner)
 	if C.Scored then C.Scored = nil return end -- a round already scored this war
 	local bases = {}
-	for _, base in ipairs(TW.ActiveBases()) do if base.GetWarMade and base:GetWarMade() then bases[#bases + 1] = base end end
+	for _, base in ipairs(TW.ActiveBases()) do if winner or base.GetWarMade and base:GetWarMade() then bases[#bases + 1] = base end end
 	local roster = C.Load()
 	winner = C.Score(roster, bases, winner)
 	if not winner then return end
@@ -373,9 +404,7 @@ C.Round = C.Round or {}
 local function RoundTick()
 	local roundState = C.Round
 	if roundState.Over or not (TW.CV.WarRounds and TW.CV.WarRounds:GetBool()) then return end
-	local war = 0
-	for _, base in ipairs(TW.ActiveBases()) do if base.GetWarMade and base:GetWarMade() then war = war + 1 end end
-	if war < 2 then C.Round = {} return end
+	if #C.Counted(TW.ActiveBases()) < 2 then C.Round = {} return end
 	local owners = {}
 	for _, region in ipairs(TW.Regions and TW.Regions.All() or {}) do local owner = region:GetOwnerBase() owners[#owners + 1] = IsValid(owner) and owner or false end
 	local roundEvent = C.RoundStep(roundState, C.Dominant(owners), 5)
@@ -391,12 +420,7 @@ local function RoundTick()
 		C.EndDay(roundState.Winner)
 		C.Scored = true
 		if TW.Notify then TW.Notify(roundState.Winner:GetFactionName() .. " wins the day! The next day begins in 20 s.", Color(255, 220, 90)) end
-		timer.Simple(20, function()
-			local host = player.GetHumans()[1]
-			if TW.War and TW.War.End then TW.War.End(host) end
-			C.Round = {}
-			if IsValid(host) and TW.War.Start then TW.War.Start(host, { sides = war }) end
-		end)
+		timer.Simple(20, function() C.NewDay(player.GetHumans()[1]) end)
 	end
 end
 timer.Create("TW_CampaignRound", 5, 0, function() if TW.CV.Enabled:GetBool() then RoundTick(CurTime()) end end)

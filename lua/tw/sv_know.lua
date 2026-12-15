@@ -27,7 +27,11 @@ end
 
 --- Starts building the cells for the loaded map: grouping is done at once, visibility a slice per tick (K.Step).
 function K.BuildMap()
-	local areas = navmesh.IsLoaded() and navmesh.GetAllNavAreas() or {}
+	local areas, sky = {}, TW.Nav and TW.Nav.InSkyRoom -- a navmesh can cover the 3D skybox: nobody is ever there
+	for _, area in ipairs(navmesh.IsLoaded() and navmesh.GetAllNavAreas() or {}) do
+		local at = area:GetCenter()
+		if not (sky and sky(at.x, at.y, at.z)) then areas[#areas + 1] = area end
+	end
 	local m = { Name = game.GetMap(), N = 0, Of = {}, Key = {}, X = {}, Y = {}, Z = {}, Vis = {}, AreaCell = {}, Areas = #areas, Done = 0, BuildMs = 0 }
 	K.Map = m
 	local t0 = SysTime()
@@ -58,7 +62,7 @@ end
 function K.Step()
 	local m = K.Map
 	if not m or m.Ready then return end
-	if m.Grid then return K.GridStep(m, K.BUILD_MS) end
+	if m.Grid or m.Traced then return K.GridStep(m, K.BUILD_MS) end
 	local t0, queue, cellOf = SysTime(), m.Queue, m.AreaCell
 	while m.Done < #queue and SysTime() - t0 < K.BUILD_MS / 1000 do
 		m.Done = m.Done + 1
@@ -67,16 +71,20 @@ function K.Step()
 		for _, seen in ipairs(area:GetVisibleAreas()) do
 			local c = cellOf[seen:GetID()]
 			if c then
+				if seen ~= area and c ~= cellOf[area:GetID()] then m.Cross = true end
 				local w = floor((c - 1) / 32) + 1
 				row[w] = bor(row[w], lshift(1, (c - 1) % 32))
 			end
 		end
 	end
 	m.BuildMs = m.BuildMs + (SysTime() - t0) * 1000
-	if m.Done >= #queue then m.Ready, m.Queue = true, nil end
+	if m.Done < #queue then return end
+	m.Queue = nil
+	-- A navmesh never analyzed for visibility says no cell sees another, and every side would be blind: trace it instead.
+	if m.N > 1 and not m.Cross then m.Traced, m.A, m.B = true, 1, 1 else m.Ready = true end
 end
 
---- Does a viewer in cell `from` see cell `to`? (the navmesh's own visibility, grouped)
+--- Does a viewer in cell `from` see cell `to`? (the navmesh's visibility grouped, or traced where it has none)
 function K.Sees(from, to)
 	local m = K.Map
 	local row = m and m.Ready and from and to and m.Vis[from]
@@ -295,9 +303,8 @@ function K.Budget()
 	local last, gaps = rows[#rows], {}
 	for k = math.max(1, #rows - 9), #rows do gaps[#gaps + 1] = rows[k].z end
 	table.sort(gaps)
-	local back = rows[math.max(1, #rows - 10)]
 	return { TickMs = engine.TickInterval() * 1000, WorstGapMs = gaps[math.ceil(#gaps / 2)], HeapKB = last and last.x,
-		HeapGrowKBs = last and back and last.t > back.t and (last.x - back.x) / (last.t - back.t) or nil,
+		HeapGrowKBs = TW.Rules and TW.Rules.HeapGrowth(rows),
 		EdictRoom = last and 8192 - last.y, KnowMs = K.SelfMs, MapBuildMs = K.Map and K.Map.BuildMs }
 end
 

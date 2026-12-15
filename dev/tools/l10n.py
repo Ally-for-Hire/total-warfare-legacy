@@ -48,11 +48,19 @@ def build():
     kinds = re.search(r"TW\.InfantryKinds = \{(.*?)\n\}", cfg, re.S)  # menu labels of the infantry kinds (LT(k.Label))
     for m in re.finditer(r'Label\s*=\s*' + STR, kinds.group(1) if kinds else ""):
         menu.setdefault(slug(unescape(m.group(1))), unescape(m.group(1)))
-    src = read("lua/tw/cl_menu.lua")
+    menu_files = sorted(n for n in os.listdir(os.path.join(ROOT, "lua", "tw")) if re.match(r"cl_menu\w*\.lua$", n))
+    src = chr(10).join(read("lua/tw/" + n) for n in menu_files)
     patterns = [
         r'\bLT\(\s*' + STR,
-        r'\b(?:Btn|Label|Slider|Check)\(\s*[\w.]+\s*,\s*' + STR,
+        r'\b(?:Btn|Label|Slider|Check|Card)\(\s*[\w.]+\s*,\s*' + STR,
+        r'\bCard\(\s*[\w.]+\s*,\s*"(?:[^"\\]|\\.)*"\s*,\s*' + STR,  # a card's note, translated with its title
         r'\b(?:CB|CV)\(\s*"[^"]*"\s*,\s*' + STR,
+        r'\bK\.Area\(\s*\d+\s*,\s*"[^"]*"\s*,\s*' + STR,  # each area's name in the menu's rail
+        r'(?m)^L\.\w+\s*=\s*\{\s*' + STR,  # cl_menu_spec.lua: a setting's title ...
+        r'(?m)^L\.\w+\s*=\s*\{\s*"(?:[^"\\]|\\.)*"\s*,\s*' + STR,  # ... and its hint
+        r'\b(?:Label|Note)\s*=\s*' + STR,  # cl_menu_spec.lua: each settings page's name and note
+        r'\{\s*' + STR + r'\s*,\s*function\b',  # a ButtonRow button: { "text", fn, kind }
+        r'\{\s*' + STR + r'\s*(?:,\s*\d+\s*)?\}',  # a List column: { "Name" } or { "Name", width }
     ]
     src += chr(10) + read("lua/tw/cl_warmap.lua")  # the war map's LT text (its legend, hints and right-click orders)
     for pat in patterns:

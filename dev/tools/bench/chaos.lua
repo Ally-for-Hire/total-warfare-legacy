@@ -21,6 +21,7 @@ ErrorNoHaltWithStack = function() Logged = Logged + 1 end
 ErrorNoHalt = ErrorNoHaltWithStack
 TW = {}
 dofile(Root .. "lua/tw/sh_config.lua")
+TW.FORD_DEPTH = 40 -- sv_nav.lua's value: this war loads no nav graph, and sv_ground.lua reads it
 for _, F in ipairs({ "sv_acf_compat.lua", "sv_tick.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_field.lua", "sv_grid.lua", "sv_route.lua" }) do dofile(Root .. "lua/tw/" .. F) end
 TW.BasesHostile = function(a, b) return a ~= b end
 TW.PlayerHostileTo = function() return false end

@@ -48,6 +48,17 @@ function R.Tier(cell, viewers)
 	return "Abstract"
 end
 
+--- True when the map's visibility data is empty: the cells see little but themselves (a navmesh without it). Then
+--- nobody can say anyone is unseen. Counted once per built map.
+function R.Blind(m)
+	if m.Blind == nil and m.Ready and m.N > 1 then
+		local seen = 0
+		for c = 1, m.N do seen = seen + Count(m.Vis[c]) end
+		m.Blind = seen < 2 * m.N
+	end
+	return m.Blind == true
+end
+
 --- The rows a player has witnessed and that are still here: those he saw before, and those in his Now. seen: the set
 --- from the last call (id -> true); rows 1..n with ids and cells. Returns the new set; it never forgets a present row.
 function R.Witness(seen, now, n, ids, cells)
@@ -198,6 +209,21 @@ end
 -- Cost ----------------------------------------------------------------------------------------------------------------
 
 R.GAP_TICKS, R.GROW_KBS, R.EDICT_KEEP, R.CAP_MIN = 4, 2048, 1024, 4
+R.HEAP_ROWS = 40 -- seconds of samples before the heap's growth is judged
+--- Heap growth in KB/s from once-a-second samples { t, x = heap KB }, oldest first: the rise of the floor (what a
+--- collection leaves) from the older half to the newer. nil until R.HEAP_ROWS samples.
+function R.HeapGrowth(rows)
+	if #rows < R.HEAP_ROWS then return nil end
+	local mid = floor(#rows / 2)
+	local function Low(from, to)
+		local low = rows[from]
+		for k = from + 1, to do if rows[k].x < low.x then low = rows[k] end end
+		return low
+	end
+	local old, new = Low(1, mid), Low(mid + 1, #rows)
+	return max((new.x - old.x) / (new.t - old.t), 0)
+end
+
 --- How many bodies may exist: the war's cap (ceiling), cut in proportion when the worst gap between ticks passes four
 --- ticks or the heap grows faster than 2 MB/s, never into the last 1024 edicts, never under 4 (or the ceiling).
 --- b: K.Budget() { TickMs, WorstGapMs, HeapGrowKBs, EdictRoom }.
@@ -242,7 +268,7 @@ function R.Decide()
 	local viewers = {}
 	for _, ply in ipairs(player.GetHumans()) do
 		local o = k.Players[ply:UserID()]
-		viewers[#viewers + 1] = { Id = ply:UserID(), Now = o and o.Cell and m.Ready and m.Vis[o.Cell] or nil, Soon = o and o.Soon }
+		viewers[#viewers + 1] = { Id = ply:UserID(), Now = o and o.Cell and m.Ready and not R.Blind(m) and m.Vis[o.Cell] or nil, Soon = o and o.Soon }
 	end
 	for i = 1, r.N do
 		out.Tier[i] = R.Tier(r.Cell[i], viewers)

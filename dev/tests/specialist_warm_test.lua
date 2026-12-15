@@ -1,0 +1,55 @@
+-- Infantry warm-up covers specialists: a rebel medic's body (one of nine models) and the vortigaunt and hunter creature
+-- bodies were first loaded by a live squad, 0.5-0.7 s on each squad spawn and 3.2-3.8 s for the first squad with a
+-- vortigaunt (bisected over swarm runs on gm_construct). Every model a squad can field is precached at map start, and each
+-- specialist creature body is spawned once like the other kind-weapon pairs.
+return function(check, root)
+	local saved = { Arch = TW.Arch, Vector = Vector, SortedPairs = SortedPairs, hookAdd = hook and hook.Add }
+	Vector = Vector or function(x, y, z) return { x = x, y = y, z = z } end
+	SortedPairs = SortedPairs or function(t)
+		local keys = {}
+		for k in pairs(t) do keys[#keys + 1] = k end
+		table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+		local i = 0
+		return function() i = i + 1 local k = keys[i] if k ~= nil then return k, t[k] end end
+	end
+	TW.Infantry = TW.Infantry or {}
+	if not TW.Arch then dofile(root .. "lua/tw/sh_arch.lua") end
+	dofile(root .. "lua/tw/sv_infantry.lua")
+	dofile(root .. "lua/tw/sv_infantry_warmup.lua")
+	local inf = TW.Infantry
+	local warmed = {}
+	for _, model in ipairs(inf.WarmModels()) do warmed[model] = true end
+	local missing = {}
+	local function Need(model, why) if type(model) == "string" and not warmed[model] then missing[#missing + 1] = why .. " " .. model end end
+	for kind, kindDef in pairs(inf.Kinds) do
+		for _, model in ipairs(kindDef.Models or {}) do Need(model, kind) end
+		for _, weapon in ipairs(kindDef.Weapons or {}) do
+			local arch = TW.Arch.Get(weapon)
+			for _, model in ipairs(arch and arch.Models or {}) do Need(model, kind .. " " .. weapon) end
+		end
+		for slot, special in pairs(kindDef.Special or {}) do
+			local list = type(special.Model) == "table" and special.Model or { special.Model }
+			for _, model in ipairs(list) do Need(model, kind .. " special " .. slot) end
+			local arch = special.Arch and TW.Arch.Get(special.Arch)
+			for _, model in ipairs(arch and arch.Models or {}) do Need(model, kind .. " " .. special.Arch) end
+		end
+	end
+	check(#missing == 0, "warm-up: every model a squad fields is precached (missing: " .. table.concat(missing, ", ", 1, math.min(#missing, 4)) .. ")")
+	local medic = inf.Kinds.rebels.Special[3]
+	check(type(medic.Model) == "table" and #medic.Model == 9, "warm-up: the medic's bodies are a list warm-up can read")
+	local useBots = inf.UseBots
+	inf.UseBots = function() return true end
+	local pairsSeen = {}
+	for _, pair in ipairs(inf.WarmPairs()) do pairsSeen[pair[1] .. "/" .. pair[3]] = true end
+	inf.UseBots = useBots
+	check(pairsSeen["rebels/vortigaunt"] and pairsSeen["combine/hunter"], "warm-up: specialist creature bodies are spawned once")
+	-- With no base yet, map load preloads only what a new war will take (fewer models than every kind's).
+	local data, bases = TW.FactionData, TW.ActiveBases
+	TW.ActiveBases = function() return {} end
+	TW.FactionData = { Next = function(standing) local f = ({ { Name = "Combine", Look = "combine" }, { Name = "Police", Look = "police" } })[#standing + 1] return f, f and f.Name end }
+	local kinds, factions = inf.InPlay()
+	check(kinds and kinds.combine and kinds.police and not kinds.rebels and #factions == 2, "warm-up: a new war's two armies are what is in play")
+	check(#inf.WarmModels(kinds) < #inf.WarmModels(), "warm-up: only the armies in play are preloaded")
+	TW.FactionData, TW.ActiveBases = data, bases
+	TW.Arch, Vector, SortedPairs = saved.Arch or TW.Arch, saved.Vector, saved.SortedPairs
+end

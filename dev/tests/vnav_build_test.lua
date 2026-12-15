@@ -1,7 +1,7 @@
 -- The vehicle-lane build in stages (owner STATE 155, review P1-9; sv_vnav.lua VN.Build): lattice bounds, floor flood,
 -- node order, edges, pack. A characterization test: a small synthetic world (flat ground, a raised shelf a ramp-height
 -- up, a pillar narrower hulls pass) must build exactly the lattice the single-function build made (Golden).
-local GOLDEN = "178:4090:1074919484" -- the single-function build on this world (178 floors at z 0 and 80, hull classes 2-4)
+local GOLDEN = "178:4090:687796944" -- the single-function build on this world (178 floors at z 0 and 80); re-pinned for the 90 u class (STATE 852)
 return function(check, root)
 	if not TW.VNav or not TW.VNav.Build then dofile(root .. "lua/tw/sv_vnav.lua") end
 	local vn = TW.VNav

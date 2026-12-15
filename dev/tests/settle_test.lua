@@ -1,4 +1,4 @@
--- Physgun drop (sv_infantry_ride.lua Inf.Settle, the PhysgunDrop hook in sv_factions.lua): a soldier let go of stands
+-- Physgun drop (sv_infantry_board.lua Inf.Settle, the PhysgunDrop hook in sv_factions.lua): a soldier let go of stands
 -- upright on his own yaw, and a rider goes back to his seat facing the way he boarded.
 return function(check, root)
 	local inf = TW.Infantry

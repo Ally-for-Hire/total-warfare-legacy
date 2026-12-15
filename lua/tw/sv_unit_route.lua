@@ -65,10 +65,25 @@ function Unit:SetOrder(order, force)
 	-- A crew backing out of a bad angle (Unit:DepressionCheck) finishes the move before the next order, but a retreat.
 	if not force and prev and prev.BackOff and not self.Arrived and CurTime() < (prev.Until or 0)
 		and not (order and order.Type == "retreat") then return end
+	-- A move of its own for a shot or out of a bad match (Unit:EngageStep) stands its time, but for a retreat or a back-off.
+	if not force and prev and prev.Engage and CurTime() < (prev.Until or 0)
+		and not (order and (order.Type == "retreat" or order.BackOff)) then return end
+	-- A move of the vehicle's own (break contact, back-off, engage: Relocated) remembers the war's order and ends after its
+	-- time (Unit:EngageStep). The general sends an order once, so without this it stayed at that spot for good.
+	if order and order.Relocated then
+		order.Back = order.Back or prev and (prev.Relocated and prev.Back or not prev.Relocated
+			and { Type = prev.Type, Zone = prev.Zone, Pos = prev.Goal or prev.Pos, Task = prev.Task, Depot = prev.Depot }) or nil
+		order.Until = order.Until or CurTime() + 30
+	end
 	-- A goal in water or on the shore is moved inland for a vehicle that cannot swim (Units.ShoreSafe).
 	local goalPos = order and order.Pos
 	if goalPos then order.Goal = goalPos end
 	if goalPos and not self.Amphibious and Units.Wet then order.Pos = Units.ShoreSafe(goalPos) or goalPos end
+	-- A goal across water no hull of this size can cross (no bridge, too deep to ford): its own bank nearest the goal.
+	local vn = TW.VNav
+	if order and order.Pos and not self.Amphibious and vn and vn.NearestReachable and self.Pos then
+		order.Pos = vn.NearestReachable(self.Pos, order.Pos, vn.NeedClass(self.HalfW or (self.Footprint or 150) * 0.55) or #vn.RADII) or order.Pos
+	end
 	local same = prev and order and prev.Pos and order.Pos and prev.Pos:DistToSqr(order.Pos) < SAME_GOAL2
 	self.Order = order
 	self.Arrived = false
@@ -106,6 +121,48 @@ function Unit:BeginReach(now)
 	self.RouteKey = self.Reach.Key
 end
 
+--- Camp buildings (tw_structure) rise after the lanes are baked, like fort walls: a flat avoid circle for each solid one
+--- near From and on its floor (the circles carry no height).
+function Units.BuildingAvoid(from, footprint, avoid)
+	if not (ents and ents.FindByClass) then return end -- the headless route tests have no entity list
+	for _, ent in ipairs(ents.FindByClass("tw_structure")) do
+		if IsValid(ent) and ent:IsSolid() then
+			local pos = ent:WorldSpaceCenter()
+			if math.abs(pos.z - from.z) < 400 and (pos.x - from.x) ^ 2 + (pos.y - from.y) ^ 2 < 6000 * 6000 then
+				local r = ent:BoundingRadius() + footprint * 0.6
+				avoid[#avoid + 1] = { pos, r * r, 60, true }
+			end
+		end
+	end
+end
+
+--- Solid props the map itself places (boats, crates, machinery): the lanes are traced against brushes only and drive
+--- through them. A flat circle for each one near From. Listed once; props too small to stop a hull, or so long that they
+--- are ground to drive on (SCENERY_MIN, SCENERY_MAX half-extents), are left out.
+local SCENERY_MIN, SCENERY_MAX = 40, 400
+function Units.SceneryAvoid(from, footprint, avoid)
+	if not (ents and ents.FindByClass) then return end
+	if not Units.Scenery then
+		local list = {}
+		for _, ent in ipairs(ents.FindByClass("prop_dynamic")) do
+			if IsValid(ent) and ent:CreatedByMap() and ent:IsSolid() then
+				local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
+				local hx, hy = (maxs.x - mins.x) / 2, (maxs.y - mins.y) / 2
+				local long = math.max(hx, hy)
+				if long >= SCENERY_MIN and long <= SCENERY_MAX and maxs.z - mins.z >= 24 then list[#list + 1] = { ent:WorldSpaceCenter(), (hx + hy) / 2 } end
+			end
+		end
+		Units.Scenery = list
+	end
+	for _, prop in ipairs(Units.Scenery) do
+		local pos = prop[1]
+		if math.abs(pos.z - from.z) < 400 and (pos.x - from.x) ^ 2 + (pos.y - from.y) ^ 2 < 6000 * 6000 then
+			local r = prop[2] + footprint * 0.5
+			avoid[#avoid + 1] = { pos, r * r, 60, true }
+		end
+	end
+end
+
 local function Avoidances(unit)
 	local avoid = {}
 	for _, base in ipairs(TW.ActiveBases()) do
@@ -131,6 +188,11 @@ local function Avoidances(unit)
 	Units.ChokeAvoid(unit.Footprint, avoid)
 	if TW.Fort and TW.Fort.MineAvoid then TW.Fort.MineAvoid(TW.Fort.Known, unit.Base, avoid, CurTime(), TW.BasesHostile) end
 	if TW.Fort and TW.Fort.CoverAvoid and unit.Pos then TW.Fort.CoverAvoid(TW.Fort.Pieces or {}, unit.Pos, unit.Footprint or 150, avoid) end
+	if TW.Memory and TW.Memory.HulkAvoid and unit.Pos then TW.Memory.HulkAvoid(unit.Pos, unit.Footprint or 150, avoid) end
+	if unit.Pos then
+		Units.BuildingAvoid(unit.Pos, unit.Footprint or 150, avoid)
+		Units.SceneryAvoid(unit.Pos, unit.Footprint or 150, avoid)
+	end
 	return avoid
 end
 
@@ -181,6 +243,11 @@ function Unit:Repath(from)
 	-- A goal in water (an order spot on a shore) becomes the nearest dry nav node for a vehicle that cannot swim (live:
 	-- hold orders on gm_construct's lakeshore put tracked SPGs in the water, 24 escapes in 25 min). Holding allows 900 u.
 	if not self.Amphibious and Units.Wet(goal.x, goal.y, goal.z) then goal = Units.DryNear(goal) or goal end
+	-- On a lift: keep the ride, or drive off by the lift's own exit (sv_lifts.lua) and plan from there.
+	local off = TW.Lifts and TW.Lifts.Leaving and TW.Lifts.Leaving(self.Pos, goal)
+	if off == "ride" then
+		if self.Path and TW.Lifts.RideWp[self.Path[self.PathIdx]] then return end
+	elseif off then from = from or off end
 	local ctx = self:RouteContext(goal)
 	local footprint = self.Footprint or 150
 	local opts = {}
@@ -195,6 +262,17 @@ function Unit:Repath(from)
 	self.RouteKey, self.RouteCtx, self.RouteReported, self.RouteStuck = key, ctx, false, false
 	self.PathPending = true
 	local start = from or self.Pos
+	-- Another level: only the vehicle lanes know which ramps fit this hull and which lifts go there. A wall close ahead: only
+	-- their fine squares find the way round it (the nav graph's areas are wider than a wall).
+	local avoid = Avoidances(self)
+	self.Walls = avoid -- the drive's waypoint shortcut must not cut through them (Unit:SlowProbe)
+	if TW.VNav and TW.VNav.Ready and TW.CV.VNav:GetBool() then
+		local ahead = goal - start
+		local reach = math.min(1, 900 / math_max(ahead:Length(), 1))
+		if off or math.abs(goal.z - start.z) > 400 or TW.VNav.Crosses and TW.VNav.Crosses(start.x, start.y, start.x + ahead.x * reach, start.y + ahead.y * reach, avoid) then
+			key, self.RouteKey = "lane", "lane"
+		end
+	end
 	-- A platoon drives one road: the first route on an order follows a mate's, ending at this vehicle's own slot.
 	local share = self.MayShare and not from
 	self.MayShare = false
@@ -220,13 +298,14 @@ function Unit:Repath(from)
 	end
 	-- ... and clear of the map's walls: a straight line across a town ran a vehicle into the buildings between (live
 	-- gm_construct: an IFV on a direct route stalled four times on one wall). Props stay with the avoidance.
-	if key == "direct" and not Units.StraightClear(start, goal, self.HalfW or footprint * 0.55) then key = "std" self.RouteKey = "std" end
+	if key == "direct" and (not Units.StraightClear(start, goal, self.HalfW or footprint * 0.55) -- the probe passes over a barrier
+		or TW.VNav and TW.VNav.Crosses and TW.VNav.Crosses(start.x, start.y, goal.x, goal.y, avoid)) then key = "std" self.RouteKey = "std" end
 	if key == "direct" then -- the attempt drives straight at the goal; avoidance and the drive probe cope with obstacles
 		TW.Route.Cancel(self) -- a route still being solved must not replace the straight drive
 		self.PathPending, self.PathWhy, self.Path, self.PathFallback, self.PathIdx = false, "direct", from and { from, goal } or { goal }, false, 1
 		return
 	end
-	TW.Route.Request(self, key, start, goal, Avoidances(self), function(path, why)
+	TW.Route.Request(self, key, start, goal, avoid, function(path, why)
 		self.PathPending = false
 		if not self.Alive then return end
 		self.PathWhy = why
@@ -269,7 +348,7 @@ local WALL_REPLAN_S, WALL_HOLD_S, LEG_SLACK = 3, 2, 200
 --- True when it re-planned (the caller skips the sidestep).
 function Unit:WallAhead(now)
 	local wp = self:Waypoint()
-	if not wp or now < (self.WallReplanT or -99) + WALL_REPLAN_S then return false end
+	if not wp or now < (self.WallReplanT or -99) + WALL_REPLAN_S or (TW.Lifts and TW.Lifts.RideWp and TW.Lifts.RideWp[wp]) then return false end
 	local dx, dy = wp.x - self.Pos.x, wp.y - self.Pos.y
 	local len = math_sqrt(dx * dx + dy * dy)
 	if len < LEG_SLACK then return false end

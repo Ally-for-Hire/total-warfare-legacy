@@ -190,7 +190,7 @@ function L.ShowDebrief(notify)
 	local lines = L.Debrief(L.Since or {}, L.NameOf)
 	if #lines == 0 then lines = { "Debrief: nothing was fielded, lost or killed since the last one." } end
 	for _, line in ipairs(lines) do
-		print("[TW] " .. line)
+		TW.Print("[TW] " .. line)
 		if notify and TW.Notify then TW.Notify(line, Color(230, 220, 170)) end
 	end
 	L.Since = L.Snapshot()

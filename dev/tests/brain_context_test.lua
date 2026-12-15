@@ -20,7 +20,7 @@ return function(check, root)
 	check(gen.Context({ Geo = 0.1, Lag = 1, Threats = { { Player = true } } }) == "tight:pvp:ok", "brain context: the context names geometry, players and load")
 	check(gen.Context({ Lag = 0.5, Threats = {} }) == "mixed:bots:lag", "brain context: no lanes is mixed; a Lag under 0.75 reads as lag")
 	local savedCl, savedN, savedFrac = vn.Cl, vn.N, vn.RoomyCache
-	vn.Cl, vn.N, vn.RoomyCache = string.char(1, 3, 4, 2), 4, nil
+	vn.Cl, vn.N, vn.RoomyCache = string.char(1, 4, 5, 3), 4, nil -- classes 4+ (168 u) are a tank's
 	check(vn.RoomyFrac() == 0.5, "brain context: the roomy share is lane nodes a tank's hull fits (" .. tostring(vn.RoomyFrac()) .. ")")
 	vn.Cl, vn.N, vn.RoomyCache = savedCl, savedN, savedFrac
 	local think = io.open(root .. "lua/tw/sv_general_think.lua"):read("*a")

@@ -10,24 +10,20 @@ Events go into a fixed 24-slot queue. Every 0.5 s each player with `pb_ambience 
 `pb_amb` message, 3 bits count, then per event x/y/z at 2 u (16 bits each), kind (2 bits: gun, death, rifles) and size
 (2 bits: calibre < 50, < 90, < 130, larger mm).
 
-**Client** (`lua/pb/cl_ambience.lua`). A glow flash at the event at once (light is instant: 0.12 s for a gun, 0.4 s for
-a death), then the sound after distance / 343 m/s, placed 500 u toward the event (directional, not attenuated away).
+**Client** (`lua/pb/cl_ambience.lua`). Sound only (owner 2026-12-08: no stand-ins, nothing is drawn that is not
+there): the sound plays after distance / 343 m/s, placed 500 u toward the event (directional, not attenuated away).
 Further is quieter and deeper (pitch falls with distance and calibre). Deaths add falling rubble; firefights play an HL2
-distant-battle bed (at most one every 2.5 s). Caps: 32 pending sounds, 8 flashes.
+distant-battle bed (at most one every 2.5 s). Cap: 32 pending sounds.
 
 Assets are HL2 content every client has (paths checked in `sourceengine/hl2_sound_misc_dir.vpk` and
 `hl2_misc_dir.vpk`): `ambient/explosions/explode_1-9`, `weapons/mortar/mortar_explode1-3`,
-`ambient/levels/streetwar/building_rubble1-5`, `ambient/levels/streetwar/city_battle1-19`,
-`sprites/light_glow02_add`.
+`ambient/levels/streetwar/building_rubble1-5`, `ambient/levels/streetwar/city_battle1-19`.
 
 Toggle: PB menu > Settings > "Hear and see distant battles", or `pb_ambience 0`. Tests: `dev/tests/ambience_test.lua`.
 
 ## Capture stingers
 
-When a region changes hands (sv_regions.lua `PB_RegionTaken` / `PB_RegionLost`) each player hears what it means to them (sv_ambience.lua `Sting`, cl_ambience.lua): their side
-took it (radio click, blip, click), their side lost it (radio click, warning bell, click), or, with no side, a soft blip
-when it happened within 8000 u. Two bits per player per capture (net message `pb_zone`, kept by name). `pb_stingers 0` or the menu turns it off.
-Sounds: `npc/combine_soldier/vo/on1-2`, `off1-2`, `buttons/blip1`, `ambient/alarms/warningbell1` (HL2, checked).
+Removed (owner, 2026-12-10): nothing sounds when a region changes hands, and walking into a named place is silent too.
 
 ## Radio barks
 

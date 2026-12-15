@@ -110,12 +110,11 @@ return function(check, root)
 	check(Src("lua/tw/sv_escort.lua"):find("s.HoldPos or ply:GetPos()", 1, true) and Src("lua/tw/sv_escort.lua"):find("u.HoldPos", 1, true), "hold orders: wingman and squad drive to the hold spot")
 	TW.Regions = savedRegions
 	TW.Infantry, TW.PlayerBase, TW.BasesHostile, TW.NotifyPlayer = saved.Inf, saved.TW, saved.Hostile, saved.Notify
-	-- Riding with the player: the escort climbs onto the player's vehicle when it drives off, gets down when it stops,
-	-- the player gets out, or the squad fights.
+	-- Riding with the player: the escort is aboard while the player sits in the vehicle (it climbs on whenever the
+	-- vehicle stands, sv_infantry_board.lua), and gets down when the player gets out or the squad fights.
 	local r = TW.Escort.RideWant
-	check(r(true, 200, false, false) and not r(true, 100, false, false), "escort ride: they climb on once the player drives off")
-	check(r(true, 60, false, true) and not r(true, 10, false, true), "escort ride: riders stay on through slow driving, get down when it stops")
-	check(not r(false, 300, false, true) and not r(true, 300, true, true), "escort ride: off when the player gets out or the squad is in a fight")
+	check(r(true, false), "escort ride: they ride while the player sits in the vehicle")
+	check(not r(false, false) and not r(true, true), "escort ride: off when the player gets out or the squad is in a fight")
 	local esc = Src("lua/tw/sv_escort.lua")
 	check(esc:find(".Mount(s,", 1, true) and esc:find(".Dismount(s,", 1, true), "escort ride: uses the tank riders' mount and dismount")
 	-- Captured orders: a player who kills an enemy officer learns where that side's vehicles and squads near him are.

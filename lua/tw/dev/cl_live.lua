@@ -39,7 +39,7 @@ concommand.Add("tw_live_cl_prof", function()
 	end)
 	timer.Simple(5, function() xpcall(function()
 		hook.Remove("Think", "TW_LiveClFrames")
-		for _, entry in ipairs(saved) do hook.Add(entry[1], entry[2], entry[3]) end
+		for _, entry in ipairs(saved) do local event = hook.GetTable()[entry[1]] if event and event[entry[2]] ~= nil then hook.Add(entry[1], entry[2], entry[3]) end end -- a hook removed meanwhile stays removed
 		local wall = SysTime() - t0
 		local hooks = {}
 		for k, v in pairs(cost) do hooks[#hooks + 1] = { Hook = k, MsPerSec = v * 1000 / wall } end
@@ -70,7 +70,7 @@ concommand.Add("tw_live_cl_prof", function()
 			Hooks = hooks, Entities = #ents.GetAll(), Classes = top, ClientRagdolls = #ents.FindByClass("class C_ClientRagdoll") }, true))
 		MsgN("[TW-live] client profile written: data/tw_live/cl_prof.json")
 	end, function(err)
-		for _, entry in ipairs(saved) do hook.Add(entry[1], entry[2], entry[3]) end
+		for _, entry in ipairs(saved) do local event = hook.GetTable()[entry[1]] if event and event[entry[2]] ~= nil then hook.Add(entry[1], entry[2], entry[3]) end end -- a hook removed meanwhile stays removed
 		file.CreateDir("tw_live")
 		file.Write("tw_live/cl_prof.json", util.TableToJSON({ Error = tostring(err) .. " | " .. debug.traceback() }))
 	end) end)
@@ -135,8 +135,12 @@ concommand.Add("tw_live_cl_classab", function(_, _, args)
 			tests[#tests + 1] = { Name = "hide " .. class[1], Class = class[1], Count = class[2] }
 		end
 	end
-	tests[#tests + 1] = { Name = "baseline" }
-	tests[#tests + 1] = { Name = "render hooks off", Hooks = true }
+	-- The hooks-off test removes every render hook and puts them back afterwards; only on the default run, not when
+	-- classes are named (a run in someone's live game).
+	if not (args and #args > 0) then
+		tests[#tests + 1] = { Name = "baseline" }
+		tests[#tests + 1] = { Name = "render hooks off", Hooks = true }
+	end
 	local results, hidden, savedHooks = {}, {}, {}
 	local function Apply(test, on)
 		if test.Class then
@@ -272,3 +276,47 @@ concommand.Add("tw_live_cl_phases", function()
 		MsgN("[TW-live] frame phases written")
 	end)
 end, nil, "Live testing: split client frame time into logic, sky, world, opaque, translucent and after (data/tw_live/cl_phases.json).")
+-- Colony probe, client half (sv_live_colony.lua): does the client's own collision see each tw_structure? A trace from
+-- 600 u above each one straight down past its origin must hit it once its foundation stands (and miss a plan).
+concommand.Add("tw_live_cl_colony", function()
+	local rows = {}
+	for _, ent in ipairs(ents.FindByClass("tw_structure")) do
+		local pos = ent:GetPos()
+		local tr = util.TraceLine({ start = pos + Vector(0, 0, 600), endpos = pos - Vector(0, 0, 16), filter = LocalPlayer(), mask = MASK_PLAYERSOLID })
+		rows[#rows + 1] = { Ent = ent:EntIndex(), Kind = ent:GetKind(), Stage = ent:GetStage(), Phys = IsValid(ent:GetPhysicsObject()),
+			Hit = tr.Entity == ent, HitClass = IsValid(tr.Entity) and tr.Entity:GetClass() or (tr.HitWorld and "world" or "none"),
+			Drawn = ent.TW_Solid ~= nil, Ghost = ent.TW_Ghost ~= nil, Dormant = ent:IsDormant(), Pos = { math.floor(pos.x), math.floor(pos.y), math.floor(pos.z) },
+			Light = (function() local l = render.GetLightColor(pos + Vector(0, 0, 40)) + render.GetAmbientLightColor() return { math.Round(l.x, 3), math.Round(l.y, 3), math.Round(l.z, 3) } end)() }
+	end
+	file.CreateDir("tw_live")
+	file.Write("tw_live/colony_cl.json", util.TableToJSON(rows, true))
+	MsgN("[TW-live] colony client check: " .. #rows .. " structures")
+end, nil, "Live testing: trace each tw_structure with the client's own collisions (data/tw_live/colony_cl.json).")
+
+-- Soldiers' guns as this client draws them (reported symptoms: "guns flying away from units", "cannot see their guns").
+-- For the 40 nearest soldiers: the weapon model the server names, whether the client gun exists and is parented, and how
+-- far its grip bone is from the soldier's right hand once both have drawn. -> data/tw_live/clguns.json
+local HAND = "ValveBiped.Bip01_R_Hand"
+concommand.Add("tw_live_cl_guns", function()
+	local lp = LocalPlayer()
+	if not IsValid(lp) then return end
+	local here, list = lp:GetPos(), ents.FindByClass("tw_soldier")
+	table.sort(list, function(a, b) return a:GetPos():DistToSqr(here) < b:GetPos():DistToSqr(here) end)
+	local rows = {}
+	for i = 1, math.min(#list, 40) do
+		local s, wep = list[i], list[i].TW_Wep
+		local hand = s:LookupBone(HAND)
+		local handPos = hand and s:GetBonePosition(hand)
+		local grip = IsValid(wep) and wep:LookupBone(HAND)
+		local gripPos = grip and wep:GetBonePosition(grip)
+		rows[i] = { Ent = s:EntIndex(), Dist = math.floor(here:Distance(s:GetPos())), Dormant = s:IsDormant(), Model = s:GetModel(),
+			Named = s:GetNW2String("TWWep", ""), Gun = IsValid(wep), GunModel = IsValid(wep) and wep:GetModel() or nil,
+			Parented = IsValid(wep) and wep:GetParent() == s or nil, Merged = IsValid(wep) and wep:IsEffectActive(EF_BONEMERGE) or nil,
+			HasHand = hand ~= nil, GunHasGrip = grip ~= nil,
+			GripToHand = (handPos and gripPos) and math.floor(handPos:Distance(gripPos)) or nil,
+			GunToBody = IsValid(wep) and math.floor(wep:GetPos():Distance(s:GetPos())) or nil }
+	end
+	file.CreateDir("tw_live")
+	file.Write("tw_live/clguns.json", util.TableToJSON(rows, true))
+	MsgN("[TW-live] guns client check: " .. #rows .. " soldiers")
+end, nil, "Live testing: how this client draws the 40 nearest soldiers' guns (data/tw_live/clguns.json).")

@@ -1,5 +1,5 @@
 -- Pure helpers for the menu protocol and the player side: input validation, rate limits, placement, error text,
--- problem diagnosis, auto-difficulty and kill-feed merging. No engine calls, so dev/tests/run_tests.lua covers every
+-- problem diagnosis, and kill-feed merging. No engine calls, so dev/tests/run_tests.lua covers every
 -- function. sv_net.lua and sv_war.lua do the GMod work; nothing a client sends is used before it passes through here.
 
 TW = TW or {}
@@ -117,7 +117,9 @@ NC.CmdSpec = {
 	sub = { Public = true, Cost = 1 }, base_join = { Public = true, Cost = 2, Cool = 0.5 },
 	base_spawn = { Cost = 3, Cool = 1 }, base_update = { Cost = 2 }, base_remove = { Tier = "destructive", Cost = 3, Cool = 0.5 },
 	base_clear_units = { Tier = "destructive", Cost = 3, Cool = 1 }, base_goto = { Cost = 2, Cool = 1 },
+	base_supply = { Cost = 2, Cool = 0.3 },
 	war_start = { Cost = 8, Cool = 4 }, war_end = { Tier = "destructive", Cost = 6, Cool = 4 }, fix = { Cost = 5, Cool = 2 },
+	speed = { Tier = "destructive", Cost = 3, Cool = 1 },
 	veh_reseed = { Tier = "destructive", Cost = 6, Cool = 10 }, veh_files = { Cost = 4, Cool = 2 }, veh_add = { Cost = 4, Cool = 1 },
 	veh_update = { Cost = 2 }, veh_faction = { Cost = 3, Cool = 0.5 }, veh_remove = { Tier = "destructive", Cost = 2, Cool = 0.5 }, veh_test = { Cost = 8, Cool = 5 },
 	faction_make = { Cost = 4, Cool = 2 }, faction_update = { Cost = 3, Cool = 1 }, faction_row = { Cost = 3, Cool = 0.5 },
@@ -127,6 +129,12 @@ NC.CmdSpec = {
 -- Config and cvar sanitising ------------------------------------------------------------------------------------
 
 --- Whitelist and clamp a base configuration sent by a client. Unknown keys are dropped; the base ID is never accepted.
+--- A side's supply after an admin grants (or takes) Amount: inside [0, Cap]; a non-finite amount changes nothing.
+function NC.Grant(points, amount, cap)
+	if not NC.Finite(amount) then return points end
+	return min(max(points + min(max(amount, -cap), cap), 0), cap)
+end
+
 function NC.CleanConfig(cfg, isInfantryKind)
 	if type(cfg) ~= "table" then return nil end
 	local out = {}
@@ -146,7 +154,6 @@ function NC.CleanConfig(cfg, isInfantryKind)
 	out.Income = NC.Num(cfg.Income, limits.Income[1], limits.Income[2])
 	if type(cfg.Active) == "boolean" then out.Active = cfg.Active end
 	if type(cfg.Persistent) == "boolean" then out.Persistent = cfg.Persistent end
-	if type(cfg.AutoDiff) == "boolean" then out.AutoDiff = cfg.AutoDiff end
 	if type(cfg.Infantry) == "string" and (cfg.Infantry == "" or (isInfantryKind and isInfantryKind(cfg.Infantry))) then out.Infantry = cfg.Infantry end
 	if type(cfg.Roster) == "table" then
 		local roster = {}
@@ -160,8 +167,15 @@ function NC.CleanConfig(cfg, isInfantryKind)
 	return out
 end
 
---- Strings the nav_source convar may take; every other string convar is refused.
-NC.StringCvars = { nav_source = { auto = true, navmesh = true, ain = true, grid = true } }
+--- The strings each string setting may take: a set of words, or a check that returns the value to keep (nil: refused).
+--- Every other string setting is refused. tw_factions: faction ids, comma separated, at most 200 characters.
+NC.StringCvars = {
+	nav_source = { auto = true, navmesh = true, ain = true, grid = true },
+	factions = function(raw)
+		if #raw > 200 or raw:find("[^a-z0-9_,]") or raw:find(",,", 1, true) then return nil end
+		return raw
+	end,
+}
 
 --- Who may change setting Name from the menu: war rules follow "edit" (everyone when tw_menu_admin_only is 0);
 --- performance, debug and maintenance settings, and the admin switch itself, always need an admin ("destructive").
@@ -190,8 +204,9 @@ function NC.CvarValue(name, cv, raw)
 	if type(name) ~= "string" or not cv then return nil end
 	local allowed = NC.StringCvars[name]
 	if allowed then
-		if type(raw) == "string" and allowed[raw] then return raw end
-		return nil
+		if type(raw) ~= "string" then return nil end
+		if type(allowed) == "function" then return allowed(raw) end
+		return allowed[raw] and raw or nil
 	end
 	if raw == true then raw = 1 elseif raw == false then raw = 0 end
 	if type(raw) == "string" then raw = tonumber(raw) end
@@ -482,43 +497,6 @@ end
 function NC.HullLift(nz, half)
 	nz = math.max(nz, 0.1)
 	return 4 + half * 1.4143 * math.sqrt(math.max(0, 1 - nz * nz)) / nz
-end
-
--- Auto difficulty ---------------------------------------------------------------------------------------------------
-
---- How far ahead a side is, -1 (losing badly) .. 1 (crushing): kill balance and its share of the zones against an even split.
-function NC.Lead(kills, lost, held, totalZones, sides)
-	local fights = kills + lost
-	local kd = (kills - lost) / max(fights, 10)
-	local zd = 0
-	if totalZones > 0 and sides > 0 then zd = (held / totalZones - 1 / sides) * 2 end
-	return min(max(0.5 * kd + 0.5 * zd, -1), 1)
-end
-
---- Income multiplier from a side's Lead (NC.Lead): well behind (under -0.2) it surges, up to x1.75 at -0.8; far ahead
---- (over 0.4) it pays overextension upkeep, down to x0.85 at 1. Strength (tw_comeback, 0..1) scales both; 0 is off.
-function NC.Comeback(lead, strength)
-	strength = tonumber(strength) or 1
-	if type(lead) ~= "number" or lead ~= lead or strength <= 0 then return 1 end
-	if lead < -0.2 then return 1 + strength * 0.75 * min(1, (-lead - 0.2) / 0.6) end
-	if lead > 0.4 then return 1 - strength * 0.15 * min(1, (lead - 0.4) / 0.6) end
-	return 1
-end
-
---- Keeps a war close: a side that stays far ahead gets a notch easier, one that stays far behind a notch harder.
---- State is the per-base table the caller keeps (Up, Dn, Changed). Needs two readings in a row and a cooldown, so it
---- cannot oscillate; difficulty stays within 3 (Veteran) .. 4 (Ace).
-function NC.AdaptDifficulty(state, cur, lead, now)
-	state.Up, state.Dn = state.Up or 0, state.Dn or 0
-	if lead > 0.35 then state.Up, state.Dn = state.Up + 1, 0
-	elseif lead < -0.35 then state.Dn, state.Up = state.Dn + 1, 0
-	else state.Up, state.Dn = 0, 0 end
-	if state.Changed and now - state.Changed < 90 then return cur end
-	local new = cur
-	if state.Up >= 2 then new = max(cur - 1, 3)
-	elseif state.Dn >= 2 then new = min(cur + 1, 4) end
-	if new ~= cur then state.Changed, state.Up, state.Dn = now, 0, 0 end
-	return new
 end
 
 -- Plain-language text -----------------------------------------------------------------------------------------------

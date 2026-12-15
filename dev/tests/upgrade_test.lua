@@ -30,5 +30,6 @@ return function(check, root)
 	local kept = q.UpgradeOptions(opts, 300, price)
 	check(#kept == 2 and kept[1].P == 300 and kept[2].P == 450, "upgrade: the next purchase after one costs at least the floor")
 	check(q.UpgradeOptions(opts, 900, price) == opts and q.UpgradeOptions(opts, nil, price) == opts, "upgrade: the roster stays whole when nothing reaches the floor")
-	check(s:find("Quota.UpgradeOptions(Roster(base), s.UpgradeMin, V.Price)", 1, true) ~= nil, "upgrade: Produce honours the floor")
+	check(s:find("Quota.UpgradeOptions(Mixed(base, Units.ForBase(base)), s.UpgradeMin, V.Price)", 1, true) ~= nil
+		and s:find("return Quota.Fleet(Roster(base), fielded,", 1, true) ~= nil, "upgrade: Produce honours the floor")
 end

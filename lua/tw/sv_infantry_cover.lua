@@ -68,6 +68,8 @@ function Inf.CoverSpots(squad, from, threat, now)
 end
 
 local function Run(npc, pos)
+	pos = not Inf.Dry and pos or Inf.Dry(pos, npc:GetPos())
+	if not pos then return end
 	npc.TW_Goal = pos
 	npc:SetLastPosition(pos)
 	npc:SetSchedule(SCHED_FORCED_GO_RUN)
@@ -137,12 +139,11 @@ function Inf.Hunted(squad, target, now)
 	return TW.Intel.For(squad.Base):TollOf(key, now) >= Inf.SoldierCost(squad)
 end
 
--- Smoke grenades: a squad on open ground (no hidden spot) facing a hostile vehicle has a rifleman throw a real grenade
--- prop NADE_AHEAD u toward it, at most once per NADE_EVERY s per squad; NADE_FUSE s after the throw the smoke rises
--- wherever the grenade came to rest (TW.Strike.Smoke, which also blocks sight while it stands).
-Inf.NADE_MODEL, Inf.NADE_FLIGHT, Inf.NADE_FUSE, Inf.NADE_EVERY, Inf.NADE_AHEAD, Inf.NADE_R, Inf.NADE_LIFE = "models/items/grenadeammo.mdl", 1, 1.8, 45, 280, 260, 18
-local NADE_SMOKE = { Radius = 260, Life = 18 }
--- Frag grenades: in a firefight on foot a rifleman lobs a frag (same throw, same squad cooldown) at the soldier or player
+-- Grenades: a thrown grenade is a real prop, in the air NADE_FLIGHT s, going off NADE_FUSE s after the throw, at most one
+-- per squad each NADE_EVERY s.
+Inf.NADE_FLIGHT, Inf.NADE_FUSE, Inf.NADE_EVERY = 1, 1.8, 45
+Inf.ThrowSmoke = nil -- a hot reload from the version with smoke grenades: a stale caller would throw a frag
+-- Frag grenades: in a firefight on foot a rifleman lobs a frag at the soldier or player
 -- he fights FRAG_MIN..FRAG_MAX u away, never with one of ours within FRAG_SAFE u of the mark; it goes off as a real
 -- blast of FRAG_FILLER kg credited to the thrower.
 Inf.FRAG_MODEL, Inf.FRAG_MIN, Inf.FRAG_MAX, Inf.FRAG_SAFE, Inf.FRAG_FILLER = "models/weapons/w_grenade.mdl", 300, 900, 250, 0.4
@@ -179,11 +180,19 @@ function Inf.NadeVel(from, to, flightTime, gravity)
 	return Vector((to.x - from.x) / flightTime, (to.y - from.y) / flightTime, (to.z - from.z) / flightTime + 0.5 * gravity * flightTime)
 end
 
---- Whether Squad throws smoke now (Hid: hidden cover spots it has); spends the squad's cooldown when it does.
-function Inf.SmokeDue(squad, now, hiddenCount)
-	if hiddenCount > 0 or now < (squad.NextNade or 0) then return false end
-	squad.NextNade = now + Inf.NADE_EVERY
-	return true
+-- Scatter: soldiers near a danger about to go off run from it (ENT:Flee), and the engine's own NPCs get a danger
+-- sound hint (HL2 soldiers and citizens take cover from it). A frag that landed scatters FRAG_SCATTER_R round it; a
+-- vehicle's ammunition cooking off scatters SCATTER_R (sv_acf_memory.lua).
+Inf.SCATTER_R, Inf.SCATTER_RUN, Inf.SCATTER_S = 600, 450, 4
+Inf.FRAG_SCATTER_R, Inf.FRAG_SCATTER_RUN, Inf.FRAG_SCATTER_S = 260, 240, 1.5
+--- Soldiers within Radius of Pos run Run u away for at most Secs; returns how many fled.
+function Inf.Scatter(pos, radius, run, secs)
+	local fled = 0
+	for _, ent in ipairs(ents.FindInSphere(pos, radius)) do
+		if ent.Flee and ent:GetClass() == "tw_soldier" and ent:Health() > 0 and ent:Flee(pos, run, secs) then fled = fled + 1 end
+	end
+	sound.EmitHint(SOUND_DANGER, pos, radius, secs)
+	return fled
 end
 
 --- A small debris prop of Model at Pos (grenades, charges); nil when the entity limit refuses it.
@@ -198,32 +207,27 @@ local function Prop(model, pos, angles)
 	return prop
 end
 
---- Soldier N throws a grenade at To (Frag: a frag, else smoke). True when thrown.
-function Inf.Throw(soldier, to, frag)
+--- Soldier N throws a frag at To. True when thrown.
+function Inf.Throw(soldier, to)
 	if not IsValid(soldier) then return false end
 	local from = soldier:EyePos()
-	local grenade = Prop(frag and Inf.FRAG_MODEL or Inf.NADE_MODEL, from + (to - from):GetNormalized() * 20)
+	local grenade = Prop(Inf.FRAG_MODEL, from + (to - from):GetNormalized() * 20)
 	if not grenade then return false end
 	local physObj = grenade:GetPhysicsObject()
 	if IsValid(physObj) then physObj:SetVelocity(Inf.NadeVel(from, to, Inf.NADE_FLIGHT, -physenv.GetGravity().z)) physObj:AddAngleVelocity(Vector(300, 200, 0)) end
 	if soldier.RestartGesture then pcall(soldier.RestartGesture, soldier, ACT_GESTURE_RANGE_ATTACK_THROW) end
+	timer.Simple(Inf.NADE_FLIGHT, function() -- landed: whoever is near it runs for the fuse's last moments
+		if IsValid(grenade) then Inf.Scatter(grenade:GetPos(), Inf.FRAG_SCATTER_R, Inf.FRAG_SCATTER_RUN, Inf.FRAG_SCATTER_S) end
+	end)
 	timer.Simple(Inf.NADE_FUSE, function()
 		if not IsValid(grenade) then return end
 		local pos = grenade:GetPos()
-		if frag then
-			grenade:Remove()
-			TW.Boom(pos, Inf.FRAG_FILLER, IsValid(soldier) and soldier or nil)
-			return
-		end
-		grenade:EmitSound("weapons/smokegrenade/sg_explode.wav", 80)
-		if TW.Strike then
-			TW.Strike.Smoke(pos, NADE_SMOKE)
-		end
-		SafeRemoveEntityDelayed(grenade, Inf.NADE_LIFE)
+		grenade:Remove()
+		TW.Boom(pos, Inf.FRAG_FILLER, IsValid(soldier) and soldier or nil)
 	end)
 	return true
 end
-function Inf.ThrowSmoke(soldier, to) return Inf.Throw(soldier, to, false) end
+
 --- The member of Members nearest Pos inside squared distance BestD (riflemen only when Rifle), and its squared distance;
 --- Best is the running pick when scanning several squads.
 local function Nearest(members, pos, bestDistSq, rifle, nearestSoFar)
@@ -266,7 +270,7 @@ end
 -- (a hostile TW unit, or one owned by a hostile player), SATCHEL_COST side supply, one per PLAYER_SATCHEL_EVERY s.
 Inf.SATCHEL_MODEL, Inf.SATCHEL_REACH, Inf.SATCHEL_STILL, Inf.SATCHEL_EVERY = "models/weapons/w_slam.mdl", 1200, 30, 90
 Inf.SATCHEL_PLANT_R, Inf.SATCHEL_FUSE, Inf.SATCHEL_FILLER, Inf.SATCHEL_LIFE = 110, 5, 5, 30
-Inf.PLAYER_SATCHEL_R, Inf.SATCHEL_COST, Inf.PLAYER_SATCHEL_EVERY = 120, 15, 30
+Inf.PLAYER_SATCHEL_R, Inf.SATCHEL_COST, Inf.PLAYER_SATCHEL_EVERY = 120, 8, 30
 Inf.CLEAR_REACH, Inf.CLEAR_R = 600, 120
 Inf.Charges = Inf.Charges or {} -- { Ent, Side, Pos } planted charges
 --- The soldier who clears charge C ({ Pos, Side }) and whether he is close enough to pull it off now; nil: nobody near.
@@ -438,8 +442,8 @@ timer.Create("TW_Satchel", 1, 0, function()
 	end
 end)
 
--- Squad posture against a hostile vehicle: riflemen to hidden spots (or screening forward on open ground), the AT
---- soldier left to the AT job (it peeks, fires and scoots). Returns true when it moved the squad.
+-- Squad posture against a hostile vehicle: riflemen to hidden spots (on open ground, screening ahead of the launcher,
+--- or pulling back when there is none), the AT soldier left to the AT job (it peeks, fires and scoots). Returns true when it moved the squad.
 function Inf.TakeCover(squad, members, center, threat, now)
 	local spots = Inf.CoverSpots(squad, center, threat, now)
 	local hiddenCount = 0
@@ -448,12 +452,8 @@ function Inf.TakeCover(squad, members, center, threat, now)
 	fwd.z = 0
 	fwd:Normalize()
 	local side = fwd:Cross(UP)
-	if Inf.SmokeDue(squad, now, hiddenCount) then -- caught in the open: a rifleman screens the squad from the vehicle
-		for _, soldier in ipairs(members) do
-			if IsValid(soldier) and not soldier.TW_AT then Inf.ThrowSmoke(soldier, center + fwd * Inf.NADE_AHEAD) break end
-		end
-	end
-	local hiddenSlot, screenIndex = 0, 0
+	local hiddenSlot, screenIndex, out = 0, 0, -700 -- u toward the vehicle; with no launcher to screen, away from it
+	for _, soldier in ipairs(members) do if IsValid(soldier) and soldier.TW_AT then out = 260 end end
 	for _, soldier in ipairs(members) do
 		if IsValid(soldier) and not soldier.TW_AT and now >= (soldier.TW_ScootUntil or 0) then
 			local goal
@@ -462,8 +462,8 @@ function Inf.TakeCover(squad, members, center, threat, now)
 				local hiddenSeen = 0
 				for _, spot in ipairs(spots) do if spot.Hidden then hiddenSeen = hiddenSeen + 1 if hiddenSeen == hiddenSlot then goal = spot.Pos end end end
 			else
-				screenIndex = screenIndex + 1 -- open ground: a loose screen between the vehicle and the launcher, spread so one burst hits one man
-				goal = center + fwd * 260 + side * ((screenIndex % 2 == 0 and 1 or -1) * math.ceil(screenIndex / 2) * 220)
+				screenIndex = screenIndex + 1 -- open ground: a loose line, spread so one burst hits one man
+				goal = center + fwd * out + side * ((screenIndex % 2 == 0 and 1 or -1) * math.ceil(screenIndex / 2) * 220)
 			end
 			if not (soldier.TW_Goal and soldier.TW_Goal:DistToSqr(goal) < 120 * 120) and soldier:GetPos():DistToSqr(goal) > 100 * 100 then Run(soldier, goal) end
 		end

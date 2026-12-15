@@ -1,5 +1,6 @@
 -- War size: how many vehicles, soldiers and squads a war fields, from the settings, the map's size (TW.MapScale,
 -- sv_netcheck.lua NC.WarScale) and an event battle's mass. Read by the vehicle cap (sv_quota.lua), infantry and pastes.
+-- Every max setting is a true ceiling: the war's size only shrinks a war to fit a small map, never past what was set.
 
 TW = TW or {}
 TW.Gov = TW.Gov or {}
@@ -31,16 +32,22 @@ function Gov.CeilingUnits()
 	return cap
 end
 Gov.MaxUnits = Gov.CeilingUnits
---- Soldiers: tw_max_npcs under the war's size, never under one squad.
+--- Soldiers: tw_max_npcs is the most there will ever be, war squads included. A small war fields fewer, never under
+--- one squad.
 function Gov.MaxNPCs()
 	local size = TW.CV.SquadSize:GetInt()
 	local cap = TW.CV.MaxNPCs:GetInt()
-	return math.max(math.min(cap, size), math.floor(cap * Gov.WarScale() + 0.5))
+	local scale = Gov.WarScale()
+	if scale >= 1 then return cap end
+	return math.max(math.min(cap, size), math.floor(cap * scale + 0.5))
 end
---- Rifle squads a base keeps (tw_squads_per_base) under the map's size: at least one, 0 stays 0.
+--- Rifle squads a base keeps: tw_squads_per_base at most, fewer on a small map (at least one; 0 stays 0).
 function Gov.SquadsPerBase()
 	local cap = TW.CV.SquadsPerBase:GetInt()
 	if cap <= 0 then return 0 end
-	return math.max(1, math.floor(cap * Gov.WarScale() + 0.5))
+	return math.max(1, math.min(cap, math.floor(cap * Gov.WarScale() + 0.5)))
 end
-function Gov.SpawnInterval() return TW.CV.SpawnInterval:GetFloat() / Gov.Mass() end
+-- Seconds between vehicle builds. A battle does not hurry them and no setting packs them closer than this: one build
+-- costs frames.
+Gov.SPAWN_GAP_MIN = 12
+function Gov.SpawnInterval() return math.max(TW.CV.SpawnInterval:GetFloat(), Gov.SPAWN_GAP_MIN) end

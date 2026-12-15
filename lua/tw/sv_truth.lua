@@ -12,6 +12,7 @@ local T = TW.Truth
 function T.Ring(n) return { N = n, Head = 0, Count = 0, T = {}, X = {}, Y = {}, Z = {}, A = {}, B = {}, C = {} } end
 function T.Push(r, t, x, y, z, a, b, c)
 	local i = r.Head % r.N + 1
+	if not r.C then r.C = {} end -- a ring kept across a reload from before the c column
 	r.Head, r.Count = i, math.min(r.Count + 1, r.N)
 	r.T[i], r.X[i], r.Y[i], r.Z[i], r.A[i], r.B[i], r.C[i] = t, x, y, z, a, b, c
 	return i
@@ -169,6 +170,46 @@ end
 function T.History()
 	local files = file.Find("tw_bases/maps/*.json", "DATA")
 	return { MapFiles = #files, Deaths = T.Deaths.Count, Noise = T.Noise.Count }
+end
+
+-- Sight: how far a fighter can pick a target out on this map now. A fighter never shoots at what a player standing in its
+-- place could not see: the map's own fog (env_fog_controller) and far clip, bound every engagement.
+-- SIGHT_SEEN is the fog share at which a figure is lost in it.
+T.SIGHT_SEEN, T.SIGHT_REFRESH = 0.6, 10
+
+--- Sight under a linear fog (on, start, end, densest 0..1) and a far clip (0: none); math.huge when nothing bounds it.
+function T.SightOf(on, fogStart, fogEnd, density, farZ, seen)
+	local sight = math.huge
+	fogStart, fogEnd, density, farZ = tonumber(fogStart) or 0, tonumber(fogEnd) or 0, tonumber(density) or 1, tonumber(farZ) or 0
+	seen = seen or T.SIGHT_SEEN
+	if on and fogEnd > 0 and density >= T.SIGHT_SEEN then
+		fogStart = math.min(fogStart, fogEnd)
+		sight = math.max(fogStart + (fogEnd - fogStart) * seen / density, 256)
+	end
+	if farZ > 0 then sight = math.min(sight, farZ) end
+	return sight
+end
+
+local SightAt, SightMap, SightHull = -math.huge, math.huge, math.huge
+--- This map's sight now (re-read every SIGHT_REFRESH seconds).
+function T.Sight()
+	local now = CurTime()
+	if now - SightAt >= T.SIGHT_REFRESH then
+		SightAt, SightMap, SightHull = now, math.huge, math.huge
+		local fog = ents.FindByClass("env_fog_controller")[1]
+		if IsValid(fog) then
+			local function Var(name) return (fog:GetInternalVariable(name)) end
+			SightMap = T.SightOf(Var("fogenable") == true, Var("fogstart"), Var("fogend"), Var("fogmaxdensity"), Var("farz"))
+			SightHull = T.SightOf(Var("fogenable") == true, Var("fogstart"), Var("fogend"), Var("fogmaxdensity"), Var("farz"), 1)
+		end
+	end
+	return SightMap
+end
+
+--- How far a vehicle is made out: to where the fog is at its densest (a figure is lost well before that).
+function T.SightBig()
+	local near = T.Sight()
+	return near == SightMap and SightHull or near
 end
 
 return T

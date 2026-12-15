@@ -3,6 +3,7 @@
 --   General      the general's own doctrine (sv_general.lua Gen.Doctrines); nil: it draws one per match
 --   Posts        forward posts it keeps at most (sv_expand.lua), PostReserve: supply it keeps back when building one
 --   FortCells    frontier cells it fortifies at once, FortPerCell: cover pieces in each (sv_fort.lua); 0: it digs nothing
+--   Raiders      in a war without vehicles, the share of rifle squads kept off the general's army to raid (sv_army.lua)
 --   MainEvery    every MainEvery-th rifle squad stays with the general's main body, the rest raid (sv_infantry.lua)
 --   PushShare, PushLead   the share of the map and the lead over its strongest enemy that launch an offensive
 --   CounterFor   seconds a counter-attack for a lost post lasts; LastStand: false = it never falls back (sv_events.lua)
@@ -16,18 +17,21 @@ TW = TW or {}
 local D = TW.Doctrine or {}
 TW.Doctrine = D
 
-D.List = { "standard", "guerrilla", "swarm", "fortress", "blitz" }
+D.List = { "standard", "guerrilla", "swarm", "fortress", "blitz", "settler" }
 D.Profiles = {
 	standard = { Label = "Standard: masses, keeps a reserve, assaults", General = nil, Posts = 4, PostReserve = 80, FortCells = 6, FortPerCell = 4,
-		MainEvery = 3, PushShare = 0.25, PushLead = 0.65, CounterFor = 90, LastStand = true, Nests = { "mg", "dupe" } },
+		Raiders = 0.25, MainEvery = 3, PushShare = 0.25, PushLead = 0.65, CounterFor = 90, LastStand = true, Nests = { "mg", "dupe" } },
 	guerrilla = { Label = "Guerrilla: raids the frontier, digs in little, slips away", General = "raider", Posts = 2, PostReserve = 40, FortCells = 2, FortPerCell = 2,
-		MainEvery = 5, PushShare = 0.3, PushLead = 0.75, CounterFor = 45, LastStand = true, Nests = { "mortar" } },
+		Raiders = 0.5, MainEvery = 5, PushShare = 0.3, PushLead = 0.75, CounterFor = 45, LastStand = true, Nests = { "mortar" } },
 	swarm = { Label = "Swarm: spreads everywhere, hunts the nearest, never falls back", General = "hunter", Posts = 6, PostReserve = 0, FortCells = 0, FortPerCell = 0,
-		MainEvery = 2, PushShare = 0.15, PushLead = 0.55, CounterFor = 120, LastStand = false, Nests = {} },
+		Raiders = 0, MainEvery = 2, PushShare = 0.15, PushLead = 0.55, CounterFor = 120, LastStand = false, Nests = {} },
 	fortress = { Label = "Fortress: fortifies every cell it holds, pushes only when sure", General = "prober", Posts = 6, PostReserve = 150, FortCells = 12, FortPerCell = 6,
-		MainEvery = 2, PushShare = 0.4, PushLead = 0.8, CounterFor = 150, LastStand = true, Nests = { "mg", "mortar", "mg", "dupe" } },
+		Raiders = 0.2, MainEvery = 2, PushShare = 0.4, PushLead = 0.8, CounterFor = 150, LastStand = true, Nests = { "mg", "mortar", "mg", "dupe" } },
 	blitz = { Label = "Blitz: expands fast, attacks early, builds little", General = "raider", Posts = 5, PostReserve = 0, FortCells = 1, FortPerCell = 2,
-		MainEvery = 2, PushShare = 0.15, PushLead = 0.55, CounterFor = 60, LastStand = true, Nests = { "mg" } },
+		Raiders = 0.34, MainEvery = 2, PushShare = 0.15, PushLead = 0.55, CounterFor = 60, LastStand = true, Nests = { "mg" } },
+	-- settler: builds a settlement and nothing military (dev/docs/COLONY.md); a share and lead of 1 never launch an offensive
+	settler = { Label = "Settler: builds a settlement, no posts, forts or nests", General = nil, Posts = 0, PostReserve = 0, FortCells = 0, FortPerCell = 0,
+		Raiders = 0, MainEvery = 1, PushShare = 1, PushLead = 1, CounterFor = 30, LastStand = true, Nests = {} },
 }
 
 --- The profile named Name, or the standard one.
@@ -116,13 +120,19 @@ end
 --- True when Name is a doctrine a faction may name (a profile, or "arsenal").
 function D.Valid(name) return D.Profiles[name] ~= nil or name == D.ARSENAL end
 
---- The profile of a side (a base): the doctrine it fights by now (D.Think adapts it), else its faction's, else standard.
-function D.Of(side)
+local function Fought(side)
 	local live = side and D.Live and D.Live[side]
 	if live and live.Name then return D.Named(live.Name) end
 	local factions = TW.FactionData
 	local faction = factions and side and side.GetFactionName and factions.ByName(side:GetFactionName())
 	return D.Named(D.NameOf(faction))
+end
+
+--- The profile of a side (a base): the doctrine it fights by now (D.Think adapts it), else its faction's, else standard.
+--- D.Overlay(side, profile), when set, has the last word (the warlord's temperament, sv_nemesis_tactics.lua).
+function D.Of(side)
+	local profile = Fought(side)
+	return D.Overlay and D.Overlay(side, profile) or profile
 end
 
 -- Army mix (stroke B): how much each doctrine wants each role when it buys. The general's pick of a force
@@ -132,7 +142,22 @@ D.Profiles.standard.Mix = {}
 D.Profiles.guerrilla.Mix = { INF = 1.5, LT = 1.4, Transport = 1.2, IFV = 1, AA = 0.8, SPG = 0.6, MBT = 0.5 }
 D.Profiles.swarm.Mix = { INF = 2, LT = 1.3, IFV = 1, Transport = 1, AA = 0.6, MBT = 0.6, SPG = 0.4 }
 D.Profiles.fortress.Mix = { SPG = 1.8, AA = 1.5, MBT = 1.3, INF = 1, IFV = 0.9, LT = 0.5, Transport = 0.4 }
+D.Profiles.settler.Mix = {}
 D.Profiles.blitz.Mix = { LT = 1.6, IFV = 1.6, Transport = 1.4, MBT = 1.1, AA = 0.7, INF = 0.7, SPG = 0.4 }
+
+-- Start supply (part of balance): what a new side of the doctrine begins the war with. A fortress starts rich and digs,
+-- a swarm starts lean and spreads, a blitz starts with enough to strike early. A faction may set its own (StartSupply).
+D.START_MAX = 500
+D.Profiles.standard.Start, D.Profiles.guerrilla.Start, D.Profiles.swarm.Start = 60, 45, 30
+D.Profiles.fortress.Start, D.Profiles.blitz.Start, D.Profiles.settler.Start = 90, 75, 60
+
+--- The supply Side starts with: its faction's StartSupply, else its doctrine's Start; within 0..START_MAX.
+function D.StartOf(side)
+	local factions = TW.FactionData
+	local faction = factions and side and side.GetFactionName and factions.ByName(side:GetFactionName())
+	local own = faction and tonumber(faction.StartSupply)
+	return math.Clamp(math.floor(own or D.Of(side).Start or 60), 0, D.START_MAX)
+end
 
 --- How much Profile's doctrine wants Role (1 when it says nothing).
 function D.MixOf(profile, role)
@@ -213,7 +238,7 @@ function D.Think()
 		if name ~= memo.Name then
 			memo.Name = name
 			local text = D.STANCE_TEXT[memo.Stance or "home"]:format(side:GetFactionName())
-			MsgN(string.format("[TW] doctrine: %s %s -> %s (mood %.2f, share %.2f vs %.2f)", side:GetFactionName(), home, name, memo.Mood, share, enemy))
+			TW.MsgN(string.format("[TW] doctrine: %s %s -> %s (mood %.2f, share %.2f vs %.2f)", side:GetFactionName(), home, name, memo.Mood, share, enemy))
 			if TW.Notify then TW.Notify(text, side.GetColorObj and side:GetColorObj() or nil) end
 			RetuneGeneral(side, name)
 			if TW.Commander and TW.Commander.Replan then TW.Commander.Replan(side) end

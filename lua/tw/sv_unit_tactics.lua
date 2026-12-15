@@ -81,20 +81,12 @@ function Unit:HullDown(now)
 	self.Arrived, self.InHold = false, false
 end
 
--- Smoke: a volley from the vehicle's launchers (AIO FireSmoke) at most every SMOKE_EVERY s. With launchers fitted
--- (Ctrl.GunsSmoke) it also stands as a sight screen (TW.Strike.Screen) SMOKE_AHEAD u toward the threat, so the AI
--- cannot see through the smoke players see.
-local SMOKE_EVERY, SMOKE_AHEAD, SMOKE_R, SMOKE_LIFE = 30, 260, 320, 20
+-- Smoke: a volley from the vehicle's launchers (AIO FireSmoke) at most every SMOKE_EVERY s. The cloud is the vehicle
+-- mod's own: players see it and TW sight lines stop at it (TW.Strike.Blocks).
+local SMOKE_EVERY = 30
 function Unit:PopSmoke(now)
 	if now < self.NextSmoke then return end
 	self.SmokeUntil, self.NextSmoke = now + 0.4, now + SMOKE_EVERY
-	local ctrl = self.Ctrl
-	if not (ctrl and ctrl.GunsSmoke and next(ctrl.GunsSmoke) and TW.Strike and self.Pos) then return end
-	local threatDir = self.ThreatDir
-	local pos = self.Pos
-	local dirX, dirY = 0, 0
-	if threatDir then dirX, dirY = threatDir.x, threatDir.y elseif IsValid(self.Baseplate) then local fwd = self.Baseplate:GetForward() dirX, dirY = fwd.x, fwd.y end
-	TW.Strike.Screen(Vector(pos.x + dirX * SMOKE_AHEAD, pos.y + dirY * SMOKE_AHEAD, pos.z + 60), SMOKE_R, SMOKE_LIFE, now)
 end
 
 -- Break contact --------------------------------------------------------------------------------------
@@ -171,6 +163,8 @@ end
 function Unit:DepressionCheck(now, aim, muzzle)
 	local gun = self.Gun1
 	if not IsValid(gun) or self.NoReverse or (self.Order and self.Order.Type == "retreat") then self.LowSince = nil return false, "cannot back" end
+	-- an autoloaded gun is off its target on purpose while it loads (RefreshWeapons sets ACF's reload angle)
+	if IsValid(gun.Autoloader) and gun.State ~= "Loaded" then self.LowSince = nil return false, "loading" end
 	local dx, dy, dz = aim.x - muzzle.x, aim.y - muzzle.y, aim.z - muzzle.z
 	local length = math_sqrt(dx * dx + dy * dy + dz * dz)
 	if length < 1 then return false, "no aim" end

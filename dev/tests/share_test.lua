@@ -35,6 +35,10 @@ return function(check, root)
 	a.GetMaxUnits = function() return 3 end
 	check("share: never above the base's own cap", q.CapNow(a) == 3)
 	a.GetMaxUnits = function() return 8 end
+	-- Live gm_marsh: two hordes saved with a vehicle limit of 0 still took shares of the 6, so each gun side got 1.
+	local none = MkBase("Horde", 0, 0)
+	bases = { a, b, none }
+	check("share: a base that may field nothing takes no share of the cap", q.CapNow(a) == 3 and q.CapNow(none) == 0)
 	cap, bases = 0, { a, b }
 	check("share: a global cap of 0 gives every base 0, not the share's floor of 1", q.CapNow(a) == 0 and q.CapNow(b) == 0)
 

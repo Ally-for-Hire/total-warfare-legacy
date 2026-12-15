@@ -1,9 +1,9 @@
 -- Markings (FACTIONS.md F8): the client draws the hull numbers and insignia sh_marks.lua found, flat on the plates of
--- every look entity (sent_prop2mesh) that carries a "tw_marks" string. Nothing is spawned and nothing can be hit. Far,
--- dormant or hidden entities are skipped, and each marking is dimmed by the light where it sits.
+-- every look entity (sent_prop2mesh) that carries a "tw_marks" string. Nothing is spawned and nothing can be hit. Dormant
+-- or hidden entities are skipped, a marking too small on screen to see fades out (Marks.Fade), and each is dimmed by the
+-- light where it sits.
 local Marks = TW.Marks
 
-local MAX_DIST = 3000
 local REFRESH = 1 -- seconds between looks for marked entities
 local PARSED_MAX = 256
 local FONT_SIZE = 128
@@ -131,13 +131,26 @@ hook.Add("PostDrawOpaqueRenderables", "tw_marks", function(depth, skybox, skybox
 	local now = RealTime()
 	if now >= NextRefresh then NextRefresh = now + REFRESH Refresh() end
 	if #Marked == 0 then return end
-	local eye, maxSqr = EyePos(), MAX_DIST * MAX_DIST
+	local eye = EyePos()
+	local view = render.GetViewSetup and render.GetViewSetup()
+	local fov = view and view.fov or 90
+	local focal = ScrH() / 1.5 / math.tan(math.rad(fov) / 2) -- the engine's fov is the horizontal one of a 4:3 screen
 	for _, entry in ipairs(Marked) do
 		local ent = entry.ent
-		if IsValid(ent) and not ent:IsDormant() and not ent:GetNoDraw() and ent:GetPos():DistToSqr(eye) < maxSqr then
-			local lightColour = render.GetLightColor(ent:GetPos())
-			local light = math.min(1, 0.3 + (lightColour.x + lightColour.y + lightColour.z) / 3 * 1.5)
-			for _, mark in ipairs(entry.marks.list) do DrawMark(ent, entry.marks, mark, light) end
+		if IsValid(ent) and not ent:IsDormant() and not ent:GetNoDraw() then
+			local dist, light = ent:GetPos():Distance(eye), nil
+			for _, mark in ipairs(entry.marks.list) do
+				local alpha = Marks.Fade(mark.size, dist, focal)
+				if alpha > 0 then
+					if not light then
+						local lightColour = render.GetLightColor(ent:GetPos())
+						light = math.min(1, 0.3 + (lightColour.x + lightColour.y + lightColour.z) / 3 * 1.5)
+					end
+					surface.SetAlphaMultiplier(alpha)
+					DrawMark(ent, entry.marks, mark, light)
+					surface.SetAlphaMultiplier(1)
+				end
+			end
 		end
 	end
 end)

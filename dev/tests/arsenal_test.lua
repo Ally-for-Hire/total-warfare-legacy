@@ -220,4 +220,8 @@ return function(check, root)
 	else
 		check(false, "arsenal: the lt85 fixture loads (" .. tostring(dupe) .. ")")
 	end
+	-- a doctrine's evolution is told through the one voice (sv_voice.lua), which holds its words
+	local provider = io.open(root .. "lua/tw/sv_acf_provider.lua", "rb"):read("*a")
+	check(provider:find('TW.Tell("doctrine_evolved"', 1, true) and not provider:find("TW.Notify(line", 1, true) and not provider:find("engineers %s", 1, true),
+		"arsenal: an evolution is told as doctrine_evolved; its words live in the voice")
 end

@@ -37,7 +37,7 @@ return function(check, root)
 	local focus = { GetPos = function() return "OBJ" end }
 	legion.Plan(zeds, focus, nil)
 	local list = legion.Of(zeds)
-	check(#list == 1 and list[1].Entry == "npc_zed" and list[1].TW_Base == zeds and zeds.Points == 460, "legion: a base buys one unit, tags it and pays its price")
+	check(#list == 1 and list[1].Entry == "npc_zed" and list[1].TW_Base == zeds and zeds.Points == 480, "legion: a base buys one unit, tags it and pays its price")
 	check(list[1].Went == "OBJ", "legion: the unit is ordered toward the general's objective")
 	legion.Plan(zeds, focus, nil)
 	check(#legion.Of(zeds) == 1, "legion: one purchase per spawn interval")
@@ -50,7 +50,7 @@ return function(check, root)
 	legion.Plan(bots, nil, "HUNT")
 	local foe = legion.Of(bots)[1]
 	check(foe and foe.Foe ~= nil and foe.Went == "HUNT", "legion: a new unit is made hostile to the other sides' units and follows a hunt position when there is no objective")
-	local poor = Base("Zeds", 50)
+	local poor = Base("Zeds", 30)
 	legion.Plan(poor, focus, nil)
 	check(#legion.Of(poor) == 0, "legion: a base short of points buys nothing")
 	list[1].Valid = false
@@ -68,7 +68,7 @@ return function(check, root)
 	local rocks = Base("Rocks", 500)
 	now = 400
 	legion.Plan(rocks, nil, nil)
-	check(#legion.Of(rocks) == 0 and made[#made].Valid == false and loaded[1] == "stuck:rock" and learned["stuck:rock"] == false and rocks.Points == 460,
+	check(#legion.Of(rocks) == 0 and made[#made].Valid == false and loaded[1] == "stuck:rock" and learned["stuck:rock"] == false and rocks.Points == 480,
 		"legion: a unit that proves unable to move is removed from the base and waits for a carrier, its price paid")
 	local before = #made
 	now = 420

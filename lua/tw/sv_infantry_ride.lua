@@ -1,16 +1,15 @@
 -- Mounted infantry: an escort squad (Inf.Attach) rides its vehicle while it travels out of contact to a goal more than
 -- DISMOUNT_R away, so soldiers keep up with armour instead of falling past the escort leash, and do not path across
--- the map on foot. Riders sit on the hull, parented to the baseplate (tank riders players can see). They get off on
--- contact (a visible target, the vehicle under fire, a rider fighting), near the goal, when the vehicle stops,
--- retreats or dies: off a dead vehicle they bail out hurt. Soldiers board only within BOARD_R; the rest keep running
--- to their escort slots and board when they catch up.
+-- the map on foot (how they walk to it, climb on, sit and get down: sv_infantry_board.lua). They get off on contact
+-- (a visible target, the vehicle under fire, a rider fighting), near the goal, when the vehicle stops, retreats or
+-- dies: off a dead vehicle they bail out hurt.
 -- Bail-out: when a TW vehicle dies, its ACF crew seats still standing (Inf.CrewLeft, at most BAIL_MAX) climb out
 -- BAIL_DELAY s later beside the wreck, on the side toward home, as a hurt squad worth nothing that falls back to its
 -- base. A player's own vehicle (tw_ai_insert) keeps its crew. The crew carry their vehicle's kills: a veteran crew
 -- (TW.Units.Veterancy >= 1) that reaches home (CREW_HOME_R) leaves the field and waits at the base, and the next vehicle
 -- the base readies takes the best waiting crew, kills and veterancy included. A green crew stays on as infantry.
 -- Veteran squads: every squad counts Kills (enemy soldiers and players its men kill; a bailed crew starts with its
--- vehicle's), and each TW.Units.Veterancy tier raises its men's weapon proficiency one step above the base's difficulty.
+-- vehicle's), and each TW.Units.Veterancy tier raises its men's weapon proficiency one step.
 -- Squad merge: two squads of a side both at half strength or less, within MERGE_R of each other and free (no player
 -- escort, not riding, not a crew going home), join into one of at most the larger spawn size: value adds up, the better
 -- kill record and veterancy stay, a lost officer is replaced. Checked every MERGE_EVERY s.
@@ -21,12 +20,7 @@
 
 TW.Infantry = TW.Infantry or {}
 local Inf = TW.Infantry
-local DISMOUNT_R, BOARD_R, BAIL_DAMAGE, SLIP_SQR = 1500, 600, 35, 4 * 4
--- Deck seats (Inf.DeckRows): rows looked at along the hull (shares of its length), each rider DECK_SIDE of the
--- half-width out from the centre line; a row is deck when both its seats are flat (normal z over DECK_FLAT) and no more
--- than DECK_STEP above the lowest flat row (higher is a turret roof).
-Inf.DECK_SHARES, Inf.DECK_SIDE, Inf.DECK_FLAT, Inf.DECK_STEP = { 0.1, 0.23, 0.36, 0.49, 0.62, 0.75, 0.88 }, 0.7, 0.85, 24
-
+local DISMOUNT_R, BAIL_DAMAGE = 1500, 35
 --- Whether Squad should be riding Unit now.
 function Inf.RideWant(squad, unit, now)
 	if not (unit and unit.Alive and unit.Activated and unit.Pos and IsValid(unit.Baseplate)) then return false end
@@ -45,89 +39,6 @@ local function HullTop(unit, x, y)
 		filter = function(ent) return not ent.TW_Squad end })
 	if trace and trace.Hit and trace.HitPos then z = trace.HitPos.z end
 	return z + 2
-end
-
---- The deck rows riders may sit on, best first: Rows ({ X, Z, Flat }) that are flat and level with the lowest flat row
---- (not a turret roof, not a sloped glacis), the ones farthest from the gun at GunX first (riders behind the turret,
---- clear of the barrel). Pure.
-function Inf.DeckRows(rows, gunX)
-	local low
-	for _, row in ipairs(rows) do
-		if row.Flat and (not low or row.Z < low) then low = row.Z end
-	end
-	local deck = {}
-	for _, row in ipairs(rows) do
-		if row.Flat and row.Z <= low + Inf.DECK_STEP then deck[#deck + 1] = row end
-	end
-	table.sort(deck, function(a, b) return math.abs(a.X - gunX) > math.abs(b.X - gunX) end)
-	return deck
-end
-
--- Where a rider at local X, Y of Baseplate would stand: the hull's top there (a trace down at the hull's pose now) and
--- whether it is flat.
-local function DeckHit(baseplate, x, y)
-	local top = baseplate:OBBMaxs().z + 2
-	if not (util and util.TraceLine) then return top, true end
-	local trace = util.TraceLine({ start = baseplate:LocalToWorld(Vector(x, y, top + 300)), endpos = baseplate:LocalToWorld(Vector(x, y, top - 60)),
-		filter = function(ent) return not ent.TW_Squad end })
-	if not (trace and trace.Hit and IsValid(trace.Entity)) then return top, true end -- over the plate but no hull found: its top
-	local up = baseplate:GetUp()
-	return baseplate:WorldToLocal(trace.HitPos).z + 2, trace.HitNormal:Dot(up) > Inf.DECK_FLAT
-end
-
--- The deck seats of Unit's hull, best first: { X, Y, Z, Yaw }, a pair (left, right, each facing out) per deck row.
-local function DeckSeats(unit)
-	local baseplate = unit.Baseplate
-	local mins, maxs = baseplate:OBBMins(), baseplate:OBBMaxs()
-	local mid, half = (mins.y + maxs.y) / 2, (maxs.y - mins.y) / 2 * Inf.DECK_SIDE
-	local rows = {}
-	for _, share in ipairs(Inf.DECK_SHARES) do
-		local x = mins.x + (maxs.x - mins.x) * share
-		local zLeft, flatLeft = DeckHit(baseplate, x, mid + half)
-		local zRight, flatRight = DeckHit(baseplate, x, mid - half)
-		if zLeft and zRight then rows[#rows + 1] = { X = x, Z = math.max(zLeft, zRight), Flat = flatLeft and flatRight } end
-	end
-	local gun = unit.Gun1
-	local gunX = IsValid(gun) and baseplate:WorldToLocal(gun:GetPos()).x or (mins.x + maxs.x) / 2
-	local seats = {}
-	for _, row in ipairs(Inf.DeckRows(rows, gunX)) do
-		seats[#seats + 1] = { X = row.X, Y = mid + half, Z = row.Z, Yaw = 90 }
-		seats[#seats + 1] = { X = row.X, Y = mid - half, Z = row.Z, Yaw = -90 }
-	end
-	return seats
-end
-
---- Puts every soldier of Squad within BOARD_R of Unit onto its hull: a deck seat each (DeckSeats), parented to the
---- baseplate; with every seat taken the rest stay on foot. A rider more than 4 u off his seat is put back on it.
-function Inf.Mount(squad, unit)
-	local baseplate, boardRangeSqr = unit.Baseplate, BOARD_R * BOARD_R
-	local seats, taken = nil, 0
-	for _, member in ipairs(squad.Members) do
-		if IsValid(member) and member.TW_Ride then
-			taken = taken + 1
-			local seat = member.TW_RideAt -- the NextBot body can still slide off it (speed it boarded with): put it back
-			if seat and member.GetLocalPos and member:GetLocalPos():DistToSqr(seat) > SLIP_SQR then member:SetLocalPos(seat) end
-		end
-	end
-	for _, member in ipairs(squad.Members) do
-		if IsValid(member) and not member.TW_Ride and member:GetPos():DistToSqr(unit.Pos) < boardRangeSqr then
-			seats = seats or DeckSeats(unit)
-			local free = seats[taken + 1]
-			if not free then break end
-			taken = taken + 1
-			local seat = Vector(free.X, free.Y, free.Z)
-			if member.StopGoal then member:StopGoal() end
-			if member.loco then member.loco:SetVelocity(Vector(0, 0, 0)) end -- no run speed carried onto the seat
-			member.TW_RideMT = member:GetMoveType()
-			member:SetMoveType(MOVETYPE_NONE or 0)
-			member:SetParent(baseplate)
-			member:SetLocalPos(seat)
-			member:SetLocalAngles(Angle(0, free.Yaw, 0))
-			member.TW_RideAt, member.TW_RideYaw = seat, free.Yaw -- his seat (Inf.Settle)
-			member.TW_Ride = unit
-			squad.Riding = true
-		end
-	end
 end
 
 Inf.BAIL_MAX, Inf.BAIL_DELAY, Inf.CREW_HOME_R = 3, 1.5, 700
@@ -150,10 +61,10 @@ function Inf.TakeCrew(pool)
 	return best and table.remove(pool, best)
 end
 
---- Weapon proficiency (0 poor .. 4 perfect) for a base difficulty and a squad's kills.
-function Inf.Proficiency(diff, kills) return math.min(4, math.Clamp(diff, 1, 4) - 1 + TW.Units.Veterancy(kills or 0)) end
+--- Weapon proficiency (0 poor .. 4 perfect) for a squad's kills: the same start for every side.
+function Inf.Proficiency(kills) return math.min(4, 2 + TW.Units.Veterancy(kills or 0)) end
 local function Train(squad)
-	local proficiency = Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)
+	local proficiency = Inf.Proficiency(squad.Kills)
 	for _, member in ipairs(squad.Members) do if IsValid(member) then member:SetCurrentWeaponProficiency(proficiency) end end
 end
 local VET_WORD = { "veteran", "elite" }
@@ -172,7 +83,7 @@ Inf.MERGE_R, Inf.MERGE_EVERY = 600, 5
 Inf.SURRENDER_R, Inf.SURRENDER_MAX, Inf.PRISONER_SUPPLY, Inf.CAPTOR_MIN = 400, 2, 25, 3
 local function Ripe(squad, now) -- broken, down to its last men, on foot, not already walking somewhere
 	local memberCount = #squad.Members
-	return (squad.BrokenUntil or 0) > now and not (squad.Bailed or squad.Riding) and memberCount > 0 and memberCount <= Inf.SURRENDER_MAX and squad.Pos ~= nil
+	return (squad.BrokenUntil or 0) > now and not (squad.Bailed or squad.Riding) and (squad.Errand or 0) <= now and memberCount > 0 and memberCount <= Inf.SURRENDER_MAX and squad.Pos ~= nil
 end
 --- The hostile TW squad Squad gives up to now, or nil. Hostile(a, b) says bases a and b are at war.
 function Inf.SquadCaptor(squad, squads, now, hostile)
@@ -215,7 +126,8 @@ function Inf.Surrender(squad, ply, captor)
 end
 local function Weak(squad)
 	local count = #squad.Members
-	return count > 0 and count * 2 <= (squad.Size or count) and squad.Pos and not (squad.EscortPly or squad.Riding or squad.Bailed) and IsValid(squad.Base)
+	return count > 0 and count * 2 <= (squad.Size or count) and squad.Pos and not (squad.EscortPly or squad.Riding or squad.Bailed)
+		and (squad.Errand or 0) <= CurTime() and (squad.StageUntil or 0) <= CurTime() and IsValid(squad.Base) -- a squad on an errand is taken
 end
 --- Pairs { from, to } of Squads to merge this pass; each squad in at most one pair.
 function Inf.MergePlan(squads)
@@ -262,10 +174,13 @@ function Inf.Merge(from, to)
 	Train(to)
 end
 
---- Standing ACF crew seats among Ents, capped at BAIL_MAX.
+--- Living ACF crew among Ents, capped at BAIL_MAX. A killed crew member stays in place with IsAlive false and does not
+--- bail; a crew entity with no IsAlive field counts as living.
 function Inf.CrewLeft(ents)
 	local count = 0
-	for _, ent in ipairs(ents or {}) do if IsValid(ent) and ent:GetClass() == "acf_crew" then count = count + 1 end end
+	for _, ent in ipairs(ents or {}) do
+		if IsValid(ent) and ent:GetClass() == "acf_crew" and ent.IsAlive ~= false then count = count + 1 end
+	end
 	return math.min(count, Inf.BAIL_MAX)
 end
 
@@ -339,38 +254,3 @@ timer.Create("TW_CrewHome", 3, 0, function()
 		end
 	end
 end)
-
---- Puts a soldier the physgun let go of back the way he belongs: a rider on his seat facing as he boarded, anyone else
---- upright on his own yaw (the physgun turns a body any way and nothing else ever levels it).
-function Inf.Settle(member)
-	if member.TW_Ride and member.TW_RideAt then
-		member:SetLocalPos(member.TW_RideAt)
-		member:SetLocalAngles(Angle(0, member.TW_RideYaw or 0, 0))
-		return
-	end
-	local ang = member:GetAngles()
-	member:SetAngles(Angle(0, ang.y, 0))
-end
-
---- Puts every rider of Squad back on its feet beside Unit (hurt when the vehicle is dead): on clear ground outside the
---- hull (Inf.ClearSpot), upright, with the movetype it boarded with.
-function Inf.Dismount(squad, unit)
-	local reach = unit and unit.Footprint or 200
-	for i, member in ipairs(squad.Members) do
-		if IsValid(member) and member.TW_Ride then
-			local center = unit and unit.Pos or member:GetPos()
-			member.TW_Ride, member.TW_RideAt = nil, nil
-			member:SetParent(nil)
-			local spot = Inf.ClearSpot and Inf.ClearSpot(center, reach, i, member)
-			if not spot then -- no clear ground near: off the hull's top (a spot beside it could be inside a hill)
-				spot = unit and unit.Pos and Vector(center.x, center.y, HullTop(unit, center.x, center.y)) or member:GetPos()
-			end
-			member:SetPos(spot)
-			member:SetAngles(Angle(0, member:GetAngles().y, 0))
-			member:SetMoveType(member.TW_RideMT or MOVETYPE_STEP or 3)
-			member.TW_RideMT = nil
-			if not (unit and unit.Alive) then member:TakeDamage(BAIL_DAMAGE) end
-		end
-	end
-	squad.Riding = nil
-end

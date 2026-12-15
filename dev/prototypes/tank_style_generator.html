@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Faction livery preview</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a motor-pool inspection, terse and practical.
+   IDEA: the same tank rolled out of two different armies' paint shops, at four stages of a war.
+   PICTURE: the live 3D tank fills the screen top; everything else is a control for it.
+   COLOUR and TYPE: khaki paper and olive ink; Barlow Condensed labels, Barlow text.
+   LAYOUT: viewport, then faction, research tier and layer switches, then what to look for. */
+:root{color-scheme:light dark;--bg:light-dark(#ece8dc,#14170f);--panel:light-dark(#f8f6ef,#1d2117);--ink:light-dark(#1f2318,#e6e8dc);--mute:light-dark(#5f6552,#a3aa92);--line:light-dark(#cfc9b6,#343a2a);--olive:light-dark(#4b5a2a,#8fa35a);--scene:light-dark(#cfd6c4,#10130c);--chip:light-dark(#e4e0d2,#262b1e);--acc:light-dark(#2f5fd0,#7aa2ff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Barlow,system-ui,sans-serif;overflow-x:clip;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit}
+header{padding:12px 14px 4px}
+h1{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0;text-wrap:balance}
+.sub{color:var(--mute);font-size:14px;margin-top:4px}
+#wrap{position:relative;height:54vh;min-height:300px;margin:8px 12px 0;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:var(--scene)}
+#c{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#tag{position:absolute;left:10px;top:10px;font:700 15px "Barlow Condensed",sans-serif;padding:4px 10px;border-radius:99px;background:var(--panel);border:1px solid var(--line)}
+#hint{position:absolute;left:10px;bottom:8px;font-size:12px;color:var(--mute);pointer-events:none}
+#loading{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-size:14px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;padding:10px 12px 0;align-items:center}
+.scroll{overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
+.lbl{font-size:13px;color:var(--mute);width:100%}
+.seg{display:inline-flex;flex:none;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.seg button{flex:none;min-height:44px;padding:0 13px;border:0;background:transparent;cursor:pointer;font-size:15px;white-space:nowrap}
+.seg button.on{background:var(--olive);color:#fff}
+.tog{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);cursor:pointer;font-size:15px}
+.tog.on{border-color:var(--olive);background:var(--olive);color:#fff}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+main{padding:12px;display:grid;gap:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.card h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:0 0 6px}
+.card p{margin:6px 0 0;font-size:15px}.note{font-size:13px;color:var(--mute)}
+ul{margin:6px 0 0;padding-left:18px;font-size:15px}li{margin:3px 0}
+@media(min-width:960px){#wrap{height:66vh}main{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<header><h1>Any style of tank, grown through four generations</h1>
+<div class="sub">Pick a design school or mix two. About twenty numbers set the hull, turret, gun, running gear and skirts; research tier decides how far the design has matured.</div></header>
+<div id="wrap"><canvas id="c"></canvas><div id="loading">Loading the tank…</div><div id="tag"></div><div id="hint">Drag to orbit · pinch to zoom · two fingers to pan</div></div>
+<div class="bar scroll"><div class="seg" id="stySeg"></div><button class="tog" id="rnd">Mix a new one</button></div>
+<div class="bar scroll"><div class="seg" id="facSeg"></div></div>
+<div class="bar scroll"><div class="seg" id="tierSeg"><button data-t="0">Tier 0 · primer</button><button data-t="1">Tier 1 · paint</button><button data-t="2" class="on">Tier 2 · camo</button><button data-t="3">Tier 3 · veteran</button></div></div>
+<div class="bar"><button class="tog on" id="kitT">Fittings</button><button class="tog on" id="markT">Markings</button><button class="tog" id="spinT">Turntable</button><button class="tog" id="resetT">Reset view</button></div>
+<main>
+ <section class="card"><h2 id="fName"></h2><p id="fDesc"></p><ul id="fList"></ul></section>
+ <section class="card"><h2 id="tName"></h2><p id="tDesc"></p>
+  <p class="note" id="chk"></p>
+  <p class="note">Liveries are invented for this preview; styles are generic design schools, not copies of the vehicles they are named after. In the mod, paint and camo would be colour and material settings on the plates, markings drawn by the client, and fittings one prop2mesh per vehicle. The hull and turret are lofted from a handful of cross-sections per tier; fittings are stand-ins built from boxes and cylinders.</p></section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const FAC={
+ a:{tag:'Woodland',base:'#5b6b3a',c2:'#2f3524',c3:'#7a6a4a',dark:'#3e4a28',accent:'#c9c3a0',mark:'#f2f0e4',num:'214',style:'blob',ins:'diamond'},
+ b:{tag:'Steppe splinter',base:'#8a7a52',c2:'#5a3f2a',c3:'#3d4a36',dark:'#5e5238',accent:'#b33a2a',mark:'#f4e9c8',num:'37',style:'splinter',ins:'hex',big:true},
+ c:{tag:'Desert',base:'#c2a878',c2:'#9a7b52',c3:'#d8c79c',dark:'#8c7650',accent:'#2b2b2b',mark:'#1f1d18',num:'B-12',style:'blob',ins:'chevron'},
+ d:{tag:'Winter',base:'#d9dcd6',c2:'#5d6b52',c3:'#9aa39a',dark:'#8d948c',accent:'#c2372f',mark:'#22262a',num:'508',style:'splinter',ins:'ring',big:true}};
+// A style is a genome: the numbers a designer would argue about. Units are game units; the hull is 120 wide.
+const STY={
+ slab:{name:'Western slab',ref:'in the spirit of Leopard 2: tall slab-sided turret, long bustle, wedge add-on armor late',z0:-125,z1:138,Hy:-12,glacis:60,noseDrop:21,noseLift:14,sideIn:4,rearDrop:3,zc:5,tt:'slab',tF:50,tR:88,tW:35,tH:24,taper:.3,rake:2,tSide:3,lift:5,addon:'wedge',gun:190,wheels:7,skirt:'panels',skirtUp:'heavyfront',kit:'west'},
+ desert:{name:'Desert heavy',ref:'in the spirit of M1 Abrams: very shallow glacis, wide low turret with angled cheeks, reactive skirts late',z0:-128,z1:140,Hy:-14,glacis:88,noseDrop:13,noseLift:16,sideIn:2,rearDrop:0,zc:0,tt:'slab',tF:62,tR:92,tW:41,tH:20,taper:.48,rake:6,tSide:2,lift:6,addon:'none',gun:185,wheels:7,skirt:'plain',skirtUp:'era',kit:'west'},
+ arrow:{name:'Arrow turret',ref:'in the spirit of Leclerc, K2 and Type 10: compact hull, pointed turret, long gun, modular skirts',z0:-114,z1:128,Hy:-13,glacis:56,noseDrop:20,noseLift:15,sideIn:5,rearDrop:4,zc:2,tt:'slab',tF:60,tR:78,tW:33,tH:21,taper:.62,rake:5,tSide:4,lift:4,addon:'none',gun:208,wheels:6,skirt:'heavyfront',skirtUp:'heavyfront',slat:true,kit:'west'},
+ heavy:{name:'Heavy slab',ref:'in the spirit of Challenger 2: tall hull, steep nose, raked turret front, very long gun',z0:-128,z1:136,Hy:-10,glacis:50,noseDrop:25,noseLift:12,sideIn:3,rearDrop:2,zc:4,tt:'slab',tF:56,tR:84,tW:36,tH:22,taper:.4,rake:8,tSide:4,lift:4,addon:'none',gun:218,wheels:6,skirt:'plain',skirtUp:'heavyfront',kit:'west'},
+ dome:{name:'Eastern dome',ref:'in the spirit of T-72 and T-90: low hull, small round turret set forward, rubber skirts, reactive bricks late',z0:-118,z1:132,Hy:-16,glacis:68,noseDrop:20,noseLift:18,sideIn:0,rearDrop:2,zc:8,tt:'dome',tF:47,tR:47,tW:33,tH:17,taper:0,rake:0,tSide:0,lift:0,addon:'era',gun:200,wheels:6,skirt:'rubber',skirtUp:'era',kit:'east'},
+ unmanned:{name:'Unmanned turret',ref:'in the spirit of T-14 Armata: long hull, crew in the front, narrow tall turret with nobody in it',z0:-136,z1:146,Hy:-13,glacis:76,noseDrop:22,noseLift:16,sideIn:2,rearDrop:3,zc:-12,tt:'slab',tF:50,tR:68,tW:23,tH:23,taper:.3,rake:3,tSide:2,lift:3,addon:'none',gun:215,wheels:7,skirt:'heavyfront',skirtUp:'heavyfront',slat:true,unmanned:true,kit:'east'},
+ front:{name:'Front engine',ref:'in the spirit of Merkava: engine in the nose, turret set back, flat pointed turret, drive sprocket at the front',z0:-125,z1:140,Hy:-12,glacis:112,noseDrop:20,noseLift:12,sideIn:3,rearDrop:0,zc:-30,tt:'slab',tF:68,tR:58,tW:38,tH:18,taper:.78,rake:8,tSide:5,lift:2,addon:'none',gun:182,wheels:6,sprocketFront:true,skirt:'scallop',skirtUp:'heavyfront',kit:'west'}};
+const NUMK=['z0','z1','Hy','glacis','noseDrop','noseLift','sideIn','rearDrop','zc','tF','tR','tW','tH','taper','rake','tSide','lift','gun'];
+function mixStyle(seed){const r=rng(seed),ks=Object.keys(STY),P=STY[ks[Math.floor(r()*ks.length)]];let Q=P;while(Q===P)Q=STY[ks[Math.floor(r()*ks.length)]];const t=.25+r()*.5,G={};
+  const cat=r()<.5?P:Q;for(const k in cat)G[k]=cat[k];if(!cat.slat)delete G.slat;
+  for(const k of NUMK)G[k]=(P[k]*(1-t)+Q[k]*t)*(k==='zc'||k==='Hy'||k==='z0'||k==='z1'?1:.94+r()*.12);
+  if(G.tt==='dome'){G.tR=G.tF=(G.tF+G.tR)/2*.75;G.tW=Math.min(G.tW,35);G.tH=Math.min(G.tH,19);G.lift=0;}
+  if(G.unmanned)G.tW=Math.min(G.tW,26);
+  G.wheels=r()<.5?P.wheels:Q.wheels;G.skirt=(r()<.5?P:Q).skirt;G.skirtUp=(r()<.5?P:Q).skirtUp;G.sprocketFront=(r()<.5?P:Q).sprocketFront;
+  G.name='Mixed design';G.ref=`${Math.round((1-t)*100)}% ${P.name} with ${Math.round(t*100)}% ${Q.name}, seed ${seed}`;return G;}
+const TIER=[
+ {n:'Tier 0 · primer',d:'The war has just started. Blocks of armor over the components: a box hull, a box turret, bare steel and primer, a chalked number, nothing stowed.'},
+ {n:'Tier 1 · factory paint',d:'First real design: a short glacis, the turret taking shape, plain thin skirts, one colour, the basic kit.'},
+ {n:'Tier 2 · camouflage',d:'The design as intended: full glacis, sloped hull sides and rear, the turret’s real plan and rake, its own style of skirts, camo, insignia, full fittings.'},
+ {n:'Tier 3 · veteran',d:'The upgrade package for this style: wedge add-on armor and a longer gun, or reactive bricks, heavier or caged skirts, and what a crew adds over a campaign.'}];
+let fac='a',sty='slab',G=STY.slab,seed=1,tier=2,kit=true,marks=true,spin=false;
+const cv=$('c'),wrap=$('wrap');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(38,1,1,5000);
+const ctl=new THREE.OrbitControls(cam,cv);ctl.enableDamping=true;ctl.dampingFactor=.08;
+window.__v={cam,ctl};function home(){cam.position.set(-230,120,330);ctl.target.set(0,-25,50);ctl.update();}home();
+scene.add(new THREE.HemisphereLight(0xffffff,0x4a5040,.75));
+const sun=new THREE.DirectionalLight(0xffffff,.85);sun.position.set(-250,400,300);scene.add(sun);
+const fill=new THREE.DirectionalLight(0xffffff,.25);fill.position.set(300,120,-250);scene.add(fill);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(520,48),new THREE.MeshStandardMaterial({color:0x8a8f7a,roughness:1}));ground.rotation.x=-Math.PI/2;ground.position.y=-86;scene.add(ground);
+const probe=document.createElement('div');probe.style.display='none';document.body.appendChild(probe);
+function bg(){probe.style.color='var(--scene)';const m=/(\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(probe).color);if(m)scene.background=new THREE.Color(m[1]/255,m[2]/255,m[3]/255);}
+bg();matchMedia('(prefers-color-scheme: dark)').addEventListener('change',bg);
+const themeObs=new MutationObserver(bg);themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+const sizeObs=new ResizeObserver(()=>{const w=wrap.clientWidth,h=wrap.clientHeight;R.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix();});sizeObs.observe(wrap);
+let tank=new THREE.Group();scene.add(tank);
+(function loop(){requestAnimationFrame(loop);if(spin)tank.rotation.y+=.004;ctl.update();R.render(scene,cam);})();
+
+// ---- textures ----
+function rng(seed){let s=seed;return()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;};}
+function canvasTex(w,h,draw,repeat){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);if(repeat){t.wrapS=t.wrapT=THREE.RepeatWrapping;}t.anisotropy=4;return t;}
+function camoTex(F,t){
+  return canvasTex(512,512,(g,w,h)=>{const r=rng(F.num*7+t*13+1);
+    if(t===0){g.fillStyle='#7a3b2a';g.fillRect(0,0,w,h);for(let i=0;i<26;i++){g.fillStyle=i%3?'#6b6f72':'#8a4a34';blob(g,r()*w,r()*h,30+r()*70,r);}
+      g.globalAlpha=.25;for(let i=0;i<400;i++){g.fillStyle=r()<.5?'#3a2018':'#9aa0a3';g.fillRect(r()*w,r()*h,2+r()*5,1+r()*14);}g.globalAlpha=1;return;}
+    g.fillStyle=F.base;g.fillRect(0,0,w,h);
+    if(t>=2){ if(F.style==='blob'){for(let i=0;i<16;i++){g.fillStyle=i%2?F.c2:F.c3;blob(g,r()*w,r()*h,45+r()*70,r);}}
+      else{for(let i=0;i<11;i++){g.fillStyle=i%2?F.c2:F.c3;const x=r()*w,y=r()*h,a=-0.5+r()*.5,L=160+r()*200,W=28+r()*44;g.save();g.translate(x,y);g.rotate(a);g.beginPath();g.moveTo(-L/2,-W/2);g.lineTo(L/2-30,-W/2-10);g.lineTo(L/2,W/2);g.lineTo(-L/2+40,W/2+8);g.closePath();g.fill();g.restore();}} }
+    g.globalAlpha=t===3?.22:.1;for(let i=0;i<(t===3?500:200);i++){g.fillStyle=r()<.6?'#2a2a22':'#c9c0a0';g.fillRect(r()*w,r()*h,1+r()*4,2+r()*(t===3?26:10));}g.globalAlpha=1;
+  },true);}
+function blob(g,x,y,rad,r){g.beginPath();for(let i=0;i<10;i++){const a=i/10*Math.PI*2,q=rad*(.6+r()*.6);g.lineTo(x+Math.cos(a)*q,y+Math.sin(a)*q);}g.closePath();g.fill();
+  for(const [dx,dy] of [[512,0],[-512,0],[0,512],[0,-512]]){g.save();g.translate(dx,dy);g.beginPath();g.arc(x,y,rad*.7,0,7);g.fill();g.restore();}}
+function insigniaTex(F){return canvasTex(256,256,(g)=>{g.clearRect(0,0,256,256);g.lineJoin='round';g.strokeStyle=F.mark;g.fillStyle=F.mark;g.lineWidth=18;
+  if(F.ins==='diamond'){g.beginPath();g.moveTo(128,24);g.lineTo(232,128);g.lineTo(128,232);g.lineTo(24,128);g.closePath();g.stroke();g.fillRect(70,112,116,32);}
+  else if(F.ins==='hex'){g.fillStyle=F.accent;g.beginPath();for(let i=0;i<6;i++){const a=Math.PI/6+i*Math.PI/3;g.lineTo(128+Math.cos(a)*108,128+Math.sin(a)*108);}g.closePath();g.fill();g.strokeStyle='#16130f';g.lineWidth=20;g.beginPath();g.moveTo(66,150);g.lineTo(128,92);g.lineTo(190,150);g.stroke();}
+  else if(F.ins==='chevron'){g.lineWidth=26;for(const y of [70,130])  {g.beginPath();g.moveTo(40,y+60);g.lineTo(128,y);g.lineTo(216,y+60);g.stroke();}}
+  else{g.lineWidth=22;g.beginPath();g.arc(128,128,92,0,7);g.stroke();g.fillStyle=F.accent;g.fillRect(28,112,200,32);}});}
+function textTex(txt,col,font,chalk){return canvasTex(512,256,(g)=>{g.clearRect(0,0,512,256);g.fillStyle=col;g.textAlign='center';g.textBaseline='middle';g.font=font;if(chalk){g.globalAlpha=.8;g.rotate(-.05);}g.fillText(txt,256,132);});}
+
+// ---- builders ----
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.8,metalness:.1},o));
+let K,SNAP=null,INGRP=0,SNAPLIST=[]; // current parent; mounting direction for new parts
+const DIRS={down:[0,-1,0],fwd:[0,0,1],back:[0,0,-1],px:[1,0,0],nx:[-1,0,0]};
+function reg(m){if(SNAP&&!INGRP){m.userData.snap=SNAP;SNAPLIST.push(m);}return m;}
+function grp(dir,fn){const G=new THREE.Group(),p=K;p.add(G);K=G;INGRP++;fn();INGRP--;K=p;G.userData.snap=dir;SNAPLIST.push(G);}
+function box(w,h,d,x,y,z,mat,rx=0,ry=0,rz=0,g=K){const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat);m.position.set(x,y,z);m.rotation.set(rx,ry,rz);g.add(m);return reg(m);}
+function cyl(r,len,x,y,z,axis,mat,g=K,r2){const geo=new THREE.CylinderGeometry(r2??r,r,len,16);if(axis==='x')geo.rotateZ(Math.PI/2);if(axis==='z')geo.rotateX(Math.PI/2);const m=new THREE.Mesh(geo,mat);m.position.set(x,y,z);g.add(m);return reg(m);}
+function boxUV(geo,s){const p=geo.attributes.position,n=geo.attributes.normal,uv=new Float32Array(p.count*2);
+  for(let i=0;i<p.count;i++){const ax=Math.abs(n.getX(i)),ay=Math.abs(n.getY(i)),az=Math.abs(n.getZ(i));let u,v;
+    if(ax>=ay&&ax>=az){u=p.getZ(i);v=p.getY(i);}else if(ay>=az){u=p.getX(i);v=p.getZ(i);}else{u=p.getX(i);v=p.getY(i);}uv[i*2]=u/s;uv[i*2+1]=v/s;}
+  geo.setAttribute('uv',new THREE.BufferAttribute(uv,2));}
+const ray=new THREE.Raycaster();
+function decal(armor,from,dir,w,h,tex,g){ray.set(new THREE.Vector3(...from),new THREE.Vector3(...dir).normalize());const hit=ray.intersectObjects(armor,false)[0];if(!hit)return;
+  const n=hit.face.normal.clone().transformDirection(hit.object.matrixWorld);const m=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-4}));
+  m.position.copy(hit.point).addScaledVector(n,.35);m.lookAt(hit.point.clone().add(n));g.add(m);}
+
+function snapAll(){
+  tank.updateMatrixWorld(true);const col=[];
+  (function walk(o){if(o.userData.snap)return;if(o.isMesh)col.push(o);o.children.forEach(walk);})(tank);
+  let ok=0,bad=0;
+  for(const o of SNAPLIST){o.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(o),d=new THREE.Vector3(...DIRS[o.userData.snap]);
+    const ax=d.x?'x':d.y?'y':'z',sg=d[ax],uv=['x','y','z'].filter(a=>a!==ax),L=bb.max[ax]-bb.min[ax];let best=Infinity;
+    for(const fu of [.15,.5,.85])for(const fv of [.15,.5,.85]){const p=new THREE.Vector3();p[uv[0]]=bb.min[uv[0]]+(bb.max[uv[0]]-bb.min[uv[0]])*fu;p[uv[1]]=bb.min[uv[1]]+(bb.max[uv[1]]-bb.min[uv[1]])*fv;
+      p[ax]=(sg>0?bb.min[ax]:bb.max[ax])-sg*100;ray.set(p,d);const h=ray.intersectObjects(col,false)[0];if(h)best=Math.min(best,h.distance-100-L);}
+    if(!isFinite(best)||Math.abs(best)>90){o.parent.remove(o);bad++;continue;}
+    o.position.addScaledVector(d,best);o.updateMatrixWorld(true);o.traverse(m=>{if(m.isMesh)col.push(m);});ok++;}
+  return [ok,bad];}
+function loft(secs,mat){const pos=[],n=secs[0].pts.length,P=(i,j)=>[secs[i].pts[j%n][0],secs[i].pts[j%n][1],secs[i].z],tri=(a,b,c)=>pos.push(...a,...b,...c);
+  for(let i=0;i<secs.length-1;i++)for(let j=0;j<n;j++){tri(P(i,j),P(i+1,j+1),P(i+1,j));tri(P(i,j),P(i,j+1),P(i+1,j+1));}
+  for(const [i,front] of [[secs.length-1,true],[0,false]]){const c=secs[i].pts.map(p=>new THREE.Vector2(p[0],p[1]));for(const f of THREE.ShapeUtils.triangulateShape(c,[]))front?tri(P(i,f[0]),P(i,f[1]),P(i,f[2])):tri(P(i,f[0]),P(i,f[2]),P(i,f[1]));}
+  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.computeVertexNormals();boxUV(g,150);return new THREE.Mesh(g,mat);}
+// Control points from a genome. Hull section: [z, bottom y, roof y, half-width at the track guard, half-width at the roof].
+// Turret section: [z, half-width low, half-width high, y low, y high]. Lower tiers are the same design, less developed.
+function shapeFor(G,tier){const f=[0,.5,1,1][tier],Hy=G.Hy,h=G.tH,y0=Hy,y1=Hy+h,z0=G.z0,z1=G.z1,gl=G.glacis*(tier===1?.75:f),sIn=G.sideIn*f,zc=G.zc;let hull,tur,wedges=[],barrel=G.gun,rw;
+  if(tier===0)hull=[[z0,-60,Hy,60,60],[z1,-60,Hy,60,60]];
+  else hull=[[z0,-60+3*f,Hy-G.rearDrop*f,60,60-sIn-1],[z0+15,-60,Hy,60,60-sIn],[z1-gl,-60,Hy,60,60-sIn],[z1,-60+G.noseLift,Hy-G.noseDrop,60,60-sIn*.5]];
+  const W=G.tW;
+  if(G.tt==='dome'){
+    if(tier===0){tur=[[zc-G.tR*.7,W*.9,W*.9,y0,y1],[zc+G.tF*.85,W*.9,W*.9,y0,y1]];rw=W*.9;}
+    else{const k=tier===1?[[-1,.48],[-.55,.94],[.5,.94],[1,.45]]:[[-1,.42],[-.74,.79],[-.3,1],[.3,1],[.74,.79],[1,.42]];
+      tur=k.map(([p,w],i)=>[zc+p*(p<0?G.tR:G.tF),W*w,Math.max(4,W*w*.7-1),y0,y1-(i===0||i===k.length-1?2:0)]);rw=W*.69;}
+  }else{const tR=tier===0?Math.min(G.tR,W):G.tR,tp=G.taper*(tier===0?0:tier===1?.4:1),rk=tier>=2?G.rake:0,ts=G.tSide*f,lf=tier>=2?G.lift:0,wf=W*(1-tp),bodyR=Math.min(tR-6,W*1.1);
+    tur=[[zc-tR,W*(tier===0?1:.85),W*(tier===0?1:.85)-ts,y0+lf,y1-(tier>=2?1:0)],[zc-bodyR,W,W-ts,y0,y1],[zc+G.tF*(1-(tp>0?.55:.02)),W,W-ts,y0,y1],[zc+G.tF,wf,wf-ts,y0,y1-rk]];rw=W-ts;
+    if(tier===3&&G.addon==='wedge'&&wf>17){barrel=G.gun*1.17;const zf=zc+G.tF,wt=wf-ts;for(const s of [-1,1]){const q=(a,b,c,d)=>s>0?[a,b,c,d]:[[-b[0],b[1]],[-a[0],a[1]],[-d[0],d[1]],[-c[0],c[1]]];
+      wedges.push([{z:zf,pts:q([10,y0+1],[wf+1,y0+1],[wt+1,y1-rk],[10,y1-rk])},{z:zf+18,pts:q([10,y0+2],[wf+3,y0+2],[wt+2,y1-rk-1],[10,y1-rk-1])},{z:zf+40,pts:q([10,y0+4],[14,y0+4],[13,y1-rk-5],[10,y1-rk-5])}]);}}}
+  const zf=tur[tur.length-1][0],zr=tur[0][0],wFront=tur[tur.length-1][1];
+  const T={h,zf,zr,zc,rw,rearW:tur[0][2],dome:G.tt==='dome',smk:G.tt==='dome'?-9:G.tF*(tier>=2&&G.taper>.2?.3:.5)};
+  const L=hull[hull.length-1];
+  return {noseY:(L[1]+Math.min(L[2],-37))/2,hull,tur,T,Hy,wedges,barrel,mant:Math.max(12,Math.min(22,wFront*2-5)),W:60,z0,z1,roofZ:tier===0?z1:z1-gl};}
+function build(){
+  scene.remove(tank);tank.traverse(o=>{if(o.geometry)o.geometry.dispose();if(o.material){if(o.material.map)o.material.map.dispose();o.material.dispose();}});
+  const rotY=tank.rotation.y;tank=new THREE.Group();const F=FAC[fac],tex=camoTex(F,tier),west=G.kit==='west';
+  const paint=M('#ffffff',{map:tex}),paintLow=M(tier===0?'#b9b0a8':'#b8b8b0',{map:tex}),steel=M('#55585a',{metalness:.5,roughness:.55}),rubber=M('#1c1c1a',{roughness:.95}),
+    canvasM=M(tier===0?'#6d6a5c':'#6b6a4e',{roughness:1}),dk=M('#23261f'),glass=M('#18222a',{metalness:.6,roughness:.2}),eraM=M(tier===0?'#777':F.dark,{map:tex}),acc=M(F.accent),wood=M('#6b4a2c',{roughness:1});
+  // ---- shape from control points: cross-sections lofted along the hull, different per faction and research tier ----
+  const SH=shapeFor(G,tier),armor=[];
+  const hullM=loft(SH.hull.map(h=>({z:h[0],pts:[[-38,h[1]],[38,h[1]],[38,-37],[h[3],-37],[h[4],h[2]],[-h[4],h[2]],[-h[3],-37],[-38,-37]]})),paint);
+  const turM=loft(SH.tur.map(t=>({z:t[0],pts:[[-t[1],t[3]],[t[1],t[3]],[t[2],t[4]],[-t[2],t[4]]]})),paint);
+  tank.add(hullM,turM);armor.push(hullM,turM);
+  for(const w of SH.wedges||[]){const m=loft(w,paint);tank.add(m);armor.push(m);}
+  const Hy=SH.Hy,T=SH.T;K=tank;SNAP=null;
+  // running gear fitted to the hull: road wheels on the ground, idler and sprocket raised at the ends
+  const zs=z0g(SH.z0)+9,zi=SH.z1-15,nw=G.wheels,wa=zs+26,wb=zi-26,sp=(wb-wa)/(nw-1),rr=Math.min(16.5,sp/2-1.2),D=Math.PI/180;
+  function z0g(v){return v;}
+  for(const s of [-1,1]){const x=s*49;
+    const path=(r,yb,yt)=>{const p=new THREE.Path();p.moveTo(wa,yb);p.lineTo(wb,yb);p.lineTo(zi+r*Math.cos(-60*D),-55+r*Math.sin(-60*D));p.absarc(zi,-55,r,-60*D,90*D,false);p.lineTo(zs,yt);p.absarc(zs,-55,r,90*D,240*D,false);p.closePath();return p;};
+    const sh=new THREE.Shape(path(16,-85,-39).getPoints(8));sh.holes.push(new THREE.Path(path(14,-83,-41).getPoints(8)));
+    const tg=new THREE.ExtrudeGeometry(sh,{depth:18,bevelEnabled:false});tg.translate(0,0,-9);tg.rotateY(-Math.PI/2);const tm=new THREE.Mesh(tg,rubber);tm.position.x=x;tank.add(tm);
+    for(let i=0;i<nw;i++){const z=wa+i*sp;cyl(rr,15,x,-83+rr,z,'x',steel);cyl(5,17,x,-83+rr,z,'x',dk);}
+    const zSp=G.sprocketFront?zi:zs,zId=G.sprocketFront?zs:zi;
+    cyl(13.5,15,x,-55,zId,'x',steel);cyl(4,17,x,-55,zId,'x',dk);cyl(13.5,13,x,-55,zSp,'x',dk);cyl(11,16,x,-55,zSp,'x',steel);
+    for(let i=0;i<4;i++)cyl(3.2,14,x,-44.6,wa+12+i*(wb-wa-24)/3,'x',steel);
+  }
+  const STATIC=armor.slice();
+  // side skirts: several ways to protect the track, by style and tier
+  const skA=SH.z0+5,skB=SH.z1-24,skL=skB-skA,skType=tier===0?'none':tier===1?'plain':tier===2?G.skirt:G.skirtUp;
+  for(const s of [-1,1]){const x=s*60.7,P=(th,drop,za,zb,mat)=>box(th,drop,zb-za,x+s*(th-1.2)/2,-37-drop/2,(za+zb)/2,mat);
+    const panels=(za,zb,n,drop,mat,th=1.4)=>{const l=(zb-za)/n;for(let i=0;i<n;i++)P(th,typeof drop==='function'?drop(i,n):drop,za+i*l+.8,za+(i+1)*l-.8,mat);};
+    if(skType==='plain')P(1.2,tier===1?17:25,skA,skB,paintLow);
+    if(skType==='panels')panels(skA,skB,Math.round(skL/36),24,paintLow);
+    if(skType==='heavyfront'){panels(skB-skL*.4,skB,3,28,paint,5);panels(skA,skB-skL*.4,Math.round(skL*.6/36),22,paintLow);}
+    if(skType==='rubber'){box(1.6,3,skL,x,-38.5,(skA+skB)/2,steel);panels(skA,skB,Math.round(skL/22),(i)=>i%2?25:21,rubber,1);}
+    if(skType==='scallop')panels(skA,skB,Math.round(skL/30),(i,n)=>15+11*i/(n-1),paintLow,2.2);
+    if(skType==='era'){P(1.2,24,skA,skB,paintLow);const n=Math.floor(skL*.66/15);for(let i=0;i<n;i++)for(const r of [0,1])box(2.4,9.5,13,x+s*1.8,-43-r*10.5,skB-8-i*15,eraM);}
+    if(tier===3&&G.slat&&skType!=='era'){const za=skA,zb=skA+skL*.34,xs=s*67;for(const y of [-40,-50,-60])box(.8,.8,zb-za,xs,y,(za+zb)/2,dk);for(let z=za;z<=zb;z+=4)box(.5,22,.5,xs,-50,z,dk);for(const z of [za+4,zb-4])box(6,1,1,s*64,-39,z,dk);}
+  }
+  const gy=Hy+T.h*.46,gz=T.zf+7,bl=SH.barrel;
+  STATIC.push(box(SH.mant,T.h*.62,10,0,gy,T.zf+3,paint));
+  cyl(3.4,bl,0,gy,gz+bl/2,'z',paint);cyl(5,26,0,gy,gz+bl*.45,'z',paint);cyl(4.2,8,0,gy,gz+bl,'z',steel);
+  if(!west&&tier>=1)cyl(3.7,7,0,gy,gz+bl*.72,'z',acc);
+  if(tier===3)for(let i=0;i<4;i++)cyl(3.65,1.6,0,gy,gz+bl-26+i*4,'z',M(F.mark));
+  tank.updateMatrixWorld(true);
+  // Fittings: a ray picks the surface, the part is built in its own frame and aligned to the surface, then it must pass every check.
+  const kitG=new THREE.Group();tank.add(kitG);const PLACED=[],DROPPED=[];let okN=0;
+  const KEEP=[new THREE.Box3(new THREE.Vector3(-SH.mant/2,gy-T.h*.31,T.zf-1),new THREE.Vector3(SH.mant/2,gy+T.h*.31,T.zf+9)),new THREE.Box3(new THREE.Vector3(-5,gy-5,T.zf+9),new THREE.Vector3(5,gy+5,gz+bl+10))];
+  const swR=Math.max(...SH.tur.map(t=>Math.hypot(t[1],t[0]-T.zc)))+3;
+  // from may be one ray origin or several to try in order; the first that passes every check is used
+  function mount(name,from,dir,fx,fz,o,fn){const c=Array.isArray(from[0])?from:[from];let why;for(const f of c){why=mount1(name,f,dir,fx,fz,o,fn);if(!why)return;}DROPPED.push(name+' ('+why+')');}
+  function mount1(name,from,dir,fx,fz,o,fn){
+    const d=new THREE.Vector3(...dir).normalize();ray.set(new THREE.Vector3(...from),d);const h=ray.intersectObjects(STATIC,false)[0];
+    const drop=why=>why;
+    if(!h)return drop('no surface');
+    const n=h.face.normal.clone().transformDirection(h.object.matrixWorld);if(n.dot(d)>-.3)return drop('grazing');
+    if(o.minY!=null&&h.point.y<o.minY)return drop('wrong surface');
+    const ref=Math.abs(n.y)>.9?new THREE.Vector3(0,0,1):new THREE.Vector3(0,1,0);const Z=ref.sub(n.clone().multiplyScalar(ref.dot(n))).normalize(),X=new THREE.Vector3().crossVectors(n,Z);
+    let hits=0;for(const [a,b] of [[0,0],[.8,.8],[-.8,.8],[.8,-.8],[-.8,-.8]]){const p=h.point.clone().addScaledVector(X,a*fx).addScaledVector(Z,b*fz).addScaledVector(n,3);ray.set(p,n.clone().negate());const q=ray.intersectObjects(STATIC,false)[0];if(q&&Math.abs(q.distance-3)<1.2)hits++;}
+    if(hits<4)return drop('not fully supported');
+    const G=new THREE.Group();K=G;fn();K=tank;G.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(X,n,Z));G.position.copy(h.point);G.updateMatrixWorld(true);
+    const bb=new THREE.Box3().setFromObject(G).expandByScalar(-.4);
+    for(const p of PLACED)if(bb.intersectsBox(p.bb))return drop('overlaps '+p.name);
+    for(const k of KEEP)if(bb.intersectsBox(k))return drop('in the gun’s way');
+    if(o.hull){const cx=Math.max(bb.min.x,Math.min(0,bb.max.x)),cz=Math.max(bb.min.z,Math.min(T.zc,bb.max.z));if(bb.max.y>(Math.hypot(cx,cz-T.zc)<swR?Hy+2.6:gy-5))return drop('turret or gun would sweep it');}
+    kitG.add(G);PLACED.push({name,bb});okN++;return null;
+  }
+  const TOP=[0,-1,0],HULL={hull:true},TUR={minY:Hy+T.h-5},rw=T.rw,W=SH.W,z0=SH.z0,z1=SH.z1,roofZ=SH.roofZ;
+  if(!G.unmanned){
+  mount('commander’s cupola',[rw*.45,90,T.zc-10],TOP,9,9,TUR,()=>{cyl(10,3,0,1.5,0,'y',dk);cyl(8.6,1.6,0,3.8,0,'y',paint);for(let i=0;i<5;i++){const a=-1+i*.5;box(4,2.4,2,Math.sin(a)*8,4.2,Math.cos(a)*8,glass,0,a);}
+    if(tier>=1){cyl(1.2,6,0,7.6,0,'y',steel);box(4,4,10,0,12,0,dk);cyl(1.3,14,0,12,12,'z',dk);}});
+  mount('loader’s hatch',[-rw*.45,90,T.zc-6],TOP,7,7,TUR,()=>{cyl(8,1.6,0,.8,0,'y',paint);box(3,1.4,3,0,2.2,4.5,dk);});
+  }else{
+    mount('panoramic sight',[0,90,T.zc-4],TOP,5,5,TUR,()=>{cyl(5,3,0,1.5,0,'y',dk);box(8,9,8,0,7.5,0,dk);box(6,5,.6,0,8,4.1,glass);});
+    for(const [i,x] of [-30,0,30].entries())mount(['driver’s','gunner’s','commander’s'][i]+' hull hatch',[x,90,roofZ-18],TOP,7,7,HULL,()=>{cyl(8,1.4,0,.7,0,'y',paint);box(6,1,2,0,1.2,6,glass);});
+  }
+  mount('gunner’s sight',[-rw*.55,90,T.zc+(T.dome?14:G.tF*.3)],TOP,4.5,4,TUR,()=>{box(9,6,8,0,3,0,dk);box(7,4,.6,0,3.4,4.1,glass);});
+  if(!G.unmanned)mount('driver’s periscopes',[[-42,90,roofZ-9],[-42,90,roofZ-20],[-24,90,roofZ-9]],TOP,7,3.5,HULL,()=>{box(14,2.2,7,0,1.1,0,dk);box(12,1.4,.6,0,1.3,3.6,glass);});
+  mount('engine deck grilles',[0,90,z0+20],TOP,26,9,HULL,()=>{box(54,.6,19,0,.3,0,dk);for(let i=0;i<4;i++)box(50,.5,2.4,0,.85,-6.6+i*4.4,steel);});
+  mount('exhaust',[-(W-9),-31,-400],[0,0,1],3.5,3.5,HULL,()=>{cyl(3.5,7,0,3.5,0,'y',dk);});
+  if(tier>=1){
+    for(const s of [-1,1]){const sd=s>0?'right':'left';
+      mount(sd+' headlight',[s*(W-16),90,z1-16],TOP,3,2,HULL,()=>{box(6,5,4,0,2.5,0,dk);cyl(2.4,.8,0,2.6,2.3,'z',M('#f3ecc0',{emissive:'#f3ecc0',emissiveIntensity:.5}));});
+      mount(sd+' tail light',[s*(W-8),-21,-400],[0,0,1],2,1.5,HULL,()=>{box(4,1.2,3,0,.6,0,M('#a01f18',{emissive:'#a01f18',emissiveIntensity:.4}));});
+      mount(sd+' rear tow hook',[s*30,-51,-400],[0,0,1],1.5,2,HULL,()=>{box(3,3.5,4,0,1.75,0,steel);});
+      mount(sd+' front tow hook',[s*30,SH.noseY,400],[0,0,-1],1.5,2,HULL,()=>{box(3,3.5,5,0,1.75,0,steel);});
+      mount(sd+' smoke launchers',[s*300,Hy+T.h*.5,T.zc+T.smk],[-s,0,0],6,4,{},()=>{box(12,1.5,8,0,.75,0,dk);for(let i=0;i<4;i++)cyl(1.7,8,(i%2?3:-3),3.4,(i>>1?2.1:-2.1),'y',dk);});
+      if(!T.dome||s<0)mount(!T.dome?sd+' antenna':'antenna',!T.dome?[s*(T.rearW-7),90,T.zr+9]:[0,90,T.zc-24],TOP,2,2,TUR,()=>{cyl(2,4,0,2,0,'y',dk);cyl(.45,s>0?40:56,0,4+(s>0?20:28),0,'y',dk);});
+      const bh=Math.min(5,gy-5.6-Hy);if(west&&bh>=2.4)mount(sd+' rear stowage bin',[26,18,36,44].map(q=>[s*(W-15),90,z0+q]),TOP,8,9,HULL,()=>{box(18,bh,20,0,bh/2,0,paintLow);box(18.6,.8,3,0,bh,-6,dk);box(18.6,.8,3,0,bh,6,dk);});
+    }
+    if(!west)mount('turret stowage bin',[0,Hy+T.h*.5,-400],[0,0,1],5,5,{},()=>{box(12,7,11,0,3.5,0,paintLow);box(12.6,.8,2,0,7,0,dk);});
+    mount('tow cable',[0,90,z1-28],TOP,18,4,HULL,()=>{for(let i=0;i<8;i++)cyl(.9,6.2,-17.5+i*5,.9,(i%2)*1.6-.8,'x',steel);});
+    mount('pioneer tools',[18,-8,40,-30].map(q=>[-(W-13),90,T.zc+q]),TOP,8,20,HULL,()=>{box(2.4,1.2,40,-5,.6,0,wood);box(6,1.2,7,-5,.6,22,steel);box(1.6,1.4,36,2,.7,0,steel);box(2.2,1.2,30,7,.6,-2,wood);});
+  }
+  if(tier>=2){
+    if(west){
+      mount('commander’s independent sight',[rw*.5,90,T.zc+G.tF*.34],TOP,5,5,TUR,()=>{cyl(5,2,0,1,0,'y',dk);box(9,9,9,0,6.5,0,dk);box(7,5,.6,0,7,4.6,glass);});
+      mount('wind sensor',[-rw*.7,90,T.zr+34],TOP,1.5,1.5,TUR,()=>{cyl(1,9,0,4.5,0,'y',steel);box(3.6,1.6,1.6,0,9.6,0,steel);});
+      mount('air-recognition panel',[2,90,T.zr+17],TOP,10,7,TUR,()=>{box(22,.5,16,0,.25,0,M('#e8742a',{roughness:.9}));});
+      mount('bustle basket',[0,Hy+T.h*.55,-400],[0,0,1],22,6,{},()=>{box(54,16,1,0,8,-8,steel);for(const z of [-8,4])box(54,1,1,0,16,z,steel);for(let i=0;i<7;i++)box(1,1,12,-27+i*9,16,-2,steel);for(const x of [-27,27])box(1,16,1,x,8,4,steel);
+        box(18,12,10,-16,7,-2.5,canvasM);box(14,11,8,2,6.5,-3.5,canvasM);box(12,10,8,18,6,-3.5,M('#d8d8d0'));});
+      mount('jerrycans',[14,30,46,62].map(q=>[W-14,90,roofZ-q]),TOP,8,10,HULL,()=>{for(let i=0;i<3;i++)box(16,2.2,5.4,0,1.1,-7+i*7,M('#3d4a28'));});
+    }else{
+      for(const s of [-1,1])mount((s>0?'right':'left')+' fuel drum',[s*14,-25,-400],[0,0,1],10,7,HULL,()=>{box(21,2,2,0,1,-6,steel);box(21,2,2,0,1,6,steel);cyl(8.5,21,0,10.5,0,'x',paintLow);for(const x of [-6,6])cyl(8.8,1.2,x,10.5,0,'x',steel);});
+      mount('unditching log',[0,-49,-400],[0,0,1],20,3.5,HULL,()=>{cyl(4,46,0,5,0,'x',wood);for(const x of [-18,18])box(2,5.5,9.5,x,2.75,0,steel);});
+      mount('searchlight',[rw*.55,90,T.zc+14],TOP,4.5,4.5,TUR,()=>{box(4,7,4,0,3.5,0,steel);cyl(4.6,6,0,9.5,0,'z',dk);cyl(4.2,.8,0,9.5,3.2,'z',M('#d9e4ea',{metalness:.7,roughness:.2}));});
+    }
+  }
+  if(tier===3){
+    if(west)mount('camouflage net roll',[36,50,24,62].map(q=>[0,90,T.zr+q]),TOP,16,4,TUR,()=>{cyl(4.6,36,0,4.6,0,'x',M('#4c4f32',{roughness:1}));for(const x of [-11,11])box(1.4,9.6,9.6,x,4.7,0,dk);});
+    for(const s of [-1,1])mount((s>0?'right':'left')+' spare track links',[s*13,SH.noseY,400],[0,0,-1],10,3,HULL,()=>{for(let i=0;i<4;i++)box(5.2,1.6,7,-8.4+i*5.6,.8,0,steel);});
+    if(G.addon==='era'){ // reactive bricks: rows on the glacis and around the turret front, each one mounted and checked like any part
+      for(let r=0;r<2;r++)for(let i=0;i<6;i++)mount('glacis reactive brick',[-45+i*18,90,z1-44-r*13],TOP,7,4.5,HULL,()=>{box(15,2.2,10,0,1.1,0,eraM);});
+      for(const s of [-1,1])for(let i=0;i<2;i++){const a=(30+i*26)*Math.PI/180;mount('turret reactive brick',[s*Math.sin(a)*200,Hy+T.h*.5,T.zc+Math.cos(a)*200],[-s*Math.sin(a),0,-Math.cos(a)],5,4.5,{},()=>{box(11,4,10,0,2,0,eraM,.35);});}
+    }
+  }
+  kitG.visible=kit;const seated=[okN,DROPPED];
+  const mk=new THREE.Group();tank.add(mk);mk.visible=marks;
+  const sideY=Hy+T.h*.52,numZ=!T.dome&&tier>=1&&T.zc-T.zr>50?T.zr+22:T.zc-2;
+  if(tier===0){const t=textTex(F.num,'#e9e6dc','italic 150px sans-serif',true);for(const s of [-1,1])decal(armor,[s*300,sideY,T.zc],[-s,0,0],26,13,t,mk);}
+  else{const col=F.mark,nt=textTex(F.num,col,(F.big?'900 190px':'700 150px')+' "Barlow Condensed",Impact,sans-serif'),sz=F.big?[24,12]:[26,13];
+    for(const s of [-1,1])decal(armor,[s*300,sideY,numZ],[-s,0,0],...sz,nt,mk);
+    if(tier>=2){const it=insigniaTex(F);for(const s of [-1,1])!T.dome?decal(armor,[s*300,sideY,T.zc-8],[-s,0,0],13,13,it,mk):decal(armor,[s*300,-25,40],[-s,0,0],14,14,it,mk);}
+    if(tier===3&&west){const nm=textTex('“Late Again”',col,'italic 600 70px Barlow,sans-serif');decal(armor,[-300,sideY+3,T.zc+22],[1,0,0],26,13,nm,mk);}
+  }
+  tank.rotation.y=rotY;scene.add(tank);tank.userData={kitG,mk};
+  $('tag').textContent=G.name+' · tier '+tier;$('fName').textContent=G.name;$('fDesc').textContent=G.ref.charAt(0).toUpperCase()+G.ref.slice(1)+'.';$('fList').innerHTML=[`Hull ${Math.round(G.z1-G.z0)} long, roof ${Math.round(74+G.Hy)} above the ground, glacis ${Math.round(G.glacis)} long`,`Turret: ${G.tt==='dome'?'round':'slab'}, ${Math.round(G.tW*2)} wide, ${Math.round(G.tH)} tall, ${Math.round(G.taper*100)}% front taper, ring ${G.zc>=0?Math.round(G.zc)+' ahead of':Math.round(-G.zc)+' behind'} centre`,`Gun ${Math.round(G.gun)} long; ${G.wheels} road wheels a side; sprocket at the ${G.sprocketFront?'front':'rear'}`,`Skirts: ${G.skirt}, then ${G.skirtUp}${G.slat?' with rear slat cage':''}; late add-on: ${G.addon}${G.unmanned?'; crew in the hull':''}`].map(x=>'<li>'+x+'</li>').join('');
+  $('tName').textContent=TIER[tier].n;$('tDesc').textContent=TIER[tier].d;$('chk').textContent=`Placement check: ${seated[0]} fittings passed (surface found, fully supported, no overlap, clear of the gun and turret swing)`+(seated[1].length?`; left off: ${seated[1].join(', ')}.`:'; none left off.');window.__seated=seated;
+  document.querySelectorAll('#facSeg button').forEach(b=>b.classList.toggle('on',b.dataset.f===fac));document.querySelectorAll('#stySeg button').forEach(b=>b.classList.toggle('on',b.dataset.s===sty));$('rnd').classList.toggle('on',!sty);
+  document.querySelectorAll('#tierSeg button').forEach(b=>b.classList.toggle('on',+b.dataset.t===tier));
+}
+$('stySeg').innerHTML=Object.entries(STY).map(([k,v])=>`<button data-s="${k}">${v.name}</button>`).join('');$('facSeg').innerHTML=Object.entries(FAC).map(([k,v])=>`<button data-f="${k}">${v.tag}</button>`).join('');
+$('stySeg').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;sty=b.dataset.s;G=STY[sty];build();};
+$('facSeg').onclick=e=>{const b=e.target.closest('[data-f]');if(!b)return;fac=b.dataset.f;build();};
+$('rnd').onclick=()=>{seed=(seed*7919+1013)%100000;sty=null;G=mixStyle(seed);fac='abcd'[seed%4];build();};
+document.querySelectorAll('#tierSeg button').forEach(b=>b.onclick=()=>{tier=+b.dataset.t;build();});
+$('kitT').onclick=()=>{kit=!kit;$('kitT').classList.toggle('on',kit);tank.userData.kitG.visible=kit;};
+$('markT').onclick=()=>{marks=!marks;$('markT').classList.toggle('on',marks);tank.userData.mk.visible=marks;};
+$('spinT').onclick=()=>{spin=!spin;$('spinT').classList.toggle('on',spin);};
+$('resetT').onclick=()=>{tank.rotation.y=0;home();};
+$('loading').remove();(document.fonts&&document.fonts.ready?document.fonts.ready:Promise.resolve()).then(build,build);
+}
+</script>
+</body>
+</html>

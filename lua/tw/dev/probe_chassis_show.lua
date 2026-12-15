@@ -43,6 +43,10 @@ local function Shoot(n)
 	if not eye then Say("no gun near vehicle %d", view.at) return end
 	ply:SetMoveType(MOVETYPE_NOCLIP)
 	ply:DrawViewModel(false)
+	-- a clean frame: no HUD (cl_drawhud is a cheat, singleplayer allows it) and no welcome window over the vehicles
+	if game.SinglePlayer() then game.ConsoleCommand("sv_cheats 1\n") end
+	ply:ConCommand("cl_drawhud 0")
+	ply:SendLua([[for _,p in ipairs(vgui.GetWorldPanel():GetChildren())do if p.GetTitle and p:GetTitle()=="ULX MOTD" then p:Remove()end end gui.EnableScreenClicker(false)]])
 	ply:SetPos(eye - Vector(0, 0, 64))
 	ply:SetEyeAngles((centre - eye):Angle())
 	timer.Simple(1.5, function()
@@ -210,11 +214,13 @@ local PICKS = { { class = "tank", seed = 60, tier = 3, livery = "desert" }, { cl
 	{ class = "spg", seed = 3, tier = 3, livery = "winter" } }
 -- `tw_live_report chassis show tank6 ifv1 spg3t1` swaps the first picks' class and seed, and the tier when a `t` suffix
 -- gives one (the livery stays), to look at a design the usual three do not carry (no colon: the Source console splits
--- arguments at ":")
+-- arguments at ":"). A `v1` or `v2` suffix (tank4301t2v2) builds the pick as a faction recipe of school slab through the
+-- foundry instead: v1 as Foundry.Dupe builds today's tank, v2 as Foundry.DupeV2 (on this thread, a pause of seconds);
+-- a further `d` (tank4301t2v2d) dresses version 2 (TW.Dress: chamfered drawn shell, paint groups, octagonal barrel).
 for i, arg in ipairs(probe.PickArgs or {}) do
-	local class, seed, tier = tostring(arg):match("^(%a+)(%d+)t?(%d*)$")
+	local class, seed, tier, version, dressed = tostring(arg):match("^(%a+)(%d+)t?(%d*)v?(%d*)(d?)$")
 	if class and PICKS[i] then
-		PICKS[i] = { class = class, seed = tonumber(seed), tier = tonumber(tier) or PICKS[i].tier, livery = PICKS[i].livery }
+		PICKS[i] = { class = class, seed = tonumber(seed), tier = tonumber(tier) or PICKS[i].tier, livery = PICKS[i].livery, version = tonumber(version), dress = dressed == "d" }
 	end
 end
 local GAP = 260
@@ -222,7 +228,14 @@ local GAP = 260
 local spawn = ents.FindByClass("info_player_start")[1]
 local base = (IsValid(spawn) and spawn:GetPos() or Vector(0, 0, 0)) + Vector(0, 0, 60)
 local centre
-for i, pick in ipairs(PICKS) do
+-- A pick's dupe and its drawn barrel's reach ahead of the gun's pivot (-1 when the build does not say), or nil and why.
+local function Build(pick)
+	if pick.version then
+		local recipe = { Class = pick.class, Seed = pick.seed, Tier = pick.tier, Schools = { "slab" }, Livery = pick.livery, Version = pick.version }
+		local dupe, why
+		if pick.version == 2 then dupe, why = TW.Foundry.DupeV2(recipe, { dress = pick.dress }) else dupe, why = TW.Foundry.Dupe(recipe) end
+		return dupe, -1, why
+	end
 	local design = Layout.Fit(Style.Vehicle(pick.seed, { class = pick.class }), 2)
 	local shape = Style.Shape(design, pick.tier)
 	local bodies = Plates.Mesh(shape)
@@ -230,11 +243,18 @@ for i, pick in ipairs(PICKS) do
 	local dupe = Chassis.Dupe(Chassis.Spec(shape, design.wheels, pick.tier, Layout.Parts(design, shape), design.class, bodies), Slabs.PropSpecs(Slabs.Pack(Slabs.Build(bodies))),
 		TW.Look.Parts(bodies, (TW.Kit.Bodies(design, shape, pick.tier, bodies))), TW.Look.Paints(pick.livery, pick.tier),
 		TW.Marks.Find(shape, pick.tier, bodies, pick.livery, pick.seed))
-	local barrelEnd = shape.barrel + 4 -- the drawn barrel's muzzle ahead of the gun's pivot (Style.Silhouette)
+	return dupe, shape.barrel + 4 -- the drawn barrel's muzzle ahead of the gun's pivot (Style.Silhouette)
+end
+for i, pick in ipairs(PICKS) do
+	local started = SysTime()
+	local dupe, barrelEnd, why = Build(pick)
+	Say("%s seed %d tier %d%s built in %.0f ms%s", pick.class, pick.seed, pick.tier, pick.version and (" v" .. pick.version .. (pick.dress and " dressed" or "")) or "",
+		(SysTime() - started) * 1000, dupe and "" or (": " .. tostring(why)))
 	local from = base + Vector((i - 2) * GAP, 0, 0)
 	local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
-	local made = hit.Hit and TW.Paste.Run(dupe, hit.HitPos + Vector(0, 0, -Chassis.GROUND), Angle(0, 0, 0))
+	local made = dupe and hit.Hit and TW.Paste.Run(dupe, hit.HitPos + Vector(0, 0, -Chassis.GROUND), Angle(0, 0, 0))
 	if not made then Say("%s: no ground or paste failed", pick.class) else
+		Say("%s pasted at %d %d %d, facing north", pick.class, hit.HitPos.x, hit.HitPos.y, hit.HitPos.z) -- where to aim a camera
 		local counts = {}
 		for _, e in ipairs(made) do
 			probe.Ents[#probe.Ents + 1] = e

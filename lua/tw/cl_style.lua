@@ -6,11 +6,14 @@
 TW.UI = TW.UI or {}
 local UI = TW.UI
 
+-- Projected palette (the HUD's, cl_holo.lua): dark glass panels, cold white text, the projector's light as the one
+-- accent for the thing to act on, amber for warning, red only for loss and danger. Fills are opaque (a translucent spawn
+-- menu behind would wash them grey).
 local C = {
-	Void = Color(7, 9, 12, 250), Panel = Color(14, 17, 22, 255), Raised = Color(22, 26, 33, 255), Hover = Color(31, 37, 47, 255),
-	Line = Color(40, 47, 59, 255), Text = Color(232, 236, 242, 255), Bright = Color(255, 255, 255, 255), Dim = Color(146, 156, 172, 255),
-	Faint = Color(86, 95, 110, 255), Accent = Color(0, 208, 255, 255), Red = Color(255, 64, 48, 255), Good = Color(52, 228, 146, 255),
-	Warn = Color(255, 178, 48, 255), Bad = Color(255, 78, 66, 255), Ink = Color(3, 12, 18, 255),
+	Void = Color(7, 12, 16, 246), Panel = Color(10, 17, 22, 255), Raised = Color(15, 25, 32, 255), Hover = Color(22, 38, 48, 255),
+	Line = Color(40, 72, 88, 255), Text = Color(205, 228, 240, 255), Bright = Color(235, 248, 255, 255), Dim = Color(130, 165, 182, 255),
+	Faint = Color(112, 144, 160, 255), Accent = Color(110, 205, 245, 255), Red = Color(230, 80, 70, 255), Good = Color(110, 215, 160, 255),
+	Warn = Color(255, 176, 72, 255), Bad = Color(236, 88, 76, 255), Ink = Color(6, 12, 16, 255),
 }
 UI.C = C
 
@@ -20,10 +23,11 @@ UI.S = 1
 local function Px(value) return math.floor(value * UI.S + 0.5) end
 UI.Px = Px
 
+-- Roboto and Roboto Condensed ship with GMod (garrysmod/resource/fonts), so every platform draws the same face.
 local FONTS = { -- name, face, size at 1080p, weight
-	{ "Title", "Roboto Condensed", 38, 700 }, { "H1", "Roboto Condensed", 24, 700 }, { "Big", "Roboto Condensed", 21, 700 },
-	{ "Body", "Roboto", 16, 500 }, { "Small", "Roboto", 14, 400 }, { "Caps", "Roboto Condensed", 13, 700 },
-	{ "Num", "Roboto Condensed", 32, 700 }, { "Button", "Roboto Condensed", 16, 700 },
+	{ "Title", "Roboto Condensed", 36, 300 }, { "H1", "Roboto Condensed", 24, 400 }, { "Big", "Roboto Condensed", 20, 400 },
+	{ "Body", "Roboto", 16, 400 }, { "Small", "Roboto", 14, 400 }, { "Caps", "Roboto Condensed", 14, 600 },
+	{ "Num", "Roboto Condensed", 30, 300 }, { "Button", "Roboto Condensed", 16, 600 },
 }
 --- Creates the TWUI.* fonts for the current screen height (scale 0.85 .. 1.6 of 1080p).
 function UI.Fonts()
@@ -66,12 +70,45 @@ function UI.Carbon(w, h, alpha)
 	for i = -h, w, Px(7) do surface.DrawLine(i, h, i + h, 0) end
 end
 
+-- The projected finish: faint scanlines over a backdrop and a soft fall of light from its top edge, so a panel reads as
+-- projected glass. Light ticks: a short line of projector light at each corner of a frame.
+local SHADE = Material("vgui/gradient-d")
+function UI.Grime(w, h)
+	surface.SetDrawColor(C.Accent.r, C.Accent.g, C.Accent.b, 5)
+	for line = 0, h, Px(3) do surface.DrawRect(0, line, w, 1) end
+	surface.SetMaterial(SHADE)
+	surface.SetDrawColor(C.Accent.r, C.Accent.g, C.Accent.b, 10)
+	surface.DrawTexturedRect(0, 0, w, h * 0.35)
+end
+
+--- A tick of projector light inset INSET from each corner of a W x H frame.
+function UI.Rivets(w, h, inset)
+	local arm = Px(8)
+	surface.SetDrawColor(C.Accent.r, C.Accent.g, C.Accent.b, 160)
+	for _, x in ipairs({ inset, w - inset - arm }) do
+		for _, y in ipairs({ inset, h - inset - 1 }) do surface.DrawRect(x, y, arm, 1) end
+	end
+end
+
 function UI.Text(text, font, x, y, color, alignX, alignY) return draw.SimpleText(text, font, x, y, color, alignX or LEFT_A, alignY or TEXT_ALIGN_TOP) end
 
 --- Moves Cur toward Target at Speed per second (frame-rate independent enough for UI motion).
 function UI.Ease(cur, target, speed)
 	local step = FrameTime() * (speed or 12)
 	return cur + (target - cur) * (step > 1 and 1 or step)
+end
+
+--- Text cut to fit MaxW pixels in Font, with an ellipsis when cut (a stat line never runs under a button).
+function UI.Fit(text, font, maxW)
+	text = tostring(text or "")
+	surface.SetFont(font)
+	if surface.GetTextSize(text) <= maxW then return text end
+	local lo, hi = 0, #text
+	while lo < hi do
+		local mid = math.ceil((lo + hi) / 2)
+		if surface.GetTextSize(text:sub(1, mid) .. "...") <= maxW then lo = mid else hi = mid - 1 end
+	end
+	return text:sub(1, lo) .. "..."
 end
 
 function UI.Upper(text) return string.upper(tostring(text or "")) end
@@ -88,14 +125,14 @@ SKIN.Colours = setmetatable({
 	Window = Group("Window", { TitleActive = C.Text, TitleInactive = C.Dim }),
 	TooltipText = C.Text,
 }, { __index = baseCol })
-SKIN.colTextEntryText, SKIN.colTextEntryTextHighlight = C.Text, Color(0, 208, 255, 90)
+SKIN.colTextEntryText, SKIN.colTextEntryTextHighlight = C.Text, Color(110, 205, 245, 90)
 SKIN.colTextEntryTextCursor, SKIN.colTextEntryTextPlaceholder = C.Accent, C.Faint
 SKIN.colNumSliderNotch = C.Line
 
 function SKIN:PaintFrame(panel, w, h)
 	UI.Rect(0, 0, w, h, C.Void)
-	UI.Carbon(w, h)
-	UI.Brackets(0, 0, w, h, Px(14), C.Accent)
+	UI.Outline(0, 0, w, h, C.Line)
+	UI.Rect(0, 0, w, Px(2), C.Accent)
 end
 function SKIN:PaintWindowCloseButton(panel, w, h)
 	local color = panel.Hovered and C.Red or C.Dim
@@ -112,10 +149,22 @@ function SKIN:PaintButton(panel, w, h)
 	UI.Rect(0, 0, w, h, (on or panel.Hovered) and C.Hover or C.Raised)
 	UI.Outline(0, 0, w, h, (on or panel.Hovered) and C.Accent or C.Line)
 end
+-- A skin's PaintTextEntry draws the typed text, selection and cursor too (DrawTextEntryText), and the placeholder while
+-- the box is empty; drawing only the box leaves typing invisible.
 function SKIN:PaintTextEntry(panel, w, h)
-	if not panel.m_bBackground then return end
-	UI.Rect(0, 0, w, h, C.Void)
-	UI.Outline(0, 0, w, h, panel:HasFocus() and C.Accent or C.Line)
+	if panel.m_bBackground then
+		UI.Rect(0, 0, w, h, C.Void)
+		UI.Outline(0, 0, w, h, panel:HasFocus() and C.Accent or C.Line)
+	end
+	local placeholder = panel.GetPlaceholderText and panel:GetPlaceholderText()
+	if placeholder and placeholder ~= "" and panel:GetText() == "" and not panel:HasFocus() then
+		local old = panel:GetText()
+		panel:SetText(placeholder:sub(1, 1) == "#" and language.GetPhrase(placeholder:sub(2)) or placeholder)
+		panel:DrawTextEntryText(C.Faint, C.Accent, C.Text)
+		panel:SetText(old)
+		return
+	end
+	panel:DrawTextEntryText(C.Text, C.Accent, C.Bright)
 end
 function SKIN:PaintComboBox(panel, w, h)
 	UI.Rect(0, 0, w, h, panel.Hovered and C.Hover or C.Raised)
@@ -199,9 +248,7 @@ function BTN:Paint(w, h)
 	local glow = self.Glow
 	if self.Kind == "primary" then
 		UI.Rect(0, 0, w, h, on and C.Accent or C.Line)
-		UI.RectA(0, 0, w, h, C.Bright, 70 * glow)
-		UI.RectA(w - Px(18), 0, Px(4), h, C.Ink, on and 90 or 0)
-		UI.RectA(w - Px(10), 0, Px(4), h, C.Ink, on and 90 or 0)
+		UI.RectA(0, 0, w, h, C.Bright, 45 * glow)
 	elseif self.Kind == "danger" then
 		UI.RectA(0, 0, w, h, C.Bad, 18 + 50 * glow)
 		UI.Outline(0, 0, w, h, on and C.Bad or C.Line)
@@ -314,7 +361,7 @@ function STAT:SetLabel(label) self.Label = UI.Upper(label) return self end
 function STAT:Set(value, unit, frac, col) self.Value, self.Unit, self.Frac, self.Col = tostring(value), unit or "", frac, col or C.Accent end
 function STAT:Paint(w, h)
 	UI.Rect(0, 0, w, h, C.Panel)
-	UI.Brackets(0, 0, w, h, Px(8), C.Line)
+	UI.Outline(0, 0, w, h, C.Line)
 	UI.Text(self.Label, "TWUI.Caps", Px(12), Px(10), C.Dim)
 	local valueWidth = UI.Text(self.Value, "TWUI.Num", Px(12), Px(24), C.Text)
 	UI.Text(self.Unit, "TWUI.Small", Px(18) + valueWidth, Px(40), C.Faint)
@@ -350,6 +397,57 @@ function NAV:Paint(w, h)
 	return true
 end
 vgui.Register("TWUI_Nav", NAV, "DButton")
+
+--- Navigation item: the area's name, a brass bar and a fading wash when selected; Badge > 0 shows a red count.
+local ITEM = {}
+function ITEM:Init()
+	self:SetText("")
+	self:SetTall(Px(40))
+	self.Name, self.Sel, self.A, self.Badge = "", false, 0, 0
+end
+function ITEM:Setup(name) self.Name = name return self end
+function ITEM:Paint(w, h)
+	self.A = UI.Ease(self.A, self.Sel and 1 or (self.Hovered and 0.35 or 0), 14)
+	if self.A > 0.01 then UI.Glow(0, 0, w, h, C.Accent, 46 * self.A) end
+	if self.Sel then UI.Rect(0, 0, Px(3), h, C.Accent) end
+	UI.Text(self.Name, "TWUI.Big", Px(24), h / 2, self.Sel and C.Bright or (self.Hovered and C.Text or C.Dim), LEFT_A, TEXT_ALIGN_CENTER)
+	if self.Badge > 0 then
+		local radius = Px(9)
+		draw.RoundedBox(radius, w - Px(18) - radius * 2, h / 2 - radius, radius * 2, radius * 2, C.Red)
+		UI.Text(tostring(self.Badge), "TWUI.Caps", w - Px(18) - radius, h / 2, C.Bright, CENTER_A, TEXT_ALIGN_CENTER)
+	end
+	return true
+end
+vgui.Register("TWUI_NavItem", ITEM, "DButton")
+
+--- Top tab: caps name, a brass underline that grows in when selected; Badge > 0 shows a red count beside the name.
+local TAB = {}
+function TAB:Init()
+	self:SetText("")
+	self.Name, self.Sel, self.A, self.Badge = "", false, 0, 0
+end
+function TAB:Setup(name)
+	self.Name = UI.Upper(name)
+	surface.SetFont("TWUI.Big")
+	self:SetWide(surface.GetTextSize(self.Name) + Px(40))
+	return self
+end
+function TAB:Paint(w, h)
+	self.A = UI.Ease(self.A, self.Sel and 1 or (self.Hovered and 0.35 or 0), 14)
+	local color = self.Sel and C.Bright or (self.Hovered and C.Text or C.Dim)
+	local textW = UI.Text(self.Name, "TWUI.Big", w / 2, h / 2, color, CENTER_A, TEXT_ALIGN_CENTER)
+	if self.A > 0.01 then
+		local lineW = (w - Px(28)) * self.A
+		UI.Rect((w - lineW) / 2, h - Px(3), lineW, Px(3), C.Accent)
+	end
+	if self.Badge > 0 then
+		local radius = Px(8)
+		draw.RoundedBox(radius, w / 2 + textW / 2 + Px(4), h / 2 - radius * 2, radius * 2, radius * 2, C.Red)
+		UI.Text(tostring(self.Badge), "TWUI.Caps", w / 2 + textW / 2 + Px(4) + radius, h / 2 - radius, C.Bright, CENTER_A, TEXT_ALIGN_CENTER)
+	end
+	return true
+end
+vgui.Register("TWUI_Tab", TAB, "DButton")
 
 --- Page heading: kicker (small caps, accent), title (large) and one line of explanation.
 local HEAD = {}

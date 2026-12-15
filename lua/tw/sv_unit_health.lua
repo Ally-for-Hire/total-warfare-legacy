@@ -120,6 +120,10 @@ end
 
 -- Damage attribution: who shot us (lets units react to unseen attackers, and is the hitter every credit names).
 hook.Add("ACF_OnDamageEntity", "TW_Attribution", function(ent, _, dmgInfo)
+	-- A shell of a TW vehicle damaged something: the shooter's miss counter reads this (Unit:ScoreShots).
+	local shooter = dmgInfo and dmgInfo.GetInflictor and dmgInfo:GetInflictor()
+	shooter = IsValid(shooter) and shooter.TW_Unit
+	if shooter and Units.NoteLanded then Units.NoteLanded(shooter, CurTime()) end
 	local victim = ent.TW_Unit
 	if not victim or not victim.Alive or not dmgInfo or not dmgInfo.GetInflictor then return end
 	local inflictor = dmgInfo:GetInflictor()

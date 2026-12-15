@@ -1,4 +1,4 @@
--- Units.Wet: point contents 24 u above the ground at (X, Y); water is not solid, so hull traces never report it.
+-- Units.Wet: point contents TW.FORD_DEPTH above the ground at (X, Y) (water shallower is a ford); water is not solid, so hull traces never report it.
 return function(check, root)
 	local units = TW.Units
 	local savedPC, savedCW, savedGA = util.PointContents, CONTENTS_WATER, units.GroundAt
@@ -9,7 +9,7 @@ return function(check, root)
 	units.WetReset()
 	check("wet: dry land is dry", units.Wet(50, 0, 0) == false)
 	check("wet: water past the shore is wet", units.Wet(150, 0, 0) == true)
-	check("wet: sampled 24 u above the ground", lastZ == 34)
+	check("wet: sampled a ford's depth (TW.FORD_DEPTH) above the ground", lastZ == 10 + TW.FORD_DEPTH)
 	local calls = 0
 	local pc = util.PointContents
 	util.PointContents = function(p) calls = calls + 1 return pc(p) end
@@ -18,7 +18,7 @@ return function(check, root)
 	units.WetReset()
 	units.GroundAt = function() return nil end
 	units.Wet(150, 0, 5)
-	check("wet: no ground found falls back to the given height", lastZ == 29)
+	check("wet: no ground found falls back to the given height", lastZ == 5 + TW.FORD_DEPTH)
 	units.WetReset()
 	local savedHW = TW.Nav and TW.Nav.HasWater
 	if TW.Nav then

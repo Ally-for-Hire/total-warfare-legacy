@@ -48,7 +48,7 @@ function M.Run()
 	for _, pair in ipairs(M.FROM_TO) do total = total + M.CopyDir(pair[1], pair[2]) end
 	for _, pair in ipairs(M.FILES) do total = total + M.CopyFile(pair[1], pair[2]) end
 	file.Write(M.MARKER, tostring(total) .. " files carried over from PB NPC Bases\n")
-	if total > 0 then print("[TW] carried over " .. total .. " saved files from PB NPC Bases (data/pb_bases, data/pb)") end
+	if total > 0 then TW.Print("[TW] carried over " .. total .. " saved files from PB NPC Bases (data/pb_bases, data/pb)") end
 	return total
 end
 

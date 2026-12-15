@@ -4,7 +4,6 @@
 
 local CurTime, IsValid, Vector = CurTime, IsValid, Vector
 local math_abs, math_random, math_NormalizeAngle = math.abs, math.random, math.NormalizeAngle
-local util_TraceLine = util.TraceLine
 local Units = TW.Units
 local Unit = Units.Meta
 local KMH, DRIVE_TEST = Units.K.KMH, Units.K.DRIVE_TEST
@@ -47,7 +46,7 @@ function Unit:RecycleIfNoDrive(now)
 			TW.Units.Recycled = (TW.Units.Recycled or 0) + 1
 			local entry = self.Entry
 			TW.Vehicles.DriveReport(entry, 0, "nodrive:" .. self.Id)
-			MsgN(string.format("[TW-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; reported against its drive on this map", self.Id, entry and entry.Name or "?"))
+			TW.MsgN(string.format("[TW-stall] RECYCLE unit %d %s why=nodrive no powered wheels or tracks; reported against its drive on this map", self.Id, entry and entry.Name or "?"))
 			self:Recycle()
 			return true
 		end
@@ -82,7 +81,7 @@ function Unit:SelfTest(now)
 	else
 		self.TestUntil, self.Stalled = nil, true
 		TW.Vehicles.DriveReport(self.Entry, 0, "unit:" .. self.Id)
-		MsgN(string.format("[TW-stall] BENCH unit %d %s why=selftest no motion under throttle after brake release and both steering modes; refunded (not a stall recycle)",
+		TW.MsgN(string.format("[TW-stall] BENCH unit %d %s why=selftest no motion under throttle after brake release and both steering modes; refunded (not a stall recycle)",
 			self.Id, self.Entry and self.Entry.Name or "?"))
 		if IsValid(self.Base) then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
 		self:Despawn(0)
@@ -224,17 +223,12 @@ function Unit:RestartEngines(now)
 	Units.EngineRestarts = (Units.EngineRestarts or 0) + 1
 end
 
-local ObsData = { mask = MASK_SOLID_BRUSHONLY }
---- True when no living player is within 2500 u with a clear line to the vehicle (so a nudge cannot be seen).
+local OBS_NEAR2, OBS_FAR2, OBS_COS = 700 * 700, 12000 * 12000, 0.45
+--- True when no player could be watching the vehicle (so a nudge or a lift cannot be seen): TW.HumanSees, out to the
+--- far end of a clear map, and never what a battle-cam screen shows.
 function Unit:Unobserved()
-	local pos = self.Pos + UP * 40
-	for _, ply in ipairs(player.GetAll()) do
-		if ply:Alive() and ply:GetPos():DistToSqr(pos) < 2500 * 2500 then
-			ObsData.start, ObsData.endpos = ply:EyePos(), pos
-			if util_TraceLine(ObsData).Fraction > 0.98 then return false end
-		end
-	end
-	return true
+	local pos = self.Pos
+	return not TW.HumanSees(pos.x, pos.y, pos.z + 40, OBS_NEAR2, OBS_FAR2, OBS_COS, 0)
 end
 
 --- Small physical help for a wedged vehicle (callers check Unobserved first): an upward impulse. Bounded: the ladder uses
@@ -304,26 +298,26 @@ local function StallLog(unit, rung)
 	Units.StallLogs = Units.StallLogs + 1
 	if Units.StallLogs > 300 or unit.StuckTotal > 8 then return end -- bounded: a bad map must not flood the console
 	local pos = unit.Pos
-	MsgN(string.format("[TW-stall] unit %d %s #%d rung %d why=%s route=%s path=%s speed=%.1f up=%.2f blocker=%s at %d,%d,%d",
+	TW.MsgN(string.format("[TW-stall] unit %d %s #%d rung %d why=%s route=%s path=%s speed=%.1f up=%.2f blocker=%s at %d,%d,%d",
 		unit.Id, unit.Entry.Name or "?", unit.StuckTotal, rung, tostring(unit.Why), tostring(unit.RouteKey), tostring(unit.PathWhy), unit.Vel:Length() * KMH,
 		unit.Baseplate:GetUp().z, unit.Blocker and unit.Blocker.Entry and unit.Blocker.Entry.Name or "-", pos.x, pos.y, pos.z))
-	if unit.Why == "nodrive" then MsgN("[TW-stall]   drive: " .. unit:DriveWhy()) end
+	if unit.Why == "nodrive" then TW.MsgN("[TW-stall]   drive: " .. unit:DriveWhy()) end
 	if unit.Why == "stuck_driving" or unit.Why == "turn_slow" then
-		MsgN("[TW-stall]   drivestate: " .. unit:DriveState())
-		MsgN(string.format("[TW-stall]   turning: %.1f deg/s, %.0f deg over the window, steer error %.0f, neutral steer %s", unit.YawRate or 0,
+		TW.MsgN("[TW-stall]   drivestate: " .. unit:DriveState())
+		TW.MsgN(string.format("[TW-stall]   turning: %.1f deg/s, %.0f deg over the window, steer error %.0f, neutral steer %s", unit.YawRate or 0,
 			math_NormalizeAngle((unit.LastYaw or 0) - (unit.StuckYaw or 0)), unit.SteerErr or 0, tostring(unit.CanNeutral)))
-		MsgN("[TW-stall]   contacts: " .. Units.ContactRing(unit))
+		TW.MsgN("[TW-stall]   contacts: " .. Units.ContactRing(unit))
 	end
 	if unit.Why == "blocked_world" and unit.BlockHit then -- what the world probe hit (the geometry behind a recurring choke)
 		local hitEnt, hitPos = unit.BlockEnt, unit.BlockHit
-		MsgN(string.format("[TW-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(hitEnt) and hitEnt:GetClass() or "world", IsValid(hitEnt) and tostring(hitEnt:GetModel()) or "-", hitPos.x, hitPos.y, hitPos.z, unit.BlockNz or 0))
+		TW.MsgN(string.format("[TW-stall]   hit %s %s at %d,%d,%d nz=%.2f", IsValid(hitEnt) and hitEnt:GetClass() or "world", IsValid(hitEnt) and tostring(hitEnt:GetModel()) or "-", hitPos.x, hitPos.y, hitPos.z, unit.BlockNz or 0))
 		-- the route it was on: is the wall on the path (a lane through it) or beside it (a corner cut, a hull too wide)
 		local path, idx, legs = unit.Path, unit.PathIdx or 1, {}
 		for i = idx, math.min(idx + 1, path and #path or 0) do
 			local p = path[i]
 			legs[#legs + 1] = string.format("wp%d %d u off, %d u from the hit", i, unit.Pos:Distance2D(p), hitPos:Distance2D(p))
 		end
-		MsgN(string.format("[TW-stall]   route halfW %d need class %s heading %d to wp %d: %s", unit.HalfW or -1,
+		TW.MsgN(string.format("[TW-stall]   route halfW %d need class %s heading %d to wp %d: %s", unit.HalfW or -1,
 			tostring(TW.VNav and TW.VNav.NeedClass and TW.VNav.NeedClass(unit.HalfW or 80)), unit.Baseplate:GetAngles().y,
 			path and path[idx] and (path[idx] - unit.Pos):Angle().y or -1, #legs > 0 and table.concat(legs, ", ") or "no path"))
 	end
@@ -339,7 +333,6 @@ local NOT_A_WEDGE = { water = true, blocked_unit = true }
 function Unit:Unstick(now, why)
 	self.StuckCount, self.StuckTotal = self.StuckCount + 1, self.StuckTotal + 1
 	self.LastStuckT = now
-	if TW.VNav and TW.VNav.Ready then TW.VNav.Wedged(self.Pos, self.Baseplate:GetForward()) end
 	self.StuckAnchor = self.StuckAnchor or self.Pos
 	self.RouteStuck = true
 	local rung = self.StuckCount
@@ -358,6 +351,11 @@ function Unit:Unstick(now, why)
 	-- "moving" (live ws81-103: one LT2 wedged in the same insurrection yard cell every run and taught nothing). Another
 	-- vehicle or water is not the ground's fault.
 	if not NOT_A_WEDGE[self.Why] then
+		-- The lane edge it was trying counts against itself, unless a standing wall or wreck is what stopped it.
+		local vnav, ahead = TW.VNav, self.Pos + self.Baseplate:GetForward() * 200
+		if vnav and vnav.Ready and not (self.Walls and vnav.Crosses and vnav.Crosses(self.Pos.x, self.Pos.y, ahead.x, ahead.y, self.Walls)) then
+			vnav.Wedged(self.Pos, self.Baseplate:GetForward())
+		end
 		self.ChokeKey = Units.ChokeKey(self.Pos + self.Baseplate:GetForward() * 100)
 		Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 0, "unit:" .. self.Id)
 	end
@@ -450,11 +448,23 @@ function Unit:DryFirst()
 	return true
 end
 
+--- Rounds at or below which the main gun's crates count as spent, so a vehicle pulls back to resupply rather than hold a
+--- duel it can no longer fight. A round already in the chamber still counts as ammo.
+Units.AMMO_RESERVE = 1
+
+--- Whether the main gun's linked crates hold no more than the reserve and the chamber is empty. The crate list is a
+--- link variable (TW.ACFLink), not a field of the gun; a crate that reports no count is never read as empty.
 function Unit:OutOfAmmo()
 	local gun = self.Gun1
-	if not IsValid(gun) or not gun.Crates then return false end
-	for crate in pairs(gun.Crates) do
-		if IsValid(crate) and (crate.Amount or 0) > 0 then return false end
-	end
-	return gun.State ~= "Loaded"
+	if not IsValid(gun) then return false end
+	local crates = TW.ACFLink(gun, "Crates")
+	if type(crates) ~= "table" then return false end
+	-- Either link format (crate keys or crate values), as TW.ACFEach reads it.
+	local rounds, unknown = 0, false
+	TW.ACFEach(gun, "Crates", function(crate)
+		local amount = tonumber(crate.Amount)
+		if amount then rounds = rounds + amount else unknown = true end
+	end)
+	if unknown then return false end
+	return rounds <= Units.AMMO_RESERVE and gun.State ~= "Loaded"
 end

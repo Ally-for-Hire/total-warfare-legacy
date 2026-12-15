@@ -6,7 +6,7 @@ local Cmd = TW.Commander
 local SELF_DEATH_WINDOW = 10 -- s after activation
 local Units, V = TW.Units, TW.Vehicles
 
-local PLAN_EVERY, MAX_POINTS = 4, 2500
+local PLAN_EVERY = 4
 
 -- How well a vehicle of type `Have` substitutes for a wanted type (rows = wanted).
 Cmd.Buy = Cmd.Buy or TW.Adapt.New({ Name = "vehicle purchase" })
@@ -64,7 +64,16 @@ end
 local function Roster(base)
 	local out = {}
 	local allowed = base.TWState.Roster
-	if next(allowed) == nil then allowed = FactionRoster(base) or allowed end
+	if hook and hook.Run and hook.Run("TW_StaleRoster", base, allowed) then
+		allowed, base.TWState.Roster = {}, {} -- a saved list its faction no longer fields: the faction's own now
+	end
+	-- A faction that fields no vehicles (Vehicles = false: the creature hordes) buys none unless its base was given a
+	-- roster of its own; starved, its slots go to squads (Inf.WarSlots).
+	if next(allowed) == nil then
+		local faction = TW.FactionData and TW.FactionData.OfBase(base)
+		if faction and faction.Vehicles == false then return out, true end
+		allowed = FactionRoster(base) or allowed
+	end
 	local restricted = next(allowed) ~= nil
 	local general = base.TWState.General
 	local doctrine = general and general.Doctrine
@@ -76,6 +85,9 @@ local function Roster(base)
 		-- A faction's own vehicles (its roster) are bought even when switched off in the vehicle menu: naming them is the
 		-- choice. Ones TW cannot drive (Unsupported) stay out.
 		local chosen = chassis and restricted and allowed[key] and not chassis.Unsupported
+		-- Generated works belong to their faction (its roster names them): a base without a roster never fields another
+		-- side's (a horde fielding Civil Protection tanks); with nothing else to buy its slots become squads.
+		if chassis and chassis.Generated and not restricted then chassis = nil end
 		if chassis and (chassis.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and V.Role(entry) ~= "Logistics" and (not restricted or allowed[key]) then out[#out + 1] = entry end -- logistics vehicles carry supply, they are not bought to fight
 	end
 	-- The doctrine's design stands in for its chassis: the general fields its own edit, not the stock vehicle.
@@ -94,6 +106,7 @@ local function Roster(base)
 	end
 	return out, starved
 end
+Cmd.Roster = Roster
 
 -- A slot's most valuable use ---------------------------------------------------------------------------------------
 -- The cap rules live in sv_quota.lua. A base holding every slot it may gives one back (Quota.Victim: asleep first, else
@@ -102,16 +115,23 @@ end
 -- the freed slot becomes a war slot), or to a vehicle UPGRADE_GAIN times better while supply piles up (the next purchase
 -- costs at least that much: s.UpgradeMin). A freed slot of its own gates the next: nothing goes again until it is
 -- filled, so no timer is needed.
-if not (TW.Quota and TW.Quota.AtCap) and include then include("tw/sv_quota.lua") end -- hot reload: the cap rules load first
+if not (TW.Quota and TW.Quota.SaveFor) and include then include("tw/sv_quota.lua") end -- hot reload: the cap rules load first
 local Quota = TW.Quota
 local FAR2 = 3000 * 3000
 local STAT = { yield = "Yielded", trade = "Traded", upgrade = "Upgrades" }
+
+-- What Base may buy now: its roster narrowed to what keeps the vehicles it has (units, from index From) mixed.
+local function Mixed(base, units, from)
+	local fielded, profile = {}, TW.Doctrine and TW.Doctrine.Of(base)
+	for i = from or 1, #units do fielded[#fielded + 1] = units[i].Entry end
+	return Quota.Fleet(Roster(base), fielded, V.Role, function(role) return TW.Doctrine.MixOf(profile, role) end, Quota.Soft())
+end
 
 local function Reassign(base, s, mine, now, r)
 	if Quota.Excess() > 0 and #mine > 0 and Quota.MostHeld(base) then -- more vehicles than tw_max_units allows
 		local victim = Quota.Victim(mine, now, V.Price, Units.NearestHuman2, FAR2, nil, true)
 		if victim then
-			print(string.format("[TW] %s: hands back %s (over the vehicle limit)", base:GetFactionName(), tostring(victim.Entry and victim.Entry.Name or "a vehicle")))
+			TW.Print(string.format("[TW] %s: hands back %s (over the vehicle limit)", base:GetFactionName(), tostring(victim.Entry and victim.Entry.Name or "a vehicle")))
 			victim:Recycle()
 		end
 		return
@@ -120,12 +140,12 @@ local function Reassign(base, s, mine, now, r)
 	local over, share = Quota.OverShare(base, #mine)
 	local why, maxP, keep, top
 	if over then why = "yield" -- over its share: the slot is a rival's
-	elseif r and r.Want == "INF" and (s.FreeSlots or 0) == 0 then why, keep = "trade", true
+	elseif r and Quota.HoldForSquads(r.Want, base:GetPoints()) and (s.FreeSlots or 0) == 0 then why, keep = "trade", true
 	else
-		local points = base:GetPoints()
-		if points < Quota.UPGRADE_RICH then return end
+		local points = Quota.ForVehicles(base)
+		if points < Quota.Rich() then return end
 		top = 0
-		for _, entry in ipairs(Roster(base)) do local price = V.Price(entry) if price <= points and price > top then top = price end end
+		for _, entry in ipairs(Mixed(base, mine, 2)) do local price = V.Price(entry) if price <= points and price > top then top = price end end
 		why, maxP = "upgrade", top / Quota.UPGRADE_GAIN
 	end
 	local victim = Quota.Victim(mine, now, V.Price, Units.NearestHuman2, FAR2, maxP, keep)
@@ -134,8 +154,8 @@ local function Reassign(base, s, mine, now, r)
 	local name = tostring(victim.Entry and victim.Entry.Name or "a vehicle")
 	if why == "upgrade" then
 		s.UpgradeMin = V.Price(victim.Entry) * Quota.UPGRADE_GAIN
-		print(string.format("[TW] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), name, V.Price(victim.Entry), top, base:GetPoints()))
-	elseif why == "trade" then print(string.format("[TW] %s: trades %s for rifle squads", base:GetFactionName(), name))
+		TW.Print(string.format("[TW] %s: upgrades %s (%d) for one up to %d (supply %d at the cap)", base:GetFactionName(), name, V.Price(victim.Entry), top, base:GetPoints()))
+	elseif why == "trade" then TW.Print(string.format("[TW] %s: trades %s for rifle squads", base:GetFactionName(), name))
 	else print(string.format("[TW] %s: hands back a unit slot (%d over its share of %d)", base:GetFactionName(), #mine - share, share)) end
 	victim:Recycle()
 end
@@ -149,6 +169,7 @@ end
 
 local function Produce(base, s, focus, live, now, r)
 	-- s.ProduceWhy: why the last pass bought nothing (tw_debug_base), nil after a purchase.
+	base.TWState.SavingFor = nil -- decided afresh every pass: what it saves for, held from other spenders (Quota.Held)
 	if not TW.Nav.Ready then s.ProduceWhy = "no nav yet" return end
 	if #player.GetHumans() < TW.CV.MinPlayers:GetInt() then s.ProduceWhy = "too few players" return end
 	if Quota.AtCap(base, live + s.Pending) then s.ProduceWhy = "at its vehicle share" return end -- its share (own cap, global cap)
@@ -156,13 +177,14 @@ local function Produce(base, s, focus, live, now, r)
 
 	-- The general spends this slot on squads (commander loop: s.FreeSlots), once the base fields a vehicle: an infantry want
 	-- never leaves a side with no arsenal at all (two infantry sides would otherwise answer each other with infantry forever).
-	if r and r.Want == "INF" and live >= 1 then s.ProduceWhy = "general wants infantry" return end
-	local options = Quota.UpgradeOptions(Roster(base), s.UpgradeMin, V.Price)
+	if r and live >= 1 and Quota.HoldForSquads(r.Want, base:GetPoints()) then s.ProduceWhy = "general wants infantry" return end
+	local options = Quota.UpgradeOptions(Mixed(base, Units.ForBase(base)), s.UpgradeMin, V.Price)
 	if #options == 0 then
 		local tally, allowed = {}, base.TWState.Roster
 		local restricted = next(allowed) ~= nil
 		for id, entry in pairs(V.Library) do
-			local why = entry.Designed and "another doctrine's design" or restricted and not allowed[id] and "not its faction's" or entry.Unsupported and "unsupported" or not entry.Enabled and not restricted and "disabled" or entry.Error and "errored"
+			local why = entry.Designed and "another doctrine's design" or restricted and not allowed[id] and "not its faction's"
+				or not restricted and entry.Generated and "another faction's works" or entry.Unsupported and "unsupported" or not entry.Enabled and not restricted and "disabled" or entry.Error and "errored"
 				or entry.Paper and "paper" or V.Immobile(entry) and "immobile" or PoorMover(entry) and "poor mover" or Units.Struck(entry) and "struck"
 				or entry.Mobility == "Aircraft" and "aircraft" or s.UpgradeMin and "below the upgrade floor" or "?"
 			tally[why] = (tally[why] or 0) + 1
@@ -175,25 +197,33 @@ local function Produce(base, s, focus, live, now, r)
 	end
 
 	local want = r and AFFINITY[r.Want] and r.Want or "IFV" -- the general asks for a counter (none without a roster)
-	local points = base:GetPoints()
+	local works = base.TWState.WorksFund
+	local points = Quota.ForVehicles(base)
 	local profile = TW.Doctrine and TW.Doctrine.Of(base) -- its doctrine's army mix (sh_doctrine.lua)
-	local function Fit(entry) return (AFFINITY[want][V.Role(entry)] or 0.3) * TW.Doctrine.MixOf(profile, V.Role(entry)) end
-	local best, bestScore, dream, dreamScore = nil, 0, nil, 0
+	local soft = Quota.Soft()
+	local function Fit(entry)
+		local role = V.Role(entry)
+		return (AFFINITY[want][role] or 0.3) * TW.Doctrine.MixOf(profile, role) * Quota.GroundMult(role, soft)
+	end
+	local income, upkeep = TW.BaseIncome(base), TW.BaseUpkeep and TW.BaseUpkeep(base) or 0
+	if works then income = income / 2 end -- while a build waits, saving fills at half the pace
+	local best, bestScore, dream, dreamWorth = nil, 0, nil, 0
 	for _, entry in ipairs(options) do
 		local score = Fit(entry) * math.sqrt(V.Power(entry))
 		local price = V.Price(entry)
 		if price <= points then
 			if score > bestScore then best, bestScore = entry, score end
-		elseif score > dreamScore then
-			dream, dreamScore = entry, score
+		else
+			local worth = Quota.Worth(score, Quota.Wait(price, points, income, upkeep))
+			if worth > dreamWorth then dream, dreamWorth = entry, worth end
 		end
 	end
 
-	-- Save up for a much better fit if it is affordable soon.
-	-- (A base with fewer than two units never saves: an empty base is helpless, see run m16 flatgrass Red.)
-	if dream and live >= 2 and dreamScore > bestScore * 1.4 then
-		local rate = TW.BaseIncome(base)
-		if rate > 0 and (V.Price(dream) - points) / rate < 40 then s.ProduceWhy = "saving for " .. tostring(dream.Name) return end
+	-- Save by judgement: wait for the one that is worth more than the best buy today, counting the wait (Quota.Worth).
+	if dream and dreamWorth > Quota.Worth(bestScore, 0) then
+		base.TWState.SavingFor = V.Price(dream)
+		s.ProduceWhy = "saving for " .. tostring(dream.Name)
+		return
 	end
 	if not best then s.ProduceWhy = "cannot afford any" return end
 	s.ProduceWhy = nil
@@ -225,7 +255,7 @@ local function Produce(base, s, focus, live, now, r)
 
 	local price = V.Price(best)
 	s.UpgradeMin = nil
-	base:SetPoints(points - price)
+	base:SetPoints(base:GetPoints() - price)
 	s.Pending = s.Pending + 1
 
 	-- Face the general's objective (else its rally zone).
@@ -252,6 +282,8 @@ local function Produce(base, s, focus, live, now, r)
 end
 
 -- The general ------------------------------------------------------------------------------------
+
+Cmd.Produce = Produce
 
 local function RolesOf(base)
 	local out, seen = {}, {}
@@ -285,7 +317,7 @@ local function Strategize(base, state, mine)
 		local own = faction and TW.Doctrine.NameOf(faction) -- "arsenal": read from its vehicles
 		local profile = TW.Doctrine.Profiles[own]
 		own = profile and profile.General or (own and TW.General.Doctrines[own] and own) or nil -- sh_doctrine.lua; none: the general draws
-		g = TW.General.New({ Name = name, LossCh = TW.Field.LossOf(base), Doctrine = own or TW.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(message) MsgN("[TW] general " .. name .. ": " .. message) end })
+		g = TW.General.New({ Name = name, LossCh = TW.Field.LossOf(base), Doctrine = own or TW.General.PickDoctrine(nil, DoctrinesInUse(base)), Log = function(message) TW.MsgN("[TW] general " .. name .. ": " .. message) end })
 		g.Log("doctrine " .. g.Doctrine)
 		local line = TW.General.DoctrineText[g.Doctrine]
 		if line and TW.Notify then TW.Notify(name .. "'s general " .. line .. ".", Color(220, 220, 160)) end
@@ -294,12 +326,23 @@ local function Strategize(base, state, mine)
 	if not rawget(g, "Intent") or g.IntentBase ~= base then -- also a g made before banter existed (Lua refresh)
 		g.Intent, g.IntentBase = function(kind, zone) if TW.Banter then TW.Banter.Intent(base, kind, zone) end end, base
 	end
+	local now = CurTime()
+	state.Army = TW.Army and TW.Army.Commands(#mine) or false
+	if state.Army then TW.Army.Prepare(base, now) end
 	local genResult = g:Think(TW.Intel.World(base, mine, RolesOf(base)))
+	if genResult.Strike and TW.Strike then -- fire on a launched assault, and the wave waits for it (sv_combined.lua)
+		local got = TW.Strike.Decide(base, genResult.Strike, now)
+		if got and got.he and TW.Combined then TW.Combined.Prep(base, now) end
+	end
 	for _, order in ipairs(genResult.Orders) do
 		local unit = order.Unit.Ref
-		if unit and unit.Alive and TW.Units.Commandable(unit) then unit:SetOrder({ Type = order.Type, Zone = order.Zone and order.Zone.Ent or nil, Pos = Vector(order.X, order.Y, order.Z), Task = order.Task }) end
+		if unit and unit.Members then TW.Army.Give(unit, order)
+		elseif unit and unit.Alive and TW.Units.Commandable(unit) then
+			local give = { Type = order.Type, Zone = order.Zone and order.Zone.Ent or nil, Pos = Vector(order.X, order.Y, order.Z), Task = order.Task }
+			if TW.Ripple then TW.Ripple.Order(unit, give, base:GetPos(), now, TW.Combined and TW.Combined.NotBefore(base, give, now)) -- sv_ripple.lua
+			else unit:SetOrder(give) end
+		end
 	end
-	if genResult.Strike and TW.Strike then TW.Strike.Decide(base, genResult.Strike, CurTime()) end -- off-map fire on a launched assault
 	if TW.Assault then TW.Assault.Note(base, genResult.Assault and genResult.Assault.Ent or nil, CurTime()) end -- announced, valued by all
 	-- A hunt objective on a player contact is "hp<UserID>" (sv_intel keys players "p<UserID>"): tell the HUD who is hunted.
 	local main = g.Main
@@ -319,7 +362,7 @@ function Cmd.GeneralStats()
 		if general then
 			local stats = general.Stats
 			out[base:GetFactionName()] = { plan = general.Plan, want = general.Want, vs = general.WantCls, army = general.Army, reserve = general.ResCost,
-				assaults = stats.Assaults, fallbacks = stats.Fallbacks, letgo = stats.Abandons, switches = stats.Switches, groups = stats.Groups,
+				assaults = stats.Assaults, fallbacks = stats.Fallbacks, scouts = stats.Scouts, refused = stats.Refused, letgo = stats.Abandons, switches = stats.Switches, groups = stats.Groups,
 				orders = stats.Orders, evades = stats.Evades, killed = stats.KilledCost, lost = stats.LostCost,
 				exchange = stats.LostCost > 0 and math.Round(stats.KilledCost / stats.LostCost, 2) or nil, plans = stats.Plans }
 		end
@@ -329,10 +372,21 @@ end
 
 -- Main loop ---------------------------------------------------------------------------------------
 
-timer.Create("TW_Commander", 1, 0, function()
+-- Every side in one tick was a stall: each gets its own tenth of the second, and is still seen to once a second.
+Cmd.SLICES = 10
+local Turn = {}
+local function Due(slice)
+	for i = #Turn, 1, -1 do Turn[i] = nil end
+	for i, base in ipairs(TW.ActiveBases()) do
+		if (i - 1) % Cmd.SLICES == slice then Turn[#Turn + 1] = base end
+	end
+	return Turn
+end
+
+function Cmd.Tick(slice)
 	if not TW.CV.Enabled:GetBool() then return end
 	local now = CurTime()
-	for _, base in ipairs(TW.ActiveBases()) do
+	for _, base in ipairs(Due(slice)) do
 		local s = State(base)
 		local dt = math.min(now - (s.LastIncome or now), 5)
 		s.LastIncome = now
@@ -342,8 +396,14 @@ timer.Create("TW_Commander", 1, 0, function()
 		if base.SetCapNow then base:SetCapNow(Quota.CapNow(base)) end
 
 		if base:GetBaseActive() then
-			local rate = TW.BaseIncome(base)
-			base:SetPoints(math.min(MAX_POINTS, base:GetPoints() + rate * dt))
+			local prices, none = {}, Quota.NoVehicles()
+			if not none and #mine + s.Pending == 0 then for _, entry in ipairs(Mixed(base, mine)) do prices[#prices + 1] = V.Price(entry) end end
+			base.TWState.VehicleReserve = Quota.FirstReserve(#mine + s.Pending, Quota.CapNow(base), prices)
+			-- income less the army's upkeep (sv_intel.lua TW.BaseUpkeep); never below zero, never above the cap
+			local rate = TW.BaseIncome(base) - (TW.BaseUpkeep and TW.BaseUpkeep(base) or 0)
+			local points = base:GetPoints()
+			base:SetPoints(math.max(math.min(points, 0), math.min(TW.CV.SupplyCap:GetFloat(), points + rate * dt)))
+			if TW.Colony and TW.Colony.Earn then TW.Colony.Earn(base, rate * dt) end
 
 			if now >= s.ReplanAt then
 				s.ReplanAt = now + PLAN_EVERY
@@ -351,16 +411,22 @@ timer.Create("TW_Commander", 1, 0, function()
 				if TW.Infantry then
 					local _, starved = Roster(base)
 					local wantInf = r and r.Want == "INF"
-					s.FreeSlots = TW.Infantry.WarSlots(starved or wantInf or Quota.GlobalCap() <= 0, #mine + s.Pending, Quota.GlobalCap(), #TW.ActiveBases(), base:GetMaxUnits())
+					s.FreeSlots = TW.Infantry.WarSlots(starved or wantInf or none, #mine + s.Pending, none and 0 or Quota.GlobalCap(), #TW.ActiveBases(), base:GetMaxUnits())
 					s.WarAT = r and (r.WantCls == "armor" or r.WantCls == "heavy") or false
 					TW.Infantry.Plan(base, mine, focus, huntAt)
 				end
 				if TW.Legion then TW.Legion.Plan(base, focus, huntAt) end -- units of other mods (sv_legion.lua)
 				Reassign(base, s, mine, now, r)
-				if now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
+				if not none and now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
 			end
 		end
 	end
+end
+
+local Slice = 0
+timer.Create("TW_Commander", 1 / Cmd.SLICES, 0, function()
+	Slice = (Slice + 1) % Cmd.SLICES
+	Cmd.Tick(Slice)
 end)
 
 -- What a purchase earned: how long the vehicle lasted and whether it killed anything (0..1).

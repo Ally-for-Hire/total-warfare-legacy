@@ -29,7 +29,7 @@ end
 
 local liveCvar = GetConVar("tw_live")
 
-timer.Create("TW_LiveCmd", 2, 0, function()
+local function Poll()
 	if not (liveCvar and liveCvar:GetBool()) or game.IsDedicated() then return end
 	local content = file.Read("tw_live/cmd.txt", "DATA")
 	if not content or content == "" then return end
@@ -46,6 +46,26 @@ timer.Create("TW_LiveCmd", 2, 0, function()
 		else
 			MsgN("[TW-live] refused (" .. tostring(name) .. "): " .. line)
 		end
+	end
+end
+
+-- A timer whose callback errors is removed by the engine and the channel is gone with no sign of it: the poll runs under
+-- ProtectedCall (the error still prints), a heartbeat in data/tw_live/alive.txt shows tools it polls, and a Think hook puts
+-- the timer back if anything removed it.
+local function Start()
+	timer.Create("TW_LiveCmd", 2, 0, function()
+		ProtectedCall(Poll)
+		file.Write("tw_live/alive.txt", string.format("%d live=%s dedicated=%s map=%s", os.time(), tostring(liveCvar and liveCvar:GetBool()), tostring(game.IsDedicated()), game.GetMap()))
+	end)
+end
+Start()
+local nextCheck = 0
+hook.Add("Think", "TW_LiveCmdWatch", function()
+	if SysTime() < nextCheck then return end
+	nextCheck = SysTime() + 5
+	if not timer.Exists("TW_LiveCmd") then
+		ErrorNoHalt("[TW-live] the command timer was gone: started again\n")
+		Start()
 	end
 end)
 
@@ -64,6 +84,11 @@ function LiveCmd.ReloadPath(path)
 	if shared then return "shared" end
 	local entity = path:match("^entities/(tw_[%w_]+)%.lua$")
 	if entity then return "shared", entity end
+	-- A folder entity: its cl_init on clients and its init on the server, each of which includes shared.lua itself.
+	local folder, part = path:match("^entities/(tw_[%w_]+)/([%w_]+)%.lua$")
+	if folder and part == "cl_init" then return "client", folder end
+	if folder and part == "init" then return "server", folder end
+	if folder then return nil, "reload the entity's init.lua or cl_init.lua" end
 	if not path:find("^tw/[%w_/]+%.lua$") then return nil, "not a TW file" end
 	local name = path:match("([%w_]+)%.lua$")
 	if name:find("^sv_") then return "server" end
@@ -93,6 +118,14 @@ end
 --- The line a client runs to reload Path: it compiles the file as it reads it now. include() ran the copy the client
 --- had at startup, silently (level 6: cl_memory.lua's new code never ran). One SendLua message holds at most 254 bytes.
 function LiveCmd.ClientCode(path, entity)
+	-- A folder entity's cl_init includes its siblings by bare name, which a compiled chunk cannot resolve: include reads
+	-- from the folder while it runs, and the class is registered only if the whole file ran.
+	local folder = entity and path:match("^(entities/tw_[%w_]+)/cl_init%.lua$")
+	if folder then
+		return string.format("local s,i,d=ENT,include,%q local f=CompileString(file.Read(d..\"/cl_init.lua\",\"LUA\"),d)ENT={}"
+			.. "include=function(n)return i(d..\"/\"..n)end local ok=pcall(f)include=i if ok then scripted_ents.Register(ENT,%q)end ENT=s",
+			folder, entity)
+	end
 	local run = string.format("local p=%q local f=CompileString(file.Read(p,\"LUA\")or\"\",p,false)if isfunction(f)then f()else print(f)end", path)
 	if not entity then return run end
 	return string.format("local s=ENT ENT={ClassName=%q,Folder=%q} %s scripted_ents.Register(ENT,%q) ENT=s", entity, "entities/" .. entity, run, entity)
@@ -103,9 +136,8 @@ local function SendClients(path, entity)
 	for _, ply in ipairs(player.GetHumans()) do ply:SendLua(code) end
 end
 
-concommand.Add("tw_live_reload", function(ply, _, args)
-	if IsValid(ply) and not ply:IsListenServerHost() then return end -- the host or the server console only
-	local results = {}
+local function Reload(args)
+	local results, failed = {}, {}
 	for _, path in ipairs(args) do
 		local realm, entityOrWhy = LiveCmd.ReloadPath(path)
 		path = path:gsub("^sh:", "")
@@ -118,9 +150,50 @@ concommand.Add("tw_live_reload", function(ply, _, args)
 			if row.Ok and realm ~= "server" then SendClients(path, entity) row.Sent = true end
 		end
 		results[#results + 1] = row
+		if not row.Ok then failed[#failed + 1] = path end
 		MsgN("[TW-live] reload " .. path .. ": " .. (row.Ok and "ok" or ("failed, " .. tostring(row.Err))))
 	end
 	file.Write("tw_live/reload.json", util.TableToJSON({ T = math.floor(CurTime()), Files = results }, true))
+	return failed
+end
+
+-- With a player in the game the reload is announced LEAD s ahead (sh_task.lua), so the hitch is no surprise.
+local LEAD, Serial = 3, 0
+concommand.Add("tw_live_reload", function(ply, _, args)
+	if IsValid(ply) and not ply:IsListenServerHost() then return end -- the host or the server console only
+	local task = TW.Task
+	if not (task and task.On and task.On() and #player.GetHumans() > 0) then Reload(args) return end
+	Serial = Serial + 1
+	local id, names = "reload" .. Serial, {}
+	for i, path in ipairs(args) do names[i] = path:match("([%w_]+)%.lua$") or path end
+	task.Start(id, "Hot fix: " .. table.concat(names, ", "), { StartsIn = LEAD })
+	timer.Simple(LEAD, function()
+		local failed = Reload(args)
+		TW.Task.End(id, #failed == 0, #failed > 0 and table.concat(failed, ", ") or nil)
+	end)
+end)
+
+-- Work outside the game that slows it (test suites, server runs) reports through one file per job in data/tw_live/tasks
+-- (dev/tools/task_note.py): the expected seconds, the label, and "done" or "failed" once it ends.
+local TASKS, STALE = "tw_live/tasks/", 900
+LiveCmd.Outside = LiveCmd.Outside or {}
+timer.Create("TW_LiveTasks", 1, 0, function()
+	local task = TW.Task
+	if not (task and task.Start and liveCvar and liveCvar:GetBool()) then return end
+	for _, name in ipairs(file.Find(TASKS .. "*.txt", "DATA") or {}) do
+		local eta, label, status = string.match(file.Read(TASKS .. name, "DATA") or "", "^(%d+)[%c]+([^%c]+)[%c]*(%a*)")
+		local id, age = "outside:" .. name, os.time() - file.Time(TASKS .. name, "DATA")
+		if eta and status == "" and age < STALE + tonumber(eta) then
+			if not LiveCmd.Outside[id] then
+				LiveCmd.Outside[id] = true
+				task.Start(id, label, { Eta = tonumber(eta), Since = CurTime() - age })
+			end
+		elseif eta or age > 5 then -- ended, abandoned or unreadable (a file just being written is left alone)
+			if LiveCmd.Outside[id] then task.End(id, status == "done", status ~= "done" and "see the tool's output" or nil) end
+			LiveCmd.Outside[id] = nil
+			file.Delete(TASKS .. name)
+		end
+	end
 end)
 
 -- Overseer chat bridge: a live agent reads game chat and answers in it. While tw_live is 1,

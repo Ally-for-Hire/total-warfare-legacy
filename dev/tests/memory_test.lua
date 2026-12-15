@@ -82,6 +82,9 @@ return function(check, root)
 	check(#bad.Chronicle == 0 and #bad.Hulks == 0 and #bad.Scars == 0, "memory: a record with a bad kind, position, model, caption or type is dropped")
 	check(#bad.Regions == 2 and bad.Regions[1].R == "A1" and bad.Regions[1].N == nil and bad.Regions[2].N == nil, "memory: regions need a name and a position, dedupe, and a naming must be one of ours")
 	check(mValue.Clean({}) ~= nil and #mValue.Clean({}).Chronicle == 0, "memory: an empty save is a valid, empty memory")
+	local standIn = { M = "models/hunter/misc/sphere1x1.mdl", X = 1, Y = 0, Z = 0, C = "wreck|1|a|b|c|d" }
+	check(#mValue.Clean({ Version = 1, Hulks = { standIn } }).Hulks == 0 and #mValue.Clean({ Version = mValue.VERSION, Hulks = { standIn } }).Hulks == 1,
+		"memory: the stock stand-in hulks of a version 1 save are dropped, those of the current version kept")
 
 	-- Snapshot over a fake wire ------------------------------------------------------------------------------------
 	local wire = {}
@@ -109,7 +112,8 @@ return function(check, root)
 		Write = function(p, text) files[p] = text end, Read = function(p) return files[p] end }
 	game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end }
 	util = setmetatable({ TableToJSON = function(t) store = t return "{json}" end, JSONToTable = function() return store end, IsValidModel = function(m) return m ~= "models/missing.mdl" end,
-		TraceLine = function(t) return { Hit = true, HitPos = Vector(t.start.x, t.start.y, 0), HitNormal = Vector(0, 0, 1) } end, Decal = function() decals = decals + 1 end }, { __index = saved.util })
+		TraceLine = function(t) return { Hit = true, HitPos = Vector(t.start.x, t.start.y, 0), HitNormal = Vector(0, 0, 1) } end, Decal = function() decals = decals + 1 end,
+		PointContents = function() return 0 end }, { __index = saved.util })
 	local capCV = { GetInt = function() return 10 end }
 	TW.CV.MemoryHulks = capCV
 	TW.Notify = function(text) notes[#notes + 1] = text end
@@ -135,6 +139,7 @@ return function(check, root)
 	end, FindByClass = ents0 and ents0.FindByClass or function() return {} end }
 	CurTime = CurTime or function() return 0 end
 	dofile(root .. "lua/tw/sv_memory.lua")
+	TW.Memory.PROPS = true -- these tests drive the hulk, mark and ruin code, which TW no longer uses live
 	mValue.Loaded = true
 	local o = Vector(0, 0, 0)
 
@@ -213,6 +218,11 @@ return function(check, root)
 	local crate = { Valid = true, TW_Unit = unit, GetPos = function() return Vector(5, 5, 5) end }
 	mValue.Clear()
 	check(#mValue.Chronicle == 0 and #mValue.Hulks == 0 and next(mValue.Regions) == nil, "memory: clearing wipes the chronicle, the names and the hulks")
+	local oldOne, ownWreck = { Valid = true, Remove = function(self) self.Valid = false end }, { Valid = true, Remove = function(self) self.Valid = false end }
+	mValue.Hulks = { { Ent = oldOne, Rec = { M = "models/hunter/misc/sphere1x1.mdl" } }, { Ent = ownWreck, Vehicle = true } }
+	check(mValue.DropStandIns() == 1 and not oldOne.Valid and ownWreck.Valid and #mValue.Hulks == 1 and mValue.Hulks[1].Vehicle,
+		"memory: a stock stand-in hulk standing from an old save goes; a vehicle's own wreck stays")
+	mValue.Hulks = {}
 	local result = Fire("ACF_PreExplodeAmmo", crate)
 	check(result == nil, "memory: the crate hook returns nothing, so the vehicle mod decides alone")
 	check(#mValue.Chronicle == 1 and mValue.Chronicle[1].Kind == "cookoff" and mValue.Chronicle[1].Unit == "Challenger" and unit.TW_CookedOff, "memory: a cooked-off crate of a TW vehicle is recorded")
@@ -221,15 +231,10 @@ return function(check, root)
 	check(#mValue.Chronicle == 1, "memory: a crate counts once, and a crate that is not a TW vehicle's counts never")
 	local timers = timer.Simple
 	timer.Simple = function(_, fn) fn() end
-	local before, hulks = #mValue.Chronicle, #mValue.Hulks
+	local before = #mValue.Chronicle
 	Fire("TW_UnitDied", unit, { Entry = { Name = "Abrams" }, Base = { Valid = true, GetFactionName = function() return "Combine" end } })
 	local wreck = mValue.Chronicle[#mValue.Chronicle]
-	check(#mValue.Chronicle == before + 1 and wreck.Kind == "wreck" and wreck.Foe == "Combine Abrams" and #mValue.Hulks == hulks + 1 and wreck.Gun == "", "memory: a destroyed vehicle is told with its killer and leaves one hulk")
-	check(mValue.ParseCaption(mValue.Hulks[#mValue.Hulks].Rec.C).Kind == "cookoff", "memory: a hulk of a vehicle whose ammo cooked off says so")
-	unit.Inserted = true
-	hulks = #mValue.Hulks
-	Fire("TW_UnitDied", unit, nil)
-	check(#mValue.Hulks == hulks, "memory: a player's own vehicle is never copied")
+	check(#mValue.Chronicle == before + 1 and wreck.Kind == "wreck" and wreck.Foe == "Combine Abrams" and wreck.Gun == "", "memory: a destroyed vehicle is told with its killer")
 	unit.Inserted, unit.DeathWhy = nil, "removed"
 	before = #mValue.Chronicle
 	Fire("TW_UnitDied", unit, nil)

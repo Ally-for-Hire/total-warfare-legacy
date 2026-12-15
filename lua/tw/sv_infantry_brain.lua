@@ -41,10 +41,14 @@ end
 
 -- Soldiers run at full speed to anything farther than WALK_WITHIN; walking is only the last stretch of an arrival.
 local WALK_WITHIN = 400
-local function MoveTo(npc, pos, run)
+local MoveTo
+function MoveTo(npc, pos, run)
 	local from = npc:GetPos()
+	pos = not Inf.Dry and pos or Inf.Dry(pos, from) -- never into water (sv_infantry_posts.lua)
+	if not pos then return end
 	local dist2 = from:DistToSqr(pos)
 	if dist2 < 200 * 200 then return end
+	if TW.Ripple and TW.Ripple.Hold(npc, pos, run, MoveTo, CurTime()) then return end -- he has not reacted yet (sv_ripple.lua)
 	local sched = (run or dist2 > WALK_WITHIN * WALK_WITHIN) and SCHED_FORCED_GO_RUN or SCHED_FORCED_GO
 	local leg = npc.TW_Leg
 	if npc:IsCurrentSchedule(sched) and npc.TW_Goal and npc.TW_Goal:DistToSqr(pos) < 150 * 150
@@ -143,7 +147,8 @@ end
 --- Screening: in close terrain, a vehicle advancing out of contact sends its squad ahead (the riflemen find the AT
 --- ambush before the tank drives into it); in contact, they drop back behind the hull.
 function Inf.Screening(unit, now, moving)
-	return moving and not unit.Target and not TW.Units.Threatened(unit, now) and Inf.CloseTerrain(unit, now)
+	return moving and not unit.Target and not TW.Units.Threatened(unit, now)
+		and (Inf.CloseTerrain(unit, now) or TW.Combined ~= nil and TW.Combined.ATGround(unit, now))
 end
 
 -- Slots behind the escorted vehicle: a shallow wedge on the side away from the threat; screening, a wedge ahead.
@@ -186,6 +191,13 @@ local FLANK_OFFSET, SQUAD_DONE2 = 800, 400 * 400
 --- Keeps one reach attempt per squad order; returns the point to move to now and whether to run.
 local function SquadReach(squad, goal, now, busy)
 	if not TW.Brain then return goal, true end
+	-- A squad with a route (its path, or each man's own, sv_ways_follow.lua) already goes round: straight for the order. A flank
+	-- point moving with the squad walked it in circles.
+	local lead = squad.Members and squad.Members[1]
+	if Legged() or lead and IsValid(lead) and TW.Ways and TW.Ways.Routes and TW.Ways.Routes(lead, now) then
+		if squad.Reach then squad.Reach:Abort() squad.Reach = nil end
+		return goal, true
+	end
 	squad.Brain = squad.Brain or TW.Brain.New("squad:" .. tostring(squad.Kind), Inf.SQUAD_TOOLS)
 	if squad.ReachGoal ~= goal then
 		if squad.Reach then squad.Reach:Abort() end
@@ -262,6 +274,15 @@ local function ThinkSquad(squad, now)
 		for _, member in ipairs(members) do if IsValid(member) and Engaged(member) then fighting = true Inf.MarkPinner(squad.Base, member:GetEnemy(), now) break end end
 	end
 
+	-- Told to clear a friendly launcher's blast (sv_rival.lua): they go, escorting or in contact, until it runs out.
+	local clear = squad.Order
+	if clear and clear.Clear and now < clear.Clear then
+		for _, member in ipairs(members) do
+			if IsValid(member) and not (member.TW_Ride or member.TW_Board) then MoveTo(member, clear.Pos, true) squad.Pos = member:GetPos() end
+		end
+		return
+	end
+
 	local rideable = unit and unit.Activated and unit.Pos and IsValid(unit.Baseplate) -- baseplate can be gone before the unit notices it died
 	if squad.Riding and not rideable then Inf.Dismount(squad, unit) end -- the vehicle vanished under them
 	if rideable then
@@ -269,15 +290,16 @@ local function ThinkSquad(squad, now)
 		local screen = Inf.Screening(unit, now, moving)
 		squad.Screening = screen or nil
 		if Inf.RideWant and Inf.RideWant(squad, unit, now) then Inf.Mount(squad, unit) elseif squad.Riding then Inf.Dismount(squad, unit) end -- sv_infantry_ride.lua
+		if not (moving or squad.Riding or fighting) and Inf.Guard and Inf.Guard(squad, members, unit, now) then squad.Pos = unit.Pos return end
 		local slots = EscortSlots(unit, #members, squad, screen)
 		local deep = #members -- the AT soldier takes the deepest slot, the riflemen screen him
 		for i, member in ipairs(members) do
-			if IsValid(member) and not member.TW_Ride and now >= (member.TW_ScootUntil or 0) then
+			if IsValid(member) and not (member.TW_Ride or member.TW_Board) and now >= (member.TW_ScootUntil or 0) then
 				local slot = i
 				if member.TW_AT then slot = deep elseif i == deep then slot = ATIndex(members) or i end
 				-- Engaged soldiers fight on unless the tank is pulling away from them.
 				local gap = member:GetPos():DistToSqr(unit.Pos)
-				if not Engaged(member) or (moving and gap > 1200 * 1200) then MoveTo(member, slots[slot], moving or gap > 600 * 600) end
+				if not Engaged(member) or (moving and gap > 1200 * 1200) then MoveTo(member, TW.Ripple and TW.Ripple.Spread(member, slots[slot]) or slots[slot], moving or gap > 600 * 600) end
 			end
 		end
 		squad.Pos = unit.Pos
@@ -285,7 +307,10 @@ local function ThinkSquad(squad, now)
 	end
 
 	local order = squad.Order
-	if not order then return end
+	if not order then
+		if Inf.StandGround then Inf.StandGround(squad, members, now) end -- no job yet: it still takes good spots
+		return
+	end
 	local goal = order.Pos
 	local sumPos, count = Vector(), 0
 	for _, member in ipairs(members) do
@@ -303,10 +328,23 @@ local function ThinkSquad(squad, now)
 		squad.PathI = math.min((squad.PathI or 1) + 1, #squad.Path)
 	end
 
+	-- Creatures hunt whoever any of them saw or felt, all of them at once (sv_infantry_horde.lua).
+	if squad.Swarm and TW.Horde and TW.Horde.Think(squad, members, now) then SquadReach(squad, goal, now, true) return end
+
+	-- No launcher and a vehicle on them: nothing they carry hurts it, so they get out of its way (sv_infantry_armor.lua).
+	if Inf.ArmorDanger and Inf.ArmorDanger(squad, members, now) then SquadReach(squad, goal, now, true) return end
+
+	-- Raiders do not stand and trade fire: shoot, break off, lie quiet (sv_infantry_hitrun.lua).
+	if Inf.HitRun and Inf.HitRun(squad, members, fighting, now) then SquadReach(squad, goal, now, true) return end
+
+	-- Men just fell that way: go round, get down, or cross in bounds (sv_infantry_nerve.lua).
+	if Inf.Nerve and Inf.Nerve(squad, members, goal, now, MoveTo) then SquadReach(squad, goal, now, true) return end
+
 	if fighting then
 		local thrower, mark = nil, nil
 		if not squad.Swarm then thrower, mark = Inf.FragTarget(squad, members, now) end -- sv_infantry_cover.lua
-		if thrower then Inf.Throw(thrower, mark, true) end
+		if thrower then Inf.Throw(thrower, mark) end
+		if Inf.Positions then Inf.Positions(squad, members, now) end -- a better spot for his gun (sv_infantry_posts.lua)
 		CloseIn(members, now)
 		SquadReach(squad, goal, now, true)
 		return
@@ -325,21 +363,28 @@ local function ThinkSquad(squad, now)
 			return
 		end
 	end
-	local target, run = SquadReach(squad, goal, now, false)
-	target = Waypoint(squad, target, now)
-	local dir = target - squad.Pos
-	dir.z = 0
-	dir:Normalize()
+	-- On its ground, or just fired on: every man to his spot, watching his arc.
+	if Inf.HoldGround and Inf.HoldGround(squad, members, goal, now) then SquadReach(squad, goal, now, true) return end
+	local reach, run = SquadReach(squad, goal, now, false)
+	local target = Waypoint(squad, reach, now)
 	local far = run and squad.Pos:DistToSqr(target) > 900 * 900
+	-- A soldier Ways routes (sv_ways_follow.lua W.Routes) is sent where the squad is going; the squad's short legs are
+	-- for those that steer themselves (handed out one by one, each leg would make him route afresh).
+	local ways = TW.Ways and TW.Ways.Routes
 	for i, member in ipairs(members) do
 		if IsValid(member) and now >= (member.TW_ScootUntil or 0) then
+			local aim = ways and ways(member, now) and reach or target
+			local dir = aim - squad.Pos
+			dir.z = 0
+			dir:Normalize()
 			-- riflemen lead, ringed a little ahead of the goal; the AT soldier trails behind them
-			local memberGoal = member.TW_AT and target - dir * 220 or target + dir * 60 + Angle(0, i * (360 / #members), 0):Forward() * SLOT_SPACING
-			MoveTo(member, memberGoal, far)
+			local memberGoal = member.TW_AT and aim - dir * 220 or aim + dir * 60 + Angle(0, i * (360 / #members), 0):Forward() * SLOT_SPACING
+			MoveTo(member, TW.Ripple and TW.Ripple.Spread(member, memberGoal) or memberGoal, far)
 		end
 	end
 end
 
+Inf.SquadReach = SquadReach
 timer.Create("TW_InfantryThink", 0.25, 0, function()
 	if not TW.CV.Enabled:GetBool() then return end
 	local now = CurTime()

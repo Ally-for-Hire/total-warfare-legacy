@@ -45,20 +45,8 @@ local function Ground(pos, minNz)
 	return g
 end
 
--- The yard probe stops at water surfaces too, so a deep lake reads as wet instead of as a drop.
-local YardTr = { mask = bit.bor(MASK_SOLID_BRUSHONLY, CONTENTS_WATER), output = {} }
-local YardA, YardB, YardW = Vector(), Vector(), Vector()
-local function YardProbe(x, y, z)
-	YardA:SetUnpacked(x, y, z + 160)
-	YardB:SetUnpacked(x, y, z - 1200)
-	YardTr.start, YardTr.endpos = YardA, YardB
-	util.TraceLine(YardTr)
-	local o = YardTr.output
-	if o.StartSolid then return z, false, true end
-	if not o.Hit then return nil, false end
-	YardW:SetUnpacked(o.HitPos.x, o.HitPos.y, o.HitPos.z - 4)
-	return o.HitPos.z, bit.band(util.PointContents(YardW) or 0, CONTENTS_WATER) ~= 0
-end
+-- The yard probe is the placer's engine probe (one probe for every placement; it reads water as wet).
+local YardProbe = function(x, y, z) return TW.Placer.EngineProbe(x, y, z) end
 
 local Outdoors = TW.Nav.Outdoors -- the war belongs on the surface: dry ground under open sky
 
@@ -153,34 +141,7 @@ local function RingCandidates(anchor, radius)
 	return cands
 end
 
--- Hand-placed spawn pairs for known maps (data only; from dev/docs/R7_FINDINGS.md section c, TPG upstream). Never trusted:
--- a preset is used only when every point has a nav node within PRESET_REACH, then the normal ground checks still apply.
-TW.MapPresets = TW.MapPresets or {
-	gm_emp_arid = { { 13127, -11026 }, { -11004, 12164 } }, gm_emp_bush = { { -11392, -11104 }, { 10060, 11788 } },
-	gm_emp_manticore = { { -6670, -3958 }, { 10288, 2047 } }, gm_emp_midbridge = { { 632, -9715 }, { -628, 9755 } },
-	gm_emp_palmbay = { { -6577, -8994 }, { 8857, 10746 } }, gm_emp_commandergrad = { { 3216, 12558 }, { -7078, -13608 } },
-	gm_bigcity_improved = { { -10163, 11922 }, { 11937, -7932 } },
-}
-local PRESET_REACH = 2500
-local WAR_POINTS, WAR_INCOME = 600, 1 -- starts with a couple of vehicles and builds slowly: mostly poking, a big push sometimes
-
-local function PresetWants(cands, count)
-	local p = TW.MapPresets[game.GetMap()]
-	if not (p and count == 2 and cands and #cands > 0) then return end
-	local want = {}
-	local x1, y1, x2, y2 = p[1] and p[1][1], p[1] and p[1][2], p[2] and p[2][1], p[2] and p[2][2]
-	if not (NC.Finite(x1) and NC.Finite(y1) and NC.Finite(x2) and NC.Finite(y2)) then return end
-	-- Presets are whole-map team spawns, used as they are: wars are map-wide (they were pulled in to 9000 u apart).
-	local pts = { { x1, y1 }, { x2, y2 } }
-	for i = 1, 2 do
-		local x, y = pts[i][1], pts[i][2]
-		local near = math.huge
-		for _, c in ipairs(cands) do near = math.min(near, (c.x - x) ^ 2 + (c.y - y) ^ 2) end
-		if near > PRESET_REACH ^ 2 then return end -- map version differs or the point is off the drivable area
-		want[i] = { x = x, y = y }
-	end
-	return want
-end
+local WAR_POINTS, WAR_INCOME = 80, 1 -- starts with a couple of vehicles and builds slowly: mostly poking, a big push sometimes
 
 --- Marks Base as made by a war: "End the war" removes it, and it is never written to the map's save.
 function War.Tag(base)
@@ -222,7 +183,7 @@ function War.MeasureMap()
 	local cands = NavCandidates(nil, nil)
 	local extent = cands and #cands > 0 and NC.Extent(cands) or nil
 	TW.MapExtent, TW.MapScale, TW.MapVehicles = extent, NC.WarScale(extent), NC.WarVehicles(extent) and not TW.Nav.FootOnly
-	print(string.format("[TW] map size: %s u of open ground, war scale %.2f%s", extent and math.floor(extent) or "unmeasured", TW.MapScale,
+	TW.Print(string.format("[TW] map size: %s u of open ground, war scale %.2f%s", extent and math.floor(extent) or "unmeasured", TW.MapScale,
 		TW.MapVehicles and "" or " (too small to drive on: infantry only)"))
 	return extent
 end
@@ -257,15 +218,10 @@ local function Place(ply, count, add, useNav, mapWide)
 	local anchors = {}
 	for _, base in ipairs(existing) do anchors[#anchors + 1] = { x = base:GetPos().x, y = base:GetPos().y } end
 	if not add then
-		-- A map preset only when the player did not aim anywhere (looking at the sky): an aimed start goes where it points.
-		wantedSpots = not wide and not aimed and PresetWants(cands, count) or nil
 		if wide and useNav and comps then
 			local centerX, centerY = NC.WarCenter(cands)
 			center = Vector(centerX, centerY, here.z)
 			wantedSpots = NC.WantPoints(centerX, centerY, count == 2 and NC.WarAxis(cands, centerX, centerY, spacing / 2) or math.random(0, 359), count, spacing / 2)
-		elseif wantedSpots then
-			spacing = math.sqrt((wantedSpots[1].x - wantedSpots[2].x) ^ 2 + (wantedSpots[1].y - wantedSpots[2].y) ^ 2)
-			center = Vector((wantedSpots[1].x + wantedSpots[2].x) / 2, (wantedSpots[1].y + wantedSpots[2].y) / 2, here.z)
 		else
 			-- Map-wide (owner): the armies stand most of the drivable area apart around its middle; the player's view picks
 			-- the axis (two armies: either side of the line of sight, so the front runs across where they look).
@@ -318,10 +274,10 @@ local function Place(ply, count, add, useNav, mapWide)
 			end,
 		})
 		if #picked >= #wantedSpots then break end
-		print(string.format("[TW] war: no base spot at pass %d (%d wet, %d at a drop, %d no ground, %d steep, %d blocked, %d by a known trap); %s",
+		TW.Print(string.format("[TW] war: no base spot at pass %d (%d wet, %d at a drop, %d no ground, %d steep, %d blocked, %d by a known trap); %s",
 			pass, fails.wet, fails.drop, fails.miss, fails.steep, fails.hull, fails.trap,
 			pass <= #normalZs and ("trying footprints to normal z " .. normalZs[pass]) or "giving up"))
-		if War.FirstBlock then print("[TW] war: first blocked footprint: " .. War.FirstBlock) end
+		if War.FirstBlock then TW.Print("[TW] war: first blocked footprint: " .. War.FirstBlock) end
 	end
 	if #picked < #wantedSpots then return nil, "There is no clear, flat ground big enough for another army near here. Try again from a more open part of the map." end
 

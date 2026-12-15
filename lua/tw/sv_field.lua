@@ -1,16 +1,19 @@
 -- The field: decaying weights on 256 u map cells, one channel per kind of event ("stuck": hulls wedged or wet here;
 -- "trap": a vehicle that drove there wedged for good, kept per map across sessions; "loss:<base>": what that side
--- lost here). Failures add weight; a safe passage takes PASS of it away (Pass); with
+-- lost here; "old": ground that earned a name in the map's battlefield memory (sv_memory.lua), laid again from that
+-- memory at every load, side-agnostic and never saved itself). Failures add weight; a safe passage takes PASS of it away (Pass); with
 -- no fresh evidence a channel's confidence halves over the half-life of its kind (Half, else HALF). Weights are
--- capped at MAX and faded cells are dropped by Prune. A planner pays LOSS_K x its side's loss weight per cell; a
--- loss weight is a cost / COST. Whatever weighs ground (both route
+-- capped at MAX and faded cells are dropped by Prune. A planner pays LOSS_K x its side's loss weight per cell, and
+-- OLD_K (half of LOSS_K) x the old weight, so routes keep away from old killing ground from the first minute without
+-- treating it as a fresh loss; a loss weight is a cost / COST. Whatever weighs ground (both route
 -- planners, objectives, spawn spots) reads it by position instead of keeping its own list of places.
 
 TW.Field = TW.Field or {}
 local F = TW.Field
 local math_floor, math_exp, math_min = math.floor, math.exp, math.min
 F.CELL, F.HALF, F.MAX, F.GONE, F.PASS, F.LOSS_K, F.COST = 256, 120, 20, 0.05, 0.2, 0.25, 100
-F.Half = { stuck = 50, trap = 1800, loss = 300 }
+F.OLD_K = F.LOSS_K / 2
+F.Half = { stuck = 50, trap = 1800, loss = 300, old = 1800 }
 F.Keep = { trap = true } -- kinds saved per map (Adapt "Field"), re-dated at load: they fade with play time only
 F.Ch = F.Ch or {}
 

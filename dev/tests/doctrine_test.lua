@@ -71,6 +71,9 @@ return function(check, root)
 	-- Faction doctrines differ where a watcher sees it: posts, forts, raiding, offensives, last stands (sh_doctrine.lua).
 	check(profiles.fortress.FortCells > profiles.standard.FortCells and profiles.swarm.FortCells == 0 and profiles.blitz.PushLead < profiles.fortress.PushLead
 		and profiles.swarm.LastStand == false and profiles.guerrilla.MainEvery > profiles.standard.MainEvery, "doctrine: each faction doctrine changes the war it makes")
+	local settler = profiles.settler or {}
+	check(settler.Posts == 0 and settler.FortCells == 0 and type(settler.Nests) == "table" and #settler.Nests == 0 and type(settler.Mix) == "table",
+		"doctrine: a settler (dev/docs/COLONY.md) keeps no posts, digs nothing and builds no nests")
 	local fields = { "Label", "Posts", "PostReserve", "FortCells", "FortPerCell", "MainEvery", "PushShare", "PushLead", "CounterFor" }
 	local complete = true
 	for _, name in ipairs(TW.Doctrine.List) do for _, key in ipairs(fields) do if profiles[name][key] == nil then complete = false end end end
@@ -89,5 +92,5 @@ return function(check, root)
 	check(gen.TasteScore(t.hunter, { Cost = 100 }, maxes) == 1, "taste: an unmeasured vehicle is neutral to taste over measured features")
 	local csrc = io.open(root .. "lua/tw/sv_commander.lua"):read("*a")
 	check(csrc:find('"|d:" .. doctrine', 1, true) ~= nil, "taste: a doctrine with a taste learns in its own purchase context")
-	check(csrc:find('r.Want == "INF" and live >= 1', 1, true) ~= nil, "production: an infantry want never leaves a base with no vehicle at all")
+	check(csrc:find('live >= 1 and Quota.HoldForSquads', 1, true) ~= nil, "production: an infantry want never leaves a base with no vehicle at all")
 end

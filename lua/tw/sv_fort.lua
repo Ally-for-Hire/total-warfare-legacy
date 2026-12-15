@@ -12,8 +12,10 @@
 -- prop stands (vehicle weapons damage props like any other).
 -- Engineers: cover is built by infantry: a squad of the owner's side (or an ally's) inside a site is its work crew
 -- (F.Crew), and without one the site builds nothing. The crew's kind picks the look (F.CoverModel: Combine barricades,
--- Resistance scrap); swarm kinds (zombies, antlions) build nothing. Each piece rises out of the ground over RISE s in dust where the
--- crew digs it in.
+-- Resistance scrap); swarm kinds (zombies, antlions) build nothing. A piece is bought at its side's base and brought by
+-- the crew member who stands within BUILD_REACH of its slot (F.Builder): he walks to it, carries it to the slot, sets it
+-- down and works it until it is fixed (sv_haul.lua). A fallen carrier leaves the piece where it is; F.Recruit sends
+-- another man. Pieces of a wall still in transit are no standing wall (Hold, Strays).
 -- Minefields: once a cell's cover is complete its crew buries AT mines (MINES per cell, MINE_COST each) a ring MINE_OUT
 -- beyond the cover, facing the enemy. A mine is a frozen debris-group prop (vehicles roll over it) that belongs to the
 -- side that laid it: a hostile TW vehicle, or a player of a hostile side in a vehicle, within MINE_R of it (and level
@@ -26,16 +28,26 @@
 TW.Fort = TW.Fort or {}
 local F = TW.Fort
 F.MODEL = "models/props_c17/concrete_barrier001a.mdl"
-F.COST, F.RESERVE, F.EVERY, F.PER_CELL, F.PER_BASE, F.CELLS_MAX, F.CELL_R = 15, 150, 8, 4, 8, 6, 450
+F.COST, F.RESERVE, F.EVERY, F.PER_CELL, F.PER_BASE, F.CELLS_MAX, F.CELL_R = 2, 40, 8, 4, 8, 6, 450
 F.GAP, F.LEN, F.BLOCK_R, F.BASE_R = 180, 100, 45, 700
 F.Pieces = F.Pieces or setmetatable({}, { __mode = "k" }) -- site -> { ent, ... }
 F.Next = F.Next or setmetatable({}, { __mode = "k" })
-F.RISE, F.SINK = 2, 60
+F.RISE, F.SINK = 6, 60
+F.BUILD_REACH, F.BUILD_FLOOR, F.KNOCK_EVERY = 200, 96, 0.6 -- a builder stands this near the piece, on its floor; hammer blows
+F.KNOCKS = { "physics/concrete/concrete_impact_hard1.wav", "physics/concrete/concrete_impact_hard2.wav", "physics/metal/metal_box_impact_hard2.wav" }
 -- The wall plan: WALL_SPAN degrees either side of the facing, sampled every WALL_STEP; at each the ground at WALL_RADII
 -- of the radius, the crest taken when WALL_CREST higher; a step over WALL_STEP_Z or world between two samples breaks
 -- the wall; pieces overlap to WALL_FIT of their length (no light between them). The middle, where the side's own troops
 -- go out toward the enemy, is left open as a gate WALL_GATE wide: a wall with no way through traps its own army.
-F.WALL_GATE, F.WALL_BAR = 180, 2
+F.WALL_GATE, F.WALL_BAR = 380, 2 -- vehicles go out too: 180 u jammed 158 u howitzers in their own gate
+-- A run of open ground too short for WALL_MIN pieces gets none: a lone piece is a stray prop, not a wall.
+F.WALL_MIN = 2
+-- A piece follows the ground only where it is one plane: when the middle of its ends and the middle of its faces differ
+-- by more than FOOT_BEND (a kerb or a ledge under one face) or it would lean past FOOT_LEAN degrees, it stands level.
+F.FOOT_BEND, F.FOOT_LEAN, F.BURY = 6, 30, 4
+-- A wall left at fewer than WALL_MIN pieces (its crew gone, the cell no longer fortified) for STRAY_AFTER s since its
+-- last piece went up sinks away: no stray piece is left standing alone.
+F.STRAY_AFTER = 60
 F.WALL_SPAN, F.WALL_STEP, F.WALL_RADII, F.WALL_CREST, F.WALL_STEP_Z, F.WALL_EYE, F.WALL_FIT = 80, 4, { 1, 0.85, 1.15 }, 16, 48, 40, 0.95
 F.Plans = F.Plans or setmetatable({}, { __mode = "k" }) -- site -> { Model, Pieces }
 
@@ -104,11 +116,33 @@ function F.PlanWall(cx, cy, cz, radius, yaw, pieceLen, ground, blocked)
 			end
 			local first = #pieces + 1
 			CutRun(points, pieceLen * F.WALL_FIT, pieces)
-			if reversed then for i = first, #pieces do pieces[i].Yaw = (pieces[i].Yaw + 360) % 360 - 180 end end
+			if #pieces - first + 1 < F.WALL_MIN then
+				for i = #pieces, first, -1 do pieces[i] = nil end
+			elseif reversed then
+				for i = first, #pieces do pieces[i].Yaw = (pieces[i].Yaw + 360) % 360 - 180 end
+			end
 		end
 	end
 	table.sort(pieces, function(a, b) return math.abs(a.Deg) < math.abs(b.Deg) end)
-	return pieces
+	-- Build order: WALL_MIN joined pieces on the gate's nearer side, then WALL_MIN on the other, then the sides in turn,
+	-- so the first pieces up are a joined wall and not two lone gateposts.
+	local sides = { {}, {} }
+	local first = pieces[1] and (pieces[1].Deg < 0 and 1 or 2)
+	for _, piece in ipairs(pieces) do local side = sides[piece.Deg < 0 and 1 or 2] side[#side + 1] = piece end
+	if not first then return pieces end
+	local a, b = sides[first], sides[3 - first]
+	local order, ia, ib = {}, 1, 1
+	local function Take(list, i, n)
+		for _ = 1, n do if list[i] then order[#order + 1] = list[i] i = i + 1 end end
+		return i
+	end
+	ia = Take(a, ia, F.WALL_MIN)
+	ib = Take(b, ib, F.WALL_MIN)
+	while a[ia] or b[ib] do
+		ia = Take(a, ia, 1)
+		ib = Take(b, ib, 1)
+	end
+	return order
 end
 
 --- The model a kind builds its walls from: the longest installed piece of its Cover list (short pieces read as a row of
@@ -148,8 +182,8 @@ end
 --- Where a piece Length long and Depth thick, centred at X, Y along Yaw, sits on sloping ground (a level piece on a slope
 --- buries its corners and is drawn black): the ground
 --- under its two ends and its two faces (Ground(x, y, z) as in F.PlanWall, near Z). Returns the height of its centre
---- on that ground and the rise from end to end and from face to face; nil when any of them has no dry ground (it then
---- stands level).
+--- on that ground and the rise from end to end and from face to face; nil when any of them has no dry ground, the
+--- ground under it is no plane (FOOT_BEND) or it would lean past FOOT_LEAN (it then stands level).
 function F.Footing(x, y, yaw, length, depth, z, ground)
 	local radians = math.rad(yaw)
 	local alongX, alongY = math.cos(radians) * length / 2, math.sin(radians) * length / 2
@@ -157,6 +191,9 @@ function F.Footing(x, y, yaw, length, depth, z, ground)
 	local endA, endB = ground(x - alongX, y - alongY, z + 30), ground(x + alongX, y + alongY, z + 30)
 	local faceA, faceB = ground(x - acrossX, y - acrossY, z + 30), ground(x + acrossX, y + acrossY, z + 30)
 	if not (endA and endB and faceA and faceB) then return nil end
+	if math.abs((endA + endB) - (faceA + faceB)) / 2 > F.FOOT_BEND then return nil end
+	local lean = math.tan(math.rad(F.FOOT_LEAN))
+	if math.abs(endB - endA) > length * lean or math.abs(faceB - faceA) > depth * lean then return nil end
 	return (endA + endB + faceA + faceB) / 4, endB - endA, faceB - faceA
 end
 
@@ -177,7 +214,56 @@ function F.Crew(squads, owner, pos, radius, hostile)
 	end
 end
 
--- Raises ent from F.SINK under ground to ground over F.RISE s.
+--- The first of Free ({ { K, X, Y, Z }, ... } in build order) with a crew member (Spots: their positions) within
+--- BUILD_REACH on its floor, and that member's index; nil when nobody stands near any.
+function F.Builder(free, spots, reach)
+	local reachSqr = reach * reach
+	for _, slot in ipairs(free) do
+		for i, at in ipairs(spots) do
+			local dx, dy = at.x - slot.X, at.y - slot.Y
+			if dx * dx + dy * dy <= reachSqr and math.abs(at.z - slot.Z) <= F.BUILD_FLOOR then return slot.K, i end
+		end
+	end
+end
+
+--- The nearest able man within Reach of Pos in the squads of Owner's side (or an ally's; not prisoners, not a swarm: Kinds
+--- is TW.Infantry.Kinds) who is not in Busy ({ [man] = anything }, TW.Haul.ByMan).
+function F.Hand(squads, owner, pos, reach, hostile, busy, kinds)
+	local best, bestSqr = nil, reach * reach
+	for _, squad in ipairs(squads) do
+		local kind = kinds and kinds[squad.Kind]
+		if squad.Members and not squad.Bailed and not (kind and kind.Swarm) and not hostile(owner, squad.Base) then
+			for _, man in ipairs(squad.Members) do
+				local distSqr = TW.Haul.Able(man) and not busy[man] and man:GetPos():DistToSqr(pos)
+				if distSqr and distSqr < bestSqr then best, bestSqr = man, distSqr end
+			end
+		end
+	end
+	return best
+end
+
+--- A piece nobody is bringing (its carrier fell, or its worker did) is given the nearest man of its side, who walks to it.
+function F.Recruit()
+	local haul, inf = TW.Haul, TW.Infantry
+	if not (haul and inf) then return end
+	for _, job in ipairs(haul.Idle()) do
+		local hand = IsValid(job.Ent) and F.Hand(inf.Squads or {}, job.Owner, job.Ent:GetPos(), F.DIG_REACH, TW.BasesHostile, haul.ByMan, inf.Kinds)
+		if hand then haul.Take(job, hand) end
+	end
+end
+
+--- Where a bought piece lies: up to DEPOT_OUT from Owner's base toward X, Y, on the ground there. Returns x, y, z.
+F.DEPOT_OUT = 160
+function F.Depot(owner, x, y)
+	local at = owner:GetPos()
+	local dx, dy = x - at.x, y - at.y
+	local len = math.max(math.sqrt(dx * dx + dy * dy), 1)
+	local out = math.min(len, F.DEPOT_OUT)
+	local px, py = at.x + dx / len * out, at.y + dy / len * out
+	return px, py, TW.Units.GroundAt(px, py, at.z + 30) or at.z
+end
+
+-- Raises ent from F.SINK under ground to ground over F.RISE s, a hammer blow every KNOCK_EVERY s while it comes up.
 local function Rise(ent, x, y, ground)
 	local start, id = CurTime(), "TW_FortRise" .. ent:EntIndex()
 	ent.TW_RiseEnd = start + F.RISE -- still coming up until then (the ledger probe skips it)
@@ -187,10 +273,17 @@ local function Rise(ent, x, y, ground)
 	util.Effect("ThumperDust", effect, true, true)
 	timer.Create(id, 0.1, F.RISE * 10 + 1, function()
 		if not IsValid(ent) then timer.Remove(id) return end
-		local frac = math.min((CurTime() - start) / F.RISE, 1)
+		local now = CurTime()
+		local frac = math.min((now - start) / F.RISE, 1)
 		ent:SetPos(Vector(x, y, ground - F.SINK * (1 - frac)))
+		if frac < 1 and now >= (ent.TW_NextKnock or 0) then
+			ent.TW_NextKnock = now + F.KNOCK_EVERY
+			ent:EmitSound(F.KNOCKS[math.random(#F.KNOCKS)], 75, math.random(90, 110), 0.8)
+		end
 	end)
 end
+
+F.Rise = Rise -- emplacement parts come up the same way (sv_emplace.lua)
 
 --- Slot index of a site's arc around Cx, Cy at the given radius facing Yaw (degrees): X, Y and the piece's yaw. The
 --- barrier model is long along its local Y, so its yaw is the radial direction: the wall runs along the arc.
@@ -200,22 +293,43 @@ function F.Slot(index, cx, cy, radius, yaw)
 	return cx + math.cos(angle) * radius, cy + math.sin(angle) * radius, math.deg(angle)
 end
 
---- Whether anything solid but the world stands where a barrier would rise at X, Y (ground Ground): a vehicle part, a
---- prop, a player or a soldier.
-function F.Occupied(x, y, ground)
-	for _, ent in ipairs(ents.FindInSphere(Vector(x, y, ground + 40), F.LEN * 0.7)) do
-		if IsValid(ent) and not ent.TW_Fort and (ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or IsValid(ent:GetPhysicsObject())) then return true end
+--- Whether anything solid but the world and other fort pieces (a vehicle part, a prop, a player or a soldier) stands in
+--- the footprint of a barrier rising at X, Y (ground Ground): Length along Yaw, Depth across it, FOOT_HEIGHT up, each
+--- side FOOT_MARGIN wider. Each candidate's world box is tested against the turned footprint on both its axes.
+F.FOOT_MARGIN, F.FOOT_HEIGHT = 8, 90
+function F.Occupied(x, y, ground, yaw, length, depth)
+	local rad = math.rad(yaw or 0)
+	local ux, uy = math.cos(rad), math.sin(rad)
+	local halfL, halfD = (length or F.LEN) / 2 + F.FOOT_MARGIN, (depth or F.LEN) / 2 + F.FOOT_MARGIN
+	local ex, ey = math.abs(ux) * halfL + math.abs(uy) * halfD, math.abs(uy) * halfL + math.abs(ux) * halfD
+	local low, top = ground + 4, ground + F.FOOT_HEIGHT
+	for _, ent in ipairs(ents.FindInBox(Vector(x - ex, y - ey, low), Vector(x + ex, y + ey, top))) do
+		if IsValid(ent) and not ent.TW_Fort and not (ent.IsWorld and ent:IsWorld())
+			and (ent:IsPlayer() or ent:IsNPC() or ent:IsNextBot() or IsValid(ent:GetPhysicsObject())) then
+			local lo, hi = ent:WorldSpaceAABB()
+			local cx, cy, hx, hy = (lo.x + hi.x) / 2 - x, (lo.y + hi.y) / 2 - y, (hi.x - lo.x) / 2, (hi.y - lo.y) / 2
+			if math.abs(cx * ux + cy * uy) <= halfL + math.abs(ux) * hx + math.abs(uy) * hy
+				and math.abs(cy * ux - cx * uy) <= halfD + math.abs(uy) * hx + math.abs(ux) * hy and hi.z > low and lo.z < top then return true end
+		end
 	end
 	return false
 end
 
---- Whether a site with count of Cap pieces builds one now (Cost: F.COST unless given).
-function F.Want(count, cap, points, now, nextAt, cost)
-	return count < cap and points >= (cost or F.COST) + F.RESERVE and now >= nextAt
+--- Whether Side still saves RESERVE for a vehicle: only while it fields fewer than its cap (at the cap, nothing it saves
+--- buys one).
+function F.Saving(side)
+	if not (side.GetUnitCount and (side.GetCapNow or side.GetMaxUnits)) then return true end
+	return side:GetUnitCount() < (side.GetCapNow and side:GetCapNow() or side:GetMaxUnits())
+end
+
+--- Whether a site with count of Cap pieces builds one now (Cost: F.COST unless given). A hot site (the enemy seen, men
+--- lost: sv_fort_why.lua) keeps no RESERVE: under threat a side digs in before it saves for vehicles.
+function F.Want(count, cap, points, now, nextAt, cost, hot)
+	return count < cap and points >= (cost or F.COST) + (hot and 0 or F.RESERVE) and now >= nextAt
 end
 
 F.MINE_MODEL = "models/props_combine/combine_mine01.mdl"
-F.MINES, F.MINE_MAX, F.MINE_OUT, F.MINE_R, F.MINE_DZ, F.MINE_FILLER, F.MINE_COST = 3, 40, 450, 110, 150, 8, 10
+F.MINES, F.MINE_MAX, F.MINE_OUT, F.MINE_R, F.MINE_DZ, F.MINE_FILLER, F.MINE_COST = 3, 40, 450, 110, 150, 8, 6
 F.Mines = F.Mines or {} -- { Ent, Base, Site, X, Y, Z }
 -- A blown mine gives its field away: for KNOWN_LIFE s routes of sides hostile to the layer avoid KNOWN_R around it.
 F.KNOWN_LIFE, F.KNOWN_R, F.KNOWN_W, F.KNOWN_MAX = 600, 650, 15, 12
@@ -231,7 +345,7 @@ end
 --- Standing cover for a vehicle's route (Unit:Repath): the nav graph is built before any wall rises, so routes ran into
 --- the barriers and wedged hulls on them. Each piece is a flat avoid circle half its length plus most of the hull's
 --- footprint across (the circles of one wall join; its open ends stay drivable), the nearest COVER_AVOID_MAX to From.
-F.COVER_AVOID_W, F.COVER_AVOID_MAX = 6, 32
+F.COVER_AVOID_W, F.COVER_AVOID_MAX = 60, 32 -- a wall: a route goes through one only when there is no other way
 local CoverNear = {}
 function F.CoverAvoid(pieces, from, footprint, avoid)
 	local count = 0
@@ -277,6 +391,7 @@ local function Lay(site, owner, x, y, ground)
 	ent:SetNW2Bool("TW_Mine", true)
 	ent.TW_Mine = true
 	ent:SetNW2Entity("TW_MineBase", owner) -- the war map tints it (cl_warmap.lua)
+	if TW.Works then TW.Works.Add("mine", ent, site, owner) end
 	owner:SetPoints(owner:GetPoints() - F.MINE_COST)
 	local ply = site.IsPlayer and site:IsPlayer() and site or nil -- tw_mine: its kills are the player's (TW.DamageCredit)
 	F.Mines[#F.Mines + 1] = { Ent = ent, Base = owner, Site = site, Ply = ply, X = x, Y = y, Z = ground }
@@ -366,36 +481,65 @@ local function Alive(site)
 	return list
 end
 
--- A TW explosion (TW.Blast) wrecks the barriers within BREAK_R: each is thrown clear and removed WRECK_LIFE s later,
--- its blockers going with it; the site builds a new piece in its slot.
-F.BREAK_R, F.WRECK_LIFE, F.THROW = 160, 8, 450
+-- A TW explosion (TW.Blast) wrecks the barriers within BREAK_R: each stops covering at once, tips WRECK_TIP degrees
+-- away from the blast and sinks into the ground in dust over WRECK_LIFE s, then goes; it stays frozen throughout, so no
+-- loose piece ever lies about. The site builds a new piece in its slot.
+F.BREAK_R, F.WRECK_LIFE, F.WRECK_TIP = 160, 3, 14
 
---- The pieces of List within radius of Pos.
-function F.Hit(list, pos, radius)
-	local out, radiusSqr = {}, radius * radius
-	for _, ent in ipairs(list) do if IsValid(ent) and ent:GetPos():DistToSqr(pos) < radiusSqr then out[#out + 1] = ent end end
-	return out
+-- Tips a wrecked piece away from the blast at From and lowers it out of sight over WRECK_LIFE s, frozen, then removes it.
+local function Sink(ent, from)
+	local start, id = CurTime(), "TW_FortSink" .. ent:EntIndex()
+	local pos, ang = ent:GetPos(), ent:GetAngles()
+	local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
+	local depth = (maxs.z - mins.z) + 8
+	local tip = ang.y - math.deg(math.atan2(pos.y - from.y, pos.x - from.x)) -- the blast's bearing in the piece's own frame
+	local radians = math.rad(tip)
+	local pitchTo, rollTo = ang.p - math.cos(radians) * F.WRECK_TIP, ang.r - math.sin(radians) * F.WRECK_TIP
+	local ph = ent:GetPhysicsObject()
+	if IsValid(ph) then ph:EnableMotion(false) end
+	local effect = EffectData()
+	effect:SetOrigin(pos)
+	effect:SetScale(1)
+	util.Effect("ThumperDust", effect, true, true)
+	timer.Create(id, 0.1, F.WRECK_LIFE * 10 + 1, function()
+		if not IsValid(ent) then timer.Remove(id) return end
+		local frac = math.min((CurTime() - start) / F.WRECK_LIFE, 1)
+		local tipped = math.min(frac * 4, 1)
+		ent:SetAngles(Angle(ang.p + (pitchTo - ang.p) * tipped, ang.y, ang.r + (rollTo - ang.r) * tipped))
+		ent:SetPos(Vector(pos.x, pos.y, pos.z - depth * frac * frac))
+		if frac >= 1 then
+			timer.Remove(id)
+			ent:Remove()
+		end
+	end)
 end
 
---- Wrecks every placed barrier within radius of Pos.
-function F.Wreck(pos, radius)
-	for _, list in pairs(F.Pieces) do
-		for _, ent in ipairs(F.Hit(list, pos, radius)) do
-			if not ent.TW_Wrecked then
-				ent.TW_Wrecked = true
-				ent:SetNW2Bool("TW_Fort", false)
-				local ph = ent:GetPhysicsObject()
-				if IsValid(ph) then
-					ph:EnableMotion(true)
-					local offset = ent:GetPos() - pos
-					offset.z = math.abs(offset.z) + 60
-					offset:Normalize()
-					ph:ApplyForceCenter(offset * ph:GetMass() * F.THROW)
-				end
-				SafeRemoveEntityDelayed(ent, F.WRECK_LIFE)
+--- Takes a piece down: it stops covering at once and sinks away from From (a blast, or its own place). Once only.
+function F.Retire(ent, from)
+	if ent.TW_Wrecked then return end
+	ent.TW_Wrecked = true
+	if TW.Works then TW.Works.Lose(ent, "retired") end -- off the war map at once (sv_works.lua)
+	for _, screen in ipairs(TW.Strike and TW.Strike.Screens or {}) do if screen.Ent == ent then screen.Until = 0 end end
+	Sink(ent, from)
+end
+
+--- Pieces of walls left too short (fewer than WALL_MIN standing, the newest older than STRAY_AFTER s at Now) in
+--- Pieces ({ site = { ent, ... } }).
+function F.Strays(pieces, now)
+	local out = {}
+	for _, list in pairs(pieces) do
+		local standing, newest = {}, -math.huge
+		for _, ent in ipairs(list) do
+			if IsValid(ent) and not ent.TW_Wrecked and not ent.TW_Haul then
+				standing[#standing + 1] = ent
+				newest = math.max(newest, ent.TW_Built or 0)
 			end
 		end
+		if #standing > 0 and #standing < F.WALL_MIN and now - newest > F.STRAY_AFTER then
+			for _, ent in ipairs(standing) do out[#out + 1] = ent end
+		end
 	end
+	return out
 end
 
 local function EnemyYaw(owner, pos)
@@ -409,15 +553,112 @@ local function EnemyYaw(owner, pos)
 	return best and math.deg(math.atan2(best.y - pos.y, best.x - pos.x))
 end
 
-local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
+-- Each site's number for the client (NW2 TW_FortSite: cl_fort.lua groups a fort's pieces by it) and its reason line.
+F.SiteIds, F.SiteN = F.SiteIds or setmetatable({}, { __mode = "k" }), F.SiteN or 0
+local function SiteId(site)
+	local id = F.SiteIds[site]
+	if not id then F.SiteN = F.SiteN % 65535 + 1 id = F.SiteN F.SiteIds[site] = id end
+	return id
+end
+
+-- The reason a site stands (sv_fort_why.lua) on it and on every piece of it; told to its side when the fort is begun.
+local function Mark(site, list, why)
+	if not why or site.Why == why then return end
+	site.Why = why
+	for _, ent in ipairs(list) do if IsValid(ent) then ent:SetNW2String("TW_FortWhy", why) end end
+end
+
+-- Manning (sv_infantry.lua Inf.Guerrilla "hold"): each walled site's post, HOLD_BACK inside its gate, its side, whether
+-- its wall stands (WALL_MIN pieces) and whether it is hot (the enemy seen or men lost there: sv_fort_why.lua).
+F.HOLD_BACK = 150
+F.HoldOf = F.HoldOf or setmetatable({}, { __mode = "k" })
+local function Hold(site, owner, pos, radius, list, hot)
+	local plan = F.Plans[site]
+	if not (plan and plan.Yaw) then return end
+	local rec = F.HoldOf[site]
+	if not rec then
+		local radians, back = math.rad(plan.Yaw), radius - F.HOLD_BACK
+		local x, y = pos.x + math.cos(radians) * back, pos.y + math.sin(radians) * back
+		rec = { Site = site, Pos = Vector(x, y, TW.Units.GroundAt(x, y, pos.z + 30) or pos.z) }
+		F.HoldOf[site] = rec
+	end
+	local standing = 0
+	for _, ent in ipairs(list) do if not ent.TW_Wrecked and not ent.TW_Haul then standing = standing + 1 end end
+	rec.Owner, rec.Hot, rec.Done = owner, hot or false, standing >= F.WALL_MIN
+end
+
+-- Dig jobs: a site that wants a piece and has nobody at its next slot (or no crew near at all) asks for hands; the
+-- nearest squad of its side within DIG_REACH walks there (sv_infantry.lua Inf.HoldFort "dig") and the piece rises as
+-- it arrives. A job with a builder at its slot is Manned (renewed, offered to no other squad, kept by its digger); one
+-- not renewed within DIG_LIFE s lapses.
+F.DIG_LIFE, F.DIG_REACH = 20, 2000
+F.Digs = F.Digs or setmetatable({}, { __mode = "k" })
+local function Dig(site, owner, pos, now)
+	local job = F.Digs[site]
+	if not job then job = { Site = site, Done = true } F.Digs[site] = job end
+	job.Owner, job.Pos, job.Until, job.Manned = owner, pos, now + F.DIG_LIFE, nil
+end
+
+--- The open dig jobs ({ Site, Owner, Pos, Done }) at Now: lapsed ones are dropped, manned ones kept but not listed.
+function F.DigList(now)
+	local out = {}
+	for site, job in pairs(F.Digs) do
+		if job.Until < now or not IsValid(job.Owner) then F.Digs[site] = nil elseif not job.Manned then out[#out + 1] = job end
+	end
+	return out
+end
+
+--- Every walled frontier cell's and forward post's post ({ Site, Pos, Owner, Done, Hot }), for the hold order (TW.FortWhy.PickHold).
+function F.Holds()
+	local out = {}
+	for site, rec in pairs(F.HoldOf) do
+		if not (F.Pieces[site] and IsValid(rec.Owner)) then F.HoldOf[site] = nil
+		elseif not site.TW_IsBase then out[#out + 1] = rec end -- an HQ's own wall is its garrison's
+	end
+	return out
+end
+
+--- How many finished forts of sides hostile to Base stand in cell I (raids go round them: Sectors.PickRaid).
+function F.Guarded(i, base)
+	local count = 0
+	for site, rec in pairs(F.HoldOf) do
+		if site.Cell == i and rec.Done and IsValid(rec.Owner) and TW.BasesHostile(rec.Owner, base) then count = count + 1 end
+	end
+	return count
+end
+
+--- Marks Ent as a piece of Site's fort from the moment it is bought, in transit or fixed: TW_FortPiece (the site) and the
+--- NW2 bool of the same name. TW_Fort and its NW2 flag stay for fixed cover only (Occupied, the war map, soldiers' routing,
+--- ruins and the cover of Hold read them): a loose piece is no wall yet.
+function F.MarkPiece(ent, site)
+	ent.TW_FortPiece = site
+	ent:SetNW2Bool("TW_FortPiece", true)
+end
+
+-- The piece is fixed (sv_haul.lua): it is the site's cover now, a work on the war map and two sight blockers.
+local function Fixed(site, owner, x, y, ground, pyaw, length)
+	return function(ent)
+		if not IsValid(ent) then return end
+		ent.TW_Fort, ent.TW_Built = site, CurTime()
+		if TW.Works then TW.Works.Add("cover", ent, site, owner) end -- the works flag it for the war map (sv_works.lua)
+		local radians = math.rad(pyaw) -- along the wall
+		local tx, ty = math.cos(radians) * length * 0.3, math.sin(radians) * length * 0.3
+		TW.Strike.Block(x + tx, y + ty, ground + 20, F.BLOCK_R, ent)
+		TW.Strike.Block(x - tx, y - ty, ground + 20, F.BLOCK_R, ent)
+	end
+end
+
+local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local list = Alive(site)
+	Mark(site, list, why)
+	Hold(site, owner, pos, radius, list, hot)
 	local planned = F.Plans[site]
 	if planned then cap = math.min(cap, #planned.Pieces) end -- the wall is as long as its open ground, not longer
-	local cover, laid = F.Want(#list, cap, owner:GetPoints(), now, F.Next[site] or 0), mineCap and #list >= cap and MinesAt(site, owner)
-	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, owner:GetPoints(), now, F.Next[site] or 0, F.MINE_COST)
+	local cover, laid = F.Want(#list, cap, owner:GetPoints() - (TW.Quota and TW.Quota.Held and TW.Quota.Held(owner) or 0), now, F.Next[site] or 0, nil, hot or not F.Saving(owner)), mineCap and #list >= cap and MinesAt(site, owner)
+	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, (TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()), now, F.Next[site] or 0, F.MINE_COST)
 	if not (cover or mine) then return end
 	local crew = TW.Infantry and F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile)
-	if not crew then return end
+	if not crew then Dig(site, owner, Vector(pos.x, pos.y, pos.z), now) return end
 	local kindDef = TW.Infantry.Kinds and TW.Infantry.Kinds[crew.Kind]
 	if kindDef and kindDef.Swarm then return end -- a horde digs nothing: it holds ground with bodies
 	F.Next[site] = now + F.EVERY
@@ -438,49 +679,83 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw)
 	end
 	local plan = F.Plans[site]
 	if not plan or (plan.Model ~= model and #list == 0) then
-		plan = { Model = model, Pieces = F.PlanWall(pos.x, pos.y, pos.z, radius, yaw, length, DryGround,
+		plan = { Model = model, Yaw = yaw, Pieces = F.PlanWall(pos.x, pos.y, pos.z, radius, yaw, length, DryGround,
 			function(a, b) return util.TraceLine({ start = a, endpos = b, mask = MASK_SOLID_BRUSHONLY }).Hit end) }
 		F.Plans[site] = plan
 	end
 	local taken = {}
 	for _, ent in ipairs(list) do if ent.TW_Slot then taken[ent.TW_Slot] = true end end
-	local slot
-	for k = 1, math.min(cap, #plan.Pieces) do if not taken[k] then slot = k break end end
-	if not slot then return end
+	-- The free slots in build order; one something stands on (a prop, a soldier, a vehicle) is passed over this time,
+	-- so a single blocked place never stops the whole wall. Of those, the first a crew member stands beside goes up.
+	local free, spots = {}, {}
+	for k = 1, math.min(cap, #plan.Pieces) do
+		local p = plan.Pieces[k]
+		if not taken[k] and not F.Occupied(p.X, p.Y, TW.Units.GroundAt(p.X, p.Y, p.Z + 30) or p.Z, p.Yaw, length, depth) then free[#free + 1] = { K = k, X = p.X, Y = p.Y, Z = p.Z } end
+	end
+	local haul = TW.Haul and TW.Haul.On() and TW.Haul -- tw_haul 0: pieces rise out of the ground as before
+	local hands = {}
+	for _, npc in ipairs(crew.Members) do
+		if IsValid(npc) and not (haul and (not haul.Able(npc) or haul.ByMan[npc])) then hands[#hands + 1], spots[#spots + 1] = npc, npc:GetPos() end
+	end
+	local slot, who = F.Builder(free, spots, F.BUILD_REACH)
+	if not slot then
+		if free[1] then Dig(site, owner, Vector(free[1].X, free[1].Y, free[1].Z), now) end
+		return
+	end
+	local hand = hands[who]
+	if haul and not haul.Room(owner, hand) then return end -- the side has its cap of pieces on the way, or he has one already
+	local job = F.Digs[site]
+	if job then job.Manned, job.Until = true, now + F.DIG_LIFE end
 	local piece = plan.Pieces[slot]
 	local x, y, pyaw = piece.X, piece.Y, piece.Yaw
 	local ground = TW.Units.GroundAt(x, y, piece.Z + 30) or piece.Z
-	-- Set down on the slope, not level: a level piece on a slope had its uphill corners in the ground (drawn black).
-	local angles = Angle(0, pyaw + turn, 0)
-	local seat, rise, tilt = F.Footing(x, y, pyaw, length, depth, ground, DryGround)
-	if seat then
-		local radians = math.rad(pyaw)
-		local along = Vector(math.cos(radians) * length, math.sin(radians) * length, rise):GetNormalized()
-		local across = Vector(-math.sin(radians) * depth, math.cos(radians) * depth, tilt)
-		local up = along:Cross(across):GetNormalized()
-		if up.z < 0 then up = -up end
-		local forward = turn == 0 and along or along:Cross(up) -- the model's long axis is its X (turn 0) or its Y
-		angles, ground = forward:AngleEx(up), seat
+	-- Set into the ground on its four corners (TW.Structure.Seat): tilted with the slope where the ground under it is one
+	-- plane (F.Footing), else level, lowered so no corner floats and BURY deeper, so a foot plate is dug in, never shown.
+	local myaw = pyaw + turn
+	local hx, hy = (turn == 0 and length or depth) / 2, (turn == 0 and depth or length) / 2
+	local cosM, sinM = math.cos(math.rad(myaw)), math.sin(math.rad(myaw))
+	local zs = {}
+	for k, c in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
+		local cx, cy = c[1] * hx, c[2] * hy
+		zs[k] = (DryGround(x + cx * cosM - cy * sinM, y + cx * sinM + cy * cosM, ground + 30) or ground) - ground
 	end
-	if F.Occupied(x, y, ground) then return end -- a barrier rising into a vehicle threw it; try again next pass
+	local lean = F.Footing(x, y, pyaw, length, depth, ground, DryGround) and F.FOOT_LEAN or 0
+	local dz, pitch, roll = TW.Structure.Seat(zs[1], zs[2], zs[3], zs[4], hx, hy, lean)
+	local angles = Angle(pitch, myaw, roll)
+	ground = ground + dz - F.BURY
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
 	ent:SetModel(plan.Model)
-	ent:SetPos(Vector(x, y, ground - F.SINK))
-	ent:SetAngles(angles)
-	ent.TW_Slot = slot
-	ent:Spawn()
-	Rise(ent, x, y, ground)
-	ent:SetNW2Bool("TW_Fort", true) -- the war map draws it (cl_warmap.lua)
-	local ph = ent:GetPhysicsObject()
-	if IsValid(ph) then ph:EnableMotion(false) end
-	ent.TW_Fort = site
+	ent:SetNW2String("TW_FortWhy", site.Why or "")
+	ent:SetNW2Int("TW_FortSite", SiteId(site))
+	ent:SetNW2Entity("TW_FortBy", owner) -- the side named on the label (cl_fort.lua)
+	ent.TW_Slot, ent.TW_Built, ent.TW_FortOwner = slot, now, owner -- the builder: its cover goes with it (F.BaseRemoved)
+	local fixed = Fixed(site, owner, x, y, ground, pyaw, length)
+	if haul then
+		local depotX, depotY, depotZ = F.Depot(owner, x, y)
+		ent:SetPos(Vector(depotX, depotY, depotZ + 2)) -- bought at the base, loose until a man carries it out
+		ent:SetAngles(Angle(0, myaw, 0))
+		ent:Spawn()
+		F.MarkPiece(ent, site)
+		if not haul.Start(ent, owner, site, hand, Vector(x, y, ground), angles, fixed) then
+			ent:Remove()
+			return
+		end
+	else
+		ent:SetPos(Vector(x, y, ground - F.SINK))
+		ent:SetAngles(angles)
+		ent:Spawn()
+		Rise(ent, x, y, ground)
+		local ph = ent:GetPhysicsObject()
+		if IsValid(ph) then ph:EnableMotion(false) end
+		fixed(ent)
+	end
+	if #list == 0 and site.Cell and TW.Tell then -- a new fort on the frontier: the side hears where and why
+		local region = TW.Regions and TW.Regions.OfCell and TW.Regions.OfCell(site.Cell)
+		TW.Tell("fort_begun", { Side = owner, Place = region and region.GetName and region:GetName() or nil, Why = site.Why, Pos = Vector(x, y, ground) })
+	end
 	owner:SetPoints(owner:GetPoints() - F.COST)
 	list[#list + 1] = ent
-	local radians = math.rad(pyaw) -- along the wall
-	local tx, ty = math.cos(radians) * length * 0.3, math.sin(radians) * length * 0.3
-	TW.Strike.Block(x + tx, y + ty, ground + 20, F.BLOCK_R, ent)
-	TW.Strike.Block(x - tx, y - ty, ground + 20, F.BLOCK_R, ent)
 end
 
 -- Cell sites: one object per cell of the current layout (Sectors.Gen), so cover and mines stay keyed to their cell.
@@ -503,20 +778,39 @@ end
 --- One pass over every side's frontier cells to fortify and every active base.
 function F.Think(now)
 	local sectors = TW.Sectors
+	local w = TW.FortWhy -- why each cell is worth digging (sv_fort_why.lua): the pick, the facing and the label
+	local function Dug(i) local list = F.CellSites[i] and F.Pieces[F.CellSites[i]] return list ~= nil and #list > 0 end
 	if sectors and sectors.N > 0 then
 		for _, base in ipairs(TW.ActiveBases()) do
 			local profile = TW.Doctrine and TW.Doctrine.Of(base) -- how much this side digs in (sh_doctrine.lua)
 			local cells, perCell = profile and profile.FortCells or F.CELLS_MAX, profile and profile.FortPerCell or F.PER_CELL
-			for _, i in ipairs(cells > 0 and sectors.FortCells(base, cells) or {}) do
-				Build(F.CellSite(i), base, sectors.Spot[i], F.CELL_R, perCell, now, F.MINES, sectors.OutwardYaw(i, base))
+			local ctx, seenAt = w and w.Context(base, now, Dug), {}
+			local judge = ctx and function(i, score)
+				local facts, sx, sy = w.Facts(sectors, i, score, ctx)
+				if sx then seenAt[i] = { sx, sy } end
+				return w.Judge(facts)
+			end
+			local picked, why = {}, {}
+			if cells > 0 then picked, why = sectors.FortCells(base, cells, judge) end
+			for _, i in ipairs(picked) do
+				local spot, yaw, seen = sectors.Spot[i], sectors.OutwardYaw(i, base), seenAt[i]
+				if seen then yaw = w.Facing(yaw, spot.x, spot.y, seen[1], seen[2]) end
+				local first = why[i] and why[i][1]
+				Build(F.CellSite(i), base, spot, F.CELL_R, perCell, now, F.MINES, yaw, why[i] and w.Line(why[i]),
+					first and (first.Key == "seen" or first.Key == "loss"))
 			end
 		end
 	end
-	for _, base in ipairs(TW.ActiveBases()) do Build(base, base, base:GetPos(), F.BASE_R, F.PER_BASE, now) end
+	for _, base in ipairs(TW.ActiveBases()) do Build(base, base, base:GetPos(), F.BASE_R, F.PER_BASE, now, nil, nil, w and w.Text("hq")) end
 	local expand = TW.Expand -- forward posts are fortified like bases (sv_expand.lua)
 	for _, post in ipairs(expand and expand.Posts or {}) do
-		if IsValid(post.Owner) then Build(post, post.Owner, post.Pos, expand.POST_R, expand.PER_POST, now) end
+		if IsValid(post.Owner) then Build(post, post.Owner, post.Pos, expand.POST_R, expand.PER_POST, now, nil, nil, w and w.Text("post")) end
 	end
+	-- a building of the map a squad holds gets a short wall of its own (sv_garrison.lua)
+	local garrison = TW.Garrison
+	for _, s in ipairs(garrison and garrison.Sites and garrison.Sites() or {}) do Build(s.Site, s.Owner, s.Pos, s.Radius, garrison.FORT_CAP, now, nil, nil, "Holds the building") end
+	F.Recruit()
+	for _, ent in ipairs(F.Strays(F.Pieces, now)) do F.Retire(ent, ent:GetPos() + Vector(1, 0, 0)) end
 	local busy, squads = {}, TW.Infantry and TW.Infantry.Squads or {}
 	for i = #F.Mines, 1, -1 do
 		local sapper = F.Sapper(squads, F.Mines[i], TW.BasesHostile)
@@ -546,16 +840,61 @@ function F.Clear()
 	for i = #(expand and expand.Posts or {}), 1, -1 do expand.Fall(i, nil) end
 end
 
+--- A base that is removed takes everything it dug with it: its cover on every cell (pieces are tagged with their
+--- builder), its mines and its forward posts (with their caches and nests). Its own cover goes by F.SiteRemoved.
+function F.BaseRemoved(base)
+	for site, list in pairs(F.Pieces) do
+		for i = #list, 1, -1 do
+			local ent = list[i]
+			if IsValid(ent) and ent.TW_FortOwner == base then
+				table.remove(list, i)
+				if TW.Haul then TW.Haul.Retire(ent, "base gone") end
+				ent:Remove()
+			end
+		end
+		if #list == 0 then F.Pieces[site], F.Next[site] = nil, nil end
+	end
+	for i = #F.Mines, 1, -1 do
+		if F.Mines[i].Base == base then
+			if IsValid(F.Mines[i].Ent) then F.Mines[i].Ent:Remove() end
+			table.remove(F.Mines, i)
+		end
+	end
+	local expand = TW.Expand
+	local posts = expand and expand.Posts or {}
+	for i = #posts, 1, -1 do
+		if posts[i].Owner == base then expand.Fall(i, nil) end
+	end
+end
+
 --- A removed base, or cells laid again, take their cover with them, not left standing into the next war.
 function F.SiteRemoved(site)
 	local list = F.Pieces[site]
 	if not list then return end
 	F.Pieces[site], F.Next[site] = nil, nil
-	for _, ent in ipairs(list) do if IsValid(ent) then ent:Remove() end end
+	for _, ent in ipairs(list) do
+		if IsValid(ent) then
+			if TW.Haul then TW.Haul.Retire(ent, "site gone") end
+			ent:Remove()
+		end
+	end
+end
+
+-- Cover is a work a blast takes down (sv_works.lua): it tips and sinks away from the blast. Pieces standing when this file
+-- loads again (a live reload) join the works; a mine is a work no blast wrecks (it is set off instead).
+if TW.Works then
+	TW.Works.Kind("cover", { Radius = F.BREAK_R, Wreck = function(work, from) F.Retire(work.Ent, from) end })
+	for site, list in pairs(F.Pieces) do
+		for _, ent in ipairs(list) do if IsValid(ent) and not ent.TW_Wrecked then TW.Works.Add("cover", ent, site, nil) end end
+	end
+	for _, mine in ipairs(F.Mines) do TW.Works.Add("mine", mine.Ent, mine.Site, mine.Base) end
 end
 
 if hook and hook.Add then
-	hook.Add("EntityRemoved", "TW_Fort", function(ent) if F.Pieces[ent] then F.SiteRemoved(ent) end end)
+	hook.Add("EntityRemoved", "TW_Fort", function(ent)
+		if F.Pieces[ent] then F.SiteRemoved(ent) end
+		if ent.TW_IsBase then F.BaseRemoved(ent) end
+	end)
 	hook.Add("TW_SectorsBuilt", "TW_Fort", function() F.SyncCells() end)
 	hook.Add("EntityTakeDamage", "TW_Mines", function(ent)
 		if not ent.TW_Mine then return end

@@ -167,22 +167,32 @@ end
 -- armoured cargo box on the rear deck in place of troops (Style.Shape), a weapon station for its own defence.
 Style.CLASSES = {
 	tank = {},
-	ifv = { Hy = 0, glacis = 50, noseDrop = 30, tt = "slab", tW = 24, tH = 15, tF = 26, tR = 28, taper = 0.25, rake = 3, tSide = 3,
+	ifv = { Hy = -14, belly = -66, glacis = 50, noseDrop = 30, tt = "slab", tW = 24, tH = 15, tF = 26, tR = 28, taper = 0.25, rake = 3, tSide = 3,
 		lift = 0, gun = 100, zc = 0, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", autoload = true, unmanned = false,
-		deckFront = true, troops = 6 },
-	apc = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 15, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
+		deckFront = true, troops = 6, tShare = 0.68 },
+	apc = { Hy = -14, belly = -66, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 15, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
 		lift = 0, gun = 45, zc = 30, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", unmanned = false, remote = true,
 		deckFront = true, troops = 8 },
-	spg = { Hy = -4, glacis = 60, tt = "slab", tW = 46, tH = 30, tF = 46, tR = 56, taper = 0.15, rake = 2, tSide = 3, lift = 0,
+	spg = { Hy = -16, belly = -66, glacis = 60, tt = "slab", tW = 46, tH = 30, tF = 46, tR = 56, taper = 0.15, rake = 2, tSide = 3, lift = 0,
 		gun = 240, cheek = 0, bbox = 0, collar = 0, addon = "none", autoload = false, unmanned = false, deckFront = true,
 		rearTurret = true },
-	aa = { tt = "slab", tW = 36, tH = 24, tF = 30, tR = 40, taper = 0.2, rake = 2, lift = 0, gun = 110, cheek = 0, bbox = 0,
+	aa = { Hy = -18, belly = -66, tt = "slab", tW = 36, tH = 24, tF = 30, tR = 40, taper = 0.2, rake = 2, lift = 0, gun = 110, cheek = 0, bbox = 0,
 		addon = "none", autoload = true, unmanned = false, twin = true, radar = true },
-	supply = { Hy = 4, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 15, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
+	supply = { Hy = -14, belly = -66, glacis = 40, noseDrop = 34, tt = "slab", tW = 10, tH = 15, tF = 10, tR = 12, taper = 0, rake = 0, tSide = 0,
 		lift = 0, gun = 45, zc = 30, cheek = 0, bbox = 0, collar = 0, deck = 0, addon = "none", unmanned = false, remote = true,
 		deckFront = true, cargo = true },
 }
 Style.CLASS_ORDER = { "tank", "ifv", "apc", "spg", "aa", "supply" }
+
+-- A carrier's hull plan, drawn by seed, so two carriers of one army differ in outline: how long and steep the glacis is,
+-- how far the sides lean in above the track guard, and the step of the engine deck. Real carriers range from the BMP's
+-- long shallow wedge to the Marder's sloped box and the M113's blunt one.
+Style.CARRIER_PLANS = {
+	{ glacis = 100, noseDrop = 34, sideIn = 7, rearDrop = 2 }, -- wedge
+	{ glacis = 76, noseDrop = 31, sideIn = 12, rearDrop = 4 }, -- boat: sides leaning well in
+	{ glacis = 54, noseDrop = 28, sideIn = 9, rearDrop = 0, deck = 5, deckLen = 90 }, -- stepped engine deck
+	{ glacis = 38, noseDrop = 22, sideIn = 4, rearDrop = 6 }, -- blunt nose, cut-down tail
+}
 
 -- Turret plan proportions: a turret fits in a square or a slightly long rectangle, so its length
 -- (tF + tR) stays between SQUAT_MIN and SQUAT_MAX times its width (2 tW), and it is at most SQUAT_TALL times as tall as
@@ -311,18 +321,34 @@ function Style.Vehicle(seed, opts)
 	local g = Style.Mix(seed, opts)
 	local name = opts.class or "tank"
 	local template = Style.CLASSES[name]
-	local keys = {}
-	for k in pairs(template) do keys[#keys + 1] = k end
-	table.sort(keys) -- a fixed order, so the jitter draws are the same every run
+	local function Sorted(t) -- a fixed order, so the jitter draws are the same every run
+		local keys = {}
+		for k in pairs(t) do keys[#keys + 1] = k end
+		table.sort(keys)
+		return keys
+	end
 	local rand = Rng(seed * 7 + 3)
-	for _, k in ipairs(keys) do
+	for _, k in ipairs(Sorted(template)) do
 		local v = template[k]
 		if type(v) == "number" and v ~= 0 and not UNJITTERED[k] then v = v * (0.94 + rand() * 0.12) end
 		g[k] = v
 	end
+	if template.troops or template.cargo then
+		local plan = Style.CARRIER_PLANS[floor(rand() * #Style.CARRIER_PLANS) + 1]
+		for _, k in ipairs(Sorted(plan)) do g[k] = plan[k] * (0.92 + rand() * 0.16) end
+	end
 	if name == "tank" then Style.Proportion(g) end
+	if g.tShare then -- the turret's width a share of the hull's (real IFVs 0.6-0.8), its plan kept
+		local grow = g.tShare * g.hW / g.tW
+		g.tW, g.tF, g.tR = g.tW * grow, g.tF * grow, g.tR * grow
+	end
 	if name == "tank" and (opts.tier or 0) >= Style.GUN_FIRST_TIER then Style.GunFirst(g) end
 	Style.Form(g, opts.form)
+	if template.troops or template.cargo then -- a form may lengthen a carrier's glacis only as far as the longest carrier plan's
+		local longest = 0
+		for _, plan in ipairs(Style.CARRIER_PLANS) do longest = max(longest, plan.glacis) end
+		g.glacis = min(g.glacis, longest)
+	end
 	Style.Squat(g)
 	if template.rearTurret then g.zc = g.z0 + g.tR + 6 end
 	g.class = name
@@ -399,7 +425,13 @@ function Style.Shape(g, tier)
 	local sideInset = g.sideIn * tierScale
 	local zc = g.zc
 	local turW = g.tW
-	local gunLen = g.gun
+	-- The drawn barrel is the ACF gun's own (Chassis.GUNS: its model's reach at this tier's calibre) from where it leaves the
+	-- turret: the gun's origin sits 4 in behind the turret front and the drawn barrel starts 7 in ahead of it (Chassis
+	-- BREECH_IN, BARREL_START), so the drawn muzzle is the gun's. Without the chassis loaded, the genome's length.
+	local guns = TW.Chassis and TW.Chassis.GUNS
+	local gun = guns and guns[g.class]
+	local caliber = gun and gun.calibers[tier + 1]
+	local gunLen = caliber and max(6, gun.muzzle * caliber / gun.base - 11) or g.gun
 	local hW, belly, guard = Gene(g, "hW"), Gene(g, "belly"), Gene(g, "guard")
 	local hullLow = hW - 22 -- the hull's half-width below the track guard
 	local collar = tier >= 1 and Gene(g, "collar") or 0
@@ -415,7 +447,9 @@ function Style.Shape(g, tier)
 			{ z0, belly + sternRise * tierScale, hy - g.rearDrop * tierScale, hW, hW - sideInset - 1 },
 			{ z0 + 15, belly, hy, hW, hW - sideInset },
 			{ z1 - glacisLen, belly, hy, hW, hW - sideInset },
-			{ z1, belly + g.noseLift, hy - g.noseDrop, hW, hW - sideInset * 0.5 },
+			-- a carrier's low roof and deep glacis: the nose roof stays above the track guard, or the plate under the fender
+			-- twists inside out
+			{ z1, belly + g.noseLift, max(hy - g.noseDrop, g.class and g.class ~= "tank" and guard + 4 or -math.huge), hW, hW - sideInset * 0.5 },
 		}
 		if g.lowerGlacis then hull = PointedNose(hull, g.lowerGlacis, glacisLen, guard) end
 	end
@@ -473,7 +507,7 @@ function Style.Shape(g, tier)
 		end
 		if g.undercut and tier >= 2 then tur = TurretUndercut(tur, UNDERCUT_HEIGHT * h) end
 		if tier == 3 and g.addon == "wedge" and frontW > 17 then
-			gunLen = g.gun * 1.17
+			if not caliber then gunLen = g.gun * 1.17 end
 			local wedgeZ, wedgeW = zc + g.tF, frontW - sideCut
 			local low, high = turBottom + 1, turTop - rakeDrop
 			local tipW = 10 + max(4, WEDGE_TIP * (frontW - 10)) -- the arrows' tips, a share of the front's width
@@ -706,8 +740,9 @@ function Style.Distance(a, b)
 end
 
 --- Where the gun elevates: the mantlet's centre, as the prototype hangs the gun (the kit draws it there, the chassis puts
---- its trunnion there).
+--- its trunnion there). A shape that carries its own pivot (one derived from a packed design) keeps it.
 function Style.GunPivot(shape)
+	if shape.pivot then return shape.pivot end
 	local t = shape.T
 	return { x = 0, y = shape.TurY + t.h * GUN_HEIGHT, z = t.zf + 3 }
 end

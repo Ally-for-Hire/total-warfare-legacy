@@ -25,10 +25,10 @@ return function(check, root)
 	result = g:Think(World(24, 5000))
 	check(g.Stats.Assaults == 1 and result.Assault and result.Assault.Ent == region, "assault: with the supply it launches, and names the region")
 
-	local saved = { Notify = TW.Notify, Drop = TW.CV.SupplyDrop }
+	local saved = { Tell = TW.Tell, Drop = TW.CV.SupplyDrop }
 	TW.CV.SupplyDrop = { GetInt = function() return 0 end } -- crates: drop_test
 	local said, launched, ended = {}, {}, {}
-	TW.Notify = function(text) said[#said + 1] = text end
+	TW.Tell = function(kind, facts) said[#said + 1] = { Kind = kind, Facts = facts } end -- the one voice (sv_voice.lua)
 	hook.Add("TW_AssaultLaunched", "assault_test", function(b, r) launched[#launched + 1] = { b, r } end)
 	hook.Add("TW_AssaultEnded", "assault_test", function(b, r, taken) ended[#ended + 1] = { b, r, taken } end)
 	local base = { Valid = true, GetFactionName = function() return "Azure" end }
@@ -37,17 +37,23 @@ return function(check, root)
 	region.GetRadius = function() return 600 end
 	assault.Note(base, region, 10)
 	assault.Note(base, region, 12)
-	check(#launched == 1 and launched[1][2] == region and said[1] and said[1]:find("assault on C3", 1, true),
-		"assault: announced once when it launches")
+	check(#launched == 1 and launched[1][2] == region and #said == 1 and said[1].Kind == "assault_launched" and said[1].Facts.Side == base and said[1].Facts.Place == "C3",
+		"assault: told once when it launches, naming its side and region")
 	check(assault.Value(region) == assault.VALUE and assault.Value({}) == 1, "assault: the region is worth more to every general while it lasts")
 	owner = base
 	assault.Note(base, nil, 40)
-	check(#ended == 1 and ended[1][3] == true and said[2] and said[2]:find("takes C3", 1, true), "assault: ends when the main body turns away; a taken region is announced")
+	check(#ended == 1 and ended[1][3] == true and said[2] and said[2].Kind == "assault_taken" and said[2].Facts.Place == "C3", "assault: ends when the main body turns away; a taken region is told")
+	owner = nil
+	assault.Note(base, region, 50)
+	assault.Note(base, nil, 60)
+	check(said[4] and said[4].Kind == "assault_over", "assault: an assault called off without the region is told as over")
 	check(assault.Value(region) == 1, "assault: an ended assault adds no worth")
 	local src = io.open(root .. "lua/tw/sv_war.lua", "rb") local text = src:read("*a") src:close()
 	check(not text:find("TW_HotZone", 1, true) and not text:find("NewHot", 1, true), "assault: the timer-picked hot zone is gone")
+	src = io.open(root .. "lua/tw/sv_assault.lua", "rb") text = src:read("*a") src:close()
+	check(not text:find("TW.Notify", 1, true), "assault: every announcement goes through TW.Tell, none through TW.Notify")
 
 	hook.Remove("TW_AssaultLaunched", "assault_test")
 	hook.Remove("TW_AssaultEnded", "assault_test")
-	TW.Notify, TW.CV.SupplyDrop = saved.Notify, saved.Drop
+	TW.Tell, TW.CV.SupplyDrop = saved.Tell, saved.Drop
 end

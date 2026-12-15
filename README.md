@@ -30,8 +30,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
 2. In game hold C and click the **TW Command** icon (or right-click a TW base; console `tw_menu`).
-3. Press **Start war**. TW picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours and vehicles, lays the territory, and keeps the
-   difficulty close by itself. Nobody shoots you until you attack them, on foot or in a vehicle. Attacking makes that army (and its allies) hostile:
+3. Press **Start war**. TW picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours and vehicles, and lays the territory. Nobody shoots you until you attack them, on foot or in a vehicle. Attacking makes that army (and its allies) hostile:
    a minute per kill, more each time you attack again soon after it ends, up to 5 minutes. The same menu has a one-click
    **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
    fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
@@ -39,6 +38,15 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
    never required. Details: `dev/docs/UX.md`.
 5. Something looks wrong? Type `tw_debug` in the server console (status in one screen), or see `dev/docs/DEBUGGING.md`
    (symptom -> command; `tw_debug_unit look` explains in one sentence why the vehicle you look at is not moving or shooting).
+
+## Someone comes to find you
+
+Join a map in singleplayer or as a listen host and do nothing. If no war is running, one starts by itself. A side
+sends a patrol of four from somewhere you are not looking. The tag over its leader says they are coming to see who
+walks that ground, and within 600 u he speaks to you by name. Nobody shoots you before he has said it; then the
+usual rules apply. Each side remembers, across maps, that it met you and how many of its men you killed, and says so
+next time (`garrysmod/data/tw_bases/souls.json`). It happens once per map load. Turn it off with `tw_arrive 0`;
+`tw_player_friend 1` keeps soldiers from hurting you while you watch.
 
 ## Vehicles and types
 
@@ -68,6 +76,21 @@ Extra dupes from `data/` (e.g. `data/tw_vehicles/`) can still be added; they nee
 - Optional: a turret computer or FCS enabled on the controller - TW detects it and lets ACF do drop
   compensation (it lases automatically); otherwise TW computes lead, drop and own-motion itself.
 
+## The Atlas
+
+Every map has a past. Total Warfare reads the ground itself, finds the places that matter and writes the war that was
+fought over them before you arrived. Open it with `tw_atlas` (or the Map page), play its years, hover a place for its
+story. Then start a war: its commanders remember that past. Details: `dev/docs/ATLAS.md`.
+
+## The Rival
+
+Drive an ACF war vehicle into the fight and the other side studies it: the armour its units can see, your guns, speed and
+crew. It then builds what beats your weakest face (a vehicle or a missile team), out of your sight, and hunts you with it.
+Beat the hunter and the next one is built to do better. A face's figure is what a shot has to get through to reach your
+crew or ammunition, with a separate HEAT figure where that is much higher. Step out and walk round your vehicle to read
+it all as a hologram; in the seat you only get a short card when something changes, so it stays out of your sights
+(`tw_rival_readout`: 0 never, 1 as described, 2 always in full). Turn the Rival off with `tw_rival 0`.
+
 ## How it works
 
 | Piece | What it does |
@@ -79,17 +102,10 @@ Extra dupes from `data/` (e.g. `data/tw_vehicles/`) can still be added; they nee
 | Navigation | Navmesh if present, else the map's AI node graph (`maps/graphs/*.ain`), else a traced grid. Async A* with flank/avoid penalties. |
 | Timing | Plain GMod timers and hooks: vehicles step on three timers (drive 15 Hz, aim and fire 10 Hz, sense and orders 2 Hz), every other system on its own timer; long work (navigation builds) is a coroutine on its own `Tick` hook. One paste at a time, globally rate-limited. |
 
-### Difficulty (per base)
+### Skill
 
-| Tier | Aim | Reaction | Extras |
-| --- | --- | --- | --- |
-| 1 Recruit | wide, slow settle | 1.6 s | no retreat |
-| 2 Regular | medium | 1.0 s | flanking paths, hull-down holds |
-| 3 Veteran | tight | 0.6 s | + hull angling, stop-to-shoot, weak-spot aim |
-| 4 Ace | very tight, fast settle | 0.3 s | + more income |
-
-Every tier leads moving targets fully, and every tier's income is scaled (0.75, 1.0, 1.15, 1.35). Automatic
-difficulty (on by default) keeps a side between Veteran and Ace: it eases a winner, sharpens a loser.
+Every side fights at the same, full skill. There are no difficulty tiers, no automatic difficulty and no comeback
+income: a side that is behind has to out-think the one ahead.
 
 ## Persistence
 
@@ -142,7 +158,7 @@ TW writes only under `data/tw_bases/` (saves, vehicle library, campaign, the deb
 | `tw_status` | perf + nav summary |
 | `tw_nav_rebuild`, `tw_clear_units` | admin maintenance |
 | `tw_enabled`, `tw_max_units`, `tw_spawn_interval`, `tw_engage_range`, `tw_spawn_exclusion`, `tw_safe_zone`, `tw_safe_zone_time`, `tw_wreck_time`, `tw_min_players`, `tw_menu_admin_only`, `tw_debug_draw`, `tw_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
-| `tw_hud`, `tw_hud_units`, `tw_hud_scores`, `tw_hud_feed`, `tw_hud_rings`, `tw_hud_intel` | client HUD toggles (markers on the regions around you, scoreboard and kill feed by default). `tw_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
+| `tw_hud`, `tw_hud_units`, `tw_hud_scores`, `tw_hud_feed`, `tw_hud_intel` | client HUD toggles (the scoreboard while Tab is held and the kill feed; no zone markers are drawn). `tw_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
 | `tw_squads_per_base`, `tw_squad_size`, `tw_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 
@@ -159,8 +175,8 @@ Hooks for other addons: `TW_NavReady`, `TW_RegionTaken(region, base)`, `TW_Regio
 - `python dev/tools/check.py [--gma]` - the gate a change must pass: Lua compile, a headless war with no errors, client/server
   messages, addon.json, ship layout (`--internal` adds the maintainers' detailed suite and guards),
   and (with `--gma`) a Workshop package build. Changes since 0.1.0: CHANGELOG.md.
-- `luajit dev/tests/run_tests.lua` - the maintainers' detailed headless suite (internal: thousands of narrow checks
-  used to catch wrong assumptions; a change does not have to be designed around it).
+- `luajit dev/tests/run_tests.lua` - the maintainers' headless suite. By default the core (~780 wide checks, ~35 s,
+  listed in `dev/tests/core.txt`); `TW_TEST_ONLY=name_test` adds one feature test, `TW_TEST_ALL=1` runs all ~25k narrow checks.
 - Status: run live in headless dedicated-server wars on varied maps (`dev/tools/swarm.py`) and in owner playtests;
   see "Known gaps" below.
 

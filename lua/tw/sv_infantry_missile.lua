@@ -12,6 +12,9 @@ Inf.ATPending = Inf.ATPending or {}   -- ended missiles waiting for their damage
 Inf.ATIncoming = Inf.ATIncoming or {} -- [target key] = missiles in flight
 
 local FUSE, LIFE, MAX_LIVE, STEP = 220, 32, 16, 0.1
+-- Arming distance: a warhead that meets something closer than this to the tube is a dud, as real rockets are (a gunner
+-- whose rocket struck the cover in front of him killed himself).
+local ARM = 160
 Inf.ATMaxLive = MAX_LIVE
 -- Anti-armour and anti-air soldiers launch at anything they can see: the guided missile reaches tw_at_speed x
 -- (LIFE - 2) s. Past the adaptive launch range (tw_at_range x near/mid/far) only the guided missile flies far enough,
@@ -89,7 +92,7 @@ local function WarheadOf(kind)
 		end
 		if kind.Data and not kind.TargetPen then break end
 	end
-	MsgN(string.format("[TW] infantry %s warhead: %s", kind == KINDS.aa and "Stinger" or "anti-tank",
+	TW.MsgN(string.format("[TW] infantry %s warhead: %s", kind == KINDS.aa and "Stinger" or "anti-tank",
 		kind.Data and string.format("ACF %s %.0f mm from %s%s", tostring(kind.Data.Type or kind.Data.AmmoType), kind.Data.Caliber * 10,
 			tostring(kind.From), kind.Pen and string.format(", %.0f mm penetration", kind.Pen) or "") or "plain blast"))
 	return kind.Data
@@ -101,7 +104,8 @@ local function Blast(missile, pos) TW.Blast(pos, TW.CV.ATFiller:GetFloat(), miss
 -- Ends a missile. Dir = jet direction for a HEAT shot (nil = no shot, just a blast where it is).
 local function Finish(missile, pos, dir, why)
 	local ent = missile.Ent
-	local data = dir and WarheadOf(KINDS[missile.KindKey] or KINDS.at)
+	local armed = not missile.From or pos:DistToSqr(missile.From) >= ARM * ARM
+	local data = armed and dir and WarheadOf(KINDS[missile.KindKey] or KINDS.at)
 	local shot = false
 	if data then
 		shot = pcall(function()
@@ -114,10 +118,12 @@ local function Finish(missile, pos, dir, why)
 			ACF.Ballistics.CreateBullet(bullet)
 		end)
 	end
-	if not shot then Blast(missile, pos) end
-	local fx = EffectData()
-	fx:SetOrigin(pos)
-	util.Effect("Explosion", fx, true, true)
+	if not shot and armed then Blast(missile, pos) end
+	if armed then
+		local fx = EffectData()
+		fx:SetOrigin(pos)
+		util.Effect("Explosion", fx, true, true)
+	end
 	hook.Run("TW_ATDetonated", missile, pos, why)
 	-- The ACF round names the body as its gun: keep it (hidden, still) until the jet is done.
 	ent:SetNoDraw(true)
@@ -160,8 +166,9 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	ent:SetSolid(SOLID_NONE) -- TW's own sweep is the contact fuse; the engine's touch explosion would waste the warhead
 	ent:SetLocalVelocity(dir * speed)
 	ent.TW_ATMissile, ent.TW_Squad = true, npc.TW_Squad
-	npc:EmitSound(Inf.LAUNCH_SOUND)
-	local missile = { Ent = ent, Owner = npc, Squad = npc.TW_Squad, Target = t, Born = CurTime(), Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
+	local emit = TW.Emit or npc.EmitSound
+	emit(npc, Inf.LAUNCH_SOUND)
+	local missile = { Ent = ent, Owner = npc, Squad = npc.TW_Squad, Target = t, Born = CurTime(), From = start, Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
 		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100, Turn = Inf.ATSpec(kind, "Turn") }
 	-- The gunner's error: a fixed offset of his sight line, up to tw_at_aim_error degrees, so a miss grows with range.
 	local err = Inf.ATSpec(kind, "AimError")

@@ -3,7 +3,9 @@
 -- ACF.RefreshCondition, never fake negative damage).
 TW = TW or {}
 
-local function Repair(list)
+-- Tally (optional) gets what was put back, for its price (sv_resupply.lua R.Cost): Parts seen, Hurt (their lost health
+-- as whole parts), Cap and Missing (ammo and fuel).
+local function Repair(list, tally)
 	local acf = ACF
 	if not (acf and acf.Check) then return 0 end
 	local damage, refresh = acf.Damage, acf.RefreshCondition
@@ -14,6 +16,19 @@ local function Repair(list)
 			local acfData = ent.ACF
 			local old = acfData.Health
 			local healed = false
+			if tally then
+				local hurt, max = 0, acfData.MaxHealth or 0
+				if ent.IsACFEntity then
+					if max > 0 then hurt = math.max(0, 1 - (acfData.Health or 0) / max) end
+				else
+					local convexes = ent.ACF_Volumetric_Mesh and ent.ACF_Volumetric_Mesh.Convexes or {}
+					for _, convex in ipairs(convexes) do hurt = hurt + math.max(0, 1 - convex.Health / math.max(convex.MaxHealth, 1)) / #convexes end
+				end
+				tally.Parts, tally.Hurt = (tally.Parts or 0) + 1, (tally.Hurt or 0) + hurt
+				if ent.SetAmount and ent.Capacity then
+					tally.Cap, tally.Missing = (tally.Cap or 0) + ent.Capacity, (tally.Missing or 0) + math.max(0, ent.Capacity - (ent.Amount or 0))
+				end
+			end
 			if ent.IsACFEntity then
 				if (acfData.Health or 0) < (acfData.MaxHealth or 0) then acfData.Health, healed = acfData.MaxHealth, true end
 			else
@@ -45,6 +60,26 @@ local function Blast(pos, filler, attacker, inflictor)
 	return ACF and ACF.Damage and ACF.Damage.createExplosion and ACF.Damage.Objects and pcall(function()
 		ACF.Damage.createExplosion(pos, filler, filler * 1.2, {}, ACF.Damage.Objects.DamageInfo(attacker, inflictor or attacker))
 	end) or false
+end
+
+-- A structure (tw_structure) under ACF fire: the round's damage lands at its hit position and breaks the nearest piece
+-- (ENT:Hit). ACF builds per-convex meshes only for its own entities and a fixed class list (volumetrics_sh.lua
+-- ArmorableClasses), so it reports no convex hits here. ACF's own health for the entity is never touched and Kill
+-- stays false: the structure decides what breaks. This runs inside ACF's damage loop (one call per target of a blast):
+-- an error is reported and answered with nil (ACF's blank result), so the blast's other targets still take theirs.
+local function Damaged(ent, result, info)
+	local hitRes = result:Compute()
+	if type(hitRes) ~= "table" then return nil end
+	ent:Hit(info.HitPos, tonumber(hitRes.Damage) or 0)
+	hitRes.Kill = false
+	return hitRes
+end
+local function StructureDamage(ent, result, info)
+	if not (IsValid(ent) and ent.Hit and result and result.Compute and info and isvector(info.HitPos)) then return nil end
+	local ok, hitRes = pcall(Damaged, ent, result, info)
+	if ok then return hitRes end
+	ErrorNoHaltWithStack("[TW] structure damage: " .. tostring(hitRes) .. "\n")
+	return nil
 end
 
 --- Whether the segment A-B passes through an ACF smoke cloud (smoke rounds and launchers, anyone's).
@@ -97,7 +132,8 @@ local function Roster(rows)
 	return out
 end
 
-TW.Providers.Register("acf", { Available = function() return ACF ~= nil end, Roster = Roster, Repair = Repair, Blast = Blast, Smoke = Smoke, Measure = Measure, Contraption = Contraption, Mounted = Mounted })
+TW.Providers.Register("acf", { Vehicles = true, Available = function() return ACF ~= nil end, Roster = Roster, Repair = Repair, Blast = Blast, Smoke = Smoke, Measure = Measure, Contraption = Contraption, Mounted = Mounted,
+	StructureDamage = StructureDamage })
 
 -- Being hit pauses the depot for that contraption (no repairing a tank mid-duel at the gate; sv_resupply.lua reads TW_HitAt).
 hook.Add("ACF_OnDamageEntity", "TW_ResupplyHit", function(ent)
@@ -144,7 +180,7 @@ hook.Add("TW_UnitDied", "TW_BuilderCredit", function(unit, killer)
 	local killerName = killer and killer.Entry and killer.Entry.Name
 	local line = arsenal.DeathReport(entry.Name or own.Name or "vehicle", unit.ArsenalHits, killerName, unit.LastHitRound)
 	own.LastDeath = line
-	print("[TW] loss: " .. line) -- vehicle deaths are few (a handful live at once): the server log keeps every report
+	TW.Print("[TW] loss: " .. line) -- vehicle deaths are few (a handful live at once): the server log keeps every report
 	local builder = own.EnlistedSID and player.GetBySteamID64 and player.GetBySteamID64(own.EnlistedSID)
 	if IsValid(builder) and TW.NotifyPlayer then TW.NotifyPlayer(builder, "Your " .. line, Color(240, 200, 120)) end
 end)
@@ -159,14 +195,11 @@ local function EvolveDoctrine(doctrine)
 	local facing, share, ammo, material = arsenal.Evolve(list, doctrine, rec, math.random)
 	arsenal.Save()
 	if TW.Vehicles and TW.Vehicles.PublishDesigns then TW.Vehicles.PublishDesigns() end
-	local what = facing and string.format("thickened the %s armour after losing %d vehicles, %d%% of the hits from the %s", FACING_WORDS[facing], rec.Deaths, math.floor(share * 100), FACING_WORDS[facing])
-		or string.format("reworked their designs after losing %d vehicles", rec.Deaths)
-	if material then what = what .. string.format(", and refaced the %s in %s", FACING_WORDS[facing], material == "RHA" and "plain steel" or material) end
-	if ammo then what = what .. ", and changed which rounds load first" end
-	local line = string.format("%s engineers %s.", doctrine:sub(1, 1):upper() .. doctrine:sub(2), what)
 	arsenal.LastChange[doctrine] = (facing and (FACING_WORDS[facing] .. " up after " .. rec.Deaths .. " losses") or ("reworked after " .. rec.Deaths .. " losses")) .. (material and (", " .. FACING_WORDS[facing] .. " " .. material) or "") .. (ammo and ", ammo swapped" or "")
-	print("[TW] arsenal: " .. line)
-	if TW.Notify then TW.Notify(line, Color(200, 220, 255)) end
+	-- told through the one voice (sv_voice.lua), which holds the words
+	local line = TW.Tell and TW.Tell("doctrine_evolved", { Doctrine = doctrine, Deaths = rec.Deaths, Facing = facing, Share = share, Material = material,
+		Ammo = ammo, Color = Color(200, 220, 255) })
+	TW.Print("[TW] arsenal: " .. (line or (doctrine .. " evolved after " .. rec.Deaths .. " losses")))
 end
 
 hook.Add("TW_UnitDied", "TW_ArsenalDeath", function(unit)
@@ -188,7 +221,7 @@ concommand.Add("tw_faction_vehicles", function(ply, _, args)
 	if not TW.FactionData.Save then return end -- faction files (sv_faction_files.lua) not loaded
 	local f = TW.FactionData
 	local faction = f.Get(string.lower(tostring(args[1] or "")))
-	if not faction or not args[2] then print("[TW] usage: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear") return end
+	if not faction or not args[2] then TW.Print("[TW] usage: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear") return end
 	local roster = {}
 	for _, row in ipairs(faction.Roster) do if row.Provider ~= "acf" then roster[#roster + 1] = row end end
 	local added = 0
@@ -205,7 +238,7 @@ concommand.Add("tw_faction_vehicles", function(ply, _, args)
 		if entry and not entry.Unsupported then drivable = drivable + 1
 		elseif entry then local reason = entry.Unsupported why[reason] = (why[reason] or 0) + 1 end
 	end
-	print(string.format("[TW] faction %s: %d vehicle rows, %d library vehicles match, %d of them drivable", faction.Id, added, count, drivable))
-	for reason, n in pairs(why) do print(string.format("[TW]   %d not: %s", n, reason)) end
-	if count > 0 and drivable == 0 then print("[TW]   this faction will buy no vehicles: pick another pack") end
+	TW.Print(string.format("[TW] faction %s: %d vehicle rows, %d library vehicles match, %d of them drivable", faction.Id, added, count, drivable))
+	for reason, n in pairs(why) do TW.Print(string.format("[TW]   %d not: %s", n, reason)) end
+	if count > 0 and drivable == 0 then TW.Print("[TW]   this faction will buy no vehicles: pick another pack") end
 end, nil, "Give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... | clear")

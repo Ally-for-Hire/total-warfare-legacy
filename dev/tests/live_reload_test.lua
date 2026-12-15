@@ -17,6 +17,12 @@ return function(check, root)
 	check(reload("tw/cl_hud.lua") == "client" and reload("tw/sh_factions.lua") == "shared", "live reload: client and shared files by their prefix")
 	local realm, class = reload("entities/tw_soldier.lua")
 	check(realm == "shared" and class == "tw_soldier", "live reload: a TW entity reloads on both sides under its class")
+	local cr, cc = reload("entities/tw_base/cl_init.lua")
+	local sr, sc = reload("entities/tw_base/init.lua")
+	check(cr == "client" and cc == "tw_base" and sr == "server" and sc == "tw_base" and reload("entities/tw_base/shared.lua") == nil
+		and reload("entities/npc_x/cl_init.lua") == nil, "live reload: a folder entity's cl_init on clients, init on the server, under its class")
+	local folder = TW.LiveCmd.ClientCode and TW.LiveCmd.ClientCode("entities/tw_base/cl_init.lua", "tw_base")
+	check(type(folder) == "string" and #folder < 255, "live reload: a folder entity's client file fits one message")
 	check(reload("tw/../../cfg/x.lua") == nil and reload("autorun/other.lua") == nil and reload("entities/npc_x.lua") == nil
 		and reload("tw/noprefix.lua") == nil and reload(nil) == nil, "live reload: nothing outside TW's own prefixed files")
 	-- Level 6: a client's include() ran its startup copy of a file, silently; the client compiles the file it reads now.

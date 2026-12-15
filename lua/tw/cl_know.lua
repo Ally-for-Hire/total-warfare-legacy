@@ -16,3 +16,15 @@ end
 hook.Add("InitPostEntity", "TW_Know", Report)
 -- Loaded after joining (a live reload): wait for the message name the server just added to reach this client.
 if IsValid(LocalPlayer()) then timer.Simple(2, Report) end
+
+-- The average frame time, for the listen server's job budget (sv_tick.lua). Sent only when it has moved.
+CreateClientConVar("tw_frame_ms", "0", false, true, "Internal: this machine's average frame time in milliseconds.")
+local lastAt, lastFrame, sent = SysTime(), FrameNumber(), 0
+timer.Create("TW_FrameMs", 1, 0, function()
+	local now, frame = SysTime(), FrameNumber()
+	if frame > lastFrame then
+		local ms = math.floor((now - lastAt) * 1000 / (frame - lastFrame) / 5 + 0.5) * 5
+		if ms ~= sent then sent = ms RunConsoleCommand("tw_frame_ms", tostring(ms)) end
+	end
+	lastAt, lastFrame = now, frame
+end)

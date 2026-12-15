@@ -4,6 +4,7 @@ which a dev-mode game already writes, and fails on the items they can measure. S
     python dev/tools/release_gate.py [folder holding report.json and world.json]
 """
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -16,16 +17,22 @@ counters, flags = report.get("Counters", {}), world.get("Flags", {})
 anim, tick = counters.get("Anim", {}), report.get("Tick", {})
 empty = [v.get("Name", "?") for v in world.get("Vehicles", []) if v.get("Rounds") == 0]
 
+# Scripted flights are drawn and heard only: any code that sends one puts a fake aircraft in the sky.
+lua = Path(__file__).resolve().parents[2] / "lua"
+fake = [p.name for p in lua.rglob("*.lua") if p.name != "sv_air.lua"
+        and re.search(r"(?<![A-Za-z])Air\.(Fly|Assault|Patrol)\(", p.read_text(encoding="utf-8", errors="replace"))]
+
 # (checklist id, what is counted, value, most allowed)
 GATES = [
     ("S1", "soldiers in a T-pose", flags.get("TPose", 0) + anim.get("ref", 0), 0),
     ("S1", "sliding, treadmill or frozen animations", sum(anim.get(k, 0) for k in ("slide", "treadmill", "frozen")), 0),
     ("S2", "soldiers floating", flags.get("FloatingSoldiers", 0), 0),
-    ("S8", "soldiers nobody can see", counters.get("SoldiersUnseen", 0), 0),
+    ("S1", "soldiers left unanimated near a player", flags.get("FarNearHuman", 0), 0),
     ("S9", "soldiers pulled back from under the map", counters.get("Unvoided", 0), 0),
     ("V1", "vehicles stuck and not moving", flags.get("StuckVehicles", 0), 0),
     ("V1", "vehicles overturned", flags.get("Overturned", 0), 0),
     ("V6", "vehicles out of ammo", len(empty), 0),
+    ("L13", "files sending fake (scripted) aircraft", len(fake), 0),
     ("W3", "floating buildings", flags.get("FloatingBuildings", 0), 0),
     ("W9", "server ticks over 100 ms in the sample", tick.get("Over100", 0), 0),
     ("W11", "Total Warfare errors", len(report.get("Errors", [])), 0),

@@ -111,8 +111,6 @@ local function BuildShared(now)
 		cfg.RegionsHeld = base:GetRegionsHeld()
 		cfg.Stats = base.TWState.Stats
 		cfg.LastError = base.TWState.LastError and NC.Humanize(base.TWState.LastError) or nil
-		cfg.AutoDiff = base.TWState.AutoDiff ~= false
-		cfg.DiffNote = base.TWState.DiffNote
 		local general = base.TWState.General
 		cfg.Arsenal = general and TW.Arsenal and TW.Arsenal.Summary and TW.Arsenal.Summary(TW.Arsenal.Book, general.Doctrine) or nil
 		bases[#bases + 1] = cfg
@@ -150,7 +148,7 @@ local function BuildShared(now)
 			local rows = {}
 			for i, row in ipairs(faction.Roster) do rows[i] = { Provider = row.Provider, Entry = row.Entry, Role = row.Role } end
 			factionRows[#factionRows + 1] = { Id = faction.Id, Name = faction.Name, Look = faction.Look, Doctrine = faction.Doctrine,
-				Color = { r = col.r, g = col.g, b = col.b }, Roster = rows }
+				Color = { r = col.r, g = col.g, b = col.b }, Roster = rows, Ready = TW.FactionData.Ready(faction) == true, Requires = faction.Requires }
 			local ids = TW.Providers and TW.Providers.Roster(faction) or {}
 			for id in pairs(ids) do fieldedBy[id] = fieldedBy[id] and (fieldedBy[id] .. ", " .. faction.Name) or faction.Name end
 		end
@@ -237,7 +235,8 @@ Commands.sub = function(ply, args)
 	end
 end
 
-Commands.base_spawn = function(ply)
+-- Args.faction (optional): the Id of the faction the new base fights for; unknown or not ready: the next one in line.
+Commands.base_spawn = function(ply, args)
 	if #TW.ActiveBases() >= NC.MaxBases then return Reply(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. ").", true) end
 	local pos, aimTrace = AimPos(ply)
 	if not aimTrace.Hit then return Reply(ply, "There is no ground in front of you. Face open ground and try again.", true) end
@@ -251,6 +250,8 @@ Commands.base_spawn = function(ply)
 	base:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0))
 	base:Spawn()
 	base:Activate()
+	local chosen = type(args) == "table" and type(args.faction) == "string" and #args.faction <= 40 and args.faction or nil
+	if chosen and TW.FactionData and TW.FactionData.Pick(TW.ActiveBases(), chosen) then base:TakeFaction(true, chosen) end
 	Reply(ply, (note or "") .. "Placed " .. base:GetFactionName() .. ".")
 end
 
@@ -273,6 +274,12 @@ Commands.base_clear_units = function(_, args)
 	if base then for _, u in ipairs(Units.ForBase(base)) do u:Despawn(0) end end
 end
 
+-- Give a side supply, or take it away (the Bases page's adjust panel): the treasury stays inside [0, a full chest].
+Commands.base_supply = function(_, args)
+	local base = FindBase(args)
+	if base then base:SetPoints(NC.Grant(base:GetPoints(), args.amount, TW.War and TW.War.BATTLE_CHEST or 2500)) end
+end
+
 Commands.base_goto = function(ply, args)
 	local base = FindBase(args)
 	if base and ply:Alive() then ply:SetPos(base:GetPos() + base:GetForward() * 160 + Vector(0, 0, 16)) end
@@ -291,6 +298,10 @@ Commands.war_start = function(ply, args)
 end
 
 Commands.war_end = function(ply) TW.War.End(ply) end
+
+Commands.speed = function(_, args)
+	if TW.Speed then TW.Speed.Set(args.x) end
+end
 
 Commands.fix = function(ply, args) TW.War.RunFix(ply, NC.Str(args.id, 32)) end
 
@@ -707,6 +718,32 @@ hook.Add("TW_NPCKilled", "TW_Feed", function(npc, attacker, inflictor)
 	if killerKind == 0 then killerKind, killerBase, killerRole, killerName = Actor(inflictor) end
 	Record(0, sq.Base:EntIndex(), 0, "", killerKind, killerBase, killerRole, killerName or "")
 end)
+
+-- The game's own kill feed names a killer by its class (a gun part shows as "#<class>"): a TW vehicle or soldier that kills a map NPC is named
+-- instead ("Combine flak tank", "Rebels infantry"). Only the name lookup is wrapped, once; every other entity keeps the
+-- gamemode's answer, and no kill hook is stopped.
+function TW.FeedName(ent)
+	if not IsValid(ent) then return nil end
+	local memory = TW.Memory
+	local function With(base, name) return memory and memory.WithSide and memory.WithSide(base:GetFactionName(), name) or (base:GetFactionName() .. " " .. name) end
+	local unit = ent.TW_Unit
+	if unit and IsValid(unit.Base) then return With(unit.Base, unit.Entry and unit.Entry.Name or TW.L("feed.vehicle", "vehicle")) end
+	local squad = ent.TW_Squad or (ent.TW_ATM and ent.TW_ATM.Squad)
+	if squad and IsValid(squad.Base) then return With(squad.Base, TW.L("memory.foe_infantry", "infantry")) end
+end
+local function WrapFeedNames()
+	local gm = GAMEMODE
+	if not (gm and gm.GetDeathNoticeEntityName) or gm.TW_FeedWrapped then return end
+	local original = gm.GetDeathNoticeEntityName
+	gm.TW_FeedWrapped = true
+	gm.GetDeathNoticeEntityName = function(self, ent)
+		local name = TW.FeedName(ent)
+		if name then return name end
+		return original(self, ent)
+	end
+end
+hook.Add("PostGamemodeLoaded", "TW_FeedNames", WrapFeedNames)
+WrapFeedNames() -- a Lua refresh, after the gamemode loaded
 
 hook.Add("PlayerDeath", "TW_Feed", function(victim, inflictor, attacker)
 	local killerKind, killerBase, killerRole = Actor(attacker)

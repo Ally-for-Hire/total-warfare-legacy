@@ -53,6 +53,7 @@ EXTRA = {"acf3_sweps": "C:/Users/owner/Dev/gmodds/addons_stage/acf3_sweps"}
 # Nadmod Prop Protection broke every owner-less ACF part in the owner's playtest (2026-11-19).
 GMCACHE = pathlib.Path(os.environ.get("TW_GMCACHE", "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/cache/workshop"))
 OPTIONAL_GMAS = {"nadmod": "159298542.gma"}
+MAP_GMAS["gm_marsh"] = str(GMCACHE / "878761545.gma")  # absolute: it sits in the game's own workshop cache
 TOP_SKIP = {"garrysmod", "logs", "steamapps"}
 GM_COPY = {"lua", "cfg", "settings"}  # small; lua gets the probe
 GM_SKIP = {"addons", "addons$1", "data", "console.log", "sv.db", "clientside_errors.txt", "GameState.txt",
@@ -113,7 +114,7 @@ def ensure_instance(n):
 
 def snapshot(dst):
     """Copies the addon (lua, data, addon.json...) without git, tests, dev/tools/runs and other bulk."""
-    skip = shutil.ignore_patterns(".git", "runs", "fixtures", "__pycache__", "docs", "tests")
+    skip = shutil.ignore_patterns(".git", ".codegraph", "runs", "fixtures", "__pycache__", "docs", "tests")
     shutil.copytree(S.REPO, dst, ignore=skip)
 
 
@@ -235,6 +236,7 @@ def main():
         if not ok:
             sys.exit("preflight failed: " + what)
 
+    S.prune_runs()
     job_text = __import__("json").dumps(S.job_from_args(args))
     wait_for_capacity(len(maps), args.slot)
     runs, t0 = [], time.time()

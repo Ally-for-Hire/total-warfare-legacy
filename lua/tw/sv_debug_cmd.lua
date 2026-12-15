@@ -156,6 +156,10 @@ Command("tw_debug_base", "[name|index]", function(ply, args)
 			if baseState.ProduceWhy then Reply(ply, fmt("  last vehicle pass bought nothing: %s", tostring(baseState.ProduceWhy))) end
 			Reply(ply, fmt("  squads %d | queued pastes %d | last spawn error: %s%s", #squads, TW.Vehicles and Safe(TW.Vehicles.QueuedFor, base) or 0,
 				tostring(baseState.LastError or "none"), (baseState.BackoffUntil or 0) > CurTime() and fmt(" (backing off %.0f s)", baseState.BackoffUntil - CurTime()) or ""))
+			local book = {}
+			for by, sum in pairs(base.TWPurse or {}) do book[#book + 1] = fmt("%s %+.0f", by, sum) end
+			table.sort(book)
+			if book[1] then Reply(ply, "  points since it appeared, by file: " .. table.concat(book, ", ")) end
 			PrintEvents(ply, { Kinds = { plan = true, purchase = true, capture = true, lost = true, spawn = true }, Base = tostring(Dbg.BaseName(base)):lower(), Last = 6 }, "  recent plan/purchase/zone events")
 		end
 	end

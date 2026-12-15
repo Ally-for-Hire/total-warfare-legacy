@@ -1,5 +1,6 @@
 -- Base supply crates: every TW base is a depot. A vehicle parked within resupply_radius of a base it is not at war with
--- comes back to full health, ammo and fuel, free and without limit, through its provider's own repair path (Providers.Repair).
+-- comes back to full health, ammo and fuel through its provider's own repair path (Providers.Repair). A TW vehicle's side
+-- pays for what was put back (R.Cost, always less than a new one); players' vehicles and the men are served free.
 -- Never while it is under fire. A TW unit that went home for ammo is rearmed there and rejoins the fight. A region held
 -- uncontested (sv_regions.lua) is a forward depot of its holder around its heart (DEPOT_FRAC of its radius), for its units
 -- and players not hostile to it.
@@ -15,7 +16,7 @@ TW = TW or {}
 local R = TW.Resupply or {}
 TW.Resupply = R
 
-local REJOIN = 0.9   -- a returned TW unit with at least this share of its part mass rejoins instead of being recycled
+local REJOIN = 0.6   -- a returned TW unit with at least this share of its part mass is fixed and rejoins, not recycled
 local QUIET_S = 8    -- seconds after the last hit before a contraption may be resupplied
 local EVERY_S = 10   -- one contraption is resupplied at most once per this many seconds
 local TICK_S = 2
@@ -30,8 +31,32 @@ end
 
 --- Repairs and refills every part of a list of entities, through whichever providers know them. Returns how many parts needed
 --- work (0 = already full).
-function R.Contraption(list)
-	return TW.Providers.Sum("Repair", list)
+function R.Contraption(list, tally)
+	return TW.Providers.Sum("Repair", list, tally)
+end
+
+R.SUPPLY_RATE, R.REPAIR_RATE = 0.15, 0.45 -- of the vehicle's price: ammo and fuel from empty, every part from broken
+--- What putting Tally back costs a vehicle of Price.
+function R.Cost(price, tally)
+	local supply = (tally.Cap or 0) > 0 and tally.Missing / tally.Cap or 0
+	local damage = (tally.Parts or 0) > 0 and tally.Hurt / tally.Parts or 0
+	return price * (R.SUPPLY_RATE * supply + R.REPAIR_RATE * damage)
+end
+
+--- Repairs and rearms a TW unit at Depot (a forward post pays from its stock; anywhere else its base pays, as far as it
+--- has the supply: a vehicle is never left broken for want of it). Returns how many parts needed work.
+function R.Service(unit, depot)
+	local tally = {}
+	local n = R.Contraption(unit.Ents, tally)
+	if n > 0 and IsValid(unit.Base) then
+		local cost = R.Cost(unit.Price or 0, tally)
+		if R.IsPost(depot) then R.Charge(depot, cost)
+		else
+			local points = unit.Base:GetPoints()
+			unit.Base:SetPoints(math.max(points - cost, math.min(points, 0)))
+		end
+	end
+	return n
 end
 
 --- A TW unit home from a retreat: rearms and repairs it when it is still mostly whole. True = it rejoins the fight; false =
@@ -40,9 +65,9 @@ function R.CanRejoin(unit)
 	local retreat = unit.Diff and unit.Diff.Retreat or 0
 	return (unit.Health or 0) >= math.max(REJOIN, retreat + 0.2)
 end
-function R.Unit(unit)
+function R.Unit(unit, depot)
 	if not On() or not R.CanRejoin(unit) then return false end
-	R.Contraption(unit.Ents)
+	R.Service(unit, depot)
 	unit.SupplyAt = CurTime() + EVERY_S
 	return true
 end
@@ -55,13 +80,13 @@ local function Gather(set)
 end
 
 R.DEPOT_FRAC = 0.5
-R.POST_COST = 30
+R.POST_COST = 8
 --- True for a forward post (a table with a cell), not a region entity.
 function R.IsPost(depot) return istable(depot) and depot.Cell ~= nil end
 --- A post serves while its cell is quiet and it holds POST_COST of stock.
 function R.PostServes(post) return (post.Stock or 0) >= R.POST_COST and not post:GetContested() end
---- A post handed out one vehicle's worth.
-function R.Charge(depot) if R.IsPost(depot) then depot.Stock = math.max(0, (depot.Stock or 0) - R.POST_COST) end end
+--- A post handed out Amount of its stock (a player's vehicle: one flat POST_COST).
+function R.Charge(depot, amount) if R.IsPost(depot) then depot.Stock = math.max(0, (depot.Stock or 0) - (amount or R.POST_COST)) end end
 local function Posts() return TW.Expand and TW.Expand.Posts or {} end
 local function Regions() return TW.Regions and TW.Regions.All() or {} end
 --- The depot at Pos for a side: a base's HQ within R2 (squared resupply radius), or a region held uncontested by a base,
@@ -116,7 +141,6 @@ function R.Rearmed(unit, zone)
 		if zone then units.RearmedForward = (units.RearmedForward or 0) + 1 end
 	end
 	if not (zone and IsValid(zone)) then return end
-	R.Charge(zone)
 	local heard = TW.Intel and TW.Intel.MarkDepot and TW.ActiveBases and TW.Intel.MarkDepot(unit, zone, CurTime(), TW.ActiveBases()) or {}
 	if TW.Banter and TW.Banter.Intent then TW.Banter.Intent(unit.Base, "rearm", zone:GetName(), function(rival) return heard[rival] == true end) end
 end
@@ -191,7 +215,7 @@ function R.Step()
 				local healed, rounds = R.Medic(ply, now)
 				if (healed > 0 or rounds > 0) and now >= (ply.TW_MedicNote or 0) then
 					ply.TW_MedicNote = now + R.FIELD_EVERY
-					TW.NotifyPlayer(ply, TW.L("note.medic", "%s medics are patching you up.", base:GetFactionName()), Color(0, 208, 255))
+					TW.NotifyPlayer(ply, TW.L("note.medic", "%s medics are patching you up.", base:GetFactionName()), Color(255, 208, 64))
 				end
 			end
 		elseif con and parts and now >= (con.TW_SupplyAt or 0) and now - (con.TW_HitAt or -99) >= QUIET_S then
@@ -206,7 +230,7 @@ function R.Step()
 					R.Charge(zone)
 					R.Served = (R.Served or 0) + 1
 					local where = field and TW.L("note.field_repair", "%s infantry", base:GetFactionName()) or zone and (base:GetFactionName() .. " " .. zone:GetName()) or base:GetFactionName()
-					TW.NotifyPlayer(ply, TW.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", where, n), Color(0, 208, 255))
+					TW.NotifyPlayer(ply, TW.L("note.resupplied", "%s depot: %d parts repaired, rearmed and refuelled.", where, n), Color(255, 208, 64))
 				end
 			end
 		end
@@ -227,7 +251,7 @@ function R.Step()
 			local depot, zone, field = R.DepotFor(unit.Pos, UnitHostile, radiusSqr)
 			AskUnit = nil
 			unit.SupplyAt = now + (field and R.FIELD_EVERY or depot and EVERY_S or TICK_S * 2)
-			if depot and R.Contraption(unit.Ents) > 0 then R.Charge(zone) end
+			if depot then R.Service(unit, zone) end
 		end
 	end
 end

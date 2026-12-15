@@ -22,7 +22,7 @@ return function(check, root)
 	check(blitz > fortress + 60, "doctrine mix: the general's force follows it (LT picks of 300: blitz " .. blitz .. ", fortress " .. fortress .. ")")
 	local f = io.open(root .. "lua/tw/sv_commander.lua", "rb")
 	local cmd = f:read("*a") f:close()
-	check(cmd:find("TW.Doctrine.MixOf(profile, V.Role(entry))", 1, true) ~= nil, "doctrine mix: the commander's vehicle pick weighs it too")
+	check(cmd:find("(AFFINITY[want][role] or 0.3) * TW.Doctrine.MixOf(profile, role)", 1, true) ~= nil, "doctrine mix: the commander's vehicle pick weighs it too")
 
 	-- Fortune: map lead and exchange, -1..1.
 	check(d.Fortune(0.6, 0.2, 0, 0) > 0.9 and d.Fortune(0.1, 0.5, 0, 0) < -0.9 and d.Fortune(0.3, 0.3, 0, 0) == 0,

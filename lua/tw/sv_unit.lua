@@ -144,6 +144,25 @@ end
 
 -- Fast / slow ticks -------------------------------------------------------------------------------
 
+-- Can it reverse? Commanded back for 1.2 s without moving backwards, twice: it cannot (some wheeled dupes). The clock
+-- only runs once it has stopped rolling forward: a vehicle coasting at speed is not missing a gear.
+function Unit:CheckReverse(now, fwd)
+	local along = self.Vel:Dot(fwd)
+	if self.NoReverse then
+		-- Retried reverse (Unit:Unstick) that does back: the mark was a wedged tail, not a missing gear.
+		if (self.CmdThr or 0) == -1 and along < -40 then self.NoReverse, self.NoReverseHits = false, 0 end
+	elseif (self.CmdThr or 0) == -1 and along < 30 then
+		self.BackSince = self.BackSince or now
+		if now - self.BackSince > 1.2 then
+			if along > -15 then self.NoReverseHits = (self.NoReverseHits or 0) + 1 end
+			self.BackSince = nil
+			if (self.NoReverseHits or 0) >= 2 then self.NoReverse = true end
+		end
+	else
+		self.BackSince = nil
+	end
+end
+
 --- The drive lane (DRIVE_DT): fresh pose, yaw rate, the drive decision and the AIO drivetrain inputs.
 function Unit:DriveStep(now)
 	local baseplate, ctrl = self.Baseplate, self.Ctrl
@@ -163,22 +182,7 @@ function Unit:DriveStep(now)
 		local ctrlTable = ctrl:GetTable()
 		self.Wheeled = (ctrlTable.CanSteer or (ctrl.GetForceCarSteering and ctrl:GetForceCarSteering())) and true or false
 	end
-	-- Can it reverse? Commanded back for 1.2 s without moving backwards, twice: it cannot (some wheeled dupes).
-	if self.NoReverse then
-		-- Retried reverse (Unit:Unstick) that does back: the mark was a wedged tail, not a missing gear.
-		if (self.CmdThr or 0) == -1 and self.Vel:Dot(fwd) < -40 then self.NoReverse, self.NoReverseHits = false, 0 end
-	else
-		if (self.CmdThr or 0) == -1 then
-			self.BackSince = self.BackSince or now
-			if now - self.BackSince > 1.2 then
-				if self.Vel:Dot(fwd) > -15 then self.NoReverseHits = (self.NoReverseHits or 0) + 1 end
-				self.BackSince = nil
-				if (self.NoReverseHits or 0) >= 2 then self.NoReverse = true end
-			end
-		else
-			self.BackSince = nil
-		end
-	end
+	self:CheckReverse(now, fwd)
 	-- Lane experience: each cell boundary crossed while driving proves that edge for vehicles.
 	local vnav = TW.VNav
 	if vnav and vnav.Ready then
@@ -198,6 +202,7 @@ function Unit:Fast(now)
 	self:ReadPose(baseplate, now)
 
 	local inputs = self.T
+	self:GuideHold()
 	-- Calm (no target, no standing threat): the turrets rest forward at IDLE_AIM_DT, and after TURRET_REST s
 	-- they are switched off: ACF slews an active turret every tick (5 Angles a tick) even when it has nothing to aim at
 	-- (dev/docs/MODEL.md G1). A target or a threat switches them on at once.
@@ -238,10 +243,16 @@ function Unit:Fast(now)
 			self.GunFaults = (self.GunFaults or 0) + 1
 			self.GunsOffUntil = now + 5 * self.GunFaults
 			self:Act("Fire1", false) self:Act("Fire2", false) self:Act("Fire3", false)
-			if self.GunFaults == 1 then MsgN("[TW-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(err)) end
+			if self.GunFaults == 1 then TW.MsgN("[TW-outside] unit " .. self.Id .. " gun error, firing paused: " .. tostring(err)) end
 		end
 	end
-	if IsValid(TW.ACFLink(inputs, "GuidanceComputer")) then self:AIO("ProcessGuidance", now, inputs) end
+	if IsValid(TW.ACFLink(inputs, "GuidanceComputer")) then
+		-- ACF hands HitPos to the laser computer: the missile's dot for this call, the gun's lay for everything else
+		local lay = inputs.HitPos
+		inputs.HitPos = self:GuideDot() or lay
+		self:AIO("ProcessGuidance", now, inputs)
+		inputs.HitPos = lay
+	end
 
 	if now >= (self.NextShift or 0) then
 		self.NextShift = now + math_max(0.25, (ctrl:GetShiftTime() or 500) / 1000)
@@ -407,17 +418,18 @@ function Unit:SlowHealth(now)
 	self.LastHealth = self.Health
 end
 
---- Veteran crews: tiers above the base's difficulty a crew has earned with Kills (2: one, 5: two).
+--- Veteran crews: the rank a crew has earned with Kills (2: veteran, 5: elite). It marks them and sharpens infantry;
+--- vehicle crews already fight at full skill.
 function Units.Veterancy(kills) return kills >= 5 and 2 or kills >= 2 and 1 or 0 end
 local VET_WORD = { "veteran", "elite" }
 
---- Fights at its base's difficulty raised by its veterancy, never past Ace (Diff is read every Fast step, so it is a
---- field refreshed here, not a call). A new veterancy tier is told to the side's players once.
+--- Diff is read every Fast step, so it is a field set here, not a call. A new veterancy rank is told to the side's
+--- players once.
 function Unit:FollowBase()
 	local base = self.Base
 	if not IsValid(base) then return end
 	local tier = Units.Veterancy(self.Kills or 0)
-	self.Diff = TW.Difficulty[math.Clamp(base:GetDifficulty() + tier, 1, 4)]
+	self.Diff = TW.Skill
 	if tier > (self.VetLevel or 0) then
 		self.VetLevel = tier
 		if TW.NotifySide then
@@ -467,7 +479,7 @@ function Unit:SlowRetreat(now)
 			self:SetOrder({ Type = "retreat", Pos = self.Base:GetPos() }) -- the depot fell, ran dry, or the unit got hurt on the way
 			order = self.Order
 		elseif self.Arrived or supply.AtDepot(self, depot) then
-			if supply.Unit(self) then
+			if supply.Unit(self, depot) then
 				supply.Rearmed(self, depot)
 				self:SetOrder(nil)
 			else
@@ -522,6 +534,7 @@ function Unit:SlowStuck(now)
 	-- InWater (any depth) also turns off the drive probe's water check, which only keeps a dry vehicle dry.
 	if not self.Amphibious then
 		local wl = self.Baseplate:WaterLevel()
+		if wl > 0 and not Units.Wet(self.Pos.x, self.Pos.y, self.Pos.z) then wl = 0 end -- a ford (TW.FORD_DEPTH) is driven through
 		if wl > 0 and not self.InWater then self:WaterLog() TW.Nav.MarkBad(self.Pos, WET_MARK, WET_MARK_R) end
 		self.InWater = wl > 0
 		if wl > 0 then self.WetAt = now end
@@ -559,10 +572,10 @@ function Unit:WaterLog(tag)
 	local pts = {}
 	for idx = 1, path and math.min(#path, 10) or 0 do pts[idx] = string.format("%.0f,%.0f", path[idx].x, path[idx].y) end
 	local vel, now = self.Vel, CurTime()
-	print(string.format("%s unit %d %s at %.0f,%.0f,%.0f: route=%s why=%s fallback=%s wp %d/%d %s prev %s goal %s",
+	TW.Print(string.format("%s unit %d %s at %.0f,%.0f,%.0f: route=%s why=%s fallback=%s wp %d/%d %s prev %s goal %s",
 		tag, self.Id, self.Entry and self.Entry.Name or "?", self.Pos.x, self.Pos.y, self.Pos.z, tostring(self.RouteKey), tostring(self.PathWhy),
 		tostring(self.PathFallback), i, path and #path or 0, At(waypoint), At(prev), At(self.Order and self.Order.Pos)))
-	print(string.format("%s   order=%s target=%s vel=%.0f,%.0f lastdry=%s avoid=%s spawn=%s path=%s",
+	TW.Print(string.format("%s   order=%s target=%s vel=%.0f,%.0f lastdry=%s avoid=%s spawn=%s path=%s",
 		tag, tostring(self.Order and self.Order.Type), tostring(self.Target ~= nil), vel and vel.x or 0, vel and vel.y or 0, At(self.LastDry),
 		now < (self.AvoidUntil or 0) and string.format("%.0f", self.AvoidBias or 0) or "-", At(self.SpawnPos), table.concat(pts, " ")))
 end
@@ -582,7 +595,7 @@ function Unit:SlowReach(now)
 			self.ReachExclude[try.Key] = true
 			self:Despair(try)
 			if Units.StallLogs < 300 then
-				MsgN(string.format("[TW-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
+				TW.MsgN(string.format("[TW-brain] unit %d %s: reach with %s %s after %.0f s (chance %.2f%s); next tool", self.Id, self.Entry.Name or "?",
 					try.Key, status, now - try.Started, try.Chance, try.Random and ", random" or ""))
 			end
 			self:BeginReach(now)
@@ -619,7 +632,7 @@ function Unit:SlowWatchdog(now)
 		self:ReportSpot(0)
 		if self.Order and self.Order.Pos then Units.GoalFailed(self.Order.Pos) end
 		if self.EverMoved and self.Pos then Units.Trapped(self.Pos) end -- drove here and wedged: the ground, not the dupe
-		MsgN(string.format("[TW-stall] RECYCLE unit %d %s why=%s rule=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.NoProgWhy), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
+		TW.MsgN(string.format("[TW-stall] RECYCLE unit %d %s why=%s rule=%s moved_ever=%s stuck_events=%d route=%s", self.Id, self.Entry.Name or "?", tostring(self.Why), tostring(self.NoProgWhy), tostring(self.EverMoved or false), self.StuckTotal, tostring(self.RouteKey)))
 		-- Never moved at all: evidence against its drive on this map (TW.Vehicles.Immobile); a unit that drove and then got
 		-- wedged says nothing about the dupe.
 		if not self.EverMoved then
@@ -768,7 +781,8 @@ function Unit:SlowProbe(now)
 
 	-- Shortcut: skip a waypoint when the next-but-one is already in clear view and there is ground all the way to it
 	-- (a clear line across a canyon, off a bridge deck or over a ledge is no drive).
-	local p = self.Path
+	-- At a lift every waypoint counts: the line of sight passes over a platform's handrail.
+	local p = not self.LiftWheels and self.Path
 	if p and self.PathIdx < #p and not self.InWater then
 		ProbeData.start = self.Pos + UP * 60
 		ProbeData.endpos = p[self.PathIdx + 1] + UP * 60
@@ -776,7 +790,9 @@ function Unit:SlowProbe(now)
 		ProbeData.filter = self.T.Filter
 		util_TraceHull(ProbeData)
 		local nx = p[self.PathIdx + 1]
-		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not Units.LegWet(self.Pos, nx)) then
+		if not ProbeOut.Hit and Units.GroundAlong(self.Pos, nx) and (self.Amphibious or not Units.LegWet(self.Pos, nx))
+			and not (TW.Lifts and TW.Lifts.RideWp[nx]) -- the way onto a lift starts at its dock
+			and not (self.Walls and TW.VNav.Crosses(self.Pos.x, self.Pos.y, nx.x, nx.y, self.Walls)) then -- the hull probe passes over a barrier
 			self.PathIdx = self.PathIdx + 1
 		end
 	end
@@ -786,9 +802,9 @@ end
 --- An engine death also names the drivetrain state (Unit:DriveWhy: ACF's disable reason, fuel, broken links).
 local ENGINE_DEATH = { immobile = true, knocked_out = true }
 function Unit:DeathLog(now)
-	MsgN(string.format("[TW-death] unit %d %s why=%s age=%.0f s last_hit=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
+	TW.MsgN(string.format("[TW-death] unit %d %s why=%s age=%.0f s last_hit=%s home=%s", self.Id, tostring(self.Entry and self.Entry.Name),
 		self.DeathWhy, now - self.Spawned, self.LastHit > 0 and string.format("%.0f s ago", now - self.LastHit) or "never", tostring(self.AtHome == true)))
-	if ENGINE_DEATH[self.DeathWhy] then MsgN("[TW-death]   drive: " .. self:DriveWhy()) end
+	if ENGINE_DEATH[self.DeathWhy] then TW.MsgN("[TW-death]   drive: " .. self:DriveWhy()) end
 	if self.LastHit <= 0 and self.Pos then self:WaterLog("[TW-death]") end
 end
 
@@ -814,7 +830,7 @@ function Unit:FlipStep(now)
 			if self.FlipUnseen > 3 and now >= (self.NextNudge or 0) and (self.Nudges or 0) < 6 then
 				self.NextNudge, self.Nudges = now + 4, (self.Nudges or 0) + 1
 				local ok = self:Right(now)
-				print(string.format("[TW-flip] unit %s %s righting %d %s up=%.2f flipped %.0f s (%.0f unseen)", tostring(self.Id),
+				TW.Print(string.format("[TW-flip] unit %s %s righting %d %s up=%.2f flipped %.0f s (%.0f unseen)", tostring(self.Id),
 					self.Entry and self.Entry.Name or "?", self.Nudges, ok and "done" or "failed (no ground)", self.Baseplate:GetUp().z, self.FlipTime, self.FlipUnseen))
 			end
 		end
@@ -843,7 +859,7 @@ function Unit:LearnTip(now)
 	local hull = Units.HullFor(self.Entry)
 	if not hull then return end
 	hull.TipKmh = math_max(TIP_FLOOR, math_min(hull.TipKmh or math.huge, kmh * TIP_SHARE))
-	MsgN(string.format("[TW-flip] unit %s %s rolled over at %.0f km/h: turns capped at %.0f km/h", tostring(self.Id), tostring(self.Entry and self.Entry.Name), kmh, hull.TipKmh))
+	TW.MsgN(string.format("[TW-flip] unit %s %s rolled over at %.0f km/h: turns capped at %.0f km/h", tostring(self.Id), tostring(self.Entry and self.Entry.Name), kmh, hull.TipKmh))
 end
 
 --- One turn speed in km/h; a car's turn radius is its lock, not its speed. A hull that rolled over turns below its
@@ -861,6 +877,7 @@ function Unit:SlowCalm(now)
 	self:LeaveHoldIfPushed()
 	self:HullDown(now)
 	self:BreakContact(now)
+	if self.EngageStep then self:EngageStep(now) end -- never sit and watch (sv_unit_engage.lua)
 end
 
 --- One slow step (SLOW_DT): the named sub-steps in order; each that can end the turn returns true.
@@ -912,7 +929,7 @@ end
 function Unit:Die(why)
 	if not self.Alive then return end
 	if why == "removed" and CurTime() - self.Spawned < 12 then -- every part vanished in the first seconds: not a fight, a bad dupe on this server
-		MsgN(string.format("[TW-stall] DESPAWN %s why=removed_early age=%.1f s (parts vanished right after spawn; counted against its drive, not bought again after two)",
+		TW.MsgN(string.format("[TW-stall] DESPAWN %s why=removed_early age=%.1f s (parts vanished right after spawn; counted against its drive, not bought again after two)",
 			tostring(self.Entry.Name), CurTime() - self.Spawned))
 		TW.Vehicles.DriveReport(self.Entry, 0, "early:" .. self.Id)
 		if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end

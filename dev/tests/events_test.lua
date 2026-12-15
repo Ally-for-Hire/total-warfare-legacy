@@ -26,6 +26,23 @@ return function(check, root)
 	check(decide(counter, 0.5, 0.2, 0.45, 30) == "counter" and decide(counter, 0.3, 0.3, 0.3, 120) == nil, "events: a counter-attack outranks an offensive and ends on time")
 	check(decide(counter, 0.05, 0.5, 0.1, 30) == "last_stand", "events: a last stand outranks a counter-attack")
 
+	-- every start and end goes through the one voice, and every kind has its words there
+	local told, savedTell = {}, TW.Tell
+	TW.Tell = function(kind) told[#told + 1] = kind end
+	local side = {}
+	events.Set(side, "offensive", "p", 10)
+	events.Set(side, "offensive", "p", 10)
+	events.Set(side, "last_stand", "h", math.huge)
+	events.Set(side, nil)
+	check(table.concat(told, ",") == "offensive,offensive_end,last_stand,last_stand_end", "events: each start and end is told once (" .. table.concat(told, ",") .. ")")
+	TW.Tell = savedTell
+	local lines = TW.Voice and TW.Voice.Lines or {}
+	local unvoiced = {}
+	for _, kind in ipairs({ "counter", "offensive", "last_stand" }) do
+		if not (lines[kind] and lines[kind .. "_end"]) then unvoiced[#unvoiced + 1] = kind end
+	end
+	check(#unvoiced == 0, "events: every event kind has a start and an end line in the voice (" .. table.concat(unvoiced, ",") .. ")")
+
 	-- doctrines move the thresholds (sh_doctrine.lua)
 	local profiles = TW.Doctrine.Profiles
 	check(decide(nil, 0.05, 0.5, 0.1, 0, nil, profiles.swarm) == nil and decide(nil, 0.05, 0.5, 0.1, 0, nil, profiles.fortress) == "last_stand",
@@ -35,7 +52,8 @@ return function(check, root)
 	local function Owner() return "me" end
 	local function Clear() return 0 end
 	local function One() return 1 end
-	check(expand.Choose("me", 150, {}, { 1 }, Owner, Clear, One, profiles.blitz) == 1 and expand.Choose("me", 150, {}, { 1 }, Owner, Clear, One, profiles.fortress) == nil,
+	local one = { { Owner = "me", Cell = 7 } } -- the reserve holds from a side's second post (its first is its economy)
+	check(expand.Choose("me", 150, one, { 1 }, Owner, Clear, One, profiles.blitz) == 1 and expand.Choose("me", 150, one, { 1 }, Owner, Clear, One, profiles.fortress) == nil,
 		"doctrine posts: a blitz builds with no reserve; a fortress keeps supply back first")
 	local three = { { Owner = "me", Cell = 7 }, { Owner = "me", Cell = 8 }, { Owner = "me", Cell = 9 } }
 	check(expand.Choose("me", 999, three, { 1 }, Owner, Clear, One, profiles.guerrilla) == nil and expand.Choose("me", 999, three, { 1 }, Owner, Clear, One, profiles.swarm) == 1,

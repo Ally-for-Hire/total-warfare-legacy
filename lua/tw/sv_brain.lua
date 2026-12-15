@@ -277,7 +277,7 @@ end
 if hook and timer and game then
 	local function Path() return "tw/brains/" .. game.GetMap() .. ".json" end
 	hook.Add("InitPostEntity", "TW_BrainLoad", function()
-		if Brain.Load(Path()) then print("[TW] brains: loaded what earlier vehicles learned on " .. game.GetMap()) end
+		if Brain.Load(Path()) then TW.Print("[TW] brains: loaded what earlier vehicles learned on " .. game.GetMap()) end
 	end)
 	timer.Create("TW_BrainSave", 60, 0, function() Brain.Save(Path()) end)
 	hook.Add("ShutDown", "TW_BrainSave", function() Brain.Save(Path()) end)

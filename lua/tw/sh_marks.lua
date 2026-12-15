@@ -26,6 +26,17 @@ Marks.LIVERY = {
 Marks.KINDS = { number = "n", chalk = "c", insignia = "i" }
 
 --- The hull number of a design: three digits from its seed.
+-- A marking is drawn by how tall it is on screen, never by a distance: full from FADE_FULL pixels, fading to nothing at
+-- FADE_GONE, too small to see, so skipping it never shows.
+local FADE_FULL, FADE_GONE = 2.5, 1
+
+--- The opacity (0-1) of a marking Size units tall at Dist units, seen with a view of Focal pixels (screen pixels a unit
+--- spans at 1 unit away).
+function Marks.Fade(size, dist, focal)
+	local pixels = size * focal / math.max(dist, 1)
+	return math.max(0, math.min(1, (pixels - FADE_GONE) / (FADE_FULL - FADE_GONE)))
+end
+
 function Marks.Number(seed) return tostring(100 + floor(seed * 337) % 900) end
 
 --- The markings of a design (Style.Shape shape at tier, Plates.Mesh plates): { livery, { part, kind, pos, normal, size,
