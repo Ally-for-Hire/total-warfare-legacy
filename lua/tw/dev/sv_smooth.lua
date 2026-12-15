@@ -1,0 +1,256 @@
+-- Smoothness probe for headless runs (developer tool, not shipped, not in the loader). The run tools copy it to
+-- lua/autorun/0_tw_smooth.lua so it loads before TW, and write data/tw_selftest/smooth.txt ({"limit_ms": N}); without
+-- that file it does nothing.
+--
+-- It measures the gap between consecutive Tick hooks (the server's tick as the players feel it). For each gap over
+-- the limit it says who spent the time, from TW's own callbacks timed as they run: every hook, timer, cascade
+-- listener and tw_* entity method that is TW's own code (by source file) is wrapped and charged its own time without the
+-- TW callbacks it calls. TW's job coroutines run inside the TW_Jobs hook; the step a job last named (TW.JobNote) and the
+-- slices TW itself recorded as slow (TW.JobSlow) are attached to the event.
+--
+-- A gap is TW-caused when taking TW's measured time out leaves it at or under the limit (the stall would not have
+-- happened without TW). Otherwise it is outside TW (other addons, engine loads, physics) unless the dev tools and probe
+-- are what is needed to pass the limit (harness). A gap during a vehicle paste is also marked as a vehicle-spawn stall.
+-- What this cannot see: engine work TW provoked that runs outside any TW callback (it reads as outside TW).
+-- Writes data/tw_selftest/smooth.json every few seconds while it changes.
+if not SERVER then return end
+local cfg = util.JSONToTable(file.Read("tw_selftest/smooth.txt", "DATA") or "")
+if not cfg or not tonumber(cfg.limit_ms) then return end
+
+local SysTime, CurTime = SysTime, CurTime
+local hookAdd, timerCreate, timerSimple = hook.Add, timer.Create, timer.Simple
+local getinfo = debug.getinfo
+local floor = math.floor
+
+local Smooth = { Limit = tonumber(cfg.limit_ms), Ticks = 0, WorstMs = 0, WorstAt = 0, Over = { tw = 0, harness = 0, outside = 0 },
+	SpawnOver = 0, SpawnTwOver = 0, Events = {}, Dropped = 0, Wrapped = { hook = 0, timer = 0, cascade = 0, ent = 0 }, Note = nil,
+	RunFlag = false, Dirty = true }
+TW_Smooth = Smooth
+Smooth.KEEP = 60
+
+local function Round(x) return floor(x * 10 + 0.5) / 10 end
+
+--- Whose code a source file is: "tw" for the shipped mod, "harness" for the dev tools and test probes, nil otherwise.
+function Smooth.Owner(src)
+	if type(src) ~= "string" then return nil end
+	if src:find("lua/tw/dev/", 1, true) or src:find("tw_selftest", 1, true) or src:find("0_tw_smooth", 1, true) then return "harness" end
+	if src:find("lua/tw/", 1, true) or src:find("tw_total_warfare", 1, true) then return "tw" end
+end
+
+--- The gap's class from the time each owner spent in it. parts: { [name] = { Ms = own ms, Owner = "tw" | "harness" } }.
+--- Returns nil (not over the limit), or "tw" | "harness" | "outside", then the cause's name, TW's ms, harness ms and
+--- the five costliest callbacks of TW and the harness.
+function Smooth.Classify(ms, limit, parts)
+	if ms <= limit then return nil end
+	local tw, harness, topName, topMs = 0, 0, nil, -1
+	local list = {}
+	for name, part in pairs(parts) do
+		if part.Owner == "tw" then tw = tw + part.Ms else harness = harness + part.Ms end
+		list[#list + 1] = { Name = name, Ms = part.Ms, Owner = part.Owner }
+	end
+	table.sort(list, function(a, b) if a.Ms ~= b.Ms then return a.Ms > b.Ms end return a.Name < b.Name end)
+	local class
+	if ms - tw <= limit and tw > 0 then class = "tw"
+	elseif ms - harness <= limit and harness > 0 then class = "harness"
+	else class = "outside" end
+	local cause
+	for _, row in ipairs(list) do
+		if class == "outside" or row.Owner == class then cause = row.Name break end
+	end
+	if class == "outside" then cause = "outside TW: " .. Round(ms - tw - harness) .. " ms in no TW callback" end
+	local top = {}
+	for i = 1, math.min(5, #list) do top[i] = { Name = list[i].Name, Ms = Round(list[i].Ms), Owner = list[i].Owner } end
+	return class, cause, tw, harness, top
+end
+
+-- Own time per named callback: each wrapped call charges the time it took without the wrapped calls inside it.
+local stack, depth = {}, 0
+local cost, owners = {}, {}
+local function Enter(name, owner)
+	depth = depth + 1
+	local f = stack[depth]
+	if not f then f = {} stack[depth] = f end
+	f.name, f.owner, f.child, f.t = name, owner, 0, SysTime()
+end
+local function Leave()
+	local f = stack[depth]
+	if not f then return end
+	local dt = SysTime() - f.t
+	depth = depth - 1
+	if depth > 0 then stack[depth].child = stack[depth].child + dt end
+	cost[f.name] = (cost[f.name] or 0) + dt - f.child
+	owners[f.name] = f.owner
+end
+local function Done(...) Leave() return ... end
+
+--- fn timed as `name` of `owner`. Errors pass through untouched.
+function Smooth.Wrap(name, owner, fn)
+	return function(...) Enter(name, owner) return Done(fn(...)) end
+end
+
+local function Source(fn)
+	local info = type(fn) == "function" and getinfo(fn, "S")
+	return info and info.short_src, info and info.linedefined
+end
+local function Short(src, line) return tostring(src):match("([^/]*)$") .. ":" .. tostring(line) end
+
+-- What the gap just closed held: filled by the tick close below.
+local function Parts()
+	local parts = {}
+	for name, secs in pairs(cost) do parts[name] = { Ms = secs * 1000, Owner = owners[name] } end
+	return parts
+end
+
+local function Spawning()
+	local p = TW and TW.Paste
+	local job = p and p.Active
+	return job
+end
+
+local seenSlow = setmetatable({}, { __mode = "k" })
+local function Record(ms, parts, spawn)
+	local class, cause, twMs, harnessMs, top = Smooth.Classify(ms, Smooth.Limit, parts)
+	Smooth.Over[class] = Smooth.Over[class] + 1
+	local event = { T = Round(CurTime()), Ms = Round(ms), Class = class, Cause = cause, TwMs = Round(twMs), HarnessMs = Round(harnessMs), Top = top,
+		Note = Smooth.Note }
+	if spawn then
+		Smooth.SpawnOver = Smooth.SpawnOver + 1
+		if class == "tw" then Smooth.SpawnTwOver = Smooth.SpawnTwOver + 1 end
+		event.VehicleSpawn = { Async = spawn.Ticks ~= nil, Sync = Smooth.RunFlag, Ticks = spawn.Ticks, WorstPart = spawn.WorstEntClass, WorstPartMs = spawn.WorstEntMs and Round(spawn.WorstEntMs) or nil }
+	end
+	local slow = TW and TW.JobSlow
+	if slow then
+		for _, row in ipairs(slow) do
+			if not seenSlow[row] then
+				seenSlow[row] = true
+				event.JobSlices = event.JobSlices or {}
+				event.JobSlices[#event.JobSlices + 1] = { Job = row.Job, Ms = row.Ms, Note = row.Note }
+			end
+		end
+	end
+	if #Smooth.Events >= Smooth.KEEP then
+		Smooth.Dropped = Smooth.Dropped + 1
+		if class ~= "tw" then return end
+		for i, held in ipairs(Smooth.Events) do -- a TW event takes the place of the oldest one that is not TW's
+			if held.Class ~= "tw" then table.remove(Smooth.Events, i) break end
+		end
+		if #Smooth.Events >= Smooth.KEEP then return end
+	end
+	Smooth.Events[#Smooth.Events + 1] = event
+end
+
+local last, wasSpawning = nil, false
+--- One Tick hook call: closes the gap since the last one.
+function Smooth.Tick()
+	depth = 0 -- an error inside a wrapped call leaves the stack open; every tick starts clean
+	local now = SysTime()
+	local job = Spawning()
+	if last then
+		local ms = (now - last) * 1000
+		Smooth.Ticks, Smooth.Dirty = Smooth.Ticks + 1, true
+		if ms > Smooth.WorstMs then Smooth.WorstMs, Smooth.WorstAt = ms, CurTime() end
+		if ms > Smooth.Limit then
+			Record(ms, Parts(), (job or wasSpawning or Smooth.RunFlag) and (job or {}) or nil)
+		end
+	end
+	for name in pairs(cost) do cost[name] = nil end
+	Smooth.Note, Smooth.RunFlag, wasSpawning, last = nil, false, job ~= nil, now
+end
+
+--- The summary table written to smooth.json.
+function Smooth.Report()
+	local over = Smooth.Over
+	return { limit_ms = Smooth.Limit, ticks = Smooth.Ticks, worst_ms = Round(Smooth.WorstMs), worst_at = Round(Smooth.WorstAt),
+		over_total = over.tw + over.harness + over.outside, tw_over = over.tw, harness_over = over.harness, outside_over = over.outside,
+		spawn_over = Smooth.SpawnOver, spawn_tw_over = Smooth.SpawnTwOver, events = Smooth.Events, events_dropped = Smooth.Dropped,
+		wrapped = Smooth.Wrapped }
+end
+
+-- Wrapping ---------------------------------------------------------------------------------------------------------
+function hook.Add(event, id, fn)
+	local src, line = Source(fn)
+	local owner = Smooth.Owner(src)
+	if owner then
+		Smooth.Wrapped.hook = Smooth.Wrapped.hook + 1
+		return hookAdd(event, id, Smooth.Wrap("hook " .. tostring(event) .. "/" .. tostring(id), owner, fn))
+	end
+	return hookAdd(event, id, fn)
+end
+function timer.Create(id, delay, reps, fn)
+	local owner = Smooth.Owner((Source(fn)))
+	if owner then
+		Smooth.Wrapped.timer = Smooth.Wrapped.timer + 1
+		return timerCreate(id, delay, reps, Smooth.Wrap("timer " .. tostring(id), owner, fn))
+	end
+	return timerCreate(id, delay, reps, fn)
+end
+function timer.Simple(delay, fn)
+	local src, line = Source(fn)
+	local owner = Smooth.Owner(src)
+	if owner then
+		Smooth.Wrapped.timer = Smooth.Wrapped.timer + 1
+		return timerSimple(delay, Smooth.Wrap("timer.Simple " .. Short(src, line), owner, fn))
+	end
+	return timerSimple(delay, fn)
+end
+
+-- tw_* scripted entities: their per-tick methods, charged as "ent <class>:<method>".
+hookAdd("PreRegisterSENT", "TW_Smooth", function(ent, class)
+	if type(class) ~= "string" or class:sub(1, 3) ~= "tw_" then return end
+	for _, method in ipairs({ "Think", "BehaveUpdate", "BodyUpdate", "OnTakeDamage", "OnKilled", "HandleStuck" }) do
+		if type(ent[method]) == "function" then
+			Smooth.Wrapped.ent = Smooth.Wrapped.ent + 1
+			ent[method] = Smooth.Wrap("ent " .. class .. ":" .. method, "tw", ent[method])
+		end
+	end
+end)
+
+-- TW's own tables, once it has loaded: cascade listeners (named steps), the job step note and the synchronous paste.
+local function WrapListener(kind, entry)
+	if entry.Smoothed then return end
+	local owner = Smooth.Owner((Source(entry.Fn)))
+	if not owner then return end
+	entry.Fn, entry.Smoothed = Smooth.Wrap("cascade " .. tostring(kind) .. "/" .. tostring(entry.Name), owner, entry.Fn), true
+	Smooth.Wrapped.cascade = Smooth.Wrapped.cascade + 1
+end
+function Smooth.Attach()
+	local c = TW and TW.Cascade
+	if c and c.Listeners then
+		for kind, list in pairs(c.Listeners) do
+			for _, entry in ipairs(list) do WrapListener(kind, entry) end
+		end
+		if not c.OnSmoothed and c.On then
+			c.OnSmoothed = true
+			local on = c.On
+			c.On = function(kind, name, fn, cooldown)
+				on(kind, name, fn, cooldown)
+				for _, entry in ipairs(c.Listeners[kind] or {}) do
+					if entry.Name == name then WrapListener(kind, entry) end
+				end
+			end
+		end
+	end
+	if TW and TW.JobNote and not Smooth.JobNoteSmoothed then
+		Smooth.JobNoteSmoothed = true
+		local note = TW.JobNote
+		TW.JobNote = function(text) Smooth.Note = text return note(text) end
+	end
+	local p = TW and TW.Paste
+	if p and p.Run and not Smooth.RunSmoothed then
+		Smooth.RunSmoothed = true
+		local run = p.Run
+		p.Run = function(...) Smooth.RunFlag = true return run(...) end
+	end
+end
+
+local function Flush()
+	if not Smooth.Dirty then return end
+	Smooth.Dirty = false
+	file.Write("tw_selftest/smooth.json", util.TableToJSON(Smooth.Report()))
+end
+
+hookAdd("Tick", "TW_Smooth", Smooth.Tick)
+hookAdd("InitPostEntity", "TW_Smooth", function() timerSimple(0, Smooth.Attach) end)
+timerCreate("TW_SmoothFlush", 3, 0, Flush)
+Smooth.Flush = Flush
+print("[smooth] loaded, limit " .. Smooth.Limit .. " ms")

@@ -239,4 +239,49 @@ return function(check, root)
 	for what in pairs(homeless) do hl[#hl + 1] = what end
 	table.sort(hl)
 	check(#hl == 0, "kits: an army's home has a roof and a bed at every tier (" .. table.concat(hl, ", ") .. ")")
+	-- The pillbox (sv_kits_gen.lua MOD.pill): hollow, a door a man passes, a firing slit that passes an eye and a
+	-- bullet either way and blocks everything above and below it, and a roof that comes last.
+	local mod = k.FIELD_MODULES.pill
+	local bits = {}
+	for _, part in ipairs(mod.Parts) do
+		local z = part.Z or 0
+		bits[#bits + 1] = { X = part.X, Y = part.Y, Z = z + part.Box[3] / 2, HX = part.Box[1] / 2, HY = part.Box[2] / 2, HZ = part.Box[3] / 2,
+			Stage = part.Stage, HP = 100, Role = part.Role }
+	end
+	local box = s.New({ Kind = "pill", Cost = 10, X = 0, Y = 0, Z = 0, Yaw = 0, Pieces = bits })
+	s.Work(box, 1e6)
+	local function Blocked(x0, y0, z0, x1, y1, z1)
+		for t = 0, 1, 1 / 64 do
+			if s.PieceAtPoint(box, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t, z0 + (z1 - z0) * t, 0) then return true end
+		end
+		return false
+	end
+	check(s.Done(box), "pillbox: paid in full it is done")
+	for _, sy in ipairs({ -1, 1 }) do
+		check(not Blocked(0, sy * 100, 60, 0, 0, 60) and not Blocked(0, 0, 60, 0, sy * 100, 60),
+			"pillbox: a shot at eye height passes the slit on the " .. (sy < 0 and "-y" or "+y") .. " side in and out")
+		check(Blocked(0, sy * 100, 30, 0, 0, 30) and Blocked(0, sy * 100, 96, 0, 0, 96), "pillbox: the sill below the slit and the roof above it stop a shot")
+	end
+	check(not Blocked(-100, 0, 60, 0, 0, 60) and Blocked(-100, 0, 30, 0, 0, 30), "pillbox: the back wall has a slit at eye height over a sill")
+	local function Passes(halfWide, tall)
+		for y = -halfWide, halfWide, 4 do
+			for z = 2, tall, 4 do if Blocked(100, y, z, 0, y, z) then return false end end
+		end
+		return true
+	end
+	check(Passes(14, 72), "pillbox: the door lets a soldier's body (26 wide, 72 tall) in to the middle")
+	check(not Passes(34, 72), "pillbox: the door is no wider than its gap")
+	check(s.PieceAtPoint(box, 0, 0, 78, 0) == nil and s.PieceAtPoint(box, 0, 0, 82, 0) ~= nil, "pillbox: 80 clear inside under the roof")
+	check(Blocked(46, 100, 60, 46, 0, 60), "pillbox: a corner block stops a shot at eye height")
+	local stages = {}
+	for _, p in ipairs(bits) do stages[p.Stage] = (stages[p.Stage] or 0) + 1 end
+	check(stages[3] == 4 and stages[4] == 3 and stages[5] == 1, "pillbox: posts, then sills, then the roof last")
+	local sited = 0
+	for _, style in ipairs({ "rebels", "police", "blufor", "opfor" }) do
+		for n = 0, 49 do
+			local gen = k.Generate(style, "hq", k.SeedFor(1, n))
+			for _, name in pairs(gen and gen.Placed or {}) do if name == "pill" then sited = sited + 1 break end end
+		end
+	end
+	check(sited == 200, "pillbox: every side but the Combine and the creatures puts one in an outpost headquarters (" .. sited .. " of 200)")
 end

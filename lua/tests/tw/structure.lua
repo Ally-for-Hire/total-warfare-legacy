@@ -84,6 +84,37 @@ return {
 			end,
 		},
 		{
+			name = "A pillbox's slit passes a trace and a soldier's body through the door, and its sill and roof stop one",
+			when = function() return scripted_ents.GetStored("tw_structure") ~= nil and TW.Kits ~= nil and TW.Kits.FIELD_MODULES ~= nil and TW.Kits.FIELD_MODULES.pill ~= nil end,
+			async = true,
+			coroutine = true,
+			timeout = 6,
+			func = function(state)
+				TWTest.WaitForReady()
+				local spot = TWTest.Spot()
+				local pieces = {}
+				for i, part in ipairs(TW.Kits.FIELD_MODULES.pill.Parts) do
+					local z = part.Z or 0
+					pieces[i] = { X = part.X, Y = part.Y, Z = z + part.Box[3] / 2, HX = part.Box[1] / 2, HY = part.Box[2] / 2, HZ = part.Box[3] / 2, Stage = part.Stage }
+				end
+				local st = TW.Structure.New({ Kind = "test", Cost = 100, X = spot.x, Y = spot.y, Z = spot.z, Yaw = 0, Pieces = pieces })
+				TW.Structure.Work(st, 1e6)
+				local ent = ents.Create("tw_structure")
+				ent:SetStructure(st)
+				ent:Spawn()
+				TWTest.Track(state, ent)
+				TWTest.WaitTicks(2)
+				local function Across(z, fromY, toY) return util.TraceLine({ start = spot + Vector(0, fromY, z), endpos = spot + Vector(0, toY, z), mask = MASK_SOLID }) end
+				expect(Across(60, 100, -100).Entity).notTo.equal(ent) -- out through the slit and in again: no hit on the way
+				expect(Across(60, -100, 100).Entity).notTo.equal(ent)
+				expect(Across(30, 100, 0).Entity).to.equal(ent)
+				expect(Across(96, 100, 0).Entity).to.equal(ent)
+				local door = util.TraceHull({ start = spot + Vector(100, 0, 2), endpos = spot + Vector(0, 0, 2), mins = Vector(-13, -13, 0), maxs = Vector(13, 13, 72), mask = MASK_SOLID })
+				expect(door.Entity).notTo.equal(ent)
+				done()
+			end,
+		},
+		{
 			name = "Soldiers' routes go round a structure built after the floors were mapped, and through once it is gone",
 			when = function() return scripted_ents.GetStored("tw_structure") ~= nil and TW.Ways ~= nil and TW.Ways.Block ~= nil end,
 			async = true,

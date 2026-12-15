@@ -173,6 +173,7 @@ def reset_instance(root, job_text, map_name=None, sweps=True, optional=(), acf=T
     (auto / "sftool_serve_bench.lua").unlink(missing_ok=True)
     (auto / "pb_selftest.lua").unlink(missing_ok=True)  # the probe under its PB NPC Bases name: a reused clone would load both
     shutil.copyfile(S.REPO / "dev" / "tools" / "tw_selftest_probe.lua", auto / "tw_selftest.lua")
+    S.s1_install(gm)  # S1: server tick stalls and their causes in every run
 
 
 def servers_running():
@@ -215,6 +216,7 @@ def archive(root, run_tag):
         shutil.copyfile(gm / "console.log", dst / "console.log")
     if (out / "result.txt").exists():
         shutil.copyfile(out / "result.txt", dst / "result.json")
+        S.s1_archive(out, dst)
         return True
     return False
 
@@ -284,6 +286,8 @@ def main():
             continue
         res = subprocess.run([sys.executable, str(S.REPO / "dev" / "tools" / "analyze.py"), r["tag"], "--json"], capture_output=True, text=True)
         lines = [l for l in res.stdout.splitlines() if l.startswith(("reason:", "verdict:", "FAILED", "all requested"))]
+        run = S.REPO / "dev" / "tools" / "runs" / r["tag"]
+        lines.append(S.s1_verdict(run, S.s1_numbers(__import__("json").loads((run / "result.json").read_text()).get("s1"))))
         print(f"[{r['tag']}] " + "\n    ".join(lines))
         worst = max(worst, 1 if res.returncode else 0)
     return worst

@@ -25,6 +25,68 @@ ASIDE = GM / "addons_set_aside"
 STALE_DIRS = [ADDONS / "GLuaTest"]
 OUT = GM / "data" / "tw_selftest"
 
+# S1 (smooth): a server tick over this many ms that TW's own code caused fails the verdict gate `smooth`. One place:
+# the probe (lua/tw/dev/sv_smooth.lua) reads it from the file s1_install writes.
+SMOOTH_TICK_MS = 50
+SMOOTH_PROBE = REPO / "lua" / "tw" / "dev" / "sv_smooth.lua"
+
+
+def s1_install(gm):
+    """Puts the smoothness probe in a server's lua/autorun (loads before TW) and its limit in data/tw_selftest. Returns the probe path."""
+    dst = pathlib.Path(gm) / "lua" / "autorun" / "0_tw_smooth.lua"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(SMOOTH_PROBE, dst)
+    out = pathlib.Path(gm) / "data" / "tw_selftest"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "smooth.txt").write_text(json.dumps({"limit_ms": SMOOTH_TICK_MS}))
+    (out / "smooth.json").unlink(missing_ok=True)
+    return dst
+
+
+def s1_numbers(s1):
+    """The S1 measures and the `smooth` gate from the probe's report (None or empty: not measured, so the gate fails)."""
+    if not s1 or not s1.get("ticks"):
+        return {"smooth": False, "measured": False}
+    tw = [e for e in s1.get("events", []) if e.get("Class") == "tw"]
+    spawn = [e for e in s1.get("events", []) if e.get("VehicleSpawn") is not None]
+    return {"smooth": s1.get("tw_over", 0) == 0, "measured": True, "limit_ms": s1.get("limit_ms"),
+            "worst_tick_ms": s1.get("worst_ms"), "ticks": s1.get("ticks"), "ticks_over": s1.get("over_total", 0),
+            "tw_caused": s1.get("tw_over", 0), "outside_caused": s1.get("outside_over", 0), "harness_caused": s1.get("harness_over", 0),
+            "vehicle_spawn_stalls": s1.get("spawn_over", 0), "vehicle_spawn_stalls_tw": s1.get("spawn_tw_over", 0),
+            "tw_causes": sorted({e.get("Cause") for e in tw if e.get("Cause")}),
+            "vehicle_spawn_at": [e.get("T") for e in spawn][:10]}
+
+
+def s1_archive(out, run):
+    """Adds the probe's report to the archived result.json as "s1" (and keeps smooth.json beside it). Returns the S1 numbers."""
+    out, run = pathlib.Path(out), pathlib.Path(run)
+    raw = out / "smooth.json"
+    s1 = json.loads(raw.read_text()) if raw.exists() else None
+    if raw.exists():
+        shutil.copyfile(raw, run / "smooth.json")
+    nums = s1_numbers(s1)
+    res = run / "result.json"
+    if res.exists():
+        data = json.loads(res.read_text())
+        data["s1"] = dict(s1 or {}, **nums)
+        res.write_text(json.dumps(data))
+    return nums
+
+
+def s1_verdict(run, nums):
+    """Adds the `smooth` gate and the S1 numbers to the run's verdict.json (analyze.py writes it). Returns the printed line."""
+    path = pathlib.Path(run) / "verdict.json"
+    if path.exists():
+        v = json.loads(path.read_text())
+        v["smooth"] = nums["smooth"]
+        v.setdefault("numbers", {})["s1"] = nums
+        path.write_text(json.dumps(v, indent=1))
+    if not nums["measured"]:
+        return "smooth: False (not measured: no tick report from the probe)"
+    return (f"smooth: {nums['smooth']} | worst tick {nums['worst_tick_ms']} ms, {nums['ticks_over']} over {nums['limit_ms']} ms "
+            f"(TW {nums['tw_caused']}, outside {nums['outside_caused']}, harness {nums['harness_caused']}), vehicle-spawn stalls "
+            f"{nums['vehicle_spawn_stalls']} | TW causes: {nums['tw_causes'] or 'none'}")
+
 
 def junction_target(p):
     try:
@@ -71,6 +133,8 @@ def restore(m):
     """Undo everything the manifest lists. Idempotent: safe to run twice or after a partial run."""
     errs = []
     steps = [(lambda: pathlib.Path(m["probe"]).unlink(missing_ok=True), "probe")]
+    for extra in m.get("extras", []):
+        steps.append((lambda extra=extra: pathlib.Path(extra).unlink(missing_ok=True), "extra " + extra))
     for d, s in m["moved"]:
         steps.append((lambda d=d, s=s: pathlib.Path(d).rename(s) if os.path.exists(d) and not os.path.exists(s) else None, "rename " + s))
     for p in m["added"]:
@@ -125,6 +189,9 @@ class Staging:
                 s.rename(d)
         (PROBE_DST.parent / "pb_selftest.lua").unlink(missing_ok=True)  # the probe under its PB NPC Bases name
         shutil.copyfile(REPO / "dev" / "tools" / "tw_selftest_probe.lua", PROBE_DST)
+        self.m["extras"] = [str(GM / "lua" / "autorun" / "0_tw_smooth.lua")]
+        save_manifest(self.m)
+        s1_install(GM)
         return self
 
     def __exit__(self, *exc):
@@ -277,6 +344,7 @@ def main():
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     (OUT / "job.txt").write_text(json.dumps(job_from_args(args)))
+    (OUT / "smooth.txt").write_text(json.dumps({"limit_ms": SMOOTH_TICK_MS}))
     log = GM / "console.log"
     try:
         log.unlink()
@@ -320,6 +388,7 @@ def main():
     res_path = OUT / "result.txt"
     if res_path.exists():
         shutil.copyfile(res_path, archive / "result.json")
+    print(s1_verdict(archive, s1_archive(OUT, archive)))
     if args.phys_ab or getattr(args, "cpu", False):
         (archive / "cpu.json").write_text(json.dumps(cpu))
     con = log.read_text(errors="replace") if log.exists() else ""

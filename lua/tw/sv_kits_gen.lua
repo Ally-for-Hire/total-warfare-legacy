@@ -99,6 +99,17 @@ local MOD = {
 	cbooth = { Parts = { { M = "props_combine/combine_booth_med01a", X = 0, Y = 0, S = 0.95, Stage = 4 } } },
 	cpost = { Parts = { { M = "props_combine/combine_dispenser", X = 0, Y = 0, Stage = 4 }, { M = "props_combine/combine_fence01a", X = -40, Y = 0, Stage = 3 } } },
 	chain = { Parts = { { M = "props_wasteland/exterior_fence_notbarbed002c", X = 0, Y = 0, Stage = 3 } } },
+	-- A pillbox, hollow and 128 across: four corner blocks 80 high (a door gap 56 wide between the two on the front, +x), a sill
+	-- 52 high in each other side with a firing slit 56 wide and 28 high above it, a roof slab 28 thick over all. It is boxes
+	-- with gaps between them, so a man, a bullet and an eye pass the slit in either direction and the door as they would
+	-- in the engine (the structure's physics is one convex per piece). The slit holds a standing man's eye (60) and the
+	-- sill covers a crouching one; the interior is 80 clear.
+	pill = { Parts = {
+		{ Box = { 36, 36, 80 }, X = 46, Y = 46, Stage = 3, Role = "post" }, { Box = { 36, 36, 80 }, X = 46, Y = -46, Stage = 3, Role = "post" },
+		{ Box = { 36, 36, 80 }, X = -46, Y = 46, Stage = 3, Role = "post" }, { Box = { 36, 36, 80 }, X = -46, Y = -46, Stage = 3, Role = "post" },
+		{ Box = { 8, 56, 52 }, X = -60, Y = 0, Stage = 4, Role = "wall" }, { Box = { 56, 8, 52 }, X = 0, Y = 60, Stage = 4, Role = "wall" },
+		{ Box = { 56, 8, 52 }, X = 0, Y = -60, Stage = 4, Role = "wall" },
+		{ Box = { 136, 136, 28 }, X = 0, Y = 0, Z = 80, Stage = 5, Role = "roof" } } },
 }
 for name, mod in pairs(K.FIELD_SIDES and K.FIELD_SIDES.Modules or {}) do MOD[name] = mod end -- sv_kits_field.lua
 K.FIELD_MODULES = MOD
@@ -112,7 +123,7 @@ K.FIELD_RECIPES = {
 			house = { R("back", "lean", "shed"), R("edge", "saw", "junk"), R("any", "burn") },
 			depot = { R("back", "tarp"), R("any", "dump"), R("edge", "saw", "junk"), R("any", "burn") },
 			workshop = { R("any", "park"), R("back", "lean", "tarp"), R("edge", "junk", "scrap"), R("any", "burn", "bins") } },
-		[1] = { hq = { R("back", "box"), R("any", "lean"), R("edge", "scrap", "jersey"), R("edge", "scrap", "jersey"), R("any", "burn"), R("any", "dump") },
+		[1] = { hq = { R("back", "box"), R("any", "lean"), R("edge", "pill"), R("edge", "scrap", "jersey"), R("edge", "scrap", "jersey"), R("any", "burn"), R("any", "dump") },
 			house = { R("back", "lean"), R("edge", "scrap", "jersey"), R("any", "dump", "burn"), R("any", "bins") },
 			depot = { R("back", "can"), R("any", "dump"), R("edge", "jersey", "scrap") },
 			workshop = { R("back", "box"), R("any", "park"), R("edge", "scrap", "chain"), R("any", "bins", "burn") } },
@@ -122,7 +133,7 @@ K.FIELD_RECIPES = {
 		[0] = { hq = { R("back", "cbooth"), R("edge", "jersey", "saw"), R("edge", "jersey", "saw"), R("any", "dump") },
 			house = { R("back", "tarp"), R("edge", "saw", "jersey") }, depot = { R("back", "tarp"), R("any", "dump"), R("edge", "jersey") },
 			workshop = { R("any", "park"), R("back", "tarp"), R("edge", "jersey", "chain") } },
-		[1] = { hq = { R("back", "cbooth"), R("any", "box"), R("edge", "jersey"), R("edge", "chain") },
+		[1] = { hq = { R("back", "cbooth"), R("any", "box"), R("edge", "pill"), R("edge", "jersey"), R("edge", "chain") },
 			house = { R("back", "tarp"), R("edge", "jersey"), R("any", "dump") }, depot = { R("back", "can"), R("edge", "jersey"), R("any", "dump") },
 			workshop = { R("back", "box"), R("any", "park"), R("edge", "chain") } },
 		[2] = { hq = { R("any", "dump") }, depot = { R("any", "dump") }, workshop = { R("any", "bins") } },
