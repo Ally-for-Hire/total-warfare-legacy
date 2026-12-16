@@ -149,9 +149,11 @@ function C.Field(world, man, enemies, horizon)
 end
 
 -- What going to the act's cell would find out: act.Info (the worth of what it would find out, if the caller knows it) plus
--- world.Knowing(cell, mates, man), the worth of looking from there beyond what the mates' cells already show (sv_belief.lua).
-local function Knowing(world, man, act)
-	return (act.Info or 0) + (world.Knowing and world.Knowing(act.To, man.Mates or {}, man) or 0)
+-- world.Knowing(cell, mates, man), the worth of looking from there beyond what the mates' cells already show (sv_belief.lua),
+-- counted by the chance he lives through the act (exp(-harm), as the harm term prices his death): a look he does not live
+-- to make finds nothing out.
+local function Knowing(world, man, act, harm)
+	return ((act.Info or 0) + (world.Knowing and world.Knowing(act.To, man.Mates or {}, man) or 0)) * exp(-harm)
 end
 
 --- The chance a mate who is down (m.Down = { Left = seconds until he bleeds out, Kneel = seconds a helper needs by him })
@@ -249,7 +251,7 @@ function C.Value(world, man, act, enemies, horizon, field)
 		end
 	end
 	local place = world.Place and world.Place[act.To] or 0
-	return TW.Place.Sum(gain, harmW, regard, place * window / horizon, Knowing(world, man, act)), harm, gain
+	return TW.Place.Sum(gain, harmW, regard, place * window / horizon, Knowing(world, man, act, harm)), harm, gain
 end
 
 --- The most valuable of `acts`, its value.
@@ -306,7 +308,7 @@ local function Joint(world, men, plan, spot, enemies, horizon)
 			local left
 			arrive[i], left = C.Window(world, m, act, horizon)
 			window[i], shake[i], regard = left, Shake(world, enemies, spot[i], arrive[i] + left / 2), m.SelfRegard
-			sum = sum - regard * m.W * (1 - exp(-harm)) + (world.Place and world.Place[act.To] or 0) * left / horizon + Knowing(world, View(men, spot, i), act)
+			sum = sum - regard * m.W * (1 - exp(-harm)) + (world.Place and world.Place[act.To] or 0) * left / horizon + Knowing(world, View(men, spot, i), act, harm)
 		end
 	end
 	for _, d in ipairs(men) do

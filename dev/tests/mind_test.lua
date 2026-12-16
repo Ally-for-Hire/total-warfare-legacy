@@ -273,7 +273,7 @@ return function(check, root)
 
 	do -- A mate is downed by a gun that has not fired and that no man sees: the squad saw who did it (TW_ManDown), prices the
 		-- gun by what the round did, and sends nobody into its sight; had the round been weak, one man goes.
-		local function Scene(damage)
+		local function Scene(damage, trace)
 			local men = { Body(100, 300), Body(140, 300), Body(60, 300) }
 			local gun = Body(1200, 0)
 			local mate = Body(0, 0)
@@ -285,23 +285,30 @@ return function(check, root)
 			for _, f in pairs(hooks.TW_ManDown) do f(mate, gun, damage) end
 			Tick(0.3)
 			local marked = men[1].TW_Mind and men[2].TW_Mind and men[3].TW_Mind
+			traceLevel = trace or 0
 			Tick(3)
+			traceLevel = 0
 			local going = 0
 			for _, man in ipairs(men) do
 				local last = man.TW_MindPath and man.TW_MindPath[#man.TW_MindPath]
 				if last and last:Distance(mate.Pos) < 5 then going = going + 1 end
 			end
-			return going, m.Squads[squad] and m.Squads[squad].Known[gun] ~= nil, marked
+			return going, m.Squads[squad] and m.Squads[squad].Known[gun] ~= nil, marked, men
 		end
 		local before = #thrown
 		local heavy, knownHeavy, marked = Scene(200)
-		local weak, knownWeak = Scene(4)
+		local weak, knownWeak, _, weakMen = Scene(4, 1)
 		print(string.format("     mate down in a gun's sight: round of 200 sends %d (gun known %s), round of 4 sends %d", heavy, tostring(knownHeavy), weak))
 		check(knownHeavy and knownWeak, "mind: the squad of a man downed by a gun it never saw fire knows where the shot came from")
 		check(marked, "mind: from the moment something is believed every man is the mind's (no other order moves him while it decides)")
 		check(heavy == 0, "mind: a mate down in the sight of a gun that did that to a man: nobody steps into its sight")
 		check(weak == 1, "mind: the same mate in the sight of a gun whose round was weak: exactly one goes")
 		check(#thrown == before, "mind: the rescue throws nothing (" .. tostring(thrown[before + 1]) .. ")")
+		local went -- the one man the weak round sends: his walk is in the trace
+		for _, man in ipairs(weakMen) do
+			for _, e in ipairs(man.TW_MindLog or {}) do if e.Kind == "MindGo" and type(e.Price) == "number" then went = e end end
+		end
+		check(went and type(went.Act) == "string" and went.By:find("sv_mind.lua", 1, true), "mind trace: the mind's own walks are kept with the act that chose them and the price it was chosen at")
 	end
 
 	do -- Who moves a man (tw_mind_trace): every order is kept with its kind and the line that gave it; off, nothing is kept.
@@ -404,15 +411,10 @@ return function(check, root)
 			for _ in pairs(entered) do n = n + 1 end
 			return n, most, men
 		end
-		local quiet, quietMost, quietMen = Scene(nil)
+		local quiet, quietMost = Scene(nil)
 		local firing, firingMost = Scene(2)
 		print(string.format("     S4 at the judge's ground: gun quiet -> %d men step into his sight (%d at once); gun fires from 2 s -> %d (%d at once)", quiet, quietMost, firing, firingMost))
 		check(quietMost <= 2 and firingMost <= 2, "mind: no more than two men are in the gunner's sight at once, whether or not he goes on firing")
-		local went
-		for _, man in ipairs(quietMen) do
-			for _, e in ipairs(man.TW_MindLog or {}) do if e.Kind == "MindGo" and type(e.Price) == "number" then went = e end end
-		end
-		check(went and type(went.Act) == "string" and went.By:find("sv_mind.lua", 1, true), "mind trace: the mind's own walks are kept with the act that chose them and the price it was chosen at")
 		check(firing <= quiet, "mind: a gunner who goes on firing lighter rounds is no less feared than one who has not fired")
 	end
 

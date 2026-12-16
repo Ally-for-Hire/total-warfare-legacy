@@ -186,6 +186,22 @@ return function(check, root)
 		local g = Gun(4, Dir(rxy[4], rxy[5]))
 		check(c.Value(w, man, goTo, { g }, horizon) <= c.Value(w, man, here, { g }, horizon) + 1e-9, "choose: with the mate not down, going to him is worth nothing (the rescue rests on that one fact)")
 	end
+	do -- what a look finds out is worth only the chance he lives to make it: a walk into a gun's fire is not bought by it
+		local function Look(seen, info)
+			local man = Man(1)
+			local g = Gun(4, Dir(rxy[4], rxy[5]))
+			local w = Street(seen)
+			return c.Value(w, man, { To = 3, Path = { 3 }, Info = info }, { g }, horizon), c.Value(w, man, here, { g }, horizon)
+		end
+		local goBare, stayBare = Look(1, 0)
+		local info = 2 * (stayBare - goBare) -- twice what the walk costs him: counted whole, it would buy the walk
+		local goInfo, stayWatched2 = Look(1, info)
+		local quietBare = Look(0, 0)
+		local quietInfo = Look(0, info)
+		print(string.format("     a look worth %.1f from a gun's sight: go %.1f (without it %.1f), stay %.1f; unseen: %.1f -> %.1f", info, goInfo, goBare, stayWatched2, quietBare, quietInfo))
+		check(goInfo < stayWatched2, "choose: a walk into a gun's fire is not made worth it by what he would see there (he does not live to tell it)")
+		check(math.abs(quietInfo - quietBare - info) < 1e-9, "choose: the same look from ground no gun sees keeps its whole worth")
+	end
 	-- two men and one mate down: one goes, not both
 	local pair = { Man(1), Man(2), Down(30) }
 	local quiet = Street(0)
