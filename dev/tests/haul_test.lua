@@ -698,7 +698,7 @@ return function(check, root)
 	-- the man standing above it, is never bought for, and the crew is sent there to dig as the legacy path sends it.
 	-- Opposites: the same slots on the man's level with him beside one are bought for; with nobody by any yet, the crew
 	-- is sent to dig first.
-	local function FortScene(slotGround, digger)
+	local function FortScene(slotGround, digger, split)
 		local fort = TW.Fort
 		local keep = { TW.ActiveBases, TW.BasesHostile, TW.Infantry, TW.Expand, TW.Units, TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell, ents, util, h.CV }
 		local model, foot = "foot_test_barricade.mdl", 31
@@ -721,7 +721,9 @@ return function(check, root)
 		util = setmetatable({ TraceLine = function() return { Hit = false } end }, { __index = keep[12] })
 		fort.Valid[model] = true
 		-- the street at 0 round the base; the wall's ring (about BASE_R out) finds its ground at SlotGround
-		TW.Units = { GroundAt = function(x, y) return x * x + y * y > 400 * 400 and slotGround or 0 end, Wet = function() return false end }
+		-- Split: the plan's trace (from the base's height) finds the street, the build's (from over the slot) the level below
+		TW.Units = { GroundAt = function(x, y, z) return x * x + y * y > 400 * 400 and (not split or z > 10) and slotGround or 0 end,
+			Wet = function() return false end }
 		TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell = nil, nil, nil, nil, nil
 		TW.Expand = { Posts = {} }
 		local side = { Valid = true, Points = 1000 }
@@ -757,6 +759,9 @@ return function(check, root)
 	local under = FortScene(-540, true)
 	check(not under.Bought, "fort haul: a slot whose ground is 540 u under the man standing above it is never bought for (bought for z " .. tostring(under.To and math.floor(under.To.z)) .. ")")
 	check(under.Dig and under.Dig.z == -540, "fort haul: the crew is sent to dig at it instead, as the legacy path sends it")
+	local split = FortScene(-540, true, true)
+	check(not split.Bought, "fort haul: a slot the plan saw on the street but whose build ground is 540 u under it is never bought for (bought for z " .. tostring(split.To and math.floor(split.To.z)) .. ")")
+	check(not (split.Dig and split.Dig.z < -100), "fort haul: nor is the crew sent to dig toward that ground under the street")
 	local nobody = FortScene(0, false)
 	check(not nobody.Bought and nobody.Dig, "fort haul: with no man of the crew by any slot yet nothing is bought and the crew is sent to dig")
 	local level = FortScene(0, true)

@@ -747,7 +747,11 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local free, spots = {}, {}
 	for k = 1, math.min(cap, #plan.Pieces) do
 		local p = plan.Pieces[k]
-		if not taken[k] and not F.Occupied(p.X, p.Y, TW.Units.GroundAt(p.X, p.Y, p.Z + 30) or p.Z, p.Yaw, length, depth) then free[#free + 1] = { K = k, X = p.X, Y = p.Y, Z = p.Z } end
+		local ground = TW.Units.GroundAt(p.X, p.Y, p.Z + 30) or p.Z -- the ground the piece would be built on
+		-- a slot whose ground is not on the floor the plan saw (the trace fell through to a level below) is not free
+		if not taken[k] and math.abs(ground - p.Z) <= F.BUILD_FLOOR and not F.Occupied(p.X, p.Y, ground, p.Yaw, length, depth) then
+			free[#free + 1] = { K = k, X = p.X, Y = p.Y, Z = p.Z }
+		end
 	end
 	local hands = {}
 	for _, npc in ipairs(crew.Members) do
