@@ -2734,6 +2734,22 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 - Gates after aef02a6: full suite TW_TEST_ALL=1 25511 passed, 0 failed; regression guard PASS (804 files); naming 0; layers PASS (baseline 2); l10n current; REFERENCE regenerated.
 - Preload test failures (specialist_warm_test) were the freeze session's test counting only WarmModels; fixed there.
 
+### Round 6, 2026-12-16 (commit 4c61b2e)
+- Defaults (owner: legacy behind dev switches, new logic default; mind on): tw_mind 64, tw_builder 1, tw_haul 1. The legacy
+  switches (infantry_engine, vehicle_gen, ways, squad_mixed_at, builder, haul, mind) moved to the superadmin Debug page.
+  Haul r5+r6 installed with it: a piece spawns only in the hands of a crewman at the depot (F.Depot, F.DepotHand, H.Summon).
+  Gates: TW_TEST_ALL `25664 passed, 0 failed`; guard PASS (805 files); naming 0; layers PASS (2); l10n current; Show scan PASS.
+- Owner report, live on their listen server (gm_flatgrass): "vehicles look like the old builder". Confirmed live, not a switch
+  fault: `lua_run` on the server printed `TWCHK builder=1 loaded=true true 32 nil` (the builder designed a tier-3 IFV, 32 parts,
+  no refusal). The builder has no dress step (the v2 path's TW.Dress: chamfers, fittings, panels, camouflage), so its output is
+  bare slab boxes. Open: give the builder's vehicles a dressed look. Not fixed until the owner sees the difference.
+- Flaky: mind_test "a mate down in the sight of a gun that did that to a man: nobody steps into its sight" failed once on
+  unchanged code (`25663 passed, 1 failed`) after passing (`25664 passed, 0 failed`). Open.
+- F3 rerun (build_b, D1/D2): stopped twice by the owner's CPU needs; no verdict. Run f3_r1 hung on its first map after 605 s.
+  The judge briefly ran two servers in parallel against the brief; one server at a time from now on.
+- Owner's game crashed (no dump, no Lua error) right after linking their own dupe to an ACF baseplate; cause unknown. The
+  client log also carries ~2.9k "Error Vertex File for props_junk\TrashDumpster01a.mdl" lines (a content checksum clash).
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
