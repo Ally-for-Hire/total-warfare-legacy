@@ -39,7 +39,7 @@ NUMBERS = {
 GROUPS = ["S1,S1x,S4", "S5,S5x"]  # two boots per seed: a server frozen in one group must not hide the other
 
 
-def one(tag, m, seed, mind, env):
+def one(tag, m, seed, mind, env, trace=False):
     """Runs the scenes of one map and seed (one boot per group); returns their merged verdicts (test -> [verdict, lines]) or {}."""
     merged = {}
     for k, tests in enumerate(GROUPS):
@@ -48,6 +48,8 @@ def one(tag, m, seed, mind, env):
                "--max-maps", "1", "--maps", m, "--seed", str(seed)]
         if mind is not None:
             cmd += ["--mind", str(mind)]
+        if trace:
+            cmd += ["--trace"]
         subprocess.run(cmd, cwd=ROOT, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3600)
         f = HERE / "runs" / name / "verdicts.json"
         got = json.loads(f.read_text()).get(m, {}) if f.exists() else {}
@@ -100,7 +102,7 @@ def run_map(a, env, state, m, give_up):
     done = state["maps"].setdefault(m, [])
     seed, tries, dead = a.first_seed + len(done), 0, 0
     while len(done) < SEEDS and tries < CAP:
-        v = one(a.tag, m, seed, a.mind, env)
+        v = one(a.tag, m, seed, a.mind, env, a.trace)
         tries, seed = tries + 1, seed + 1
         why = HERE / "runs" / f"{a.tag}_{m}_{seed - 1}_0" / m / "why.txt"
         if not v and why.exists():  # the server never recorded a scene: its hang reason is kept
@@ -124,6 +126,7 @@ def main():
     ap.add_argument("--mind", type=int, help="tw_mind value; left out: the cvar is not touched (today's behaviour)")
     ap.add_argument("--maps", default="", help="replaces the drawn third map (a map the builder knew is not a test of a blind squad)")
     ap.add_argument("--first-seed", type=int, default=1)
+    ap.add_argument("--trace", action="store_true", help="set tw_mind_trace and keep every man's order log in the run folders")
     ap.add_argument("--score", action="store_true")
     a = ap.parse_args()
     env = dict(os.environ, TW_SCENE_SLOT="1", TW_BOOT_S="600")

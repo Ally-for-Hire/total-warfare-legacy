@@ -678,7 +678,12 @@ local Result = { checkpoints = {}, controls = {}, census = {} }
 local function Census(t)
 	local c = {}
 	for _, w in ipairs(TW.Works and TW.Works.List or {}) do c[w.Kind] = (c[w.Kind] or 0) + 1 end
-	Result.census[#Result.census + 1] = { t = R1(t), kinds = c, recs = RecN }
+	local why = { nest = {}, post = {} }
+	pcall(function()
+		for i, post in ipairs(TW.Expand and TW.Expand.Posts or {}) do why.nest[i] = tostring(post.NestWhy) end
+		for i, b in ipairs(TW.ActiveBases()) do why.post[i] = tostring(b.TWState and b.TWState.PostWhy) end
+	end)
+	Result.census[#Result.census + 1] = { t = R1(t), kinds = c, recs = RecN, why = why }
 end
 
 

@@ -19,7 +19,7 @@ STALL_S = int(os.environ.get("TW_STALL_S", "240"))  # single frames of 89 s happ
 
 TESTS = ["S1", "S1x", "S4", "S5", "S5x"]
 
-def run_maps(maps, tests, rng, out, scale, mind=None):
+def run_maps(maps, tests, rng, out, scale, mind=None, trace=False):
     runs = []
     W.wait_for_capacity(len(maps), SLOT)
     try:
@@ -30,7 +30,7 @@ def run_maps(maps, tests, rng, out, scale, mind=None):
                 (root / "garrysmod" / "console.log").unlink(missing_ok=True)
             except PermissionError:
                 sys.exit(f"clone i{n} is in use by another run")
-            R.prepare(root, m, {"tests": tests, "seed": rng.randrange(1, 2**30), "mind": mind})
+            R.prepare(root, m, {"tests": tests, "seed": rng.randrange(1, 2**30), "mind": mind, "trace": trace})
             lua = root / "garrysmod" / "lua"
             shutil.copyfile(HERE / "situations.lua", lua / "autorun" / "server" / "tw_judge.lua")  # in place of probe.lua
             (lua / "tw_judge").mkdir(exist_ok=True)
@@ -77,6 +77,7 @@ def main():
     ap.add_argument("--seed", type=int)
     ap.add_argument("--timescale", type=float, default=1, help="host_timescale: scenes run faster than the clock")
     ap.add_argument("--mind", type=int, help="value for the cvar tw_mind (squads on the algorithm); left out: the cvar is not touched")
+    ap.add_argument("--trace", action="store_true", help="set the cvar tw_mind_trace and save every man's movement-order log")
     ap.add_argument("--score", action="store_true", help="only score the recorded run")
     a = ap.parse_args()
     out = HERE / "runs" / a.tag
@@ -94,7 +95,7 @@ def main():
     while staged < a.scenes and order:
         width = 1 if R.owner_playing() else min(W.MAX_PARALLEL, a.scenes - staged)
         batch, order = order[:width], order[width:]
-        run_maps(batch, tests, rng, out, a.timescale, a.mind)
+        run_maps(batch, tests, rng, out, a.timescale, a.mind, a.trace)
         used += batch
         for m in batch:
             result, _ = score_map(out / m)

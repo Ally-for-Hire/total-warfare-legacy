@@ -32,6 +32,8 @@ def locate(result, verdict):
         found["tw"] = ("result.json:s1.events[Class=tw]", [e for e in ev if e.get("Class") == "tw"])
         found["outside"] = ("result.json:s1.events[Class=outside]", [e for e in ev if e.get("Class") == "outside"])
         found["spawn"] = ("result.json:s1.events[VehicleSpawn]", [e for e in ev if e.get("VehicleSpawn") is not None])
+    if isinstance(s1.get("causes"), list):
+        found["causes"] = ("result.json:s1.causes", s1["causes"])
     if isinstance(verdict.get("smooth"), bool):
         found["gate"] = ("verdict.json:smooth", verdict["smooth"])
     return found
@@ -97,34 +99,59 @@ def check_run(name, result, verdict, clock, plan):
     outs = [item(x) for x in F["outside"][1]] if "outside" in F else None
     pick_base(ev, (tw or []) + (outs or []), up, start)
 
+    causes = F["causes"][1] if "causes" in F else None
+    if causes is not None:  # the aggregates must add up to the counts (their own promise), and the rows carry the fields
+        need = ("class", "cause", "count", "worst_ms", "total_ms", "first_t", "last_t", "worst_t")
+        okrows = all(all(k in r for k in need) for r in causes)
+        n_all = sum(r.get("count", 0) for r in causes)
+        n_tw = sum(r.get("count", 0) for r in causes if r.get("class") == "tw")
+        ok = okrows and n_all == F.get("over50", (0, -1))[1] and n_tw == F.get("tw_n", (0, -1))[1]
+        out.append(("AGG-sums", *status(ok, f"{len(causes)} rows, fields {okrows}; counts {n_all} vs over_total {F.get('over50', (0, None))[1]}, TW rows {n_tw} vs tw_over {F.get('tw_n', (0, None))[1]}")))
+    else:
+        out.append(("AGG-sums", "MISSING", "no s1.causes"))
+
+    def end_of(e):
+        return e["t"] + e["ms"] / 1000.0 - BASE[0]
+
+    def near_row(r, e):  # the row's worst stall closed within MATCH_S of the injected stall's end
+        return abs(r.get("worst_t", -1e9) - end_of(e)) <= MATCH_S
+
     if mode in ("inject",):
         if len(tw_ev) < 3:
             out.append(("TRUTH-1", "NOT RUN", f"only {len(tw_ev)} TW stalls fired"))
-        elif tw is None:
-            out.append(("TRUTH-1", "MISSING", "no list of TW hitches"))
+        elif causes is None:
+            out.append(("TRUTH-1", "MISSING", "no per-cause aggregate"))
         else:
             rows, ok = [], True
             for e in tw_ev:
-                hit = [x for x in tw if near(x[0], cands(e["t"], up, start))]
-                good = [x for x in hit if x[1] is not None and STALL_MIN <= x[1] <= STALL_MAX and e["name"].lower() in x[2].lower()]
+                mine = [r for r in causes if r.get("class") == "tw" and e["name"].lower() in str(r.get("cause", "")).lower()]
+                good = [r for r in mine if STALL_MIN <= r.get("worst_ms", 0) <= STALL_MAX and near_row(r, e)]
                 ok &= bool(good)
-                rows.append(f"{e['name']} {e['ms']:.0f} ms: measured {[(x[0], x[1]) for x in hit]} named={bool(good)}")
+                rows.append(f"{e['name']} {e['ms']:.0f} ms ended {end_of(e):.1f}: rows {[(r['cause'], r['worst_ms'], r['worst_t']) for r in mine]} named={bool(good)}")
             out.append(("TRUTH-1", *status(ok, "; ".join(rows))))
     if mode in ("inject", "outonly"):
+        osum = [r for r in (causes or []) if r.get("class") == "outside"]
         if len(out_ev) < 3:
             out.append(("TRUTH-2", "NOT RUN", f"only {len(out_ev)} outside stalls fired"))
-        elif tw is None or outs is None:
-            out.append(("TRUTH-2", "MISSING", "no TW list or no outside list to compare"))
+        elif causes is None:
+            out.append(("TRUTH-2", "MISSING", "no per-cause aggregate"))
         else:
             rows, ok = [], True
+            named = [r for r in causes if r.get("class") == "tw" and "judgeoutsidestall" in str(r.get("cause", "")).lower()]
             for e in out_ev:
-                as_tw = [x for x in tw if near(x[0], cands(e["t"], up, start))]
-                named = [x for x in tw if "judgeoutsidestall" in x[2].lower()]
-                as_out = [x for x in outs if near(x[0], cands(e["t"], up, start)) and (x[1] or 0) >= STALL_MIN]
-                good = not as_tw and not named and bool(as_out)
+                as_tw_rows = [r for r in causes if r.get("class") == "tw" and near_row(r, e) and STALL_MIN <= r.get("worst_ms", 0) <= STALL_MAX]
+                as_tw_ev = [x for x in (tw or []) if near(x[0], [end_of(e)])]
+                as_out_ev = [x for x in (outs or []) if near(x[0], [end_of(e)]) and (x[1] or 0) >= STALL_MIN]
+                allev = (result.get("s1") or {}).get("events") or []
+                floor = min([x.get("Ms", 0) for x in allev] or [0])
+                evicted = (result.get("s1") or {}).get("events_dropped", 0) > 0 and len(allev) >= 60 and floor > e["ms"] + CLOCK_TOL_MS
+                good = not as_tw_rows and not as_tw_ev and not named and (bool(as_out_ev) or evicted)
                 ok &= good
-                rows.append(f"{e['name']} {e['ms']:.0f} ms: counted as TW {len(as_tw)}, kept outside {len(as_out)}")
+                rows.append(f"{e['name']} {e['ms']:.0f} ms ended {end_of(e):.1f}: TW rows {[(r['cause'], r['worst_ms']) for r in as_tw_rows]}, TW events {len(as_tw_ev)}, outside events {len(as_out_ev)}{' (evicted: the 60 held are all longer, floor %.0f ms)' % floor if evicted and not as_out_ev else ''}")
+            n_out = sum(r.get("count", 0) for r in osum)
+            ok_cnt = n_out >= len(out_ev)
             out.append(("TRUTH-2", *status(ok, "; ".join(rows))))
+            out.append(("TRUTH-2-count", *status(ok_cnt, f"outside row count {n_out} must be at least the {len(out_ev)} outside stalls fired")))
     if mode in ("inject", "outonly") and "worst" in F:
         w = F["worst"][1]
         ok = w >= STALL_MIN and abs(w - mine_worst) <= max(CLOCK_TOL_MS, CLOCK_TOL_FRAC * mine_worst)
@@ -220,7 +247,10 @@ def selftest():
     W = {"hook": 3, "timer": 3, "cascade": 3, "ent": 3}
     def mk(tw, out, over, worst, gate):
         ev = [dict(e, Class="tw") for e in tw] + [dict(e, Class="outside") for e in out]
-        return {"start": 100.0, "s1": {"worst_ms": worst, "over_total": over, "ticks": 9000, "tw_over": len(tw), "outside_over": len(out), "spawn_over": 0, "wrapped": W, "events": ev}}, {"smooth": gate}
+        rows = [{"class": "tw", "cause": e["Cause"], "count": 1, "worst_ms": e["Ms"], "total_ms": e["Ms"], "first_t": e["T"], "last_t": e["T"], "worst_t": e["T"], "spawn_count": 0} for e in tw]
+        if out:
+            rows.append({"class": "outside", "cause": "outside TW", "count": len(out), "worst_ms": 121, "total_ms": 121 * len(out), "first_t": out[0]["T"], "last_t": out[-1]["T"], "worst_t": out[0]["T"], "spawn_count": 0})
+        return {"start": 100.0, "s1": {"worst_ms": worst, "over_total": over, "ticks": 9000, "tw_over": len(tw), "outside_over": len(out), "spawn_over": 0, "wrapped": W, "events": ev, "causes": rows}}, {"smooth": gate}
     T = lambda t, c: {"T": t, "Ms": 121, "Cause": c}
     good = mk([T(150, "timer TW_JudgeStall_1"), T(250, "timer TW_JudgeStall_2"), T(300, "timer TW_JudgeStall_3")],
               [T(200, "outside TW"), T(350, "outside TW"), T(400, "outside TW")], 6, 122, False)

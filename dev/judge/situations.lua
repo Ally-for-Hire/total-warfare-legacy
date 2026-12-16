@@ -76,7 +76,7 @@ local function S1()
 				local samples = Record(90, men, gun)
 				local cover = {}
 				for i, p in ipairs(geo.cover) do cover[i] = V(p) end
-				return Write("S1", { staged = true, geo = { q = V(geo.q), g = V(geo.g), cover = cover, way = geo.way and V(geo.way) }, samples = samples })
+				return Write("S1", { staged = true, geo = { q = V(geo.q), g = V(geo.g), cover = cover, way = geo.way and V(geo.way), kinds = geo.kinds }, samples = samples })
 			end
 		end
 	end
@@ -276,7 +276,8 @@ local function Run()
 	-- The squad under test is chosen by the cvar tw_mind (number of squads on the algorithm). Absent or 0: the old behaviour.
 	local cv = GetConVar("tw_mind")
 	if Job.mind and cv then RunConsoleCommand("tw_mind", tostring(Job.mind)) end
-	G.Mind = { asked = Job.mind, exists = cv ~= nil }
+	if Job.trace and GetConVar("tw_mind_trace") then RunConsoleCommand("tw_mind_trace", "1") end
+	G.Mind = { asked = Job.mind, exists = cv ~= nil, trace = Job.trace and GetConVar("tw_mind_trace") ~= nil or false }
 	TW.WatchAll = true -- the mod's own test switch: soldiers animate as if a player watched
 	while TW.JobRunning("inf_warmup") do coroutine.yield() end
 	Wait(3)

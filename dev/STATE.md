@@ -2734,6 +2734,15 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 - Gates after aef02a6: full suite TW_TEST_ALL=1 25511 passed, 0 failed; regression guard PASS (804 files); naming 0; layers PASS (baseline 2); l10n current; REFERENCE regenerated.
 - Preload test failures (specialist_warm_test) were the freeze session's test counting only WarmModels; fixed there.
 
+### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
+
+- Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
+- Minds 2 PARKED (tw_mind stays 0). Fixed and installed: freeze (e26560e), squad claimed at the shot, stale cover cleared on prop/func create/remove (aa75b30), shooter priced by his heaviest round (fc3460c), tw_mind_trace logs every order with file:line and the mind's own walks with act and price. Engine m4_chain (gm_construct seed 1): S1 FAIL 1 of 8 out of sight (men take "spot" at price -8.5 to -11.8), S1x PASS, S4 FAIL 6 out / 4 at once / 3 lost (step-outs chose "rescue" -59 to -76, "spot" -75 to -77, "route" -42), S5 FAIL (1 of 8 watching A at 15 s), S5x PASS, B1a FAIL (17 samples feet over 8 u). Next attempt starts from dev/judge/runs/m4_chain (minlog in s1.json, s4.json; python -I dev/judge/mindlog_report.py <folder>): the plan prices exposure too cheaply against a known gun.
+- Haul (F2) REOPENED; sv_haul fix done in scratch tw-r5-haul (no parenting, carry capped 300 u/s and 36 u/step, work only while still within reach, piece only appears in a living man's hands), not installed: needs sv_fort Build() to spawn only when a hand stands at the depot and a reachable F.Depot point. Owner decisions: forward posts are not F2 pieces (judge excludes them); a second man who re-carries and fixes a piece counts.
+- W2 on the fix (wa4_ttt): W2-idle PASS; W2-sit REOPENED narrowly (36 s on >= 450 points while short, max 30 s). WAR-PLACE PL4 clamp REOPENED (2 of 6 scenes over 10% at the 1000 cap, both hoarding ttt runs).
+- Ship A: probe keeps every stall cause (33afca8); rerun blocked by boot hangs, queued.
+- Usage: from here, one builder or judge lane at a time.
+
 ### Round 4, 2026-12-15 evening (commits 778ac54, 8eb9a7b, e26560e, b363479)
 
 - Building C "men get in" installed (778ac54): per-piece route blocks, thin-wall link cuts, door floors joined to the lattice.

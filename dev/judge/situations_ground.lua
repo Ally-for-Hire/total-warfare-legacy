@@ -111,13 +111,17 @@ local function FindCover()
 		if try % 5 == 0 then coroutine.yield() end
 		local g = Open(q) and Gunner(q)
 		if g then
-			local eye, cover = g + EYE, {}
+			local eye, cover, kinds = g + EYE, {}, {}
 			for _, p in ipairs(Flood(q, q, 15 * M)) do
 				local tr = Trace(p + CHEST, eye)
-				if tr.Hit and tr.HitPos:Distance(p + CHEST) < 150 then cover[#cover + 1] = p end
+				if tr.Hit and tr.HitPos:Distance(p + CHEST) < 150 then
+					cover[#cover + 1] = p
+					local what = IsValid(tr.Entity) and tr.Entity:GetClass() or "world" -- what the blocking trace hit: map geometry is "world"
+					kinds[what] = (kinds[what] or 0) + 1
+				end
 			end
 			if #cover >= 8 then
-				local geo = { q = q, g = g, cover = cover }
+				local geo = { q = q, g = g, cover = cover, kinds = kinds }
 				-- A covered way round: hidden cells leading from the cover to one that sees the gunner 45 deg or more off Q.
 				local hidden = Flood(cover[1], q, 50 * M, function(p) return not Clear(eye, p + CHEST) end)
 				for _, p in ipairs(hidden) do
@@ -190,6 +194,8 @@ end
 local function Record(secs, men, enemy, from, each)
 	local samples, nextAt, last, had = {}, CurTime(), nil, IsValid(enemy)
 	T0, Shots = CurTime(), {}
+	local logs = {} -- each man's movement-order log (the tw_mind_trace facts), kept by reference so a man removed later still has his
+	G.LogT0 = T0
 	local staged = {} -- the soldiers of the scene; one the mod adds at a base later is removed (the set-up is one gunner)
 	for _, e in ipairs(ents.FindByClass("tw_soldier")) do staged[e] = true end
 	while CurTime() - T0 <= secs do
@@ -201,6 +207,7 @@ local function Record(secs, men, enemy, from, each)
 			local s = { t = math.Round(CurTime() - T0, 2), m = {} }
 			for i, man in ipairs(men) do
 				s.m[i] = Row(man, not bot and eyeAt or nil)
+				if IsValid(man) and man.TW_MindLog then logs[i] = man.TW_MindLog end
 				-- against the judge's shooter the question is the other way round: does this man see him?
 				if bot and IsValid(man) then s.m[i].vis = man:Health() > 0 and Clear(man:GetPos() + EYE, enemy:GetPos() + CHEST) end
 			end
@@ -217,11 +224,25 @@ local function Record(secs, men, enemy, from, each)
 		coroutine.yield()
 	end
 	T0 = nil
+	G.Logs = logs
 	return samples
+end
+local function Clean(v, depth)
+	if isvector(v) then return V(v) end
+	if istable(v) then
+		if (depth or 0) > 3 then return "..." end
+		local out = {}
+		for k, x in pairs(v) do out[tostring(k)] = Clean(x, (depth or 0) + 1) end
+		return out
+	end
+	if isnumber(v) or isstring(v) or isbool(v) then return v end
+	return tostring(v)
 end
 local function Write(test, data)
 	file.CreateDir(DIR)
 	data.test, data.shots, data.errors, data.mind = test, data.shots or Shots, Errors, G.Mind
+	if G.Logs and next(G.Logs) then data.minlog, data.t0 = Clean(G.Logs), G.LogT0 end
+	G.Logs = nil
 	file.Write(DIR .. "/" .. test .. ".json", util.TableToJSON(data))
 end
 local function Unstaged(test, why) Write(test, { staged = false, why = why, shots = {} }) end
