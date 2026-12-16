@@ -757,8 +757,9 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	for _, npc in ipairs(crew.Members) do
 		if IsValid(npc) and not (haul and (not haul.Able(npc) or haul.ByMan[npc])) then hands[#hands + 1], spots[#spots + 1] = npc, npc:GetPos() end
 	end
-	-- Only a slot a crew member stands by, on its floor, is built: a man can reach it (with the haul, within its REACH).
-	local slot, who = F.Builder(free, spots, haul and haul.REACH or F.BUILD_REACH)
+	-- Only a slot on a floor a crew member stands on is built. Without the haul he must stand by it (BUILD_REACH); with
+	-- it the carrier walks there, so any distance will do (a level under the street has no man on it).
+	local slot, who = F.Builder(free, spots, haul and math.huge or F.BUILD_REACH)
 	if not slot then
 		if free[1] then Dig(site, owner, Vector(free[1].X, free[1].Y, free[1].Z), now) end
 		return
