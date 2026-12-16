@@ -2866,6 +2866,14 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   stood still, the piece left his arms and physics shot it out. Unverified root: the piece, not solid while carried, sits
   inside the ledge that stopped him, and Unhand releases it inside the world. Lane next.
 
+- Building A f2a_lay (after 93a8216 Lay): risen PASS (20/20), fixed PASS (14 with a man, 0 without). Piece 13 was still
+  flung (z 295 -> 340, 81 u in one sample, ~270 u): the downward sweep does not cover every stranded spot (unverified
+  which limit: a step over 44 u, a sideways wall, or the yawed box). interrupt FAIL: piece 1 moved 96 u at t=13.8 with
+  no man within 150 u (unread). The unwatched part played a different war (2 pieces claimed vs 20 watched), so look away
+  (14 vs 2) is war-to-war spread on one pair of runs, not a watcher effect; that check needs several seeds before it can
+  say anything. Coordinator decision: no sideways Lay fallback until the judge's own event log shows the case. The judge
+  now records the haul's TW_PieceEvent log (events: t, piece, event, why, at, man, to) so the next run names the path.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.

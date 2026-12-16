@@ -23,6 +23,14 @@ local AFTER_S = 40 -- s watched after that
 
 local Dmg, S = {}, nil -- last time each entity took damage; the part being recorded
 hook.Add("EntityTakeDamage", "TWJudgeBuildA", function(ent) if S then Dmg[ent] = CurTime() end end)
+-- the haul's own account of each piece (bought, lifted, set, fixed, dropped, lost and why), for diagnosis; never judged
+local function At(e) if IsValid(e) then local p = e:GetPos() return { math.Round(p.x), math.Round(p.y), math.Round(p.z) } end end
+hook.Add("TW_PieceEvent", "TWJudgeBuildA", function(job, event, why)
+	if not S or #S.events >= 2000 then return end
+	local rec = S.byEnt[job.Ent]
+	S.events[#S.events + 1] = { e = job.Ent, t = math.Round(CurTime() - S.T0, 2), piece = rec and rec.id, ent = IsValid(job.Ent) and job.Ent:EntIndex() or nil,
+		event = event, why = why ~= nil and tostring(why) or nil, at = At(job.Ent), man = At(job.Man), to = job.To and { math.Round(job.To.x), math.Round(job.To.y), math.Round(job.To.z) } }
+end)
 
 local function Wait(secs)
 	local till = CurTime() + secs
@@ -206,7 +214,7 @@ local function Part(name, o)
 	end
 	local skip = {}
 	for _, class in ipairs(CLASSES) do for _, e in ipairs(ents.FindByClass(class)) do skip[e] = true PieceSet[e] = true end end
-	S = { skip = skip, byEnt = {}, pieces = {}, men = {}, manByEnt = {}, depots = {}, kills = {},
+	S = { skip = skip, byEnt = {}, pieces = {}, men = {}, manByEnt = {}, depots = {}, kills = {}, events = {},
 		bases = { { x = Site.a.x, y = Site.a.y, z = Site.a.z }, { x = Site.b.x, y = Site.b.y, z = Site.b.z } }, T0 = CurTime() }
 	local points0 = IsValid(a) and a:GetPoints() or 0
 	local i, nextAt, killed, killedAll, tKill, doomed = 0, 0, nil, false, nil, nil
@@ -268,8 +276,12 @@ local function Part(name, o)
 		pieces[k] = { id = rec.id, flag = rec.flag and true or false, class = rec.class, model = rec.model, side = rec.side, t0 = rec.t0, ztop = rec.ztop, zlow = rec.zlow, gz = rec.gz, rows = rec.rows, lost = rec.lost }
 	end
 	for k, rec in ipairs(S.men) do men[k] = { id = rec.id, side = rec.side, rows = rec.rows } end
+	for _, ev in ipairs(S.events) do -- a piece bought before the scan first saw it gets its id now
+		local rec = ev.e and S.byEnt[ev.e]
+		ev.piece, ev.e = ev.piece or rec and rec.id, nil
+	end
 	local data = { staged = true, part = name, watched = o.watched and true or false, interrupt = o.interrupt and true or false, secs = o.secs, dt = DT, haul = o.haul and true or false, haul_cvar = cv ~= nil,
-		bases = S.bases, depots = S.depots, pieces = pieces, men = men, kills = S.kills, carrier_found = killed ~= nil,
+		bases = S.bases, depots = S.depots, pieces = pieces, men = men, kills = S.kills, events = S.events, carrier_found = killed ~= nil,
 		points = { points0, IsValid(a) and a:GetPoints() or nil }, works_cover = works, diag = diag, shots = {} }
 	S = nil
 	G.Write("ba_" .. name, data)
