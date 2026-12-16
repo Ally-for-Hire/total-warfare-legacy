@@ -25,7 +25,7 @@ when it is out of date).
 | `tw_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/tw/sh_config.lua |
 | `tw_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/tw/sh_config.lua |
 | `tw_battle_mass` | 3 | 1 - 6 | An event battle (tw_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. | lua/tw/sh_config.lua |
-| `tw_builder` | 0 | 0 - 1 | 1 = tanks, IFVs, APCs and the Rival's hunters are designed by the new builder from their purpose. 0 = today's generator. Applies to the vehicles created next. | lua/tw/sh_config.lua |
+| `tw_builder` | 1 | 0 - 1 | 1 = tanks, IFVs, APCs and the Rival's hunters are designed by the builder from their purpose. 0 = the legacy generator. Applies to the vehicles created next. | lua/tw/sh_config.lua |
 | `tw_bypass_player_check` | 1 | 0 - 1 | 1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply). | lua/tw/sh_config.lua |
 | `tw_choice_log` | 0 |  | Log each shot's predicted and actual hit to data/tw_live/choices.txt. | lua/tw/dev/sv_choice_log.lua |
 | `tw_colony` | 1 | 0 - 1 | Factions found settlements and build them up (the seed colony; dev/docs/COLONY.md). | lua/tw/sh_config.lua |
@@ -40,7 +40,7 @@ when it is out of date).
 | `tw_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which TW vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/tw/sh_config.lua |
 | `tw_factions` |  |  | Factions new bases become, in order, comma separated (ids). Empty = the shipped order. | lua/tw/sh_config.lua |
 | `tw_foreign` | 1 | 0 - 1 | 1 = TW soldiers fight hostile NPCs and NextBots that are not TW's own (zombie-survival maps, spawned NPCs). | lua/tw/sh_config.lua |
-| `tw_haul` | 0 | 0 - 1 | 1 = a fort's cover is carried to its place and fixed by the crew (unproven in play). 0 = pieces rise out of the ground as before. Applies to pieces bought next. | lua/tw/sh_config.lua |
+| `tw_haul` | 1 | 0 - 1 | 1 = a fort's cover is carried to its place and fixed by the crew. 0 = the legacy behaviour: pieces rise out of the ground. Applies to pieces bought next. | lua/tw/sh_config.lua |
 | `tw_hunt_players` | 1 | 0 - 1 | 1 = a player who has not joined a side is fair game: every side shoots and hunts them on sight. 0 = such a player is neutral until they attack a side. Joining a side always makes it and its allies friendly. | lua/tw/sh_config.lua |
 | `tw_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/tw/sh_config.lua |
 | `tw_infantry_command` | 1 | 0 - 1 | In a war without vehicles each side's general commands its squads: scout, mass, strike or refuse (0: every squad on its own). | lua/tw/sh_config.lua |
@@ -58,7 +58,7 @@ when it is out of date).
 | `tw_memory_hulks` | 10 | 0 - 32 | Most hulks of destroyed vehicles left standing as cover, the oldest going first; 0 = none. | lua/tw/sh_config.lua |
 | `tw_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the TW Menu. | lua/tw/sh_config.lua |
 | `tw_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/tw/sh_config.lua |
-| `tw_mind` | 0 | 0 - 64 | How many squads decide by the Total Warfare mind (0 none) | lua/tw/sh_config.lua |
+| `tw_mind` | 64 | 0 - 64 | How many squads decide by the Total Warfare mind (0 = none: every squad uses the legacy squad brain) | lua/tw/sh_config.lua |
 | `tw_mind_trace` | 0 | 0 - 1 | 1 = record every movement order a soldier gets and who gave it (man.TW_MindLog, TW.Mind.Log), for the test judges. | lua/tw/sh_config.lua |
 | `tw_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with tw_nav_rebuild). | lua/tw/sh_config.lua |
 | `tw_nemesis` | 1 | 0 - 1 | 1 = each side is led by remembered commanders whose temperament changes how it fights. | lua/tw/sv_nemesis.lua |

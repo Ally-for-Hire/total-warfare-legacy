@@ -252,15 +252,38 @@ function F.Recruit()
 	end
 end
 
---- Where a bought piece lies: up to DEPOT_OUT from Owner's base toward X, Y, on the ground there. Returns x, y, z.
-F.DEPOT_OUT = 160
+--- Where a bought piece lies: up to DEPOT_OUT from Owner's base toward X, Y, on the ground a man standing at the base
+--- can reach there. Returns x, y, z. The ground trace starts DEPOT_PROBE u under where it normally would, so a roof
+--- over the base is not taken for the ground; ground more than DEPOT_STEP u off the base's own height is not the base's
+--- floor, and the base's height is used.
+F.DEPOT_OUT, F.DEPOT_PROBE, F.DEPOT_STEP = 160, -150, 96
 function F.Depot(owner, x, y)
 	local at = owner:GetPos()
 	local dx, dy = x - at.x, y - at.y
 	local len = math.max(math.sqrt(dx * dx + dy * dy), 1)
 	local out = math.min(len, F.DEPOT_OUT)
 	local px, py = at.x + dx / len * out, at.y + dy / len * out
-	return px, py, TW.Units.GroundAt(px, py, at.z + 30) or at.z
+	local ground = TW.Units.GroundAt(px, py, at.z + F.DEPOT_PROBE)
+	if not (ground and math.abs(ground - at.z) <= F.DEPOT_STEP) then ground = at.z end
+	return px, py, ground
+end
+
+--- The man to carry a piece bought at Spawn (a depot point): the nearest of Hands within haul.Near of it. With none
+--- there the nearest able one is ordered to the point (when the side has room for another piece) and the answer is nil:
+--- nothing is bought until a man stands where the piece would appear.
+function F.DepotHand(haul, owner, hands, spawn)
+	local there, thereSqr, nearest, nearestSqr
+	for _, man in ipairs(hands) do
+		local at = man:GetPos()
+		local distSqr = at:DistToSqr(spawn)
+		if haul.Near(at, spawn) then
+			if not there or distSqr < thereSqr then there, thereSqr = man, distSqr end
+		elseif not nearest or distSqr < nearestSqr then
+			nearest, nearestSqr = man, distSqr
+		end
+	end
+	if there then return there end
+	if nearest and haul.Room(owner, nearest) then haul.Summon(nearest, spawn) end
 end
 
 -- Raises ent from F.SINK under ground to ground over F.RISE s, a hammer blow every KNOCK_EVERY s while it comes up.
@@ -703,13 +726,23 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	for _, npc in ipairs(crew.Members) do
 		if IsValid(npc) and not (haul and (not haul.Able(npc) or haul.ByMan[npc])) then hands[#hands + 1], spots[#spots + 1] = npc, npc:GetPos() end
 	end
-	local slot, who = F.Builder(free, spots, F.BUILD_REACH)
-	if not slot then
-		if free[1] then Dig(site, owner, Vector(free[1].X, free[1].Y, free[1].Z), now) end
-		return
+	local slot, hand, spawn
+	if haul then -- the piece is bought where a man stands at the depot, then carried to its slot: no man need stand by the slot
+		slot = free[1] and free[1].K
+		if not slot then return end
+		local dx, dy, dz = F.Depot(owner, plan.Pieces[slot].X, plan.Pieces[slot].Y)
+		spawn = Vector(dx, dy, dz + 2)
+		hand = F.DepotHand(haul, owner, hands, spawn)
+		if not hand then return end -- nobody there yet (one is on his way), or the side has its cap of pieces on the way
+	else
+		local who
+		slot, who = F.Builder(free, spots, F.BUILD_REACH)
+		if not slot then
+			if free[1] then Dig(site, owner, Vector(free[1].X, free[1].Y, free[1].Z), now) end
+			return
+		end
+		hand = hands[who]
 	end
-	local hand = hands[who]
-	if haul and not haul.Room(owner, hand) then return end -- the side has its cap of pieces on the way, or he has one already
 	local job = F.Digs[site]
 	if job then job.Manned, job.Until = true, now + F.DIG_LIFE end
 	local piece = plan.Pieces[slot]
@@ -738,8 +771,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	ent.TW_Slot, ent.TW_Built, ent.TW_FortOwner = slot, now, owner -- the builder: its cover goes with it (F.BaseRemoved)
 	local fixed = Fixed(site, owner, x, y, ground, pyaw, length)
 	if haul then
-		local depotX, depotY, depotZ = F.Depot(owner, x, y)
-		ent:SetPos(Vector(depotX, depotY, depotZ + 2)) -- bought at the base, loose until a man carries it out
+		ent:SetPos(spawn) -- bought at the depot where the hand stands, loose until he carries it out
 		ent:SetAngles(Angle(0, myaw, 0))
 		ent:Spawn()
 		F.MarkPiece(ent, site)

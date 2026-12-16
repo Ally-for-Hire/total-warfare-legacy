@@ -14,22 +14,18 @@ return function(check, root)
 	local h = TW.Haul
 	h.Log, h.Stats, h.Jobs = {}, { Bought = 0, Fixed = 0, Lost = 0 }, {}
 
-	local function Free() return setmetatable({}, {}) end
-	local function Ph(ent) return { Valid = true, EnableMotion = function(_, on) ent.Frozen = not on end, Wake = function() end } end
+	local function Ph(ent)
+		return { Valid = true, EnableMotion = function(_, on) ent.Frozen = not on end, EnableGravity = function(_, on) ent.Gravity = on end,
+			EnableCollisions = function(_, on) ent.Collides = on end, SetVelocity = function() end, Wake = function() end }
+	end
 	local function Piece(x, y)
-		local ent = { Valid = true, Pos = Vector(x, y, 0), Ang = Angle(0, 0, 0), LocalAng = Angle(0, 0, 0), Frozen = false, Solid = true }
+		local ent = { Valid = true, Pos = Vector(x, y, 0), Ang = Angle(0, 0, 0), Frozen = false, Solid = true, Gravity = true, Collides = true }
 		ent.Phys = Ph(ent)
-		function ent:GetPos() return self.Parent and self.Parent.Pos + self.Local or self.Pos end
+		function ent:GetPos() return self.Pos end
 		function ent:GetAngles() return self.Ang end
 		function ent:SetPos(v) self.Pos = Vector(v.x, v.y, v.z) end
 		function ent:SetAngles(a) self.Ang = a end
-		function ent:GetLocalPos() return self.Local end
-		function ent:SetLocalPos(v) self.Local = Vector(v.x, v.y, v.z) end
-		function ent:GetLocalAngles() return self.LocalAng end
-		function ent:SetLocalAngles(a) self.LocalAng = a end
-		function ent:SetParent(p) -- keeps the world place, as the engine does
-			if p then self.Local = self:GetPos() - p.Pos self.Parent = p else self.Pos = self:GetPos() self.Parent = nil end
-		end
+		function ent:SetParent(p) self.Parent = p end
 		function ent:SetNotSolid(on) self.Solid = not on end
 		function ent:GetPhysicsObject() return self.Phys end
 		function ent:OBBMins() return Vector(-8, -50, 0) end
@@ -39,23 +35,27 @@ return function(check, root)
 		return ent
 	end
 	local function Man(x, y)
-		local man = { Valid = true, Pos = Vector(x, y, 0), Hp = 100 }
+		local man = { Valid = true, Pos = Vector(x, y, 0), Hp = 100, Yaw = 0 }
 		function man:GetPos() return self.Pos end
+		function man:GetAngles() return Angle(0, self.Yaw, 0) end
 		function man:Health() return self.Hp end
 		function man:GetClass() return "tw_soldier" end
 		function man:SetLastPosition(v) self.Wants = v end
 		function man:SetSchedule() self.Goal = self.Wants end
-		function man:WorldToLocal(v) return v - self.Pos end
-		function man:WorldToLocalAngles(a) return a end
+		function man:LocalToWorld(v)
+			local c, s = math.cos(math.rad(self.Yaw)), math.sin(math.rad(self.Yaw))
+			return Vector(self.Pos.x + v.x * c - v.y * s, self.Pos.y + v.x * s + v.y * c, self.Pos.z + v.z)
+		end
 		return man
 	end
-	-- A man runs at his goal at 200 u/s and stops 120 u short of it, as a soldier does.
+	-- A man runs at his goal at 200 u/s, turning to face it, and stops 120 u short of it, as a soldier does.
 	local function Walk(man, dt)
 		if man.Hp <= 0 or not man.Goal then return end
 		local d = man.Goal - man.Pos
 		d.z = 0
 		local len = d:Length()
 		if len <= 120 then return end
+		man.Yaw = math.deg(math.atan2(d.y, d.x))
 		local step = math.min(200 * dt, len - 120)
 		man.Pos = man.Pos + d * (step / len)
 	end
@@ -70,37 +70,71 @@ return function(check, root)
 	local owner = { Valid = true }
 	local site = { Cell = 1 }
 	local to, ang = Vector(600, 0, 0), Angle(0, 90, 0)
+	local function Fixed3(a, b) return (a - b):Length() end
 
-	-- 1. A whole haul, watched tick by tick: the piece is never anywhere it was not carried to.
-	local ent, man = Piece(0, 0), Man(300, 100)
-	local fixed, states, last, worst = 0, {}, nil, 0
+	-- 1. A whole haul, watched tick by tick. The piece is in a man's hands from the first tick (no man, no piece), is
+	-- never frozen or parented while it travels, never moves faster than a man runs plus a margin, is always within a
+	-- man's reach while it moves, and is fixed only after he has stood at it for the working time.
+	local ent, man = Piece(0, 0), Man(60, 30)
+	local fixed, states, last, worst, worst02, farMove, froze, parented = 0, {}, nil, 0, 0, 0, false, false
 	local job = h.Start(ent, owner, site, man, to, ang, function() fixed = fixed + 1 end)
 	check(job and h.Count(owner) == 1 and h.ByMan[man] == job and ent.TW_Haul == job, "haul: a bought piece is a job of one man, counted in transit")
-	local setAt, fixedAt
+	check(job and job.State == "carried" and not ent.Solid, "haul: it is in his hands from the first moment, not solid, nobody else's to take")
+	local setAt, fixedAt, hist = nil, nil, {}
 	last = ent:GetPos()
 	Run(120, { man }, function()
 		local at = ent:GetPos()
-		worst = math.max(worst, at:Distance(last))
+		local step = Fixed3(at, last)
+		worst = math.max(worst, step)
+		hist[#hist + 1] = at
+		if #hist > 2 then worst02 = math.max(worst02, Fixed3(at, hist[#hist - 2]) / 0.2) end
+		if step >= 2 and Fixed3(at, man.Pos) > h.REACH and not job.Done then farMove = math.max(farMove, Fixed3(at, man.Pos)) end
 		last = at
+		if not job.Done and ent.Frozen then froze = true end
+		if ent.Parent then parented = true end
 		if states[#states] ~= job.State then states[#states + 1] = job.State end
 		if job.State == "set" and not setAt then setAt = t end
 		if job.Done and not fixedAt then fixedAt = t end
 	end)
-	check(table.concat(states, ">") == "loose>carried>set", "haul: loose, then carried, then set down (" .. table.concat(states, ">") .. ")")
-	check(worst < 40, "haul: the piece never jumps: the largest step in one tick is " .. math.floor(worst) .. " u")
-	check(fixed == 1 and job.Done and ent.Frozen and not ent.Parent and ent.TW_Haul == nil, "haul: fixed once and frozen, free of the man")
+	check(table.concat(states, ">") == "carried>set", "haul: carried, then set down (" .. table.concat(states, ">") .. ")")
+	check(worst <= h.STEP_MAX + 0.01, "haul: the piece never jumps: the largest step in one tick is " .. math.floor(worst) .. " u")
+	check(worst02 <= 400, "haul: no sample 0.2 s apart sees it faster than 400 u/s (" .. math.floor(worst02) .. ")")
+	check(farMove == 0, "haul: it only moves with a man within reach of it (" .. math.floor(farMove) .. ")")
+	check(not froze and not parented, "haul: it is neither frozen nor parented until it is fixed")
+	check(fixed == 1 and job.Done and ent.Frozen and ent.Solid and ent.Gravity and ent.Collides and ent.TW_Haul == nil, "haul: fixed once, frozen, solid again")
 	check(setAt and fixedAt and fixedAt - setAt >= h.WORK_S - 0.3, "haul: working time at the slot before it is fixed, not at once")
 	check(ent:GetPos():Distance(to) < 2, "haul: it ends at its slot")
 	check(h.Stats.Bought == 1 and h.Stats.Fixed == 1 and h.Count(owner) == 0 and not h.ByMan[man], "haul: counted from purchase to fixed, the man free again")
 	check(watched == 0, "haul: nothing asked who is watching")
 
+	-- 1b. No man at the piece, no piece: a man out of reach or one who is down is given none, and nothing is counted.
+	local before0 = h.Stats.Bought
+	local lone, farMan, downMan = Piece(0, 0), Man(400, 0), Man(10, 0)
+	downMan.Hp = 0
+	check(h.Start(lone, owner, site, farMan, to, ang) == nil and h.Start(lone, owner, site, downMan, to, ang) == nil, "appear: a piece is given only to a living man standing at it")
+	check(h.Stats.Bought == before0 and h.Count(owner) == 0 and lone.TW_Haul == nil, "appear: nothing is bought, nothing counted, the piece is not a job")
+
+	-- 1c. A man who turns on the spot every tick cannot fling the piece: it follows at a bounded speed and stays in reach.
+	local spinPiece, spinner = Piece(0, 0), Man(40, 0)
+	local spinJob = h.Start(spinPiece, owner, site, spinner, Vector(5000, 0, 0), ang)
+	local at0, spinWorst, spinFar = spinPiece:GetPos(), 0, 0
+	for _ = 1, 40 do
+		t = t + 0.1
+		spinner.Yaw = spinner.Yaw + 90
+		h.Tick(t)
+		local at = spinPiece:GetPos()
+		spinWorst, spinFar, at0 = math.max(spinWorst, Fixed3(at, at0)), math.max(spinFar, Fixed3(at, spinner.Pos)), at
+	end
+	check(spinWorst <= h.STEP_MAX + 0.01 and spinFar <= h.REACH, "haul: a man turning 90 degrees a tick does not fling it (" .. math.floor(spinWorst) .. " u a tick, " .. math.floor(spinFar) .. " u from him)")
+	h.Lose(spinJob, "retired")
+
 	-- 2. The carrier falls halfway: the piece stays where it fell, loose, and nothing works it.
-	ent, man = Piece(0, 0), Man(300, 100)
+	ent, man = Piece(0, 0), Man(60, 30)
 	fixed = 0
 	job = h.Start(ent, owner, site, man, to, ang, function() fixed = fixed + 1 end)
 	Run(60, { man }, function() if job.State == "carried" and not job.Placing and ent:GetPos().x > 250 then man.Hp = 0 end end)
 	local fell = ent:GetPos()
-	check(job.State == "loose" and not job.Man and not ent.Parent and ent.Solid and not ent.Frozen, "interrupt: the piece is loose where the carrier fell")
+	check(job.State == "loose" and not job.Man and not ent.Parent and ent.Solid and not ent.Frozen and ent.Gravity and ent.Collides, "interrupt: the piece is loose where the carrier fell")
 	check(fell.x > 200 and fell.x < 590, "interrupt: halfway (" .. math.floor(fell.x) .. ")")
 	Run(120, { man })
 	check(ent:GetPos():Distance(fell) < 1 and fixed == 0 and job.Work == 0 and not job.Done, "interrupt: with nobody the piece does not move and the work does not go on")
@@ -115,6 +149,18 @@ return function(check, root)
 	Run(120, { second })
 	check(fixed == 1 and job.Done and ent:GetPos():Distance(to) < 2, "interrupt: the second man carries it to its slot and it is fixed")
 
+	-- 2b. The carrier is taken out of the world mid-carry (removed, not killed): the same.
+	ent, man = Piece(0, 0), Man(60, 30)
+	job = h.Start(ent, owner, site, man, to, ang)
+	Run(1.2, { man })
+	local lifted = ent:GetPos()
+	check(job.State == "carried" and lifted.x > 100 and lifted.x < 500, "interrupt: carried a good way before he goes (" .. math.floor(lifted.x) .. ")")
+	man.Valid = false
+	hook.GetTable().EntityRemoved.TW_Haul(man)
+	Run(30, { man })
+	check(job.State == "loose" and not job.Man and ent.Solid and not ent.Frozen and Fixed3(ent:GetPos(), lifted) <= h.STEP_MAX + 0.01, "interrupt: a removed carrier lets go; the piece does not move after")
+	h.Lose(job, "retired")
+
 	-- 3. The man dies while working: the work stops where it is, and goes on only when another man stands at it.
 	ent, man = Piece(550, 0), Man(560, 0)
 	fixed = 0
@@ -128,6 +174,57 @@ return function(check, root)
 	check(h.Take(job, third), "interrupt: a living man takes the half-done piece")
 	Run(30, { third })
 	check(fixed == 1 and ent.Frozen and (job.Work >= h.WORK_S), "interrupt: he finishes it and it is fixed")
+
+	-- 3b. A worker who leaves at 0.6 s leaves a piece that is not fixed, and one who only paces about it does not fix it.
+	ent, man = Piece(550, 0), Man(560, 0)
+	fixed = 0
+	job = h.Start(ent, owner, site, man, Vector(550, 0, 0), ang, function() fixed = fixed + 1 end)
+	Run(20, { man }, function() if job.State == "set" and job.Work >= 0.5 and man.Pos.x < 5000 then man.Pos, man.Goal = Vector(9000, 0, 0), nil end end)
+	check(job.State == "set" and job.Work > 0.3 and job.Work < 1.5 and fixed == 0, "work: a man who leaves at 0.6 s has worked about that long (" .. job.Work .. ")")
+	Run(60, { man }, function() man.Pos, man.Goal = Vector(9000, 0, 0), nil end)
+	check(fixed == 0 and not ent.Frozen and job.Work < 1.5, "work: and the piece is not fixed after he is gone")
+	local pacer, pacePiece = Man(560, 0), Piece(550, 0)
+	local paceJob = h.Start(pacePiece, owner, site, pacer, Vector(550, 0, 0), ang)
+	local flip = 1
+	Run(40, { pacer }, function()
+		if paceJob.State == "set" then flip = -flip pacer.Pos = Vector(560 + (flip > 0 and 0 or 15), 0, 0) pacer.Goal = nil end
+	end)
+	check(paceJob.State == "set" and paceJob.Work < 1 and not paceJob.Done, "work: a man pacing at 150 u/s about it does no work (" .. paceJob.Work .. ")")
+	h.Lose(paceJob, "retired")
+	h.Lose(job, "retired")
+
+	-- 3c. Every man of the side down: nothing moves, nothing is fixed, nothing new is bought.
+	local crew, crewPieces, crewJobs = {}, {}, {}
+	for k = 1, 3 do
+		crew[k], crewPieces[k] = Man(60 + k, 30 * k), Piece(0, 30 * k)
+		crewJobs[k] = h.Start(crewPieces[k], owner, site, crew[k], k == 3 and Vector(100, 90, 0) or to, ang)
+	end
+	Run(1, crew)
+	for _, m in ipairs(crew) do m.Hp = 0 end
+	local frozenAt = {}
+	for k = 1, 3 do frozenAt[k] = crewPieces[k]:GetPos() end
+	Run(60, crew)
+	local still, anyFixed = true, false
+	for k = 1, 3 do
+		if Fixed3(crewPieces[k]:GetPos(), frozenAt[k]) > 0.5 then still = false end
+		if crewJobs[k].Done or crewPieces[k].Frozen then anyFixed = true end
+	end
+	check(still and not anyFixed, "dead side: with every man down no piece moves and none is fixed")
+	check(h.Start(Piece(0, 0), owner, site, crew[1], to, ang) == nil and h.Start(Piece(0, 0), owner, site, Man(900, 900), to, ang) == nil, "dead side: and no new piece is given to anyone but a man at it")
+	for k = 1, 3 do h.Lose(crewJobs[k], "retired") end
+
+	-- 3d. The same job with a player on the server and with none runs through the same states at the same times.
+	local function Trace(withPlayer)
+		player.GetAll = function() watched = watched + 1 return withPlayer and { {} } or {} end
+		local e, m = Piece(0, 0), Man(60, 30)
+		local j = h.Start(e, owner, site, m, to, ang)
+		local out = {}
+		Run(60, { m }, function() out[#out + 1] = j.State .. ":" .. math.floor(e:GetPos().x) .. ":" .. math.floor(j.Work * 10) end)
+		return table.concat(out, ","), j.Done
+	end
+	local seen, doneSeen = Trace(true)
+	local unseen, doneUnseen = Trace(false)
+	check(seen == unseen and doneSeen and doneUnseen, "look away: the same states at the same times with a player on the server and with none")
 
 	-- 4. Bounds and the count.
 	local before = h.Stats.Bought
@@ -165,13 +262,12 @@ return function(check, root)
 	check(h.Stats.Bought - before >= h.TRANSIT_MAX, "count: every purchase was logged")
 
 	-- 5. Carrier killed through the hook drops the piece in the same instant, before his body can take it with it.
-	local k, km = Piece(0, 0), Man(0, 0)
+	local k, km = Piece(0, 0), Man(50, 0)
 	local kj = h.Start(k, owner, site, km, to, ang)
-	km.Pos = k:GetPos() + Vector(50, 0, 0)
 	h.Tick(t + 2)
-	check(kj.State == "carried" and k.Parent == km, "interrupt: lifted into his arms")
+	check(kj.State == "carried" and not k.Solid and not k.Frozen, "interrupt: in his arms, not solid, not frozen")
 	hook.GetTable().TW_NPCKilled.TW_Haul(km) -- the haul's own listener: the others need a world
-	check(kj.State == "loose" and not k.Parent and not kj.Man, "interrupt: a killed carrier lets go at once")
+	check(kj.State == "loose" and not k.Parent and not kj.Man and k.Solid, "interrupt: a killed carrier lets go at once")
 	h.Lose(kj, "retired")
 
 	-- 6. The men: the nearest able man of the side's squads, not a swarm, a prisoner or a man already busy.
@@ -191,9 +287,43 @@ return function(check, root)
 	check(fValue.Hand(squads, owner, Vector(0, 0, 0), 2000, hostile, seat, kinds) == near, "hands: the nearest able man of the side's own squads")
 	check(fValue.Hand(squads, owner, Vector(0, 0, 0), 60, hostile, seat, kinds) == nil, "hands: none out of reach")
 
+	-- 6b. The depot: a piece is bought where a man stands, never out of nothing. With no able man within reach of the
+	-- depot point the nearest one is sent there and nothing is bought; with one there he is the hand.
+	local spawn = Vector(160, 0, 2)
+	local ordered = {}
+	local function Crew(...) local out = {} for _, m in ipairs({ ... }) do out[#out + 1] = m end return out end
+	local away, nearer = Man(900, 0), Man(500, 0)
+	check(fValue.DepotHand(h, owner, Crew(away, nearer), spawn) == nil and nearer.Wants and nearer.Wants.x == 160 and not away.Wants,
+		"depot: no man at the depot point buys nothing and sends the nearest man there")
+	local atDepot = Man(100, 0)
+	local pick = fValue.DepotHand(h, owner, Crew(away, atDepot, nearer), spawn)
+	check(pick == atDepot and not atDepot.Wants, "depot: a man within reach of the depot point is the hand, and is not ordered")
+	local upstairs = Man(150, 0)
+	upstairs.Pos.z = 300
+	check(fValue.DepotHand(h, owner, Crew(upstairs), spawn) == nil and upstairs.Wants, "depot: a man on another floor is not at the depot")
+	local capped = Man(900, 0)
+	h.Transit[owner] = h.TRANSIT_MAX
+	check(fValue.DepotHand(h, owner, Crew(capped), spawn) == nil and not capped.Wants, "depot: a side at its cap sends nobody")
+	h.Transit[owner] = nil
+	check(fValue.DepotHand(h, owner, {}, spawn) == nil, "depot: no crew, no hand")
+	local base = { Valid = true, Pos = Vector(0, 0, 100) }
+	function base:GetPos() return self.Pos end
+	local sGround = TW.Units and TW.Units.GroundAt
+	TW.Units = TW.Units or {}
+	TW.Units.GroundAt = function(_, _, z) return z + 300 >= 323 and 323 or 100 end -- a roof 223 u over the base
+	local dx, dy, dz = fValue.Depot(base, 1000, 0)
+	check(dx == 160 and dy == 0 and dz == 100, "depot: the point is at the base's own height, not on a roof above it (" .. tostring(dz) .. ")")
+	TW.Units.GroundAt = function() return 400 end -- only a roof there
+	local _, _, dz2 = fValue.Depot(base, 1000, 0)
+	check(dz2 == 100, "depot: ground far from the base's height falls back to the base's height")
+	TW.Units.GroundAt = function() return 80 end
+	local _, _, dz3 = fValue.Depot(base, 1000, 0)
+	check(dz3 == 80, "depot: a step down within reach is taken")
+	TW.Units.GroundAt = sGround
+
 	-- 7. What the fort no longer does: no piece rises, and a piece still in transit is no standing wall.
 	local src = io.open(root .. "lua/tw/sv_fort.lua", "rb") local ftext = src:read("*a"):gsub("\r", "") src:close()
-	check(ftext:find("\tif haul then\n\t\tlocal depotX", 1, true) and ftext:find("\telse\n\t\tent:SetPos(Vector(x, y, ground - F.SINK))", 1, true),
+	check(ftext:find("\tif haul then\n\t\tent:SetPos(spawn)", 1, true) and ftext:find("\telse\n\t\tent:SetPos(Vector(x, y, ground - F.SINK))", 1, true),
 		"fort: with tw_haul on a wall piece is brought, not raised; with it off it rises as before")
 	check(ftext:find("local haul = TW.Haul and TW.Haul.On() and TW.Haul", 1, true) and ftext:find("IsValid(npc) and not (haul and", 1, true),
 		"fort: with tw_haul off the crew and the pick are exactly as before")
@@ -201,7 +331,7 @@ return function(check, root)
 	h.CV = nil
 	check(h.On() == false, "tw_haul: off when the setting does not exist")
 	h.CV = { GetBool = function() return false end }
-	check(h.On() == false, "tw_haul: 0 is off, the default")
+	check(h.On() == false, "tw_haul: 0 is off, the legacy behaviour")
 	h.CV = { GetBool = function() return true end }
 	check(h.On() == true, "tw_haul: 1 is on")
 	h.CV = real
@@ -209,7 +339,7 @@ return function(check, root)
 	check(ftext:find("haul.Start(", 1, true), "fort: a wall piece is brought by a man")
 	local hsrc = io.open(root .. "lua/tw/sv_haul.lua", "rb") local htext = hsrc:read("*a") hsrc:close()
 	local csrc = io.open(root .. "lua/tw/sh_config.lua", "rb") local ctext = csrc:read("*a") csrc:close()
-	check(ctext:find('Var("haul", 0,', 1, true) and htext:find("TW.CV.Haul", 1, true), "tw_haul: the registry creates it, defaulting to 0")
+	check(ctext:find('Var("haul", 1,', 1, true) and htext:find("TW.CV.Haul", 1, true), "tw_haul: the registry creates it, defaulting to 1")
 	for _, word in ipairs({ "player", "IsPlayer", "PVS", "Visible", "ViewEntity", "InViewCone", "SetModelScale", "SetColor", "SetRenderMode" }) do
 		check(not htext:gsub("%-%-[^\n]*", ""):find(word, 1, true), "look away: the haul has no " .. word)
 	end
@@ -220,6 +350,8 @@ return function(check, root)
 	TW.Fort.MarkPiece(bought, bsite)
 	check(bought.TW_FortPiece == bsite and bought.NW2.TW_FortPiece == true and bought.TW_Fort == nil, "mark: a bought piece carries the fort-piece mark before it is fixed, and is no cover yet")
 	check(grenade.TW_FortPiece == nil and not grenade.NW2.TW_FortPiece, "mark: a prop that is no piece does not carry it")
+	local fetch, create = ftext:find("F.DepotHand(haul", 1, true), ftext:find('ents.Create("prop_physics")', ftext:find("F.DepotHand(haul", 1, true), true)
+	check(fetch and create and fetch < create and ftext:find("if not hand then return end", 1, true), "fort: with no man at the depot nothing is spawned or charged")
 	check(ftext:find("F.MarkPiece(ent, site)\n\t\tif not haul.Start(", 1, true), "mark: the haul marks the piece before the first man is sent")
 	local transit = { Valid = true, TW_Haul = {} }
 	local standing = { Valid = true }

@@ -1,17 +1,20 @@
 -- Haul (dev/docs/BUILD_PLAN.md F2): a piece of a work is brought and fixed by a man, never raised out of the ground.
--- A job is one piece the caller has bought and spawned at its side's depot. A piece is in one place at a time:
---   loose   lying where it was made or where its carrier fell; waits for a living man to walk to it
---   carried parented to that man, slid into his arms, moving with him to its slot
---   set     at its slot, unfrozen; becomes fixed only after WORK_S seconds of a living man within REACH of it
---   fixed   frozen; the job ends and the caller's Fixed(ent) registers the work
--- A man who dies, is removed or is taken off the job leaves the piece where it is, loose; it moves again only when
--- another living man (H.Take) walks to it. Every piece is counted from purchase (H.Start) to fixed or lost with a cause
--- in H.Log, so Stats.Bought == live + Stats.Fixed + Stats.Lost always. Nothing here reads who is looking.
+-- A job is one piece the caller has bought and spawned in the hands of a man who stands at it (the supply point). A piece
+-- is in one place at a time:
+--   carried in that man's arms: weightless and not solid, never frozen, moved only by the haul and never faster than
+--           CARRY_SPEED, following him at a hand's length and then sliding to its slot
+--   set     at its slot, held there; becomes fixed only after WORK_S seconds of a living man standing still within REACH
+--   fixed   solid and frozen; the job ends and the caller's Fixed(ent) registers the work
+--   loose   solid and falling free where a carrier fell; waits for a living man to walk to it (H.Take)
+-- A man who dies, is removed or is taken off the job leaves the piece where it is; it moves again only when another living
+-- man takes it up. Every piece is counted from purchase (H.Start) to fixed or lost with a cause in H.Log, so
+-- Stats.Bought == live + Stats.Fixed + Stats.Lost always. Nothing here reads who is looking.
 TW.Haul = TW.Haul or {}
 local H = TW.Haul
 H.TRANSIT_MAX = 6 -- pieces one side has bought and not yet fixed or lost
 H.REACH, H.FLOOR = 150, 96 -- a man this near (soldiers stop 120 u from a goal) and on the same floor can lift, set or work a piece
-H.WORK_S, H.SLIDE = 6, 160 -- working time at the slot before a piece is fixed; u/s a piece moves into or out of a man's arms
+H.WORK_S, H.SLIDE = 6, 160 -- working time at the slot before a piece is fixed; u/s a piece slides from his arms to its slot
+H.CARRY_SPEED, H.STEP_MAX, H.STILL = 300, 36, 40 -- u/s a carried piece follows its man; the most it moves in one step; u/s a man works at or under
 H.LIFETIME, H.EVERY, H.KNOCK_EVERY, H.ORDER_EVERY = 300, 0.1, 0.6, 1 -- s: a piece not fixed by then is lost; tick; hammer blow; re-order a walker
 H.BODY_R, H.CARRY_FWD, H.CARRY_UP, H.LOG_MAX = 16, 20, 8, 256 -- a carried piece rides in front of him, its foot CARRY_UP off the ground
 H.CV = H.CV or (TW.CV and TW.CV.Haul)
@@ -36,10 +39,10 @@ function H.Able(man)
 	return IsValid(man) and man:Health() > 0 and not (man.Arch or man.TW_AT or man.TW_Ride or man.TW_Board or man.TW_Down)
 end
 
---- Whether A (a man's feet) is within REACH of B on its floor.
+--- Whether A (a man's feet) is within REACH of B, in all three directions, and on its floor.
 function H.Near(a, b)
-	local dx, dy = a.x - b.x, a.y - b.y
-	return dx * dx + dy * dy <= H.REACH * H.REACH and math.abs(a.z - b.z) <= H.FLOOR
+	local dx, dy, dz = a.x - b.x, a.y - b.y, a.z - b.z
+	return math.abs(dz) <= H.FLOOR and dx * dx + dy * dy + dz * dz <= H.REACH * H.REACH
 end
 
 --- Where a piece's origin sits in a man's frame while he carries it: the middle of its box a hand's length in front of
@@ -61,25 +64,28 @@ function H.Room(owner, man)
 	return true
 end
 
---- Takes a bought piece Ent (spawned at the depot, loose) into the haul: Man fetches it, carries it to To (its origin)
---- at Ang and works it for WORK_S s; Fixed(ent, job) is called once when it is fixed. Returns the job, or nil and why.
+--- Takes a bought piece Ent into the haul, in the arms of Man, who must be standing at it (within REACH): he carries it
+--- to To (its origin) at Ang and works it for WORK_S s; Fixed(ent, job) is called once when it is fixed. A piece appears
+--- only in a living carrier's hands, so with no man at it nothing is bought. Returns the job, or nil and why.
 function H.Start(ent, owner, site, man, to, ang, fixed)
 	local ok, why = H.Room(owner, man)
 	if not ok then return nil, why end
 	if not (IsValid(ent) and IsValid(owner) and to and ang and ent.GetPhysicsObject) then return nil, "bad piece" end
+	if not H.Near(man:GetPos(), ent:GetPos()) then return nil, "no man at the piece" end
 	H.Stats.Bought = H.Stats.Bought + 1
 	local job = { Id = H.Stats.Bought, Ent = ent, Owner = owner, Site = site, Man = man, To = to, Ang = ang, Fixed = fixed,
 		State = "loose", Work = 0, Bought = CurTime(), Last = CurTime(), NextOrder = 0, NextKnock = 0 }
 	H.Jobs[ent], H.ByMan[man], H.Transit[owner] = job, job, H.Count(owner) + 1
 	ent.TW_Haul = job
 	Note(job, "bought", site)
+	H.Lift(job, man)
 	return job
 end
 
 --- Gives a piece with no man (H.Idle) to Man, who must then walk to it. Returns whether he took it.
 function H.Take(job, man)
 	if job.Done or job.Man or not H.Able(man) or H.ByMan[man] then return false end
-	job.Man, H.ByMan[man] = man, job
+	job.Man, job.ManAt, H.ByMan[man] = man, nil, job
 	Note(job, "taken", man:GetClass())
 	return true
 end
@@ -92,21 +98,30 @@ function H.Idle()
 	return out
 end
 
--- The piece leaves a man's arms where it is: its own world place and angles kept, solid and moving again.
+-- The piece is held by the haul: not solid, weightless and out of the physics' reach, but still a free body (never frozen),
+-- so it is moved only by the haul's own steps.
+local function Hold(ent)
+	ent:SetNotSolid(true)
+	local ph = ent:GetPhysicsObject()
+	if IsValid(ph) then
+		ph:EnableMotion(true)
+		ph:EnableGravity(false)
+		ph:EnableCollisions(false)
+		ph:SetVelocity(Vector(0, 0, 0))
+	end
+end
+
+-- The piece leaves a man's arms where it is: solid again and falling free.
 local function Unhand(ent)
 	if not IsValid(ent) then return end
-	local at, ang = ent:GetPos(), ent:GetAngles()
-	ent:SetParent(nil)
-	ent:SetPos(at)
-	ent:SetAngles(ang)
 	ent:SetNotSolid(false)
 	local ph = ent:GetPhysicsObject()
-	if IsValid(ph) then ph:EnableMotion(true) ph:Wake() end
+	if IsValid(ph) then ph:EnableCollisions(true) ph:EnableGravity(true) ph:EnableMotion(true) ph:Wake() end
 end
 
 local function Free(job)
 	if job.Man and H.ByMan[job.Man] == job then H.ByMan[job.Man] = nil end
-	job.Man = nil
+	job.Man, job.ManAt = nil, nil
 end
 
 --- The man leaves the job (he fell, was removed or was given another): a carried piece drops where he stands and
@@ -145,6 +160,9 @@ function H.Retire(ent, why) H.Lose(H.Jobs[ent], why) end
 
 local function Fix(job)
 	local ent = job.Ent
+	ent:SetPos(job.To)
+	ent:SetAngles(job.Ang)
+	Unhand(ent)
 	local ph = ent:GetPhysicsObject()
 	if IsValid(ph) then ph:EnableMotion(false) end
 	ent.TW_Haul = nil
@@ -154,35 +172,36 @@ local function Fix(job)
 	if job.Fixed then job.Fixed(ent, job) end
 end
 
--- Walks Man to Pos; the order is renewed every ORDER_EVERY s (each order restarts his path).
-local function Walk(job, man, pos, now)
-	if now < job.NextOrder or not man.SetLastPosition then return end
-	job.NextOrder = now + H.ORDER_EVERY
+--- Orders Man to run to Pos (he stops a few steps short, as a soldier does at any goal).
+function H.Summon(man, pos)
+	if not man.SetLastPosition then return end
 	man:SetLastPosition(pos)
 	man:SetSchedule(SCHED_FORCED_GO_RUN)
 end
 
--- Moves the carried piece toward Target (its place in the man's frame) at SLIDE u/s, turning to Ang as it goes.
--- True when it is there.
-local function Slide(ent, target, ang, dt)
-	local here = ent:GetLocalPos()
-	local d = target - here
-	local len, step = d:Length(), H.SLIDE * dt
-	if len <= step then ent:SetLocalPos(target) ent:SetLocalAngles(ang) return true end
-	ent:SetLocalPos(here + d * (step / len))
-	ent:SetLocalAngles(LerpAngle(step / len, ent:GetLocalAngles(), ang))
+-- Walks Man to Pos; the order is renewed every ORDER_EVERY s (each order restarts his path).
+local function Walk(job, man, pos, now)
+	if now < job.NextOrder or not man.SetLastPosition then return end
+	job.NextOrder = now + H.ORDER_EVERY
+	H.Summon(man, pos)
+end
+
+-- Moves the piece toward Goal at Speed u/s, never more than STEP_MAX in one step, turning to Ang as it goes. True when it
+-- is there.
+local function Follow(ent, goal, ang, speed, dt)
+	local here = ent:GetPos()
+	local d = goal - here
+	local len, step = d:Length(), math.min(speed * dt, H.STEP_MAX)
+	if len <= step then ent:SetPos(goal) ent:SetAngles(ang) return true end
+	ent:SetPos(here + d * (step / len))
+	ent:SetAngles(LerpAngle(step / len, ent:GetAngles(), ang))
 	return false
 end
 
-local function Lift(job, man)
+--- Takes the piece into Man's arms, where it lies: it then follows him at CARRY_SPEED.
+function H.Lift(job, man)
 	local ent = job.Ent
-	local ph = ent:GetPhysicsObject()
-	if IsValid(ph) then ph:EnableMotion(false) end
-	local at, ang = ent:GetPos(), ent:GetAngles()
-	ent:SetNotSolid(true)
-	ent:SetParent(man)
-	ent:SetLocalPos(man:WorldToLocal(at)) -- stays where it lay; the slide brings it to his arms
-	ent:SetLocalAngles(man:WorldToLocalAngles(ang))
+	Hold(ent)
 	job.State, job.Pose = "carried", H.Pose(ent:OBBMins(), ent:OBBMaxs())
 	Note(job, "lifted", man:GetClass())
 end
@@ -196,21 +215,23 @@ local function Step(job, now)
 	if man and not H.Able(man) then H.Drop(job, "man down") man = nil end
 	if not man then return end
 	local here, there = man:GetPos(), ent:GetPos()
+	local speed = job.ManAt and here:Distance(job.ManAt) / math.max(dt, 0.01) or math.huge -- how fast he moves, to tell work from a walk past
+	job.ManAt = here
 	if job.State == "loose" then
-		if H.Near(here, there) then Lift(job, man) else Walk(job, man, there, now) end
+		if H.Near(here, there) then H.Lift(job, man) else Walk(job, man, there, now) end
 	elseif job.State == "carried" then
 		job.Placing = job.Placing or H.Near(here, job.To)
 		if not job.Placing then Walk(job, man, job.To, now) end
-		local target = job.Placing and man:WorldToLocal(job.To) or job.Pose
-		local ang = job.Placing and man:WorldToLocalAngles(job.Ang) or Angle(0, 0, 0)
-		if Slide(ent, target, ang, dt) and job.Placing then
-			Unhand(ent)
-			ent:SetPos(job.To)
-			ent:SetAngles(job.Ang)
+		local goal = job.Placing and job.To or man:LocalToWorld(job.Pose)
+		local ang = job.Placing and job.Ang or Angle(0, man:GetAngles().y, 0)
+		if Follow(ent, goal, ang, job.Placing and H.SLIDE or H.CARRY_SPEED, dt) and job.Placing then
 			job.State = "set"
 			Note(job, "set", job.Site)
 		end
-	elseif H.Near(here, there) then -- set: the work goes on only while he stands at it
+	else -- set: held at its slot; the work goes on only while he stands still at it
+		if there:DistToSqr(job.To) > 1 then ent:SetPos(job.To) ent:SetAngles(job.Ang) end
+		if not H.Near(here, job.To) then return Walk(job, man, job.To, now) end
+		if speed > H.STILL then return end
 		job.Work = job.Work + dt
 		local knocks = TW.Fort and TW.Fort.KNOCKS
 		if knocks and now >= job.NextKnock then
@@ -218,8 +239,6 @@ local function Step(job, now)
 			ent:EmitSound(knocks[math.random(#knocks)], 75, math.random(90, 110), 0.8)
 		end
 		if job.Work >= H.WORK_S then Fix(job) end
-	else
-		Walk(job, man, there, now)
 	end
 end
 
