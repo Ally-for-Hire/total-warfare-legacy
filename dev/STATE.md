@@ -2778,6 +2778,13 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   squad's price. TW_TEST_ALL 25674/0. Open: sv_colony.lua C.Earn still cuts the HQ works' fund on Inf.Short (could use Owed).
   Coordinator choice: with the cap full one squad's price stays held. Engine proof: f3_why2 run (see below when done).
 
+- Engine proof of the economy chain (gm_construct11_evening, seed 1996845984, slot 7, 900 s):
+  f3_why2 (after 407f5a5): Free no longer pinned at 0 but negative: purse 10-60 against Held 87-100 (first vehicle's
+  reserve); posts [] all war. Posts by payback installed (0fd5431). f3_why3 (after 0fd5431): first post at ~t=300 (Rebels),
+  census {'structure': 4, 'post': 1}; door PASS, slit PASS (2 sites), get in PASS (2 of 2, closest 38.2 / 28 u: D1's last hop
+  works), ladder/pit/used FAIL. The post's NestWhy: "no work crew at the post" t=300-750, then "cover 0 of 6" t=840-930.
+  Next block: a work crew reaching the post and laying cover (the haul path with tw_haul 1). Second post needs 170.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
