@@ -2881,6 +2881,16 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   a wall or fence beside the man. risen and fixed PASS; look away 8 vs 1 (the unwatched war bought 2 pieces). Lane:
   reachable slots plus a let-go fallback toward the man.
 
+- F2 arc, 2026-12-16 (Building A, gm_goldencity_v2_day, judge now logs the haul's TW_PieceEvent): bccdd3d (lane) shared
+  F.Builder's reach check with the haul path and laid let-go pieces toward the man, but its stand-by rule stalled buying
+  (pieces per part 13/20/4/14 before, 3/0/0/5 after); 28cae8d keeps only the floor test on the haul path (any distance, the
+  carrier walks). 5fdfe0e: a slot whose build ground is off the plan's floor is not free. 86df2c9: a corner over a hole
+  counts as level when seating (one corner traced 796 u down and sank the piece to z -540). f2a_corner: no deep slot in any
+  part; bought 19/11/9, first at 0.85 s; risen, fixed (12 with a man, 0 without), count and interrupt PASS; brought 15/19
+  (one 81 u jump in a sample, the rest the 100 u carry question); look away 12 vs 9 (pace 39.6/37.6 s; one war each, spread
+  not separated); "no way to its slot" 3 of 19. Coordinator decisions: sv_haul.lua stays one file at 305 lines; no
+  sideways Lay fallback until the log shows the case. F2 parked here; next War A.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
