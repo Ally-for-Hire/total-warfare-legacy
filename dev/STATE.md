@@ -2829,6 +2829,13 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   one engine call each, not splittable; the preload pays them before the war). TW_Mind 20 ticks, worst 79 ms.
   gm_construct fields no vehicles by design (Gov.CeilingUnits 0: TW.MapVehicles false). S1 smooth still False.
 
+- Building A (F2) judge with tw_haul on, f2a_haul (gm_goldencity_v2_day, 1 scene, 120 s, slot 7, seed 20261215): watched part
+  brought, risen, count, interrupt PASS (2 claimed pieces, carried); fixed FAIL (0 of 2 fixed by the end, both loose); look
+  away and unwatched FAIL. Unwatched: 13 claimed pieces 1400-2000 u out. Two causes: (1) the judge counted only bases as
+  depots, not forward posts (fixed in the judge, this commit's parent); (2) sv_emplace.lua Em.Raise spawns gun-nest parts
+  (ammo crates, drums, sandbags) at their place and calls TW.Fort.Rise, ignoring tw_haul: they rise, against F2. Blind scan
+  PASS. Next: nest parts brought by hand; why carried pieces are not fixed within 120 s.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
