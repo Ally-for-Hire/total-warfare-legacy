@@ -73,6 +73,21 @@ return function(check, root)
 	purse = 100
 	Field(3)
 	check(inf.Owed(side) == 0 and q.Free(side) == 100, "standing army: a whole one keeps nothing back")
+	-- A post is an investment (sv_expand.lua): judged by whether paying for it brings what is held sooner, not by the
+	-- purse past what is held.
+	local income, upkeep, baseIncome, baseUpkeep = 0.5, 0.5, TW.BaseIncome, TW.BaseUpkeep
+	TW.BaseIncome, TW.BaseUpkeep = function() return income end, function() return upkeep end
+	purse, side.TWState = 30, { VehicleReserve = 100 }
+	check(q.Free(side) == -70 and q.Free(side, 20, 0.25) == 30,
+		"standing army: a side saving 100 on a purse of 30 with nothing left after upkeep buys a post that makes the wait finite (" .. q.Free(side, 20, 0.25) .. ")")
+	income, upkeep = 2, 0
+	check(q.Free(side, 20, 0.25) == -70, "standing army: on an income the post would only slow, it keeps saving (" .. q.Free(side, 20, 0.25) .. ")")
+	side.TWState = {}
+	check(q.Free(side, 20, 0.25) == 30, "standing army: with nothing held, the purse past its squads buys the post as before")
+	purse, income, upkeep, side.TWState = 30, 0.5, 0.5, { SavingFor = 100 }
+	Field(1)
+	check(q.Free(side, 20, 0.25) == 0, "standing army: a squad it can field now still comes before the post")
+	TW.BaseIncome, TW.BaseUpkeep = baseIncome, baseUpkeep
 	TW.Rules, TW.ActiveBases, TW.CV.MaxNPCs, TW.CV.SquadSize = rules, bases, maxNPCs, size
 	inf.Squads = {}
 	TW.Quota, TW.Gov, TW.CV.SquadsPerBase, TW.Expand, TW.CV.Infantry, TW.Infantry = quota, gov, per, expand, on, saved
