@@ -2874,6 +2874,13 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   say anything. Coordinator decision: no sideways Lay fallback until the judge's own event log shows the case. The judge
   now records the haul's TW_PieceEvent log (events: t, piece, event, why, at, man, to) so the next run names the path.
 
+- Building A f2a_ev (first run with the haul event log): main 13 bought, 8 fixed, 5 lost "no way to its slot" (38%);
+  interrupt 5 more. Two slots sit at z -540, 835 u under the street (the haul path's slot choice has no reach/floor
+  check; the legacy F.Builder path does). The other stranded slots are 43-63 u lower and 133-307 u away flat: the step
+  theory of 93a8216 was wrong. Pieces 6 and 26 still flung (371/233 u in 3 s) with no fixed piece within 480 u: unverified,
+  a wall or fence beside the man. risen and fixed PASS; look away 8 vs 1 (the unwatched war bought 2 pieces). Lane:
+  reachable slots plus a let-go fallback toward the man.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
