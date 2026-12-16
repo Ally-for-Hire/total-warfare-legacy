@@ -2847,7 +2847,7 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 
 - Seat over the mind's hold, posts unflagged, hand-brought pieces no strays (d7bb1a4). F2 f2a_seat (same scene): fixed PASS
   (6 fixed with a man working beside them), count PASS, interrupt PASS; brought 9 of 10 (one carried 71 u, judge needs 100,
-  proposed: owner question below), risen 8 of 10 (piece 14 first seen 47 u under the ground), look away FAIL (third piece
+  proposed: see "Questions for the owner"), risen 8 of 10 (piece 14 first seen 47 u under the ground), look away FAIL (third piece
   31.8 s watched, 67.8 s unwatched, allowed 14.8), unwatched brought/risen FAIL. Next: under-ground spawn, unwatched pace.
 
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
