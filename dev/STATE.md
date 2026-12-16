@@ -2785,6 +2785,14 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   works), ladder/pit/used FAIL. The post's NestWhy: "no work crew at the post" t=300-750, then "cover 0 of 6" t=840-930.
   Next block: a work crew reaching the post and laying cover (the haul path with tw_haul 1). Second post needs 170.
 
+- Fort cover paid before the vehicle reserve (31d9fd3: Q.ForCover, F.Build). f3_why4 (same scene): post again at ~t=300,
+  money now there (Rebels purse 57 / 87 / 81 at t=300 / 390 / 750, cover needs 42) but NestWhy "no work crew at the post" at
+  most rows and "cover 0 of 6" only at t=480 and 840, when a squad had just spawned at the post and the purse was 15-21.
+  door/slit/get in PASS, ladder/pit/used FAIL. Next block: who takes a dig job. Inf.Dig takes one only for a guerrilla
+  squad via HoldFort (DIG_REACH 2000), a parked escort, or a squad holding a place within DIG_NEAR 1200; the post is
+  2037 u from HQ. Unverified which fails: the probe records no squad roles or orders. Also: fort_test crashes run alone
+  (TW_TEST_ONLY=fort_test: "fort_test.lua:209: attempt to index field 'Works'"), passes in the full suite.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
