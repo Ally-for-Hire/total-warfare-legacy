@@ -27,7 +27,7 @@ the mod.
 
 | Part | Player | Length | Purpose |
 | --- | --- | --- | --- |
-| main | a bot player stands 450 u behind the base | `--secs` (240 s *proposed*; the demo below used 120) | the unhindered job, and the opposite of "builds nothing" |
+| main | a bot player stands 450 u behind the base, flagged FL_NOTARGET (a watcher, not a target: a side-less player is an enemy to every side under tw_hunt_players, and drew the squad home) | `--secs` (240 s *proposed*; the demo below used 120) | the unhindered job, and the opposite of "builds nothing" |
 | unwatched | none on the server | the same | look away |
 | interrupt | the same bot | until a piece has been carried 5 m, then 20 s, then 40 s | shoot the carrier, then every man of the side |
 

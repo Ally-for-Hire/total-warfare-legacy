@@ -528,5 +528,57 @@ return function(check, root)
 		fort.Rise = keep[10]
 	end
 
+	-- 10. A wall piece (sv_fort.lua F.Think, tw_haul on) is bought whole over the depot's ground, in the hands of the man
+	-- standing there: its lowest point starts above the ground whatever the model's origin (a barricade's origin stands
+	-- well over its foot plate), never inside it.
+	do
+		local fort = TW.Fort
+		local keep = { TW.ActiveBases, TW.BasesHostile, TW.Infantry, TW.Expand, TW.Units, TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell, ents, util, h.CV }
+		local model, foot = "foot_test_barricade.mdl", 31
+		local made = {}
+		ents = { FindInBox = function() return {} end, Create = function()
+			local p = Piece(0, 0)
+			local set = p.SetPos
+			function p:SetPos(v) self.First = self.First or Vector(v.x, v.y, v.z) set(self, v) end
+			function p:SetModel(m) self.Model = m end
+			function p:OBBMins() return Vector(-10, -50, -foot) end
+			function p:OBBMaxs() return Vector(10, 50, 40) end
+			function p:Spawn() end
+			function p:SetNW2Bool() end
+			function p:SetNW2String() end
+			function p:SetNW2Int() end
+			function p:SetNW2Entity() end
+			made[#made + 1] = p
+			return p
+		end }
+		util = setmetatable({ TraceLine = function() return { Hit = false } end }, { __index = keep[12] })
+		fort.Valid[model] = true
+		TW.Units = { GroundAt = function() return 0 end, Wet = function() return false end }
+		TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell = nil, nil, nil, nil, nil
+		TW.Expand = { Posts = {} }
+		local side = { Valid = true, Points = 1000 }
+		function side:GetPos() return Vector(0, 0, 0) end
+		function side:GetPoints() return self.Points end
+		function side:SetPoints(n) self.Points = n end
+		local foe = { Valid = true, GetPos = function() return Vector(3000, 0, 0) end, GetPoints = function() return 0 end, SetPoints = function() end }
+		TW.ActiveBases = function() return { side, foe } end
+		TW.BasesHostile = function(a, b) return a ~= b end
+		local hand = Soldier(0, 0)
+		TW.Infantry = { Squads = { { Base = side, Pos = Vector(0, 0, 0), Members = { hand }, Kind = "rifle" } }, Kinds = { rifle = { Cover = { model } } } }
+		h.CV = { GetBool = function() return true end }
+		fort.Think(t) -- nobody at the depot point yet: he is sent there
+		if hand.Wants then hand.Pos = Vector(hand.Wants.x, hand.Wants.y, 0) end
+		fort.Think(t + fort.EVERY + 1)
+		local bought
+		for _, p in ipairs(made) do if h.Jobs[p] then bought = p end end
+		local low = bought and bought.First.z - foot
+		check(bought and h.Jobs[bought].Man == hand, "fort haul: a wall piece is bought in the hands of the man at the depot")
+		check(low and low >= -1e-6, "fort haul: a bought wall piece starts whole over the ground, not with its foot in it (lowest point " .. tostring(low) .. " u against ground 0)")
+		if bought then h.Lose(h.Jobs[bought], "test over") end
+		for _, map in ipairs({ fort.Plans, fort.Pieces, fort.Next, fort.HoldOf, fort.Digs }) do map[side], map[foe] = nil, nil end
+		fort.Spans[model], fort.Valid[model] = nil, nil
+		TW.ActiveBases, TW.BasesHostile, TW.Infantry, TW.Expand, TW.Units, TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell, ents, util, h.CV = unpack(keep, 1, 13)
+	end
+
 	CurTime, Angle, LerpAngle, SCHED_FORCED_GO_RUN, player = realTime, realAngle, realLerp, realSched, realPlayer
 end

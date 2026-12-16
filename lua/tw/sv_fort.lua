@@ -171,9 +171,9 @@ function F.Installed(model)
 	return valid
 end
 
---- A model's length along the wall, the yaw to add so it runs along the wall, and its depth (cached). A prop faces its
---- +X (a barricade's shield, a barrier's face), so its wall runs along its Y even when a floor plate makes it deeper
---- than wide; only a bar clearly longer along X (WALL_BAR times its Y) is laid along X.
+--- A model's length along the wall, the yaw to add so it runs along the wall, its depth and how far below its origin it
+--- reaches (cached). A prop faces its +X (a barricade's shield, a barrier's face), so its wall runs along its Y even when
+--- a floor plate makes it deeper than wide; only a bar clearly longer along X (WALL_BAR times its Y) is laid along X.
 F.Spans = F.Spans or {}
 function F.ModelSpan(model)
 	local span = F.Spans[model]
@@ -186,10 +186,10 @@ function F.ModelSpan(model)
 			ent:Remove()
 		end
 		local sizeX, sizeY = maxs.x - mins.x, maxs.y - mins.y
-		span = sizeX >= sizeY * F.WALL_BAR and { sizeX, 0, sizeY } or { sizeY, -90, sizeX }
+		span = sizeX >= sizeY * F.WALL_BAR and { sizeX, 0, sizeY, -mins.z } or { sizeY, -90, sizeX, -mins.z }
 		F.Spans[model] = span
 	end
-	return span[1], span[2], span[3] or 20
+	return span[1], span[2], span[3] or 20, span[4] or 0
 end
 
 --- Where a piece Length long and Depth thick, centred at X, Y along Yaw, sits on sloping ground (a level piece on a slope
@@ -727,7 +727,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 		return
 	end
 	local model = F.WallModel(kindDef, F.Installed) -- one model per wall: its pieces meet end to end
-	local length, turn, depth = F.ModelSpan(model)
+	local length, turn, depth, foot = F.ModelSpan(model)
 	local units = TW.Units
 	local function DryGround(gx, gy, gz)
 		local ground = units.GroundAt(gx, gy, gz)
@@ -757,8 +757,8 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 		slot = free[1] and free[1].K
 		if not slot then return end
 		local dx, dy, dz = F.Depot(owner, plan.Pieces[slot].X, plan.Pieces[slot].Y)
-		spawn = Vector(dx, dy, dz + 2)
-		hand = F.DepotHand(haul, owner, hands, spawn)
+		spawn = Vector(dx, dy, dz + foot + 2) -- its lowest point just over the depot's ground, as a nest part's (Em.Bring)
+		hand = F.DepotHand(haul, owner, hands, Vector(dx, dy, dz + 2))
 		if not hand then return end -- nobody there yet (one is on his way), or the side has its cap of pieces on the way
 	else
 		local who

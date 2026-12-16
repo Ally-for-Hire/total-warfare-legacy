@@ -199,6 +199,7 @@ local function Part(name, o)
 		local away = (Site.a - Site.b):GetNormalized()
 		local at = Ground(Site.a.x + away.x * 450, Site.a.y + away.y * 450, Site.a.z) or Site.a
 		bot:SetPos(at) bot:GodEnable() bot:SetEyeAngles((Site.a - at):Angle())
+		bot:AddFlags(FL_NOTARGET) -- a watcher, not a target: a side-less player is an enemy to every side (tw_hunt_players)
 	end
 	local skip = {}
 	for _, class in ipairs(CLASSES) do for _, e in ipairs(ents.FindByClass(class)) do skip[e] = true PieceSet[e] = true end end
