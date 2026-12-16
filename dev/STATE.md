@@ -2236,6 +2236,9 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 
 ## Questions for the owner
 - (2026-12-16) "Vehicles look like the old builder": every generated vehicle is bare since BARE. Do you want (a) the dress back
+- F2 "brought" needs a piece to come to rest 100 u (proposed) from where it first stood. A forward post's supply point is
+  F.Depot (up to 160 u toward the slot) and post slots are 84-170 u from the post, so some pieces are carried 70-100 u.
+  Keep 100 (then buy at the post's cache itself and accept some slots fail), or lower it? Coordinator default: keep 100.
 - Who digs fort cover when a side can pay but every squad is a colony work crew on its errand or an AT team covering
   armour? (a) an idle colony crew takes a dig job in reach; (b) the AT team digs while Combined.Cover finds no armour;
   (c) nobody: cover waits for a bought squad (today; coordinator default while the owner is away). Evidence: f3_dig2.
@@ -2841,6 +2844,11 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   ammocrate caches carry the fort-piece claim and stand frozen at their place), 6 carried barricades still loose at t=120,
   2 base pieces dropped, fell ~170 u and vanished with no seen cause; a post piece carried 74 u (judge needs 100, proposed).
   Being diagnosed (one lane).
+
+- Seat over the mind's hold, posts unflagged, hand-brought pieces no strays (d7bb1a4). F2 f2a_seat (same scene): fixed PASS
+  (6 fixed with a man working beside them), count PASS, interrupt PASS; brought 9 of 10 (one carried 71 u, judge needs 100,
+  proposed: owner question below), risen 8 of 10 (piece 14 first seen 47 u under the ground), look away FAIL (third piece
+  31.8 s watched, 67.8 s unwatched, allowed 14.8), unwatched brought/risen FAIL. Next: under-ground spawn, unwatched pace.
 
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
