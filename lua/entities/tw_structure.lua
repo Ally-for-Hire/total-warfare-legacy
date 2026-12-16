@@ -500,18 +500,52 @@ function ENT:SyncDoors()
 end
 
 --- Lays the structure's ladders (TW.Structure.Rails) into the soldiers' floor map once it is done, and takes them away when
---- it is not or gone.
+--- it is not or gone. The same rails stand as climbable ladders for players (StandLadders).
 function ENT:SyncRails()
 	local ways, st = TW.Ways, self.TW_Structure
+	local rails = st and TW.Structure.Done(st) and TW.Structure.Rails(st) or {}
+	self:StandLadders(rails)
 	if not (ways and ways.SetBuilt) then return end
 	local list = {}
-	if st and TW.Structure.Done(st) then
-		for i, rail in ipairs(TW.Structure.Rails(st)) do
-			list[i] = { Foot = Vector(rail.Foot.x, rail.Foot.y, rail.Foot.z), Head = Vector(rail.Head.x, rail.Head.y, rail.Head.z),
-				Low = Vector(rail.Low.x, rail.Low.y, rail.Low.z), High = Vector(rail.High.x, rail.High.y, rail.High.z) }
-		end
+	for i, rail in ipairs(rails) do
+		list[i] = { Foot = Vector(rail.Foot.x, rail.Foot.y, rail.Foot.z), Head = Vector(rail.Head.x, rail.Head.y, rail.Head.z),
+			Low = Vector(rail.Low.x, rail.Low.y, rail.Low.z), High = Vector(rail.High.x, rail.High.y, rail.High.z) }
 	end
 	ways.SetBuilt(self, #list > 0 and list or nil)
+end
+
+local function Drop(ent) if IsValid(ent) then ent:Remove() end end
+local function Corner(p) return string.format("%.3f %.3f %.3f", p.x, p.y, p.z) end
+
+--- Stands one func_useableladder per rail (the climb ends Low and High, in world coordinates, the entity at their middle)
+--- and takes away the ones of rails that are gone. A rail already standing keeps its ladder, so a rebuild that changed
+--- nothing about the ladders makes none.
+function ENT:StandLadders(rails)
+	local old, keep = self.TW_LadderEnts or {}, {}
+	local standing = {}
+	for _, ladder in ipairs(old) do
+		if IsValid(ladder) and ladder.TW_Rail then standing[ladder.TW_Rail] = ladder else Drop(ladder) end
+	end
+	for _, rail in ipairs(rails) do
+		local low, high = Corner(rail.Low), Corner(rail.High)
+		local key = low .. "|" .. high
+		local ladder = standing[key]
+		standing[key] = nil
+		if not ladder then
+			ladder = ents.Create("func_useableladder")
+			if IsValid(ladder) then
+				ladder:SetKeyValue("point0", low)
+				ladder:SetKeyValue("point1", high)
+				ladder:SetPos(Vector((rail.Low.x + rail.High.x) / 2, (rail.Low.y + rail.High.y) / 2, (rail.Low.z + rail.High.z) / 2))
+				ladder:Spawn()
+				ladder:Activate()
+				ladder.TW_Rail, ladder.PhysgunDisabled, ladder.DoNotDuplicate = key, true, true
+			end
+		end
+		if IsValid(ladder) then keep[#keep + 1] = ladder end
+	end
+	for _, ladder in pairs(standing) do Drop(ladder) end
+	self.TW_LadderEnts = #keep > 0 and keep or nil
 end
 
 --- Lays the floors on either side of each door gap (TW.Structure.DoorLinks) into the soldiers' floor map once the structure is
@@ -530,6 +564,7 @@ end
 
 function ENT:OnRemove()
 	self:Block(false)
+	self:StandLadders({})
 	if TW.Ways and TW.Ways.SetBuilt then TW.Ways.SetBuilt(self, nil) end
 	if TW.Ways and TW.Ways.SetBuiltLinks then TW.Ways.SetBuiltLinks(self, nil) end
 	for _, leaf in ipairs(self.TW_DoorEnts or {}) do if IsValid(leaf) then leaf:Remove() end end

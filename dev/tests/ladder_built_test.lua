@@ -94,5 +94,64 @@ return function(check, root)
 	w.SetBuilt(owner, nil)
 	check(#w.MapRails() == 0, "built ladder: gone from the map's rails with its owner")
 
+
+	-- A finished structure also stands a ladder the players climb (the entity's SyncRails): a func_useableladder whose two
+	-- points are the rail's climb ends, made with the structure's ladder piece and gone with it.
+	local realEnts, realIsValid, realServer, realClient, realAdd, realEnt = ents, IsValid, SERVER, CLIENT, AddCSLuaFile, ENT
+	local made = {}
+	ents = { FindByClass = function() return {} end, Create = function(class)
+		local e = { class = class, kv = {}, valid = true }
+		function e:SetKeyValue(k, v) self.kv[k] = v end
+		function e:SetPos(v) self.pos = v end
+		function e:Spawn() self.spawned = true end
+		function e:Activate() self.activated = true end
+		function e:Remove() self.valid = false end
+		made[#made + 1] = e
+		return e
+	end }
+	IsValid = function(e) return type(e) == "table" and e.valid == true end
+	SERVER, CLIENT, AddCSLuaFile, ENT = true, false, function() end, {}
+	RENDERGROUP_OPAQUE, MASK_SOLID_BRUSHONLY = RENDERGROUP_OPAQUE or 0, MASK_SOLID_BRUSHONLY or 0
+	dofile(root .. "lua/entities/tw_structure.lua")
+	local entity = ENT
+	local function Sealed(yaw, x, y)
+		local self = { TW_Structure = Pill(x or 0, y or 0, yaw or 0) }
+		self.SyncRails, self.StandLadders, self.OnRemove, self.Block = entity.SyncRails, entity.StandLadders, entity.OnRemove, function() end
+		return self
+	end
+	local function Num(text) local out = {} for n in tostring(text):gmatch("%S+") do out[#out + 1] = tonumber(n) end return out end
+	local ent = Sealed()
+	ent:SyncRails()
+	local ladder = ent.TW_LadderEnts and ent.TW_LadderEnts[1]
+	check(#made == 1 and ladder == made[1] and ladder.class == "func_useableladder" and ladder.spawned and ladder.activated,
+		"built ladder: a finished pillbox stands one func_useableladder, spawned and activated")
+	local bottom, top = Num(ladder and ladder.kv.point0), Num(ladder and ladder.kv.point1)
+	local function Same(n, p) return n[1] and math.abs(n[1] - p.x) < 0.01 and math.abs(n[2] - p.y) < 0.01 and math.abs(n[3] - p.z) < 0.01 end
+	check(rail and Same(top, rail.High) and Same(bottom, rail.Low),
+		"built ladder: its two points are the rail's climb ends, point0 the bottom and point1 the top")
+	check(rail and ladder and ladder.pos and math.abs(ladder.pos.x - (rail.Low.x + rail.High.x) / 2) < 1e-6 and math.abs(ladder.pos.z - (rail.Low.z + rail.High.z) / 2) < 1e-6,
+		"built ladder: it stands at the middle of its two points")
+	ent:SyncRails()
+	check(#made == 1 and ladder and ladder.valid, "built ladder: laid again with the same rails, the same ladder stands")
+	local moved2 = Sealed(90, 300, -200)
+	moved2:SyncRails()
+	local turnedRail = s.Rails(moved2.TW_Structure)[1]
+	local top2 = Num(moved2.TW_LadderEnts and moved2.TW_LadderEnts[1] and moved2.TW_LadderEnts[1].kv.point1)
+	check(Same(top2, turnedRail.High), "built ladder: a moved and turned structure's ladder follows it")
+	for i, p in ipairs(ent.TW_Structure.Pieces) do if p.Role == "ladder" then s.Damage(ent.TW_Structure, i, 1e9) end end
+	ent:SyncRails()
+	check(ladder and not ladder.valid and (ent.TW_LadderEnts == nil or #ent.TW_LadderEnts == 0), "built ladder: a broken ladder piece takes its ladder away")
+	local unfinished = Sealed()
+	unfinished.TW_Structure = s.New({ Kind = "pill", Cost = 10, X = 0, Y = 0, Z = 0, Yaw = 0, Pieces = unfinished.TW_Structure.Pieces })
+	local before = #made
+	unfinished:SyncRails()
+	check(#made == before, "built ladder: a structure not finished stands no ladder")
+	local gone = Sealed()
+	gone:SyncRails()
+	local standing = gone.TW_LadderEnts and gone.TW_LadderEnts[1] or { valid = true }
+	gone:OnRemove()
+	check(not standing.valid and (gone.TW_LadderEnts == nil or #gone.TW_LadderEnts == 0), "built ladder: the structure removed takes its ladder with it")
+	ents, IsValid, SERVER, CLIENT, AddCSLuaFile, ENT = realEnts, realIsValid, realServer, realClient, realAdd, realEnt
+
 	Vector, game, TW.Job, TW.JobRunning = saved.Vector, saved.game, saved.Job, saved.JobRunning
 end

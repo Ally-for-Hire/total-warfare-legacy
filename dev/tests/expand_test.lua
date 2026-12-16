@@ -27,6 +27,17 @@ return function(check, root)
 		"expand: no further post without the supply to spare")
 	check(e.Choose(red, 1e6, {}, { 1, 2, 3 }, Owner, Enemy, Worth, TW.Doctrine.Profiles.settler) == nil, "expand: a settler (dev/docs/COLONY.md) builds no post, however rich")
 	check(e.Choose(red, 1000, { { Owner = red, Cell = 1 } }, { 1, 2, 3 }, Owner, Enemy, Worth) == nil, "expand: a site is built on once")
+	-- when it picks none it says why, so a war with no post can be read
+	local _, why = e.Choose(red, 1000, {}, { 3 }, Owner, Enemy, Worth)
+	check(why == "holds no resource site", "expand: no held site: " .. tostring(why))
+	_, why = e.Choose(red, 1000, {}, { 2, 3 }, Owner, Enemy, Worth)
+	check(why == "every held resource site has an enemy near", "expand: only contested sites: " .. tostring(why))
+	_, why = e.Choose(red, e.POST_COST - 1, {}, { 1 }, Owner, Enemy, Worth)
+	check(why == string.format("%d free of the %d a post needs", e.POST_COST - 1, e.POST_COST), "expand: too little free: " .. tostring(why))
+	_, why = e.Choose(red, 1000, {}, { 1 }, Owner, Enemy, Worth, TW.Doctrine.Profiles.settler)
+	check(why == "its doctrine keeps no posts", "expand: a doctrine with no posts: " .. tostring(why))
+	_, why = e.Choose(red, 1000, {}, { 1 }, Owner, Enemy, Worth)
+	check(why == nil, "expand: a post chosen needs no reason")
 	local many = {}
 	for k = 1, e.POSTS_MAX do many[k] = { Owner = red, Cell = 100 + k } end
 	check(e.Choose(red, 1000, many, { 1 }, Owner, Enemy, Worth) == nil, "expand: a side holds at most POSTS_MAX posts")

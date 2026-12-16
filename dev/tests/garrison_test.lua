@@ -51,7 +51,7 @@ W.ColKey = function(gx, gy) return gx * 65536 + gy end
 W.LADDER = 5
 W.Linked = function(g, a, b) for i = 1, #g.Adj[a], 2 do if g.Adj[a][i] == b then return true end end return false end
 W.Link = function(g, a, b, k) local adj = g.Adj[a] adj[#adj + 1], adj[#adj + 2] = b, k end
-local g = { Spacing = 112, Pos = { Vector(5712, 896, -128), Vector(5824, 1120, 128) }, Adj = { {}, {} }, Cols = {} }
+local g = { Spacing = 112, Count = 2, Pos = { Vector(5712, 896, -128), Vector(5824, 1120, 128) }, Adj = { {}, {} }, Col = {}, Cols = {} }
 for n, p in ipairs(g.Pos) do g.Cols[W.ColKey(math.floor(p.x / 112 + 0.5), math.floor(p.y / 112 + 0.5))] = { n } end
 local joined, missed = W.JoinLadders(g, { rail })
 check(joined == 1 and missed == 0 and W.Linked(g, 1, 2) and W.Linked(g, 2, 1), "ladders: the floors at both ends are joined both ways")
@@ -113,13 +113,39 @@ local sites = G.Sites()
 check(#sites == 1 and sites[1].Pos.z == -128 and G.Sites()[1].Site == sites[1].Site, "forts: a held building is one lasting site on the ground")
 G.Think(20)
 check(deck.By == squad, "hold: a moment without the hold keeps them up")
-G.Think(40)
-check(deck.By == nil, "hold: a squad that left for good gives the place up")
-squad.TW_HoldNow = 40
-G.Think(40)
+-- Inf.HoldGround does not run while the squad is in contact, so the hold's last run goes stale exactly when enemies are
+-- about: the place stays manned for as long as the squad keeps the order it holds under.
+G.Think(400)
+local stillUp = 0
+for _, m in ipairs(squad.Members) do if m.TW_Post and m.TW_Post.Perch == deck then stillUp = stillUp + 1 end end
+check(deck.By == squad and stillUp == 2, "hold: a squad that keeps its order keeps its men up however long its hold goes unrefreshed")
+squad.TW_HoldNow = 400
+G.Think(400)
 squad.Order = { Type = "attack" }
-G.Think(42)
+G.Think(402)
 check(deck.By == nil and not squad.Members[3].TW_Post, "hold: a new order brings the men down")
+-- a squad with no order holds its standing ground; a standing record left behind by an earlier stop holds nothing once it marches
+local stand = { Type = "stand" }
+local idle = { Pos = Vector(), Base = {}, Members = { Man("rifle", 0), Man("marksman", 0), Man("rifle", 0), Man("rifle", 0) }, Standing = stand }
+idle.TW_HoldNow, idle.TW_HoldOrder = 500, stand
+deck.By = nil
+G.Places, TW.Infantry.Squads = { deck }, { idle }
+G.Think(500)
+check(deck.By == idle, "hold: a squad standing with no order mans a place")
+G.Think(900)
+check(deck.By == idle, "hold: and keeps it while it has no other order")
+idle.Order = { Type = "attack" }
+G.Think(902)
+check(deck.By == nil, "hold: a stale standing record holds nothing once the squad marches")
+local gone = { Pos = Vector(), Order = order, Base = {}, Members = { Man("rifle", 0), Man("marksman", 0) } }
+gone.TW_HoldNow, gone.TW_HoldOrder = 1000, order
+deck.By = nil
+G.Places, TW.Infantry.Squads = { deck }, { gone }
+G.Think(1000)
+check(deck.By == gone, "hold: another squad takes the place")
+TW.Infantry.Squads = {}
+G.Think(1002)
+check(deck.By == nil, "hold: a squad that no longer exists lets the place go")
 
 -- Looking alive (sv_infantry_idle.lua): an idle man turns his head, and faces front again the moment something happens.
 MASK_SOLID = 1
@@ -153,7 +179,7 @@ end)
 check(tower and tower.Foot.z == -96 and tower.Head.z == 598, "tower: a ladder starting above the ground still has its foot")
 W.AddNode = function(g2, gx, gy, p) local n = #g2.Pos + 1 g2.Pos[n], g2.Adj[n] = p, {} local k = W.ColKey(gx, gy) g2.Cols[k] = g2.Cols[k] or {} table.insert(g2.Cols[k], n) return n end
 local low = tower and tower.Foot or Vector()
-local g3 = { Spacing = 112, Pos = { low }, Adj = { {} }, Cols = { [W.ColKey(math.floor(low.x / 112 + 0.5), math.floor(low.y / 112 + 0.5))] = { 1 } } }
+local g3 = { Spacing = 112, Count = 1, Pos = { low }, Adj = { {} }, Col = {}, Cols = { [W.ColKey(math.floor(low.x / 112 + 0.5), math.floor(low.y / 112 + 0.5))] = { 1 } } }
 joined, missed = W.JoinLadders(g3, { tower })
 check(joined == 1 and #g3.Pos == 2 and g3.Pos[2].z == 598 and W.Linked(g3, 1, 2), "tower: its platform becomes a floor of the map")
 check(G.IsPlace({ Kind = "high", Nodes = { 1 }, Exits = 0, Ladder = true }) and not G.IsPlace({ Kind = "high", Nodes = { 1 }, Exits = 0 }), "tower: one man's platform is a place only where a ladder lands")

@@ -12,6 +12,10 @@ local Vector, CurTime, IsValid = Vector, CurTime, IsValid
 local function Face(me, point) if TW.SoldierFace then TW.SoldierFace(me, point) end end
 
 W.ARRIVE2 = 34 * 34      -- close enough to a step, level
+W.GOAL_R2 = 24 * 24      -- arrived: this near the goal itself (level) once the route's last floor is passed, when it lies in clear sight
+W.GOAL_NEAR2 = 120 * 120 -- arrived without sight of the goal (a wall, another storey): this near it, in space
+W.GOAL_DZ = 48           -- the goal counts as level with him within this height
+W.GOAL_S = 4             -- the last stretch to a goal is walked this long at most, then he is done where he stands
 W.LOOK_AHEAD = 3         -- walk steps steered past when the next ones are plain walking
 W.CLIMB_SPEED = 150      -- u/s up a wall or ladder
 W.FAIL_MAX, W.REST_S = 3, 6
@@ -249,7 +253,21 @@ function W.Follow(me, now, goal, fresh)
 			Ask(me, goal, st.Fails, nil, nil)
 			return true
 		end
-		if me:GetPos():DistToSqr(goal) > 120 * 120 then loco:Approach(goal, 1) Face(me, goal) return true end
+		local at = me:GetPos()
+		local flat = (goal.x - at.x) ^ 2 + (goal.y - at.y) ^ 2
+		if flat > W.GOAL_R2 then
+			-- The route ends at the floor nearest the goal, which is not the goal: walk the rest while it is in clear sight.
+			st.CloseAt = st.CloseAt or now
+			if now >= (st.HopUntil or 0) then
+				st.Hop, st.HopUntil = math.abs(goal.z - at.z) < W.GOAL_DZ and W.Sees(at, goal), now + W.AIM_EVERY
+			end
+			if (st.Hop and now - st.CloseAt < W.GOAL_S) or at:DistToSqr(goal) > W.GOAL_NEAR2 then
+				loco:Approach(goal, 1)
+				Face(me, goal)
+				if loco:IsStuck() then return W.Stuck(me, st, now) end
+				return true
+			end
+		end
 		me.TW_Way = nil
 		Stats.Arrived = Stats.Arrived + 1
 		return "done"

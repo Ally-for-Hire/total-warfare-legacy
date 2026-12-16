@@ -53,23 +53,31 @@ function E.PickSites(n, count, value, center)
 end
 
 --- The site Side should build a post on now, or nil: one it holds, with no enemy in or around it, no post on it, worth
---- the most. Side needs POST_COST (+ its reserve once it has a post) in supply and fewer posts than its doctrine keeps (Profile, sh_doctrine.lua;
+--- the most. Second result when none: why. Side needs POST_COST (+ its reserve once it has a post) in supply and fewer posts than its doctrine keeps (Profile, sh_doctrine.lua;
 --- nil: POST_RESERVE and POSTS_MAX).
 --- Owner(i) is the cell's holder, Enemy(i) the hostile presence around it, Value(i) its worth.
 function E.Choose(side, points, posts, sites, owner, enemy, value, profile)
 	local postsMax, reserve = profile and profile.Posts or E.POSTS_MAX, profile and profile.PostReserve or E.POST_RESERVE
-	if postsMax <= 0 then return nil end
+	if postsMax <= 0 then return nil, "its doctrine keeps no posts" end
 	local mine, taken = 0, {}
 	for _, post in ipairs(posts) do
 		taken[post.Cell] = true
 		if post.Owner == side then mine = mine + 1 end
 	end
+	if mine >= postsMax then return nil, "at its limit of posts" end
 	-- a side's first post is its economy (sv_extract.lua rigs): it keeps no reserve back for it
-	if mine >= postsMax or points < E.POST_COST + (mine > 0 and reserve or 0) then return nil end
-	local best
+	local need = E.POST_COST + (mine > 0 and reserve or 0)
+	if points < need then return nil, string.format("%d free of the %d a post needs", points, need) end
+	local best, held = nil, 0
 	for _, i in ipairs(sites) do
-		if owner(i) == side and not taken[i] and enemy(i) == 0 and (not best or value(i) > value(best)) then best = i end
+		if owner(i) == side and not taken[i] then
+			held = held + 1
+			if enemy(i) == 0 then
+				if not best or value(i) > value(best) then best = i end
+			end
+		end
 	end
+	if not best then return nil, held == 0 and "holds no resource site" or "every held resource site has an enemy near" end
 	return best
 end
 
@@ -225,8 +233,9 @@ function E.Think()
 		elseif holder and holder ~= post.Owner and TW.BasesHostile(holder, post.Owner) then E.Fall(i, holder) end
 	end
 	for _, side in ipairs(TW.ActiveBases()) do
-		local cell = E.Choose(side, (TW.Quota and TW.Quota.Free and TW.Quota.Free(side) or side:GetPoints()), E.Posts, E.Sites, function(i) return s.Owner[i] end,
+		local cell, why = E.Choose(side, (TW.Quota and TW.Quota.Free and TW.Quota.Free(side) or side:GetPoints()), E.Posts, E.Sites, function(i) return s.Owner[i] end,
 			function(i) return s.EnemyAround(i, side) end, function(i) return s.Value[i] end, TW.Doctrine and TW.Doctrine.Of(side))
+		if side.TWState then side.TWState.PostWhy = why end -- why the last pass built no post (nil after one)
 		if cell then E.Build(side, cell) end
 	end
 end

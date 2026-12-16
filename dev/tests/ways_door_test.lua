@@ -271,5 +271,81 @@ return function(check, root)
 	s.Work(heap, 1e9)
 	check(#s.RouteRects(heap, 0) <= s.MAX_PIECES and #s.RouteRects(heap, 0) <= w.BLOCK_PARTS, "men get in: a structure's rects never pass the cap the registry takes")
 
+	-- 10. A soldier walks in: the mod's own follower (sv_ways_follow.lua) takes a soldier from outside through the door to
+	-- a point inside that is no floor of the lattice, and ends on it (W.GOAL_R, level), not at the nearest floor. The
+	-- body is a kinematic stub that cannot cross a piece; the sight sweeps run against the pillbox's pieces.
+	local realUtil, realCurTime, realIsValid = util, CurTime, IsValid
+	local clock = 0
+	CurTime = function() return clock end
+	IsValid = function(e) return e ~= nil end
+	TW.Yield = TW.Yield or function() end
+	vm.__add = function(a, b) return Vec(a.x + b.x, a.y + b.y, a.z + b.z) end
+	vm.__mul = function(a, k) return Vec(a.x * k, a.y * k, a.z * k) end
+	dofile(root .. "lua/tw/sv_ways_follow.lua")
+	Fresh(48)
+	local room = Pill(0, 0, 0)
+	local ownR = {}
+	Lay(ownR, room)
+	local function Blocked(a, b) -- a piece within a hull's half width of the line a -> b
+		local len = math.sqrt((b.x - a.x) ^ 2 + (b.y - a.y) ^ 2)
+		for j = 0, math.max(1, math.ceil(len / 4)) do
+			local f = j / math.max(1, math.ceil(len / 4))
+			if s.PieceAtPoint(room, a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f, a.z + 20, 14) then return true end
+		end
+		return false
+	end
+	util = { TraceLine = function(t) t.output.Hit = false end,
+		TraceHull = function(t) local hit = Blocked(t.start, t.endpos) return { Hit = hit, StartSolid = false } end }
+	local function Walker(x, y)
+		local me = { pos = Vec(x, y, 0), still = 0, loco = {} }
+		function me:GetPos() return self.pos end
+		function me:GetForward() return Vec(1, 0, 0) end
+		function me:EntIndex() return 1 end
+		function me:SelectWeightedSequence() return -1 end
+		function me.loco.Approach(_, at)
+			local dx, dy = at.x - me.pos.x, at.y - me.pos.y
+			local len = math.sqrt(dx * dx + dy * dy)
+			if len < 0.01 then return end
+			local f = math.min(12, len) / len
+			local nxt = Vec(me.pos.x + dx * f, me.pos.y + dy * f, me.pos.z)
+			if Blocked(me.pos, nxt) then me.still = me.still + 1 else me.pos, me.still = nxt, 0 end
+		end
+		function me.loco.IsStuck() return me.still >= 6 end
+		function me.loco.ClearStuck() me.still = 0 end
+		function me.loco.IsOnGround() return true end
+		function me.loco.SetVelocity() end
+		function me.loco.FaceTowards() end
+		return me
+	end
+	local function Walk(me, goal, secs)
+		local first, result = true, nil
+		clock = 0
+		while clock < secs do
+			clock = clock + 0.1
+			result = w.Follow(me, clock, goal, first)
+			first = false
+			if result == "done" or result == false then break end
+		end
+		return result
+	end
+	local function Flat(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+	local start = Walker(192, 0)
+	local inside = Vec(-34, 10, 0)
+	local nodeNear = w.Nearest(inside)
+	check(nodeNear and Flat(w.Pos[nodeNear], inside) > 30 and w.Routes(start, 0), "men get in: the point inside is no floor of the lattice (" .. tostring(nodeNear and Flat(w.Pos[nodeNear], inside)) .. " u from the nearest)")
+	local ended = Walk(start, inside, 60)
+	check(ended == "done" and Flat(start.pos, inside) <= 24, "men get in: a soldier from outside walks through the door and ends within 24 u of an inside point that is no floor (" .. tostring(ended) .. ", " .. string.format("%.0f", Flat(start.pos, inside)) .. " u off)")
+	check(Flat(start.pos, inside) < Flat(Vec(0, 0, 0), inside), "men get in: and nearer than the floor the route ends on")
+	-- Opposite: a point nothing shows a clear way to is not walked at; the soldier is done at the floor the route ends on.
+	local sees = w.Sees
+	w.Sees = function() return false end
+	local hiddenWalk = Walker(192, 0)
+	local endedHidden = Walk(hiddenWalk, inside, 60)
+	w.Sees = sees
+	check(endedHidden == "done" and Flat(hiddenWalk.pos, inside) <= 120 and Flat(hiddenWalk.pos, inside) > 24, "men get in: with no clear way to the point the walk ends on the route's last floor (" .. tostring(endedHidden) .. ", " .. string.format("%.0f", Flat(hiddenWalk.pos, inside)) .. " u off)")
+	check(not s.PieceAtPoint(room, start.pos.x, start.pos.y, 20, 0) and not s.PieceAtPoint(room, hiddenWalk.pos.x, hiddenWalk.pos.y, 20, 0), "men get in: neither soldier ends inside a piece")
+	util, CurTime, IsValid = realUtil, realCurTime, realIsValid
+	Lift(ownR)
+
 	Vector, game, TW.Job, TW.JobRunning, Color, ents = saved.Vector, saved.game, saved.Job, saved.JobRunning, saved.Color, saved.ents
 end

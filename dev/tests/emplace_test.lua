@@ -145,5 +145,66 @@ return function(check, root)
 	em2.List = savedList
 	check(emSrc:find('Works.Add("nest", rec.Ent, post', 1, true) and not emSrc:find('SetNW2Bool("TW_Fort"', 1, true) and emSrc:find('Tell("nest_built"', 1, true)
 		and not emSrc:find("TW.Notify(", 1, true), "emplace: a nest registers as a work and is told through the voice")
+	-- When a post builds (BuildPass): once its wall is as complete as the ground lets it be (a wall is as long as its open
+	-- ground, never less than WALL_MIN pieces), toward the nearest enemy when no cell round it is lost.
+	do
+		if not TW.Fort then
+			dofile(root .. "lua/tw/sv_strike.lua")
+			dofile(root .. "lua/tw/sv_fort.lua")
+		end
+		local keep = { TW.Expand, TW.Sectors, TW.Doctrine, TW.Quota, TW.Infantry, TW.BasesHostile, TW.ActiveBases, TW.EmplaceParts, TW.Units, TW.Works, util }
+		local owner = { Valid = true, GetPoints = function() return 500 end, SetPoints = function() end, GetFactionName = function() return "x" end }
+		local enemy = { Valid = true, GetPos = function() return Vector(4000, 2000, 0) end }
+		local post = { Owner = owner, Cell = 5, Pos = Vector(1000, 2000, 0) }
+		local squad = { Base = owner, Pos = Vector(1000, 2000, 0), Members = { {} } }
+		local outward, layouts, probes = 0, {}, {}
+		TW.Expand = { Posts = { post }, POST_R = 500, PER_POST = 6 }
+		TW.Sectors = { OutwardYaw = function() return outward end }
+		TW.Doctrine = { Of = function() return { Nests = { "mg" } } end }
+		TW.Quota = { Free = function() return 500 end }
+		TW.Infantry = { Squads = { squad }, Kinds = {} }
+		TW.BasesHostile = function(a, b) return a ~= b end
+		TW.ActiveBases = function() return { owner, enemy } end
+		TW.EmplaceParts = { Layout = function(kind) layouts[#layouts + 1] = kind return { { Role = "gun", Stage = 1 } } end }
+		TW.Units = { GroundAt = function(x, y) probes[#probes + 1] = { x, y } return nil end, Wet = function() return false end }
+		util = util or {}
+		util.IsValidModel = util.IsValidModel or function() return true end
+		local fort = TW.Fort
+		local function run(plan, standing)
+			layouts, probes = {}, {}
+			fort.Plans[post] = plan and { Pieces = plan } or nil
+			local list = {}
+			for i = 1, standing do list[i] = { Valid = true } end
+			fort.Pieces[post] = list
+			TW.Emplace.BuildPass()
+		end
+		run({ {}, {}, {} }, 3)
+		check(layouts[1] == "mg", "emplace: a post whose wall is as long as its ground allows (3 of 3) builds its nest, not only at 6 pieces")
+		check(post.NestWhy == nil, "emplace: a post that starts a nest has nothing to explain")
+		run({ {}, {}, {}, {}, {}, {}, {}, {} }, 3)
+		check(#layouts == 0, "emplace: opposite: a wall with more ground to cover (3 of 6) is not complete, no nest yet")
+		check(post.NestWhy == "cover 3 of 6", "emplace: a post that waits on its wall says how far the wall is (" .. tostring(post.NestWhy) .. ")")
+		run({ {}, {}, {}, {}, {}, {}, {}, {} }, 6)
+		check(layouts[1] == "mg", "emplace: a full wall builds the nest")
+		run(nil, 0)
+		check(#layouts == 0, "emplace: a post whose cover was never planned builds no nest")
+		outward = nil
+		run({ {}, {} }, 2)
+		check(layouts[1] == "mg" and probes[1] and math.abs(probes[1][1] - (1000 + TW.Emplace.KINDS.mg.Out)) < 1e-6 and math.abs(probes[1][2] - 2000) < 1e-6,
+			"emplace: a post with no lost cell round it faces the nearest enemy base, as its cover does")
+		outward = 90
+		run({ {}, {} }, 2)
+		check(probes[1] and math.abs(probes[1][1] - 1000) < 1e-3 and math.abs(probes[1][2] - (2000 + TW.Emplace.KINDS.mg.Out)) < 1e-6,
+			"emplace: opposite: a lost cell round the post decides the facing")
+		TW.Infantry.Squads = {}
+		run({ {}, {} }, 2)
+		check(#layouts == 0 and post.NestWhy == "no work crew at the post", "emplace: no work crew at the post, no nest, and it says so")
+		TW.Infantry.Squads = { squad }
+		TW.Doctrine = { Of = function() return { Nests = {} } end }
+		run({ {}, {} }, 2)
+		check(#layouts == 0 and post.NestWhy == "its doctrine builds no emplacements", "emplace: a doctrine with no emplacements builds none, and says so")
+		TW.Expand, TW.Sectors, TW.Doctrine, TW.Quota, TW.Infantry, TW.BasesHostile, TW.ActiveBases, TW.EmplaceParts, TW.Units, TW.Works, util = unpack(keep, 1, 11)
+		fort.Plans[post], fort.Pieces[post] = nil, nil
+	end
 	TW.Emplace = saved or TW.Emplace
 end

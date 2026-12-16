@@ -186,7 +186,7 @@ Numbers and their history: [BENCH.md](BENCH.md), [PERF.md](PERF.md); the task qu
 
 `sv_ways_ladders.lua` joins the map's own ladders (read from the map file) to the floor graph, with a rail a body follows.
 `sv_garrison.lua` reads that graph once for raised and sheltered places; a squad whose `Inf.HoldGround` is running mans one
-near it, and a held building is a small fort site in `sv_fort.lua`. `sv_garrison_send.lua` (called from `Inf.AssignSpare`,
+near it (it keeps them there for as long as it keeps the order it holds under: `Inf.HoldGround` does not run while the squad is in contact), and a held building is a small fort site in `sv_fort.lua`. `sv_garrison_send.lua` (called from `Inf.AssignSpare`,
 before the war events) sends spare squads of three or more to a place nearer their base than any enemy's, one squad in four
 at most; without it nobody ever stood close enough to man one. A floor is "inside" only with a ceiling and walls on four of
 eight compass points. The floor-map file version (`W.VERSION`) is bumped whenever what the graph must contain changes.

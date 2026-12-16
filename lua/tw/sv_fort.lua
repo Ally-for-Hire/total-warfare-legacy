@@ -322,6 +322,12 @@ function F.Saving(side)
 	return side:GetUnitCount() < (side.GetCapNow and side:GetCapNow() or side:GetMaxUnits())
 end
 
+--- How many pieces Site can have: its wall is as long as its open ground (its plan), never more than Cap.
+function F.Cap(site, cap)
+	local plan = F.Plans[site]
+	return plan and math.min(cap, #plan.Pieces) or cap
+end
+
 --- Whether a site with count of Cap pieces builds one now (Cost: F.COST unless given). A hot site (the enemy seen, men
 --- lost: sv_fort_why.lua) keeps no RESERVE: under threat a side digs in before it saves for vehicles.
 function F.Want(count, cap, points, now, nextAt, cost, hot)
@@ -552,6 +558,7 @@ local function EnemyYaw(owner, pos)
 	end
 	return best and math.deg(math.atan2(best.y - pos.y, best.x - pos.x))
 end
+F.EnemyYaw = EnemyYaw
 
 -- Each site's number for the client (NW2 TW_FortSite: cl_fort.lua groups a fort's pieces by it) and its reason line.
 F.SiteIds, F.SiteN = F.SiteIds or setmetatable({}, { __mode = "k" }), F.SiteN or 0
@@ -652,8 +659,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local list = Alive(site)
 	Mark(site, list, why)
 	Hold(site, owner, pos, radius, list, hot)
-	local planned = F.Plans[site]
-	if planned then cap = math.min(cap, #planned.Pieces) end -- the wall is as long as its open ground, not longer
+	cap = F.Cap(site, cap) -- the wall is as long as its open ground, not longer
 	local cover, laid = F.Want(#list, cap, owner:GetPoints() - (TW.Quota and TW.Quota.Held and TW.Quota.Held(owner) or 0), now, F.Next[site] or 0, nil, hot or not F.Saving(owner)), mineCap and #list >= cap and MinesAt(site, owner)
 	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, (TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()), now, F.Next[site] or 0, F.MINE_COST)
 	if not (cover or mine) then return end

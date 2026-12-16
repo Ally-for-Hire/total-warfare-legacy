@@ -15,7 +15,7 @@ G.WALLS = 4              -- of 8 compass points within 250 u that must be walled
 G.CEIL = 220              -- something solid this close overhead makes a floor a sheltered one
 G.REACH = 900             -- how far from its ground a holding squad sends men
 G.MEN, G.APART, G.STAY = 4, 100, 120
-G.FRESH, G.LINGER = 3, 15  -- s: how recent a hold counts, and how long one may pause with men still up
+G.FRESH = 3               -- s: how recent a hold must be for a squad to take a place
 G.FORT_MIN, G.FORT_CAP, G.FORT_OUT = 6, 4, 220
 G.PLACES_MAX = 64
 local SIZE = { high = { 2, 200 }, inside = { 4, 120 } }
@@ -187,6 +187,14 @@ function G.Holding(squad, now)
 	if squad.TW_HoldNow and now - squad.TW_HoldNow < G.FRESH and (order == squad.Order or order == squad.Standing) then return order end
 end
 
+--- Whether Squad still holds under Order: it is the order it has, or the one it stands on while it has none. A hold
+--- is not refreshed while the squad is in contact (Inf.HoldGround is not run then), so how long ago it last ran says
+--- nothing about whether the squad has left.
+function G.Keeps(squad, order)
+	local own = squad.Order
+	return squad.TW_HoldOrder == order and (own == order or (own == nil and squad.Standing == order))
+end
+
 local RANK = { marksman = 3, gunner = 2, rifle = 1 }
 --- The men of a squad who go up: the long guns first, never the close ones, at most half the squad.
 function G.Pick(members, spots, roleOf, free)
@@ -256,7 +264,7 @@ function G.Think(now)
 		local squad = place.By
 		if squad then
 			local order = live[squad] and place.Order
-			local still = order and squad.TW_HoldNow and now - squad.TW_HoldNow < G.LINGER and (order == squad.Order or order == squad.Standing) and squad.TW_HoldOrder == order
+			local still = order and G.Keeps(squad, order)
 			if still then busy[squad] = true Man(place, squad, order, now) else Leave(place) end
 		end
 	end

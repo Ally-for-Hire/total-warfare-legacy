@@ -24,6 +24,23 @@ return function(check, root)
 		"fort: a side builds only from supply it can spare")
 	check(fValue.Want(0, fValue.PER_CELL, fValue.COST, 100, 0, nil, true) and not fValue.Want(0, fValue.PER_CELL, fValue.COST - 1, 100, 0, nil, true),
 		"fort: under threat (the enemy seen, men lost) a side digs in before it saves for vehicles")
+	-- A wall is as long as its open ground: the pieces a site can have are its plan's, never more than its cap
+	local planned, unplanned = {}, {}
+	fValue.Plans[planned] = { Pieces = { {}, {}, {} } }
+	check(fValue.Cap(unplanned, 6) == 6 and fValue.Cap(planned, 6) == 3 and fValue.Cap(planned, 2) == 2,
+		"fort: a site's pieces are its plan's length, at most its cap, and its cap until it is planned")
+	fValue.Plans[planned] = { Pieces = {} }
+	check(fValue.Cap(planned, 6) == 0, "fort: a site with no open ground to wall has no pieces to wait for")
+	fValue.Plans[planned] = nil
+	-- the way a site faces with no lost cell round it: toward the nearest hostile base
+	local savedBases, savedHostile = TW.ActiveBases, TW.BasesHostile
+	local me, near, far = {}, { GetPos = function() return Vector(0, 3000, 0) end }, { GetPos = function() return Vector(9000, 0, 0) end }
+	TW.ActiveBases = function() return { me, far, near } end
+	TW.BasesHostile = function(a, b) return a ~= b end
+	check(math.abs(fValue.EnemyYaw(me, Vector(0, 0, 0)) - 90) < 1e-6, "fort: a site faces the nearest hostile base")
+	TW.ActiveBases = function() return { me } end
+	check(fValue.EnemyYaw(me, Vector(0, 0, 0)) == nil, "fort: with no hostile base there is no facing")
+	TW.ActiveBases, TW.BasesHostile = savedBases, savedHostile
 	local full = { GetUnitCount = function() return 2 end, GetCapNow = function() return 2 end, IsValid = function() return true end }
 	local room = { GetUnitCount = function() return 1 end, GetCapNow = function() return 2 end }
 	check(fValue.Saving and not fValue.Saving(full) and fValue.Saving(room), "fort: a side at its vehicle cap saves nothing for vehicles, so it digs in")

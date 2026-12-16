@@ -327,6 +327,7 @@ function Em.CrewAt(post, fort, expand)
 	return crew and not (kindDef and kindDef.Swarm)
 end
 
+-- post.NestWhy: why the last pass built nothing at a post (nil after it started one), for the tools that read the war.
 function Em.BuildPass()
 	local expand, fort, sectors = TW.Expand, TW.Fort, TW.Sectors
 	if not (expand and fort and sectors) then return end
@@ -336,6 +337,7 @@ function Em.BuildPass()
 		local owner = post.Owner
 		local profile = IsValid(owner) and TW.Doctrine and TW.Doctrine.Of(owner)
 		local nests = profile and profile.Nests and Em.NestsFor(profile.Nests, OwnDupes(owner), Em.AirThreat(owner, now)) or {}
+		post.NestWhy = #nests == 0 and "its doctrine builds no emplacements" or "no work crew at the post"
 		if #nests > 0 and Em.CrewAt(post, fort, expand) then
 			local built, rising = {}, nil
 			for _, rec in ipairs(Em.List) do
@@ -344,11 +346,17 @@ function Em.BuildPass()
 					if rec.Stage and rec.Stage < Em.STAGES then rising = rec end
 				end
 			end
-			if rising then Em.Raise(rising) goto nextPost end -- the crew finishes one before it starts the next
+			if rising then Em.Raise(rising) post.NestWhy = nil goto nextPost end -- the crew finishes one before it starts the next
 			local pieces = fort.Pieces[post]
-			local kind = Em.Next(nests, built, pieces and #pieces or 0, expand.PER_POST, (TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()))
-			local yaw = kind and sectors.OutwardYaw(post.Cell, owner)
-			if yaw then Build(post, kind, yaw) end
+			local have, cap, points = pieces and #pieces or 0, fort.Cap(post, expand.PER_POST), TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()
+			-- complete = as long as the post's open ground lets its wall be; faces the ground its side does not hold, else the nearest enemy
+			local kind = Em.Next(nests, built, have, cap, points)
+			local yaw = kind and (sectors.OutwardYaw(post.Cell, owner) or fort.EnemyYaw(owner, post.Pos))
+			if yaw then post.NestWhy = nil Build(post, kind, yaw)
+			else
+				post.NestWhy = have < cap and string.format("cover %d of %d", have, cap) or kind and "no enemy to face"
+					or string.format("nothing to build or pay for with %d free", points)
+			end
 		end
 		::nextPost::
 	end
