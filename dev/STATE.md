@@ -2817,6 +2817,11 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   (tw_mind 64 is the default since 4c61b2e); hook Tick/TW_Jobs 64 ticks, worst 616 ms, t=2-106; timer TW_Fort 30 ticks,
   worst 312 ms. Next (performance first): the mind keeps to a per-tick budget.
 
+- Mind looks in budgeted slices (de7244a). Ship A sa_r7b (same plan/map): TW ticks over 50 ms 384 -> 122; hook Think/TW_Mind
+  286 -> 23 ticks, 22.3 -> 1.4 s, worst 217 -> 73 ms (rest likely Decide's CPU between yields, unverified). Top now: hook
+  Tick/TW_Jobs 66 ticks, 8.0 s, worst 666 ms, t=2-247; timer TW_Fort 25 ticks, worst 374 ms. Injector still fires 0 of 6.
+  Owner question: should looking get a larger budget of its own (at 12 squads beliefs refresh at about half the old rate)?
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
