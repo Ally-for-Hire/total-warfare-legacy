@@ -19,7 +19,7 @@ STALL_S = int(os.environ.get("TW_STALL_S", "240"))  # single frames of 89 s happ
 
 TESTS = ["S1", "S1x", "S4", "S5", "S5x"]
 
-def run_maps(maps, tests, rng, out, scale):
+def run_maps(maps, tests, rng, out, scale, mind=None):
     runs = []
     W.wait_for_capacity(len(maps), SLOT)
     try:
@@ -30,7 +30,7 @@ def run_maps(maps, tests, rng, out, scale):
                 (root / "garrysmod" / "console.log").unlink(missing_ok=True)
             except PermissionError:
                 sys.exit(f"clone i{n} is in use by another run")
-            R.prepare(root, m, {"tests": tests, "seed": rng.randrange(1, 2**30)})
+            R.prepare(root, m, {"tests": tests, "seed": rng.randrange(1, 2**30), "mind": mind})
             lua = root / "garrysmod" / "lua"
             shutil.copyfile(HERE / "situations.lua", lua / "autorun" / "server" / "tw_judge.lua")  # in place of probe.lua
             (lua / "tw_judge").mkdir(exist_ok=True)
@@ -55,6 +55,7 @@ def run_maps(maps, tests, rng, out, scale):
                     why = "over 30 minutes"
                 if why:
                     r["live"] = False
+                    r["why"] = why
                     W.S.kill(r["p"])
                     print(f"[{r['map']}] {why} after {time.time() - r['t0']:.0f} s", flush=True)
     finally:
@@ -63,6 +64,7 @@ def run_maps(maps, tests, rng, out, scale):
         time.sleep(2)
         for r in runs:
             R.collect(r["root"], out / r["map"])
+            (out / r["map"] / "why.txt").write_text(f"{r.get('why', 'scene did not finish')} after {time.time() - r['t0']:.0f} s\n", encoding="utf-8")
 
 
 def main():
@@ -74,6 +76,7 @@ def main():
     ap.add_argument("--tests", default=",".join(TESTS))
     ap.add_argument("--seed", type=int)
     ap.add_argument("--timescale", type=float, default=1, help="host_timescale: scenes run faster than the clock")
+    ap.add_argument("--mind", type=int, help="value for the cvar tw_mind (squads on the algorithm); left out: the cvar is not touched")
     ap.add_argument("--score", action="store_true", help="only score the recorded run")
     a = ap.parse_args()
     out = HERE / "runs" / a.tag
@@ -91,12 +94,12 @@ def main():
     while staged < a.scenes and order:
         width = 1 if R.owner_playing() else min(W.MAX_PARALLEL, a.scenes - staged)
         batch, order = order[:width], order[width:]
-        run_maps(batch, tests, rng, out, a.timescale)
+        run_maps(batch, tests, rng, out, a.timescale, a.mind)
         used += batch
         for m in batch:
             result, _ = score_map(out / m)
             staged += all(t in result and result[t][0] != "UNSTAGED" for t in tests)
-        (out / "scene.json").write_text(json.dumps({"seed": seed, "maps": used, "tests": tests, "timescale": a.timescale, "owner_playing": R.owner_playing()}, indent=1))
+        (out / "scene.json").write_text(json.dumps({"seed": seed, "maps": used, "tests": tests, "timescale": a.timescale, "mind": a.mind, "owner_playing": R.owner_playing()}, indent=1))
     report(out)
 
 

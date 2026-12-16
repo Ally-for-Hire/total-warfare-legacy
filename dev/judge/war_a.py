@@ -65,7 +65,7 @@ def main():
     runs = []
     try:
         for i, m in enumerate(maps):
-            n = SLOT * 4 + i
+            n = SLOT * 4 + i + int(os.environ.get("TW_SCENE_OFFSET", "0"))
             root = W.ensure_instance(n)
             prepare(root, m, {"duration": a.duration, "sides": a.sides, "seed": scene_seeds[i], "timescale": a.timescale, "noplace": a.noplace}, not a.no_acf)
             runs.append({"map": m, "root": root, "p": R.launch(root, m, n, False, a.timescale, False), "t0": time.time(), "live": True})

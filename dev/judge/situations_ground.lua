@@ -164,7 +164,7 @@ local function Row(e, eyeAt)
 	local under = util.TraceHull({ start = p + Vector(0, 0, 8), endpos = p - Vector(0, 0, 96), mins = Vector(mins.x, mins.y, 0), maxs = Vector(maxs.x, maxs.y, 1), mask = MASK_NPCSOLID, filter = Solid }) -- what a NextBot stands on, clip brushes too
 	return { id = e:EntIndex(), p = V(p), alive = e:Health() > 0, down = e:GetCollisionGroup() == COLLISION_GROUP_WEAPON,
 		vis = eyeAt and Clear(eyeAt, ChestOf(e)) or false, seq = e:GetSequenceName(seq), ss = math.floor(e:GetSequenceGroundSpeed(seq)),
-		gap = under.Hit and math.floor(p.z - under.HitPos.z) or 96, armed = Armed(e), yaw = math.floor(e:GetAngles().y) }
+		gap = under.Hit and math.floor(p.z - under.HitPos.z) or 96, armed = Armed(e), yaw = math.floor(e:GetAngles().y), mind = e.TW_Mind and true or nil }
 end
 --- Records every bullet where the engine's own trace lands (the gamemode function runs after every hook), with where it
 --- fell inside its cone (o, in units of the spread): situations_score.py fails a run whose bullets do not spread.
@@ -221,7 +221,7 @@ local function Record(secs, men, enemy, from, each)
 end
 local function Write(test, data)
 	file.CreateDir(DIR)
-	data.test, data.shots, data.errors = test, data.shots or Shots, Errors
+	data.test, data.shots, data.errors, data.mind = test, data.shots or Shots, Errors, G.Mind
 	file.Write(DIR .. "/" .. test .. ".json", util.TableToJSON(data))
 end
 local function Unstaged(test, why) Write(test, { staged = false, why = why, shots = {} }) end

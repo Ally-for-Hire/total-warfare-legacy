@@ -8,8 +8,8 @@ local A = {}
 
 local NAMES = {
 	Table = "Matter",     -- TW.<Table>: the module's table
-	Through = "Through",  -- function(from, to, item) -> number 0..1, how much of the item gets through (1 = all)
-	Object = "Object",    -- function(ent, pos) -> { Burns, Explosive, Radius, Movable, Mass } or nil
+	Through = "Stop",     -- function(from, to, pen, opts) -> share 0..1 left at `to`, rhae, complete
+	Object = "Object",    -- function(ent) -> { Burns, Burning, Blast = { Radius, ... } or nil, Movable, Mass }
 }
 
 local function Module() return TW and type(TW[NAMES.Table]) == "table" and TW[NAMES.Table] or nil end
@@ -28,8 +28,10 @@ end
 --- Returns how much gets through the line from..to as 0..1, or nil when the module has no answer.
 function A.Through(from, to, weapon)
 	local m = Module()
-	local item = weapon -- translate to the module's item here
-	local v = m[NAMES.Through](from, to, item)
+	-- The module takes a penetration in RHA millimetres. An ACF round carries its own figure; a plain bullet has none, so the
+	-- judge gives it a tenth of a millimetre per point of damage (a 30-damage rifle bullet reads 3 mm).
+	local pen = weapon.kind == "acf" and weapon.pen_mm or (weapon.damage or 0) * 0.1
+	local v = m[NAMES.Through](from, to, pen)
 	if type(v) == "number" and v == v and v >= 0 and v <= 1 then return v end
 	return nil, "bad value " .. tostring(v)
 end
@@ -38,9 +40,10 @@ end
 --- geometry; pos is where the line touched it).
 function A.Object(ent, pos)
 	local m = Module()
-	local r = m[NAMES.Object](ent, pos)
+	local r = m[NAMES.Object](ent)
 	if type(r) ~= "table" then return nil, "no table" end
-	return { Burns = r.Burns, Explosive = r.Explosive, Radius = r.Radius, Movable = r.Movable, Mass = r.Mass }
+	local blast = type(r.Blast) == "table" and r.Blast or nil
+	return { Burns = r.Burns, Explosive = blast ~= nil, Radius = blast and blast.Radius, Movable = r.Movable, Mass = r.Mass }
 end
 
 return A

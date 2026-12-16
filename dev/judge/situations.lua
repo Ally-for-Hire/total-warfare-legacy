@@ -65,9 +65,10 @@ local function S1()
 		if not geo then break end
 		local home, foe = BaseSpot(geo.q, geo.q - geo.g), BaseSpot(geo.g, geo.g - geo.q, geo.q)
 		if home and foe then
-			local gun = MachineGunner(Base(foe), geo.g, geo.q)
-			local men = gun and Squad(Base(home), geo.q, Size)
-			local all = men ~= nil
+			local foeBase = Base(foe)
+			local men = Squad(Base(home), geo.q, Size) -- the squad under test is fielded first: tw_mind takes squads in the order they appear
+			local gun = men and MachineGunner(foeBase, geo.g, geo.q)
+			local all = gun ~= nil
 			for _, m in ipairs(men or {}) do all = all and Clear(geo.g + EYE, ChestOf(m)) end
 			if all then
 				Geo = geo
@@ -99,9 +100,10 @@ local function S1x()
 			local hidden = 0
 			for _, p in ipairs(Flood(q, q, 15 * M)) do if not Clear(g + EYE, p + CHEST) then hidden = hidden + 1 end end
 			local home, foe = hidden == 0 and BaseSpot(q, q - g), hidden == 0 and BaseSpot(g, g - q, q)
-			local gun = home and foe and MachineGunner(Base(foe), g, q)
-			local men = gun and Squad(Base(home), q, Size)
-			if men then
+			local foeBase = home and foe and Base(foe)
+			local men = foeBase and Squad(Base(home), q, Size)
+			local gun = men and MachineGunner(foeBase, g, q)
+			if gun then
 				gun:SetMaxHealth(1000000) gun:SetHealth(1000000)
 				local marks = {}
 				for i, turn in ipairs({ 0, 90, 180, 270 }) do
@@ -147,9 +149,9 @@ local function S4(test, armed)
 	local home, foe = BaseSpot(spots[1], spots[1] - geo.g), BaseSpot(geo.g, geo.g - spots[1], spots[1])
 	if not (home and foe) then return Unstaged(test, "no room for the bases") end
 	local other = Base(foe) -- built in the control too: with one base the squad comes out as another faction
-	local gun = armed and MachineGunner(other, geo.g, mark) or nil
 	local n = math.min(Size, #spots + 1)
 	local men = Squad(Base(home), geo.q, n) -- fielded on the open spot (room for all), moved into cover this same frame
+	local gun = men and armed and MachineGunner(other, geo.g, mark) or nil
 	if not men or (armed and not gun) then return Unstaged(test, "the squad or the gunner did not spawn") end
 	local pick = #men
 	while pick > 2 and (G.Creature(men[pick]) or men[pick].Arch) do pick = pick - 1 end
@@ -271,6 +273,10 @@ local function Run()
 	local function Rand(n) state = state * 48271 % 2147483647 return state % n + 1 end
 	G.Load(TW.Nav.Pos, TW.Nav.Count, Rand)
 	Size = 5 + Rand(5)
+	-- The squad under test is chosen by the cvar tw_mind (number of squads on the algorithm). Absent or 0: the old behaviour.
+	local cv = GetConVar("tw_mind")
+	if Job.mind and cv then RunConsoleCommand("tw_mind", tostring(Job.mind)) end
+	G.Mind = { asked = Job.mind, exists = cv ~= nil }
 	TW.WatchAll = true -- the mod's own test switch: soldiers animate as if a player watched
 	while TW.JobRunning("inf_warmup") do coroutine.yield() end
 	Wait(3)

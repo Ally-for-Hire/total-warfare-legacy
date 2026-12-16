@@ -2734,6 +2734,19 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 - Gates after aef02a6: full suite TW_TEST_ALL=1 25511 passed, 0 failed; regression guard PASS (804 files); naming 0; layers PASS (baseline 2); l10n current; REFERENCE regenerated.
 - Preload test failures (specialist_warm_test) were the freeze session's test counting only WarmModels; fixed there.
 
+### Round 4, 2026-12-15 evening (commits 778ac54, 8eb9a7b, e26560e, b363479)
+
+- Building C "men get in" installed (778ac54): per-piece route blocks, thin-wall link cuts, door floors joined to the lattice.
+- W2 fix installed (8eb9a7b): colony work crews take only Inf.SpareRoom; a short army releases the oldest crews (Inf.MakeRoom). Judge root before the fix (wa3_ttt): Combine sat on 321-500 points at 1 squad, Room 3-4 of a 6-man squad, NPCCount 22-23 of cap 26, only 11 army men. Engine re-run pending.
+- Minds fix installed (e26560e): a squad whose men are removed is dropped before release (Think threw every tick after a scene was cleared); every loop bounded; an unseen gun is priced by the round that downed a mate (hook TW_ManDown); men are TW_Mind from the first belief. Cost 2.1-2.8 ms per man per decision (target 1 ms, not met). Engine re-judge (m2) pending.
+- Boot wedge: twice a stuck srcds (i14 war_a crawl at war 1070 s; i29 judge door probe in vphysics with "Interpenetrating entities! (tw_soldier and func_door)") made every new boot hang before Lua. Stopping it released them. selftest.py now names silent servers in a boot-hang reason (b363479). A third machine-wide stall at ~19:57 (all new servers 0 CPU) recovered by itself by 20:36; cause not found (not the installs: clones hold their own addon copy; not Google Drive FS, which remounted after).
+- Verdicts:
+  - Show A (X3): PASSED (all four checks).
+  - War A: WAR-PLACE PASSED (PL1-PL7, both ACF and bare); WAR-PRUNE PASSED at 420 s (1200 s not confirmed: the long war crawls); PL8 rule decided as "noplace within min-max of 3 same-arm runs", 3rd run pending; W2 REOPENED then fixed (above).
+  - Ship A (S1): REOPENED - the probe keeps only the first 60 events, so causes after ~70 s are lost; per-cause aggregates being built. Measures exactly otherwise (worst tick equal to the judge's clock). Coverage 3 of 9 run types. S1-HANG FAIL on rp_downtown_v2 (stopped 94 s after TW up), ttt_neptunia (131 s), gm_islandrain_v3 (84 s); gm_range_e8 15-61 s gaps during vehicle spawn.
+  - Building B (F3): door PASSED (provisional, gap only; leaf not exercised), slit PASSED (one map), ladder REOPENED (no climbable entity), pit REOPENED (no war bought a gun pit), used REOPENED (men inside < 25% of enemy-about time), get in REOPENED (soldier stopped 52 u short). Builders D1 (get in, ladder) and D2 (pit, used) started. GLuaTest case not run (gluatest_ds.py returned no results; harness issue).
+  - Minds 2: first engine data with tw_mind 1 (one seed): S1 FAIL (4/8 hidden, no flank), S1x PASS, S4 FAIL (uncovered rescue), S5 FAIL, B1a near pass; scene chain froze after S4 (fixed in e26560e, re-judge pending).
+
 ## Minds lane (dev/docs/BUILD_PLAN.md), 2026-12-12; unmarked until the judge scores it
 
 - Slice 1 (`sv_predict.lua`, dev log `sv_choice_log.lua`): the judge's first fail was SourceTV freezing engine spread.

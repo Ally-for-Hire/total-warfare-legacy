@@ -175,31 +175,47 @@ def score_s5x(d):
 
 
 def score_b1a(runs):
-    """runs: the recorded scenes of one map that B1a samples (S1, S4, S5)."""
-    slid, ref, floating, empty, samples, worst = set(), 0, 0, 0, 0, 0.0
+    """runs: the recorded scenes of one map that B1a samples (S1, S4, S5).
+
+    Sliding is a man moving over 30 u/s in a sequence that does not move (ground speed under 5), or moving over 1.6 times
+    the speed his sequence walks at, for more than 0.5 s. Treadmill is a sequence that walks at 60 u/s or more while the man
+    covers under a quarter of it, for more than 1.5 s. Floating is a foot more than 8 u above the ground under him."""
+    slid, glide, tread, ref, floating, empty, samples, worst = set(), set(), set(), 0, 0, 0, 0, 0.0
+    gaps = []
     for name, d in runs:
         shots = d["shots"]
         for i in range(len(d["samples"][0]["m"])):
-            last, run = None, 0.0
+            last, run, fast, spin = None, 0.0, 0.0, 0.0
             for s in d["samples"]:
                 m = s["m"][i]
                 if not alive(m):
                     break
                 samples += 1
                 if last and s["t"] > last[0]:
-                    moving = flat(m["p"], last[1]) / (s["t"] - last[0]) > 30
-                    run = run + s["t"] - last[0] if moving and m["ss"] < 5 and not m["down"] else 0.0
-                    worst = max(worst, run)
+                    dt, speed = s["t"] - last[0], flat(m["p"], last[1]) / (s["t"] - last[0])
+                    free = not m["down"]
+                    run = run + dt if speed > 30 and m["ss"] < 5 and free else 0.0
+                    fast = fast + dt if speed > 30 and m["ss"] >= 5 and speed > 1.6 * m["ss"] and free else 0.0
+                    spin = spin + dt if m["ss"] >= 60 and speed < 0.25 * m["ss"] and free else 0.0
+                    worst = max(worst, run, fast)
                     if run > 0.5:
                         slid.add((name, i))
+                    if fast > 0.5:
+                        glide.add((name, i))
+                    if spin > 1.5:
+                        tread.add((name, i))
                 last = (s["t"], m["p"])
                 ref += m["seq"].lower() in ("reference", "ragdoll", "")
                 floating += m["gap"] > 8
+                gaps.append(m["gap"])
                 fighting = m["vis"] or any(b["by"] == m["id"] and s["t"] - 3 <= b["t"] <= s["t"] for b in shots)
                 empty += fighting and not m["armed"] and not m["down"]
-    ok = not (slid or ref or floating or empty)
-    return ("PASS" if ok else "FAIL"), [f"{samples} man samples: men sliding over 0.5 s {len(slid)} (longest {worst:.1f} s), reference pose samples {ref}, "
-                                        f"feet over 8 u samples {floating}, empty-handed fighting samples {empty}"]
+    ok = not (slid or glide or tread or ref or floating or empty)
+    gaps.sort()
+    top = gaps[int(len(gaps) * 0.99)] if gaps else 0
+    return ("PASS" if ok else "FAIL"), [f"{samples} man samples: men sliding over 0.5 s {len(slid)} (longest {worst:.1f} s), moving over 1.6x their "
+                                        f"sequence's speed {len(glide)}, walking on the spot {len(tread)}, reference pose samples {ref}, "
+                                        f"feet over 8 u samples {floating} (99th percentile gap {top} u), empty-handed fighting samples {empty}"]
 
 
 def spread(d):

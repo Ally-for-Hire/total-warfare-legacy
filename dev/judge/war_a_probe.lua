@@ -69,7 +69,12 @@ local function UnitsOf(base)
 end
 
 local function SquadsOf(base)
-	local rifle, at, men, kinds = 0, 0, 0, {}
+	local rifle, at, men, kinds, work, captive = 0, 0, 0, {}, 0, 0
+	for _, s in ipairs(TW.Infantry.Squads) do
+		if s.Base == base then
+			if s.Work then work = work + #(s.Members or {}) elseif s.Captive then captive = captive + #(s.Members or {}) end
+		end
+	end
 	for _, s in ipairs(TW.Infantry.ForBase(base)) do
 		if not (s.Captive or s.Work) then
 			if s.Role == "at" then at = at + 1 else rifle = rifle + 1 end
@@ -77,6 +82,7 @@ local function SquadsOf(base)
 		end
 	end
 	return { rifle = rifle, at = at, men = men, kind = TW.Infantry.KindFor(base), cap = TW.Infantry.RifleCap(base), short = TW.Infantry.Short(base) and true or false,
+		work = work, captive = captive, room = TW.Infantry.Room and TW.Infantry.Room(base, 6), npcs = TW.Infantry.NPCCount(), npccap = TW.Infantry.NPCCap(), next = base.TWState and base.TWState.NextSquad, now = CurTime(),
 		armor = TW.Infantry.ArmorKnown and TW.Infantry.ArmorKnown(base, CurTime()) and true or false }
 end
 

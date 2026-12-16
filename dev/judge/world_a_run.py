@@ -41,7 +41,7 @@ def prepare(root, map_name, job, acf):
 
 def run_one(map_name, acf, job, out):
     W.wait_for_capacity(1, SLOT)
-    n = SLOT * 4
+    n = SLOT * 4 + int(os.environ.get("TW_SCENE_OFFSET", "0"))
     root = W.ensure_instance(n)
     prepare(root, map_name, dict(job, acf=acf), acf)
     p = R.launch(root, map_name, n, False, 1, False)

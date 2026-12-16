@@ -47,6 +47,27 @@ bullets, sequences), never from the mod's own state or log. "Sees" means a clear
 Also required, from BUILD_PLAN "holes": a changed belief changes the man's act within 1 s for squads near a player
 (S5: time from the burst to the first turn or move), and no more frames over 50 ms than the baseline.
 
+### Minds, slice 2: how it is run and scored (verdicts over seeds)
+
+```
+python -I dev/judge/situations_score_test.py                       # the scorer against made-up squads (hide-only, never moves, charges ...)
+TW_BOOT_S=600 python dev/judge/minds2.py --tag base --mind 0        # today's code: tw_mind absent or 0
+TW_BOOT_S=600 python dev/judge/minds2.py --tag m1 --mind 1          # one squad on the algorithm
+python dev/judge/minds2.py --tag m1 --score                         # summarise what is recorded
+```
+
+`minds2.py` runs S1, S1x, S4 (with its gunner-removed control), S5, S5x and B1a on slot 1 at 1x: 5 staged seeds on each of
+gm_construct, gm_realisticlandscape and one map drawn at run time from the installed maps nobody built on. A test passes on
+a map at 4 of 5 seeds and overall when it passes on every map; medians sit next to each verdict; fewer than 5 staged seeds
+is INCONCLUSIVE. `--mind N` sets the cvar `tw_mind` in the scene's server (squads on the algorithm); the squad under test is
+fielded before the judge's gunner so a first-come count reaches it. Opposites, each proved by `situations_score_test.py`:
+S1 fails a squad that only hides, never moves, arrives in one instant, or flanks without hiding; S4 fails a queue, a lone
+charge with nothing done, a squad that never moves or takes over 60 s, and needs the gunner-removed rescue within 15 s; S5
+fails a squad that tracks the shooter to his second spot, forgets the first, or looks for 2 s and leaves; S5x fails men who
+go to A with no burst. B1a measures, from engine facts at 10 Hz: speed against the sequence's own ground speed (sliding
+over 0.5 s at under 5 u/s of animation or over 1.6 times the animation, walking on the spot over 1.5 s), feet over 8 u from
+the ground (99th percentile gap reported), reference poses and empty hands in a fight. B1b stays the owner's.
+
 ## Heaven and earth, slice 0: place value by time and the Abstract resolver
 
 Written 2026-12-15, before the slice's code. Requirement ids are from BUILD_PLAN section 4 "Heaven and earth":

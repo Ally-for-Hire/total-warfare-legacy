@@ -1,6 +1,6 @@
 """Scores War A recordings (war_a.py run): WAR-PLACE, WAR-PRUNE and W2. Reads only what the probe recorded.
 
-    python dev/judge/war_a_score.py dev/judge/runs/<tag> [more run dirs] [--noplace-arm dev/judge/runs/<tag>] [--json out.json]
+    python dev/judge/war_a_score.py dev/judge/runs/<tag> [more run dirs] [--noplace-arm dev/judge/runs/<tag> --place-arm dev/judge/runs/<tag> ...] [--json out.json]
 
 Every number marked P is *proposed* (the owner's to change). A check prints PASS, FAIL or NOT RUN (the run never
 exercised it: that is not a pass). Exit status 1 when any check FAILs; NOT RUN alone leaves it 0 but the verdict says so.
@@ -23,7 +23,6 @@ STALE_MAX_SHARE, STALE_MAX_ROWS = 0.05, 5
 HELD_MAX_SHARE = 0.25       # of MAX_ROWS
 IDLE_BANK, IDLE_MAX = 100, 60  # points (about six squads) a side may hold, and s it may hold them while below its standing army
 CLAMP_MAX = 0.10           # share of row samples that may sit at TW.Place.MAX_VALUE (a clamped value no longer says how much is wanted)
-ORDER_BAND = 0.30           # old orders: counts within this share of the noplace arm (widened by the arm's own noise)
 
 
 def jl(path):
@@ -316,28 +315,44 @@ def place(run, res, noplace_arm):
         res.add("WAR-PRUNE", "prune never drops a row still wanted", "PASS" if bad == 0 else "FAIL", f"{scene}: {bad} rows of a living plan vanished before their end")
         tot_ok = all(sum((d["counts"] if isinstance(d["counts"], dict) else {}).values()) == d["nrows"] for d in dumps)
         res.add("WAR-PRUNE", "the row count matches the rows held", "PASS" if tot_ok else "FAIL", f"{scene}: counts {dumps[-1]['counts']} against {dumps[-1]['nrows']} rows listed")
-    if noplace_arm:
-        orders(run, noplace_arm, res)
 
 
-def orders(run, arm, res):
-    for mdir in sorted(p for p in run.iterdir() if p.is_dir()):
-        a_file = mdir / "orders.json"
-        b_file = arm / mdir.name / "orders.json"
-        if not (a_file.exists() and b_file.exists()):
-            res.add("WAR-PLACE", "old orders unchanged", "NOT RUN", f"{mdir.name}: no matching noplace recording (same map and scene seed)")
+MIN_PLACE_RUNS = 3          # same-arm place runs needed to say what the war's own spread is
+
+
+def scene_seed_of(run, mapname):
+    f = run / "scene.json"
+    if not f.exists():
+        return None
+    sc = json.loads(f.read_text())
+    return dict(zip(sc.get("maps", []), sc.get("scene_seeds", []))).get(mapname)
+
+
+def orders(place_runs, arm, res):
+    """The old orders are unchanged when each kind's count in the noplace arm lies within the min to max of at least
+    MIN_PLACE_RUNS place runs of the same map and scene seed (kinds with under 20 events in every run are not compared)."""
+    maps = sorted({p.name for r in place_runs for p in r.iterdir() if p.is_dir()})
+    for name in maps:
+        b_file = arm / name / "orders.json"
+        want = scene_seed_of(arm, name)
+        runs = [r for r in place_runs if (r / name / "orders.json").exists() and scene_seed_of(r, name) == want]
+        if not b_file.exists() or len(runs) < MIN_PLACE_RUNS:
+            res.add("WAR-PLACE", "old orders unchanged", "NOT RUN", f"{name}: {len(runs)} place runs with the noplace arm's scene seed {want} (need {MIN_PLACE_RUNS}), noplace recording {'present' if b_file.exists() else 'missing'}")
             continue
-        a, b = json.loads(a_file.read_text()), json.loads(b_file.read_text())
-        worst = 0
-        notes = []
-        for k in sorted(set(a) | set(b)):
-            x, y = a.get(k, 0), b.get(k, 0)
-            if max(x, y) < 20:
+        b = json.loads(b_file.read_text())
+        a = [json.loads((r / name / "orders.json").read_text()) for r in runs]
+        notes, bad = [], []
+        for k in sorted(set(b).union(*a)):
+            xs = [d.get(k, 0) for d in a]
+            y = b.get(k, 0)
+            if max(xs + [y]) < 20:
                 continue
-            dev = abs(x - y) / max(x, y)
-            worst = max(worst, dev)
-            notes.append(f"{k} {x} vs {y}")
-        res.add("WAR-PLACE", "old orders unchanged within noise", "PASS" if worst <= ORDER_BAND else "FAIL", f"{mdir.name}: worst difference {worst:.0%} (band {ORDER_BAND:.0%}): " + "; ".join(notes[:6]))
+            lo, hi = min(xs), max(xs)
+            notes.append(f"{k}: noplace {y}, place {sorted(xs)}")
+            if not lo <= y <= hi:
+                bad.append(k)
+        res.add("WAR-PLACE", "old orders unchanged (noplace within min-max of the place runs)", "PASS" if not bad else "FAIL",
+                f"{name}: {len(runs)} place runs; outside the range: {', '.join(bad) or 'none'}; " + "; ".join(notes))
 
 
 def main():
@@ -352,13 +367,20 @@ def main():
         i = args.index("--json")
         out = pathlib.Path(args[i + 1])
         del args[i:i + 2]
+    place_arms = []
+    while "--place-arm" in args:
+        i = args.index("--place-arm")
+        place_arms.append(pathlib.Path(args[i + 1]))
+        del args[i:i + 2]
     res = Res()
     for r in args:
         run = pathlib.Path(r)
         scene = json.loads((run / "scene.json").read_text()) if (run / "scene.json").exists() else {}
         print(f"== {run.name}: {scene}", flush=True)
         w2(run, res, scene.get("acf", True))
-        place(run, res, arm)
+        place(run, res, None)
+    if arm:
+        orders(list({pathlib.Path(r).resolve(): pathlib.Path(r) for r in args + [str(x) for x in place_arms]}.values()), arm, res)
     if out:
         out.write_text(json.dumps(res.lines, indent=1))
     print(f"\n{sum(1 for l in res.lines if l[2] == 'PASS')} PASS, {res.fails} FAIL, {sum(1 for l in res.lines if l[2] == 'NOT RUN')} NOT RUN")
