@@ -365,6 +365,8 @@ return function(check, root)
 	local transit = { Valid = true, TW_Haul = {} }
 	local standing = { Valid = true }
 	check(#fValue.Strays({ [{}] = { transit } }, 1e6) == 0 and #fValue.Strays({ [{}] = { transit, standing } }, 1e6) == 1, "fort: a piece in transit is not a stray wall")
+	local brought = { Valid = true, TW_FortPiece = {}, TW_Built = 0 }
+	check(#fValue.Strays({ [{}] = { brought } }, 1e6) == 0, "fort: a piece a man brought and fixed is never sunk by the clock, even standing alone")
 
 	-- 8. A man on a piece answers to the piece, as a gunner answers to his gun (tw_soldier.lua ENT:Seat): his squad's own
 	-- orders, given every tick, do not walk him off the piece he carries or works; once it is fixed, or he leaves the job,
@@ -399,6 +401,32 @@ return function(check, root)
 	SquadOrder({ leaver })()
 	check(pinned and leaver.TW_Seat == nil and leaver.Goal == away, "pin: a man taken off the job is free again at once")
 	h.Lose(ljob, "retired")
+	-- The soldier's own orders (tw_soldier.lua SetLastPosition .. Seat): a man the mind decides for (TW_Mind) ignores
+	-- every other order, yet the mind leaves a seated man alone, so the seat must still move him or nobody does.
+	local stext = io.open(root .. "lua/entities/tw_soldier.lua", "rb"):read("*a"):gsub("\r", "")
+	local from = stext:find("function ENT:SetLastPosition(", 1, true)
+	local seatAt = from and stext:find("function ENT:Seat(", from, true)
+	local upto = seatAt and stext:find("\nend\n", seatAt, true)
+	local chunk = upto and loadstring("local ENT = {}\n" .. stext:sub(from, upto + 4) .. "return ENT")
+	local orders = chunk and chunk()
+	check(orders and orders.SetSchedule and orders.Seat, "pin: the soldier's own order functions load")
+	if orders and orders.SetSchedule and orders.Seat then
+		local function MindMan(x, y)
+			local s = Man(x, y)
+			s.SetLastPosition, s.SetSchedule, s.Seat, s.TW_Mind = orders.SetLastPosition, orders.SetSchedule, orders.Seat, true
+			return s
+		end
+		local free = MindMan(0, 0)
+		free:SetLastPosition(away)
+		free:SetSchedule(SCHED_FORCED_GO_RUN)
+		check(free.Goal == nil, "pin: a man the mind decides for is moved by no other order")
+		local mfixed, mind = 0, MindMan(60, 30)
+		local mjob = h.Start(Piece(0, 0), owner, site, mind, to, ang, function() mfixed = mfixed + 1 end)
+		Run(30, { mind }, SquadOrder({ mind }))
+		check(mjob and mfixed == 1, "pin: a man the mind decides for, held to a piece, walks it to its slot and fixes it (fixed " .. mfixed .. ")")
+		check(mind.TW_Seat == nil, "pin: the mind's man is let go once his piece is fixed")
+		if mjob and not mjob.Done then h.Lose(mjob, "retired") end
+	end
 
 	-- 9. Nest parts (sv_emplace.lua Em.Raise) with tw_haul on go the way wall pieces go: each is bought at its side's
 	-- nearest supply point (F.Depot) in a crew member's hands (F.DepotHand), carried to its place and fixed by him. A part

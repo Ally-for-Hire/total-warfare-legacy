@@ -207,8 +207,9 @@ local function Traced(self, kind, pos, refused)
 	if mind and mind.Trace then mind.Trace(self, kind, pos, refused, 4) end
 end
 function ENT:SetSchedule(sched)
-	Traced(self, "SetSchedule", self.TWGoalPos, self.TW_Mind and true or self.TW_Down and true or nil)
-	if self.TW_Mind then return end -- a squad driven by sv_mind.lua chooses its own acts
+	local mind = self.TW_Mind and not self.TW_Seat -- the mind leaves a seated man to his seat (sv_mind.lua Men)
+	Traced(self, "SetSchedule", self.TWGoalPos, mind and true or self.TW_Down and true or nil)
+	if mind then return end -- a squad driven by sv_mind.lua chooses its own acts
 	if self.TW_Down then return end -- down wounded or dying (sv_wounded.lua): no order moves him
 	if self.TW_Seat then self.TWGoalPos = self.TW_Seat end -- a gunner's every order is his emplacement (ENT:Seat)
 	if not self.TWGoalPos then return end

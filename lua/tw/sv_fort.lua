@@ -46,7 +46,8 @@ F.WALL_MIN = 2
 -- by more than FOOT_BEND (a kerb or a ledge under one face) or it would lean past FOOT_LEAN degrees, it stands level.
 F.FOOT_BEND, F.FOOT_LEAN, F.BURY = 6, 30, 4
 -- A wall left at fewer than WALL_MIN pieces (its crew gone, the cell no longer fortified) for STRAY_AFTER s since its
--- last piece went up sinks away: no stray piece is left standing alone.
+-- last piece went up sinks away: no stray piece is left standing alone. A piece a man brought by hand (F.MarkPiece) is
+-- never sunk by the clock: it stands until a man or a blast takes it down.
 F.STRAY_AFTER = 60
 F.WALL_SPAN, F.WALL_STEP, F.WALL_RADII, F.WALL_CREST, F.WALL_STEP_Z, F.WALL_EYE, F.WALL_FIT = 80, 4, { 1, 0.85, 1.15 }, 16, 48, 40, 0.95
 F.Plans = F.Plans or setmetatable({}, { __mode = "k" }) -- site -> { Model, Pieces }
@@ -590,7 +591,7 @@ function F.Strays(pieces, now)
 			end
 		end
 		if #standing > 0 and #standing < F.WALL_MIN and now - newest > F.STRAY_AFTER then
-			for _, ent in ipairs(standing) do out[#out + 1] = ent end
+			for _, ent in ipairs(standing) do if not ent.TW_FortPiece then out[#out + 1] = ent end end -- one a man brought only a man takes down
 		end
 	end
 	return out
