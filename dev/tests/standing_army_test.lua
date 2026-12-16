@@ -38,5 +38,42 @@ return function(check, root)
 	check(inf.Short(base) == false, "standing army: three squads make it whole")
 	TW.CV.Infantry = { GetBool = function() return false end }
 	check(inf.Short(base) == false, "standing army: nothing is owed to it with infantry off")
+	TW.CV.Infantry = { GetBool = function() return true end }
+	-- Army first holds back only what a waiting squad could be bought with (sv_quota.lua Q.Free, Inf.Owed): a war with
+	-- steady losses stays short, and points its army cannot use now still buy posts, forts, guns and strikes.
+	local rules, bases, maxNPCs, size = TW.Rules, TW.ActiveBases, TW.CV.MaxNPCs, TW.CV.SquadSize
+	TW.Quota, TW.Rules = nil, nil
+	dofile(root .. "lua/tw/sv_quota.lua")
+	local q = TW.Quota
+	local cap = 40
+	TW.CV.MaxNPCs = { GetInt = function() return cap end }
+	TW.CV.SquadSize = { GetInt = function() return 4 end }
+	local purse = 100
+	local side = { TWState = {}, GetPoints = function() return purse end, SetPoints = function(_, v) purse = v end }
+	TW.ActiveBases = function() return { side } end
+	local function Field(n)
+		inf.Squads = {}
+		for i = 1, n do inf.Squads[i] = { Base = side, Role = "rifle", Members = { {}, {}, {}, {} } } end
+	end
+	Field(1)
+	local owed, ready = inf.Owed(side)
+	check(owed == 16 and ready == true and q.Free(side) == 0, "standing army: a squad it can field now comes before posts and forts (" .. tostring(q.Free(side)) .. ")")
+	local squads = inf.ForBase(side)
+	inf.Produce(side, squads, CurTime())
+	check(#squads == 2 and purse == 84, "standing army: and that squad is bought")
+	purse, side.TWState = 100, { VehicleReserve = 50 }
+	check(q.Free(side) == 0, "standing army: a squad it can field now still comes first while a vehicle is held")
+	cap = 4
+	check(select(2, inf.Owed(side)) == false and q.Free(side) == 100 - 50 - 16,
+		"standing army: with no room under the soldier cap, the purse past what is held and one squad's price is free (" .. q.Free(side) .. ")")
+	cap, side.TWState = 40, { NextSquad = CurTime() + 5 }
+	check(q.Free(side) == 84, "standing army: so is it while the next squad waits out the time between squads")
+	purse, side.TWState = 10, {}
+	check(q.Free(side) <= 0, "standing army: a purse short of the squad's price buys nothing else")
+	purse = 100
+	Field(3)
+	check(inf.Owed(side) == 0 and q.Free(side) == 100, "standing army: a whole one keeps nothing back")
+	TW.Rules, TW.ActiveBases, TW.CV.MaxNPCs, TW.CV.SquadSize = rules, bases, maxNPCs, size
+	inf.Squads = {}
 	TW.Quota, TW.Gov, TW.CV.SquadsPerBase, TW.Expand, TW.CV.Infantry, TW.Infantry = quota, gov, per, expand, on, saved
 end

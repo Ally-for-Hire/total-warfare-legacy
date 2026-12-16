@@ -145,10 +145,13 @@ function Q.Held(base)
 	return state and math.max(state.VehicleReserve or 0, state.SavingFor or 0, state.RivalHold or 0) + (state.WorksFund or 0) or 0
 end
 --- What Base may spend on anything but squads (posts, forts, guns, strikes). Every AI spender asks this, not the purse:
---- nothing while its standing army is short (Inf.Short), the army first.
+--- nothing while a squad its short standing army could field at once waits (the army first); else the purse less what
+--- is held and less the price of the squad the army still waits for (Inf.Owed).
 function Q.Free(base)
-	if TW.Infantry and TW.Infantry.Short and TW.Infantry.Short(base) then return 0 end
-	return base:GetPoints() - Q.Held(base)
+	local owed, ready = 0, false
+	if TW.Infantry and TW.Infantry.Owed then owed, ready = TW.Infantry.Owed(base) end
+	if ready then return 0 end
+	return base:GetPoints() - Q.Held(base) - owed
 end
 --- What Base may spend on a vehicle: the purse less the works' share and less what it is saving for a hunter (sv_rival.lua).
 function Q.ForVehicles(base)
