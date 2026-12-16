@@ -2793,6 +2793,11 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   2037 u from HQ. Unverified which fails: the probe records no squad roles or orders. Also: fort_test crashes run alone
   (TW_TEST_ONLY=fort_test: "fort_test.lua:209: attempt to index field 'Works'"), passes in the full suite.
 
+- Depot at the nearest supply point (79d25f4). f3_dig2: first fort cover ever laid at a forward post: post A had 2 of 4 at
+  t=870 (slots 1-2 occupied); two posts built (census post: 2). door/slit/get in PASS; ladder/pit/used FAIL. Next block: the
+  nearest man stays 1500-1650 u from the slots most of the war and the dig job lapses (job left -25 / -35 / -60 s, DIG_LIFE
+  20 s) before a crew arrives; money windows at t=450 (62), 690 (69), 810 (58); crew within 326 u only at t=810.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
