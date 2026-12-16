@@ -2822,6 +2822,13 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   Tick/TW_Jobs 66 ticks, 8.0 s, worst 666 ms, t=2-247; timer TW_Fort 25 ticks, worst 374 ms. Injector still fires 0 of 6.
   Owner question: should looking get a larger budget of its own (at 12 squads beliefs refresh at about half the old rate)?
 
+- Fort IsValidModel once per model, preload one check a slice (a89d0c7); judge arms on squads (78d0fad); scorer separates
+  ticks by the judge's clock (this commit's child). Ship A sa_r7c (gm_construct inject, slot 7): 16 of 16 checks; stalls fire
+  and are named (TRUTH-1/2 PASS). TW ticks over 50 ms 384 (sa_r7) -> 122 (sa_r7b) -> 102. TW_Fort 25 -> 2 (first pass
+  F.WallModel 335 ms cold, one at t=196). TW_Jobs 67 ticks: 57 are side_preload cold model loads (6.4 s, worst 553 ms,
+  one engine call each, not splittable; the preload pays them before the war). TW_Mind 20 ticks, worst 79 ms.
+  gm_construct fields no vehicles by design (Gov.CeilingUnits 0: TW.MapVehicles false). S1 smooth still False.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
