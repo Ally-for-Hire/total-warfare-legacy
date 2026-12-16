@@ -2750,6 +2750,19 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 - Owner's game crashed (no dump, no Lua error) right after linking their own dupe to an ACF baseplate; cause unknown. The
   client log also carries ~2.9k "Error Vertex File for props_junk\TrashDumpster01a.mdl" lines (a content checksum clash).
 
+- F3 rerun on 4c61b2e (judge, slot 7): REOPENED. gm_construct11_evening (f3_r2a, clean, 1348 s; coordinator re-scored with
+  `build_b_run.py --tag f3_r2a --score`): door PASS, slit PASS (1 of 1, blocked 0.58), ladder FAIL ("no ladder stood in a
+  work"), pit FAIL (no gun stood), used FAIL ("0 of 1 sites used ... 0 shots fired from works", own man 4% of 57 s), get in
+  FAIL (closest 62.5 u; baseline 52). Census: works registry {'structure': 4}, one piece per site, no ladder, no gun, so D1's
+  ladder code and D2's nests were never exercised. gm_hhgregg (f3_r2b): "no heartbeat (hang) after 1378 s", unstaged; the
+  runner's stand-in ttt_borders built only {'mine': 3}. Next: the probe records post.NestWhy / TWState.PostWhy (sv_emplace.lua,
+  sv_expand.lua) so a run says why posts build nothing; get-in last hop still short. The hhgregg hang is the big-map hang again.
+- Minds S4 root (coordinator, offline, verified): with mind_test's SysTime scaled x5/x20/x50 the heavy-round check fails every
+  time; at x1 it passes by timing. Price prints (C.Value): t=683.6 man3 stay=-150.0 rescue=-103.7 -> rescue; earlier stay=-75.0.
+  As the known gun's belief spreads (ENEMY_SPEED, B.Spread) its mass reaches cells that see the men's own spots, standing still
+  doubles in cost and the rescue becomes the least bad act. ENEMY_SPEED=0 removes the rescue at x1 and x5; B.STAY=0.5 was tried
+  and rejected (breaks belief_test reach checks and two mind checks). Builder lane tw-r7-minds-s4 started.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
