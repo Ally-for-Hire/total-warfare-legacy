@@ -428,6 +428,73 @@ return function(check, root)
 		if mjob and not mjob.Done then h.Lose(mjob, "retired") end
 	end
 
+	-- 8b. A carrier whose way ends short of the slot (a ledge he cannot climb, a route that stops on the floor nearest it)
+	-- never stands holding it: once he has stood WORK_S without coming nearer, the piece leaves his arms where he is,
+	-- solid and falling free, the job is lost with its cause, he is free, and nobody is sent to bring it there again. The
+	-- opposites: a man who pauses less than that, or walks a long way round without coming nearer, still sets and fixes it.
+	if orders and orders.SetSchedule and orders.Seat then
+		local function Real(x, y)
+			local s = Man(x, y)
+			s.SetLastPosition, s.SetSchedule, s.Seat = orders.SetLastPosition, orders.SetSchedule, orders.Seat
+			return s
+		end
+		local function Haul(secs, man, move)
+			for _ = 1, secs * 10 do
+				t = t + 0.1
+				if not move(man) then Walk(man, 0.1) end
+				h.Tick(t)
+			end
+		end
+		local ledge = 380 -- he cannot pass this line: more than REACH short of the slot
+		local stuckEnt, stuck, sfixed = Piece(0, 0), Real(60, 30), 0
+		local boughtBefore = h.Count(owner)
+		local sjob = h.Start(stuckEnt, owner, site, stuck, to, ang, function() sfixed = sfixed + 1 end)
+		local held, longest = 0, 0
+		Haul(60, stuck, function(m)
+			Walk(m, 0.1)
+			if m.Pos.x > ledge then m.Pos = Vector(ledge, m.Pos.y, 0) end
+			held = (sjob.State == "carried" and not sjob.Done) and held + 0.1 or 0
+			longest = math.max(longest, held)
+			return true
+		end)
+		local why = h.Log[#h.Log]
+		check(to:Distance(stuck.Pos) > h.REACH, "stranded: the ledge keeps him out of reach of the slot (" .. math.floor(to:Distance(stuck.Pos)) .. " u)")
+		check(longest <= 20, "stranded: a still man short of the slot holds the piece at most a few seconds (held " .. math.floor(longest) .. " s)")
+		check(sjob.Done and sfixed == 0 and why.Id == sjob.Id and why.Event == "lost" and why.Why == "no way to its slot", "stranded: the job ends unfixed, lost with its cause (" .. tostring(why.Event) .. ", " .. tostring(why.Why) .. ")")
+		check(not stuckEnt.Removed and stuckEnt.Solid and stuckEnt.Gravity and stuckEnt.Collides and not stuckEnt.Frozen and stuckEnt.TW_Haul == nil, "stranded: the piece stays in the world, loose and solid, out of the haul")
+		check(stuckEnt:GetPos():Distance(stuck.Pos) <= h.REACH, "stranded: it leaves his arms where he stands")
+		check(not h.ByMan[stuck] and stuck.TW_Seat == nil and h.Count(owner) == boughtBefore, "stranded: he is free and the side's count in transit is back")
+		local idle = false
+		for _, j in ipairs(h.Idle()) do if j == sjob then idle = true end end
+		check(not idle, "stranded: nobody is sent to carry it to that slot again")
+		local live2 = 0
+		for _ in pairs(h.Jobs) do live2 = live2 + 1 end
+		check(h.Stats.Bought == live2 + h.Stats.Fixed + h.Stats.Lost, "stranded: bought == in transit + fixed + lost")
+		-- opposite: he stops for less than WORK_S on the way, then walks on
+		local pfixed, pause = 0, Real(60, 30)
+		local pjob = h.Start(Piece(0, 0), owner, site, pause, to, ang, function() pfixed = pfixed + 1 end)
+		local paused = 0
+		Haul(60, pause, function(m)
+			if m.Pos.x >= 300 and paused < h.WORK_S - 1 then paused = paused + 0.1 return true end
+			return false
+		end)
+		check(pjob.Done and pfixed == 1, "stranded opposite: a pause shorter than the working time does not end the job (fixed " .. pfixed .. ")")
+		-- opposite: a long way round, moving all the time and no nearer for twice WORK_S, then on to the slot
+		local rfixed, round = 0, Real(60, 30)
+		local rjob = h.Start(Piece(0, 0), owner, site, round, to, ang, function() rfixed = rfixed + 1 end)
+		local away0 = 0
+		Haul(80, round, function(m)
+			if away0 < 2 * h.WORK_S then
+				away0 = away0 + 0.1
+				m.Yaw = 270
+				m.Pos = m.Pos + Vector(-20, -60, 0) * 0.1
+				return true
+			end
+			return false
+		end)
+		check(rjob.Done and rfixed == 1, "stranded opposite: a man walking the long way round is not taken for a stranded one (fixed " .. rfixed .. ")")
+	end
+
 	-- 9. Nest parts (sv_emplace.lua Em.Raise) with tw_haul on go the way wall pieces go: each is bought at its side's
 	-- nearest supply point (F.Depot) in a crew member's hands (F.DepotHand), carried to its place and fixed by him. A part
 	-- that stands on another waits until that one is fixed, each stage waits for the last, and the gun fixed arms the nest

@@ -2,7 +2,8 @@
 -- A job is one piece the caller has bought and spawned in the hands of a man who stands at it (the supply point). A piece
 -- is in one place at a time:
 --   carried in that man's arms: weightless and not solid, never frozen, moved only by the haul and never faster than
---           CARRY_SPEED, following him at a hand's length and then sliding to its slot
+--           CARRY_SPEED, following him at a hand's length and then sliding to its slot; a man whose way ends short of
+--           the slot sets it down where he stands and the job is lost with that cause (the piece stays in the world)
 --   set     at its slot, held there; becomes fixed only after WORK_S seconds of a living man standing still within REACH
 --   fixed   solid and frozen; the job ends and the caller's Fixed(ent) registers the work
 --   loose   solid and falling free where a carrier fell; waits for a living man to walk to it (H.Take)
@@ -145,8 +146,9 @@ local function Close(job)
 	H.Transit[job.Owner] = math.max(0, H.Count(job.Owner) - 1)
 end
 
---- The piece is lost for Why: taken off the books, the entity freed (unless it is already gone).
-function H.Lose(job, why)
+--- The piece is lost for Why: taken off the books, the entity freed (unless it is already gone, or Keep leaves it in
+--- the world where it lies).
+function H.Lose(job, why, keep)
 	if not job or job.Done then return end
 	if job.State == "carried" then Unhand(job.Ent) end
 	Close(job)
@@ -154,7 +156,7 @@ function H.Lose(job, why)
 	local ent = job.Ent
 	if IsValid(ent) then
 		ent.TW_Haul = nil
-		if why ~= "gone" then ent:Remove() end
+		if why ~= "gone" and not keep then ent:Remove() end
 	end
 	Note(job, "lost", why)
 end
@@ -213,7 +215,7 @@ end
 function H.Lift(job, man)
 	local ent = job.Ent
 	Hold(ent)
-	job.State, job.Pose = "carried", H.Pose(ent:OBBMins(), ent:OBBMaxs())
+	job.State, job.Pose, job.Best, job.Stood = "carried", H.Pose(ent:OBBMins(), ent:OBBMaxs()), nil, 0
 	Note(job, "lifted", man:GetClass())
 end
 
@@ -232,7 +234,15 @@ local function Step(job, now)
 		if H.Near(here, there) then H.Lift(job, man) else Walk(job, man, there, now) end
 	elseif job.State == "carried" then
 		job.Placing = job.Placing or H.Near(here, job.To)
-		if not job.Placing then Walk(job, man, job.To, now) end
+		if not job.Placing then
+			-- His way ends short of the slot when he stands WORK_S without coming a body's width nearer than he has
+			-- been: he cannot bring it there, so it leaves his arms where he stands and the slot is not sought again.
+			local dist = here:Distance(job.To)
+			if not job.Best or dist < job.Best - H.BODY_R then job.Best, job.Stood = dist, 0
+			elseif speed <= H.STILL then job.Stood = job.Stood + dt end
+			if job.Stood >= H.WORK_S then return H.Lose(job, "no way to its slot", true) end
+			Walk(job, man, job.To, now)
+		end
 		local goal = job.Placing and job.To or man:LocalToWorld(job.Pose)
 		local ang = job.Placing and job.Ang or Angle(0, man:GetAngles().y, 0)
 		if Follow(ent, goal, ang, job.Placing and H.SLIDE or H.CARRY_SPEED, dt) and job.Placing then
