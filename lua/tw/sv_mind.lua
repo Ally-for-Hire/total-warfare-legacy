@@ -41,17 +41,24 @@ local function Count() local n = 0 for _ in pairs(M.Squads) do n = n + 1 end ret
 -- with the file and line that gave it. A man's last LOG_MAX orders are kept on him (TW_MindLog) and in M.Log.
 local LOG_MAX = 100
 M.Log = M.Log or {}
-function M.Trace(man, kind, pos, refused, depth)
+function M.Trace(man, kind, pos, refused, depth, act, price)
 	local cv = TW.CV.MindTrace
 	local level = cv and cv:GetInt() or 0
 	if level == 0 or not IsValid(man) then return end
 	local at = debug.getinfo(depth or 3, "Sl")
 	local entry = { T = CurTime(), Kind = kind, To = pos and Vector(pos) or nil, From = man:GetPos(), Refused = refused or nil,
-		Mind = man.TW_Mind and true or false, By = at and (at.short_src .. ":" .. at.currentline) or "?" }
+		Mind = man.TW_Mind and true or false, By = at and (at.short_src .. ":" .. at.currentline) or "?", Man = man, Act = act, Price = price }
 	man.TW_MindLog = man.TW_MindLog or {}
 	for _, list in ipairs({ man.TW_MindLog, M.Log }) do
-		list[#list + 1] = entry
-		if #list > LOG_MAX then table.remove(list, 1) end
+		local last = list[#list]
+		if last and last.Man == man and last.Kind == kind and last.By == entry.By and last.Refused == entry.Refused and last.Act == act then
+			last.Count, last.Until, last.To, last.Price = (last.Count or 1) + 1, entry.T, entry.To, price -- the same order again: one entry that counts them
+		else
+			local own = {}
+			for k, v in pairs(entry) do own[k] = v end -- each list keeps its own entry, so a count on one is not a count on both
+			list[#list + 1] = own
+			if #list > LOG_MAX then table.remove(list, 1) end
+		end
 	end
 end
 local function Men(squad)
@@ -161,7 +168,9 @@ local function Hear(who, data)
 	while #at > SHOTS do table.remove(at, 1) end
 	item.Rate = math.max(item.Rate, #at / math.max(now - at[1], 1))
 	item.Spread = who.TW_AimSpread or data.Spread and data.Spread.x or RIFLE.Spread
-	item.Damage = math.max(data.Damage or 0, 1) * (data.Num or 1)
+	local round = math.max(data.Damage or 0, 1) * (data.Num or 1)
+	item.Damage = h.Told and math.max(item.Damage, round) or round -- the most a round of his has been seen to do, not the latest
+	h.Told = true
 end
 local function Item(who) local h = Heard[who] return h and h.Item or RIFLE end
 local function Facing(who) local h = Heard[who] return h and h.Last and CurTime() - h.Last < WINDOW and h.Facing or nil end
@@ -210,8 +219,10 @@ hook.Add("TW_ManDown", "TW_Mind", function(man, by, damage)
 	if not (state and IsValid(by) and (by:IsNPC() or by:IsNextBot() or by:IsPlayer())) or TW.Friendly(by, squad.Base) then return end
 	local heat = TW.Infantry and TW.Infantry.Heat
 	local from = heat and heat.Believe and squad.Pos and heat.Believe(squad, by, by:GetPos()) or by:GetPos()
-	local item = Shooter(by).Item
-	item.Damage = math.max(item.Damage, tonumber(damage) or 0)
+	local shooter = Shooter(by)
+	local item = shooter.Item
+	item.Damage = shooter.Told and math.max(item.Damage, tonumber(damage) or 0) or math.max(tonumber(damage) or 0, 1)
+	shooter.Told = true
 	Note(state, by, from)
 	state.Changed = true
 end)
@@ -403,7 +414,7 @@ end
 -- What one man could do: stay, walk to a spot on a ring round him or round where an enemy likely is, or go to a mate
 -- who is down.
 local function Acts(world, points, man, at, enemies, downs)
-	local from, acts, open = man:GetPos(), { { To = at, Path = { at } } }, {}
+	local from, acts, open = man:GetPos(), { { To = at, Path = { at }, Name = "stay" } }, {}
 	local spots = {}
 	for _, r in ipairs(RINGS) do
 		for i = 0, DIRS - 1 do
@@ -428,23 +439,24 @@ local function Acts(world, points, man, at, enemies, downs)
 		if Walk(from, p) then
 			local n = world.Add(p)
 			open[#open + 1] = n
-			acts[#acts + 1] = { To = n, Path = { n } }
+			acts[#acts + 1] = { To = n, Path = { n }, Name = "spot" }
 		end
 	end
 	for _, p in ipairs(spots) do
 		if not Walk(from, p) then
 			local path = Way(world, points, from, p, open)
-			if path then acts[#acts + 1] = { To = path[#path], Path = path } end
+			if path then acts[#acts + 1] = { To = path[#path], Path = path, Name = "route" } end
 		end
 	end
 	for _, d in ipairs(downs) do
 		local path = Way(world, points, from, d.Pos, open)
-		if path then acts[#acts + 1] = { To = d.At, Path = path, Stay = KNEEL, Mate = d.Ent } end
+		if path then acts[#acts + 1] = { To = d.At, Path = path, Stay = KNEEL, Mate = d.Ent, Name = "rescue" } end
 	end
 	return acts
 end
 
-local function Go(man, pos)
+local function Go(man, pos, act)
+	M.Trace(man, "MindGo", pos, nil, 3, act and act.Name or "leg", act and act.Price)
 	man.Goal, man.GoalRun, man.GoalChanged, man.TWGoalPos = pos, true, true, pos
 	man:NextThink(CurTime())
 end
@@ -504,6 +516,7 @@ local function Decide(state, squad, men)
 		end
 		return sum
 	end
+	C.Prices = (TW.CV.MindTrace and TW.CV.MindTrace:GetInt() or 0) > 0 -- the price each chosen act was chosen at is kept for the trace
 	local plan = C.Plan(world, pm, function(i) return acts[i] end, enemies, HORIZON, 2)
 	for _, d in ipairs(downs) do -- a mate down is the helper's who goes to him, and nobody's when nobody does
 		local down = IsValid(d.Ent) and d.Ent.TW_Down
@@ -517,8 +530,9 @@ local function Decide(state, squad, men)
 				for k, n in ipairs(act.Path) do man.TW_MindPath[k] = points[n] end
 				local down = act.Mate and IsValid(act.Mate) and act.Mate.TW_Down
 				if down then down.Helper = man end
-				Go(man, man.TW_MindPath[1])
+				Go(man, man.TW_MindPath[1], act)
 			else
+				M.Trace(man, "MindStay", nil, nil, 3, "stay", act and act.Price)
 				man.Goal = nil
 			end
 			-- rounds go to where he most likely is, when this spot can reach it and nobody is in the man's own sights

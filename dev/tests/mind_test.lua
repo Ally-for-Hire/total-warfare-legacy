@@ -315,6 +315,10 @@ return function(check, root)
 		check(first and first.Kind == "SetSchedule" and first.Refused and first.By:find("mind_test.lua", 1, true), "mind trace: an order is kept with its kind, whether it was refused and the file and line that gave it")
 		for _ = 1, 250 do Order("Flee") end
 		check(#man.TW_MindLog <= 100 and #m.Log <= 100, "mind trace: the log is bounded")
+		local again = Body(0, 0)
+		for _ = 1, 90 do m.Trace(again, "SetSchedule", Vec(1, 0, 0), true, 3) end
+		m.Trace(again, "StopGoal", nil, nil, 3)
+		check(#again.TW_MindLog == 2 and again.TW_MindLog[1].Count == 90, "mind trace: the same refused order again and again is one entry that counts them")
 		traceLevel = 0
 	end
 
@@ -364,6 +368,52 @@ return function(check, root)
 		floors[1] = nil
 		now = now + 61
 		check(m.CellAt(at).At.z == 0, "mind: (setup undone)")
+	end
+
+	do -- S4 at the judge's ground: a gunner 3.5 km off downs a mate with a heavy round, the squad lies behind a wall 3.3 km from
+		-- him, and the gunner then goes on firing lighter rounds. What a round of his did to a man is what he is priced by
+		-- from then on: the men do not walk into his sight because his later rounds were lighter.
+		local function Scene(fireAt)
+			local men = { Body(52, -2168), Body(-44, -2168), Body(52, -2264), Body(-140, -2168), Body(-44, -2264), Body(-140, -2264) }
+			local gun = Body(-1540, 700)
+			local mate = Body(628, -2072)
+			mate.TW_Down = { Wounded = true, Until = now + 65, Since = now, Rest = true }
+			local squad = Reset(men, gun, { { x0 = -250, x1 = 100, y0 = -2090, y1 = -2050 } }, nil, true)
+			squad.Members = { men[1], men[2], men[3], men[4], men[5], men[6], mate }
+			for _, man in ipairs(men) do man.TW_Squad, man.Enemy = squad, nil end
+			mate.TW_Squad = squad
+			for _, f in pairs(hooks.TW_ManDown) do f(mate, gun, 200) end
+			local began, entered, most = now, {}, 0
+			traceLevel = 1
+			Tick(12, function()
+				if fireAt and now > began + fireAt and math.floor(now * 20) % 2 == 0 then Fire(gun, mate.Pos.x - gun.Pos.x, mate.Pos.y - gun.Pos.y) end
+				local exposed = 0
+				for i, man in ipairs(men) do
+					local goal = man.Goal
+					if goal then -- walks at 200 u/s
+						local dx, dy = goal.x - man.Pos.x, goal.y - man.Pos.y
+						local len = math.sqrt(dx * dx + dy * dy)
+						if len < 40 then man.Goal = nil else man.Pos = man.Pos + Vec(dx / len, dy / len, 0) * 10 end
+					end
+					if not Hidden(gun, man.Pos) then entered[i], exposed = true, exposed + 1 end
+				end
+				most = math.max(most, exposed)
+			end)
+			traceLevel = 0
+			local n = 0
+			for _ in pairs(entered) do n = n + 1 end
+			return n, most, men
+		end
+		local quiet, quietMost, quietMen = Scene(nil)
+		local firing, firingMost = Scene(2)
+		print(string.format("     S4 at the judge's ground: gun quiet -> %d men step into his sight (%d at once); gun fires from 2 s -> %d (%d at once)", quiet, quietMost, firing, firingMost))
+		check(quietMost <= 2 and firingMost <= 2, "mind: no more than two men are in the gunner's sight at once, whether or not he goes on firing")
+		local went
+		for _, man in ipairs(quietMen) do
+			for _, e in ipairs(man.TW_MindLog or {}) do if e.Kind == "MindGo" and type(e.Price) == "number" then went = e end end
+		end
+		check(went and type(went.Act) == "string" and went.By:find("sv_mind.lua", 1, true), "mind trace: the mind's own walks are kept with the act that chose them and the price it was chosen at")
+		check(firing <= quiet, "mind: a gunner who goes on firing lighter rounds is no less feared than one who has not fired")
 	end
 
 	for k in pairs(m.Squads) do m.Squads[k] = nil end

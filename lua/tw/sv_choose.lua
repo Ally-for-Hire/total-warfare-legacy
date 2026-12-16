@@ -342,7 +342,7 @@ end
 --- one worth more (C.Worth). men[i] = { At, Speed, HP, W, SelfRegard, Size, Item }, or { At, W, HP, Size, Item, Down = { Left, Kneel } }
 --- for a man who is down (he acts for nobody, and a mate who reaches him in time and lives saves him: C.Lost); actsOf(i)
 --- lists man i's acts. Returns the acts by man (none for a man down), and whether that plan settled.
-function C.Plan(world, men, actsOf, enemies, horizon, passes)
+local function Choose(world, men, actsOf, enemies, horizon, passes)
 	passes = math.min(passes or 3, C.PASSES)
 	if #men > C.MEN then men = { unpack(men, 1, C.MEN) } end
 	local here, spotA = {}, {}
@@ -351,7 +351,7 @@ function C.Plan(world, men, actsOf, enemies, horizon, passes)
 	for i, m in ipairs(men) do spotA[i] = planA[i] and planA[i].To or m.At end
 	local worthA, hurtA = Joint(world, men, planA, spotA, enemies, horizon)
 	C.Seeds.Asked = C.Seeds.Asked + 1
-	if hurtA < C.CALM then return planA, settledA end -- nobody is hurt in it: no other plan can be worth more
+	if hurtA < C.CALM then return planA, settledA, spotA end -- nobody is hurt in it: no other plan can be worth more
 	local planB, spotB = {}, {}
 	for i, m in ipairs(men) do
 		planB[i] = not m.Down and C.Best(world, m, actsOf(i), enemies, horizon) or nil
@@ -360,7 +360,17 @@ function C.Plan(world, men, actsOf, enemies, horizon, passes)
 	C.Seeds.Second = C.Seeds.Second + 1
 	if Joint(world, men, planB, spotB, enemies, horizon) > worthA then
 		C.Seeds.Won = C.Seeds.Won + 1
-		return planB, true
+		return planB, true, spotB
 	end
-	return planA, settledA
+	return planA, settledA, spotA
+end
+
+--- The plan (see Choose above). With C.Prices on, each chosen act also carries the value it was chosen at (act.Price), for
+--- the trace that shows why a man was sent.
+function C.Plan(world, men, actsOf, enemies, horizon, passes)
+	local plan, settled, spot = Choose(world, men, actsOf, enemies, horizon, passes)
+	if C.Prices then
+		for i, act in pairs(plan) do act.Price = C.Value(world, View(men, spot, i), act, enemies, horizon) end
+	end
+	return plan, settled
 end
