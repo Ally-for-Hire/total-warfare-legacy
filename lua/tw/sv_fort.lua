@@ -158,6 +158,18 @@ function F.WallModel(kindDef, valid)
 	return best or F.MODEL
 end
 
+--- Whether a model is installed, asked of the engine once per model (cached): every fort pass picks each site's wall
+--- model, and util.IsValidModel is engine file work each time it is asked, while its answer holds for the session.
+F.Valid = F.Valid or {}
+function F.Installed(model)
+	local valid = F.Valid[model]
+	if valid == nil then
+		valid = util.IsValidModel(model) == true
+		F.Valid[model] = valid
+	end
+	return valid
+end
+
 --- A model's length along the wall, the yaw to add so it runs along the wall, and its depth (cached). A prop faces its
 --- +X (a barricade's shield, a barrier's face), so its wall runs along its Y even when a floor plate makes it deeper
 --- than wide; only a bar clearly longer along X (WALL_BAR times its Y) is laid along X.
@@ -713,7 +725,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 		if ground and not TW.Units.Wet(x, y, ground, true) then Lay(site, owner, x, y, ground) end
 		return
 	end
-	local model = F.WallModel(kindDef, util.IsValidModel) -- one model per wall: its pieces meet end to end
+	local model = F.WallModel(kindDef, F.Installed) -- one model per wall: its pieces meet end to end
 	local length, turn, depth = F.ModelSpan(model)
 	local units = TW.Units
 	local function DryGround(gx, gy, gz)

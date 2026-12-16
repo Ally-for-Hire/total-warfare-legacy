@@ -175,6 +175,16 @@ return function(check, root)
 	check(fValue.WallModel(walls) == "long.mdl", "fort wall: built from the kind's longest piece, not a row of sawhorses")
 	check(fValue.WallModel(walls, function(m) return m ~= "long.mdl" end) == "mid.mdl" and fValue.WallModel(nil) == fValue.MODEL,
 		"fort wall: the longest installed piece, else the plain barrier")
+	-- Every fort pass picks each site's wall model: whether a cover model is installed is asked of the engine once per
+	-- model, not on every pass for every site.
+	local savedUtil, asked = util, {}
+	util = setmetatable({ IsValidModel = function(m) asked[m] = (asked[m] or 0) + 1 return m ~= "long.mdl" end }, { __index = savedUtil })
+	local picks = {}
+	for pass = 1, 5 do picks[pass] = fValue.WallModel(walls, fValue.Installed) end
+	util = savedUtil
+	check(picks[1] == "mid.mdl" and picks[5] == "mid.mdl", "fort wall: a model the engine says is not installed is passed over (" .. tostring(picks[1]) .. ")")
+	check(asked["long.mdl"] == 1 and asked["mid.mdl"] == 1 and asked["short.mdl"] == 1,
+		"fort wall: each cover model is asked IsValidModel once over five passes (long " .. tostring(asked["long.mdl"]) .. ")")
 	-- Set down on the slope (owner: "the barriers being partly underground in the corners due to the slope")
 	local seat, rise, tilt = fValue.Footing(100, 0, 0, 100, 20, 0, function() return 5 end)
 	check(seat == 5 and rise == 0 and tilt == 0, "fort footing: on flat ground a piece stands level on it")
