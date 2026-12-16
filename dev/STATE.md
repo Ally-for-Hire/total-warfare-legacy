@@ -2836,6 +2836,12 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   (ammo crates, drums, sandbags) at their place and calls TW.Fort.Rise, ignoring tw_haul: they rise, against F2. Blind scan
   PASS. Next: nest parts brought by hand; why carried pieces are not fixed within 120 s.
 
+- Nest parts by haul, worker held by Seat, held man not put back home (090ba37). F2 rerun f2a_nest (same scene): risen and
+  interrupt PASS; brought, fixed, count FAIL: 10 claimed pieces (was 2), 0 fixed with a worker, 2 "fixed" without (the posts'
+  ammocrate caches carry the fort-piece claim and stand frozen at their place), 6 carried barricades still loose at t=120,
+  2 base pieces dropped, fell ~170 u and vanished with no seen cause; a post piece carried 74 u (judge needs 100, proposed).
+  Being diagnosed (one lane).
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
