@@ -2805,6 +2805,12 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   after the fix): whenever the Rebels could pay for cover, their only squads were a colony work crew (Errand) and an AT team
   held by Combined.Cover / Events orders, so nobody could take the dig job. Owner question under "Questions for the owner"; coordinator default (c).
 
+- Crew must carry (e34220c). f3_dig3: first complete fort cover at a forward post, had 2 of 2 at t=570-630 (a man 90 u from
+  the slots), then worn to 1 at t=690 and 0 by t=810 (enemy fire assumed, unverified); a job reopened at t=810 (left 15).
+  door/slit PASS; ladder/pit/used FAIL; get in FAIL this run (route True, closest 105.2). get in history on this seed:
+  62.5 FAIL, 31.5, 25.5, 38.1 PASS, 105.2 FAIL: a flaky verdict on the HQ structure (site 3), which these fort changes do
+  not touch; cause not traced (unverified). Open: ladder/pit/used (no gun pit or ladder built at any post yet).
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
