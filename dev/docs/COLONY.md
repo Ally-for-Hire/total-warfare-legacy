@@ -176,8 +176,10 @@ Decision:
 Evidence:
 - The report: "a settlement's people live as a count, plus a small Budget of promoted entities", and "the carriers are
   the proof, not the mechanism" (`dev/reports/Living civilization sandbox design.md`, sections on life and detail).
-- `Inf.SpawnSquad(base, atPos, role, count)` spawns a squad of the base's kind at a point. It is bounded by
-  `Inf.NPCCap()` (`sv_infantry.lua:375-422, 553-559`). The global cap defaults to 24 and is scaled by `Gov.MaxNPCs`
+- `Inf.SpawnSquad(base, atPos, role, count, work)` spawns a squad of the base's kind at a point. It is bounded by
+  `Inf.NPCCap()` (`sv_infantry.lua`). A `work` squad (the crew) takes only the room `Inf.SpareRoom()` leaves, after one
+  squad's room for every side short of its standing army; an army squad that finds no room releases the oldest crews
+  (`Inf.MakeRoom`) and fields on its next try. The global cap defaults to 24 and is scaled by `Gov.MaxNPCs`
   (`sh_config.lua:57`, `sv_governor.lua:35-39`).
 - `ENT:Seat(pos)` pins a `tw_soldier`'s goal. An order given through the schedule is replaced by the seat
   (`tw_soldier.lua:137, 152-155`), and a seated soldier does not flee (`:161`). Not covered: a creature's `Melee` sets
@@ -199,7 +201,7 @@ Decision:
   numbers and timers. A trip takes route length / `CARRY_SPEED` (*tunable*, soldier run speed). They run identically
   with no entities at all: that is unit 7's off-screen routine, built now.
 - **The crew shows it.** Each settlement keeps at most `CREW_MAX` real soldiers (*tunable*, 3: one builder and up to two
-  carriers, never more than its people), one squad from `Inf.SpawnSquad(side, doorFront, "rifle", n)`, marked
+  carriers, never more than its people), one squad from `Inf.SpawnSquad(side, doorFront, "rifle", n, true)`, marked
   `squad.Work = settlement`. Each member is seated: the builder at the active site's door front, a carrier at the
   depot and then at the site, in step with his trip in the ledger. A carrier wears the supply runner's crate.
   `sv_supply.lua`'s crate code becomes `Sup.Crate(soldier)` / `Sup.Uncrate(soldier)` so both share it.
@@ -280,7 +282,7 @@ is removed was taken off the map, not destroyed in play.
   (unit 3) `D.Adapt` returns a stance doctrine or the faction's home profile, never `settler` (`sh_doctrine.lua:175-187`),
   so a settler loses its doctrine at the first pass: it is to be exempted like `swarm` then. The probe's memo carries `Killed`/`Lost` (0), which
   `D.Think` subtracts from.
-- The crew (2l, as built): `SpawnSquad(base, home, "rifle", 1)` for the leader, then `Inf.AddMember(squad,
+- The crew (2l, as built): `SpawnSquad(base, home, "rifle", 1, true)` for the leader, then `Inf.AddMember(squad,
   kind.Weapons[1], spot)` one a tick up to `min(CREW_MAX, People)`: an explicit weapon keeps creature specialists
   (a combine hunter, a rebel vortigaunt) out of the crew. Home is the build's door front, else the first finished building's (the HQ while it stands), else the centre.
   Each new member's spot is a soldier's hull traced to the ground on a ring round home: spawned at the raw door

@@ -1,3 +1,6 @@
+-- W2 part two: the cap also holds colony crews (Work squads), which are no side's army. A side short of its army must
+-- never be left with a bank and no room for one squad while crews hold the places: crews take only room no short side
+-- needs, and a squad that finds no room releases the oldest crews.
 -- W2 (judge, ttt_alstoybarn_night, two seeds, ACF and bare): the Combine lost its last squad at ~140 s and then held 180 to
 -- 500 points for 280 s, buying nothing; the Rebels held 14 soldiers and a bank and bought nothing either. The cause: the
 -- soldier cap is one pool for every side (Inf.SpawnSquad), so the side that still has men fills each freed place and a
@@ -5,6 +8,8 @@
 return function(check, root)
 	TW.Infantry = TW.Infantry or {}
 	dofile(root .. "lua/tw/sv_infantry.lua")
+	local savedAngle, savedColor = Angle, Color
+	Angle, Color = Angle or function() return {} end, Color or function() return {} end
 	local inf = TW.Infantry
 	local saved = { CV = TW.CV, Gov = TW.Gov, Active = TW.ActiveBases, Job = TW.JobRunning, Nav = TW.Nav, Check = TW.NetCheck,
 		Build = inf.BuildSoldier, Squads = inf.Squads, AT = inf.ComposeAT, Id = inf.NextId, Rules = TW.Rules, Quota = TW.Quota,
@@ -90,8 +95,71 @@ return function(check, root)
 		check(inf.Room(b, size) == 0, "cap room: never below zero when the kept room exceeds the cap")
 	end
 
+	-- Crews: a cap of 26, a side of 10 men, the other of 1, and 11 men in crews. A squad of 6 needs 6 places, the cap leaves 4.
+	TW.CV.SquadsPerBase, TW.CV.MaxNPCs = Num(6), Num(26)
+	TW.Gov = { MaxNPCs = function() return 26 end, Scale = 1 }
+	TW.ActiveBases = function() return { a, b } end
+	inf.Squads, inf.NextId = {}, 0
+	local function Put(base, count, work, born)
+		local squad = { Id = #inf.Squads + 1, Base = base, Members = {}, Role = "rifle", Kind = "rebels", Work = work, Spawned = born, Size = count }
+		for i = 1, count do
+			local npc = { gone = false, TW_Squad = squad, GetPos = function() return Vector(0, 0, 0) end, Health = function() return 0 end }
+			npc.IsValid = function(self) return not self.gone end
+			npc.Remove = function(self) self.gone = true inf.OnMemberGone(self) end
+			squad.Members[i] = npc
+		end
+		inf.Squads[#inf.Squads + 1] = squad
+		return squad
+	end
+	local function Crewmen()
+		local count = 0
+		for _, squad in ipairs(inf.Squads) do if squad.Work then count = count + #squad.Members end end
+		return count
+	end
+	Put(a, 6, nil, 1) Put(a, 4, nil, 2) Put(b, 1, nil, 3)
+	local oldest = Put(a, 4, true, 10)
+	Put(b, 4, true, 20) Put(a, 3, true, 30)
+	b.Bank = 500
+	check(inf.NPCCount() == 22 and inf.NPCCap() == 26 and inf.Room(b, 6) == 4, "cap crews: 22 of 26 held, room for 4 against a squad of 6 (" .. inf.Room(b, 6) .. ")")
+	check(inf.SpareRoom ~= nil and inf.MakeRoom ~= nil, "cap crews: Inf.SpareRoom and Inf.MakeRoom exist")
+	TW.CV.SquadSize = Num(6)
+	local menBefore, crewBefore = Men(b), Crewmen()
+	for tick = 200, 214 do Buy(b, tick) end
+	check(Men(b) > menBefore and b.Bank < 500, "cap crews: a side short of its army with a bank fields a squad though crews hold the places (men " .. menBefore .. " to " .. Men(b) .. ", bank " .. b.Bank .. ")")
+	check(Crewmen() < crewBefore and Crewmen() > 0, "cap crews: only as many crews are released as the squad needed (" .. crewBefore .. " to " .. Crewmen() .. " men)")
+	check(oldest.Members[1] == nil or not oldest.Members[1]:IsValid(), "cap crews: the oldest crew goes first")
+	check(inf.NPCCount() <= inf.NPCCap(), "cap crews: the cap is never passed (" .. inf.NPCCount() .. " of " .. inf.NPCCap() .. ")")
+	-- army squads are never released for another army squad
+	local armyMen = 0
+	for _, squad in ipairs(inf.Squads) do if not squad.Work and squad.Base == a then armyMen = armyMen + #squad.Members end end
+	check(armyMen == 10, "cap crews: the other side's army is left whole (" .. armyMen .. " men)")
+	-- crews never retake the places a short side needs
+	for tick = 300, 330 do Buy(b, tick) end
+	local fielded = Men(b)
+	local crew = inf.SpawnSquad(a, nil, "rifle", 1, true)
+	check(crew == nil and inf.NPCCount() <= inf.NPCCap(), "cap crews: no crew retakes the places the short side needs")
+	for _, squad in ipairs(inf.Squads) do if squad.Work then inf.AddMember(squad, nil, Vector(0, 0, 0)) end end
+	check(inf.NPCCount() <= inf.NPCCap(), "cap crews: crews added to never pass the cap (" .. inf.NPCCount() .. ")")
+	check(Men(b) >= fielded, "cap crews: the short side's men are not removed for a crew")
+	-- Without enough crews to make room nobody is released.
+	inf.Squads = {}
+	Put(a, 12, nil, 1) Put(b, 6, nil, 2) Put(a, 2, true, 3)
+	TW.CV.MaxNPCs, TW.Gov = Num(20), { MaxNPCs = function() return 20 end, Scale = 1 }
+	local kept = Crewmen()
+	if inf.MakeRoom then inf.MakeRoom(a, 6) end
+	check(Crewmen() == kept, "cap crews: crews too few to make room are left alone (" .. Crewmen() .. " men)")
+	-- And crews exist when room allows: nothing short of its army holds a reserve it does not need.
+	inf.Squads = {}
+	TW.CV.MaxNPCs, TW.Gov = Num(26), { MaxNPCs = function() return 26 end, Scale = 1 }
+	local worker = inf.SpawnSquad(a, nil, "rifle", 1, true)
+	check(worker ~= nil and worker.Work and #worker.Members == 1, "cap crews: a crew spawns while room is left over for the armies")
+	inf.Squads = {}
+	TW.CV.MaxNPCs, TW.Gov = Num(10), { MaxNPCs = function() return 10 end, Scale = 1 }
+	check(inf.SpawnSquad(a, nil, "rifle", 1, true) == nil, "cap crews: no crew while the room left is the armies' own reserve")
+
 	TW.CV, TW.Gov, TW.ActiveBases, TW.JobRunning, TW.Nav, TW.NetCheck = saved.CV, saved.Gov, saved.Active, saved.Job, saved.Nav, saved.Check
 	TW.Rules, TW.Quota, TW.Expand, TW.Intel, TW.Arch, TW.FactionData, TW.Foreign, TW.BasesHostile = saved.Rules, saved.Quota, saved.Expand, saved.Intel, saved.Arch, saved.Tint, saved.Foreign, saved.Bases
 	inf.BuildSoldier, inf.Squads, inf.ComposeAT, inf.NextId, inf.WeaponRange, inf.Proficiency = saved.Build, saved.Squads, saved.AT, saved.Id, saved.Weapon, saved.Prof
 	hook.Run, player, util.TraceHull, inf.KindFor, inf.UseBots = saved.Hook, saved.Players, saved.Trace, saved.KindFor, saved.UseBots
+	Angle, Color = savedAngle, savedColor
 end

@@ -381,18 +381,26 @@ end
 -- Warm-up (the engine's first-spawn cost per NPC kind, paid once at map start) lives in sv_infantry_warmup.lua.
 
 --- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At), of Count soldiers
---- (default: the role's squad size). Returns the squad or nil.
+--- (default: the role's squad size). Work marks a squad outside the standing army (a colony crew, sv_colony_run.lua): it
+--- takes only the room no side short of its army needs, and an army squad that finds no room releases such crews
+--- (Inf.MakeRoom). Returns the squad or nil.
 local SQUAD_RINGS = { 90, 40 }
-function Inf.SpawnSquad(base, atPos, role, count)
+function Inf.SpawnSquad(base, atPos, role, count, work)
 	if TW.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
 	local size = count or (role == "at" and TW.CV.ATSquadSize:GetInt() or TW.CV.SquadSize:GetInt())
 	if not count then size = math.floor(size * (Inf.Kinds[Inf.KindFor(base)].SquadMult or 1) + 0.5) end -- a horde wins by numbers
-	if size > Inf.Room(base, size) then return end -- governor-scaled cap plus the war squads, shared fairly between the sides
+	-- governor-scaled cap plus the war squads, shared fairly between the sides
+	if work then
+		if size > Inf.SpareRoom() then return end
+	elseif size > Inf.Room(base, size) then
+		Inf.MakeRoom(base, size) -- the freed places clear when the engine removes the men: the squad fields on the next try
+		return
+	end
 
 	Inf.NextId = Inf.NextId + 1
 	local squad = { Id = Inf.NextId, Base = base, Members = {}, Name = "tw_squad_" .. Inf.NextId, Kind = Inf.KindFor(base),
-		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime(), Role = role }
+		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime(), Role = role, Work = work or nil }
 	squad.Swarm = Inf.Kinds[squad.Kind].Swarm or nil
 	squad.Roster = Inf.Roster(Inf.Kinds[squad.Kind], size)
 	local intel = TW.Intel and TW.Intel.For and TW.Intel.For(base)
@@ -433,7 +441,8 @@ end
 --- Adds one member with Weapon (an archetype name for creature kinds) at Pos to a living squad, within the NPC cap.
 --- Returns it, or nil (the squad is gone, the cap is reached, or it could not spawn). Infection uses it (sv_infection.lua).
 function Inf.AddMember(squad, weapon, pos)
-	if not (squad and IsValid(squad.Base) and #squad.Members > 0) or Inf.NPCCount() >= Inf.NPCCap() then return end
+	if not (squad and IsValid(squad.Base) and #squad.Members > 0) then return end
+	if (squad.Work and Inf.SpareRoom() or Inf.NPCCap() - Inf.NPCCount()) < 1 then return end
 	local npc = SpawnSoldier(squad, squad.Kind, pos, #squad.Members + 1, weapon)
 	if not npc then return end
 	squad.Members[#squad.Members + 1] = npc
@@ -586,6 +595,34 @@ function Inf.Room(base, size)
 		if other ~= base and Inf.RifleCap(other) > 0 and (men[other] or 0) < size then kept = kept + size end
 	end
 	return math.max(Inf.NPCCap() - Inf.NPCCount() - kept, 0)
+end
+
+--- Soldiers a squad outside the standing army (Work) may add: what the cap leaves, less one squad's room for every side
+--- short of its standing army (Inf.Short), so a crew never holds the places an army needs.
+function Inf.SpareRoom()
+	local reserve, size = 0, TW.CV.SquadSize:GetInt()
+	for _, other in ipairs(TW.ActiveBases()) do
+		if Inf.RifleCap(other) > 0 and Inf.Short(other) then reserve = reserve + size end
+	end
+	return math.max(Inf.NPCCap() - Inf.NPCCount() - reserve, 0)
+end
+
+--- Releases the oldest Work squads until a squad of Size fits Base's room, when they hold enough to make it fit (none
+--- otherwise: nobody is sent away for nothing). Returns whether any were released. Army squads are never touched.
+function Inf.MakeRoom(base, size)
+	local need, held, crews = size - Inf.Room(base, size), 0, {}
+	if need <= 0 then return false end
+	for _, squad in ipairs(Inf.Squads) do
+		if squad.Work then crews[#crews + 1], held = squad, held + #squad.Members end
+	end
+	if held < need then return false end
+	table.sort(crews, function(first, second) return first.Spawned < second.Spawned end)
+	for _, squad in ipairs(crews) do
+		if need <= 0 then break end
+		need = need - #squad.Members
+		Inf.RemoveSquad(squad)
+	end
+	return true
 end
 
 --- Whether Base's standing army (tw_squads_per_base rifle or anti-tank squads) is short. The army comes first: until it

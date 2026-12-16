@@ -178,7 +178,7 @@ local function Crew(s)
 	if squad and #squad.Members == 0 then squad = nil end -- wiped: Infantry dropped it
 	local home = Front(s.Build) or Front(s.Works[1]) or Vector(s.X, s.Y, s.Z)
 	if not squad then
-		squad = inf.SpawnSquad(base, home, "rifle", 1)
+		squad = inf.SpawnSquad(base, home, "rifle", 1, true)
 		s.Crew = squad
 		if not squad then return end
 		squad.Work, squad.Errand = s, math.huge
