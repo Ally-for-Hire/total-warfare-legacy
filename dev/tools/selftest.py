@@ -237,6 +237,30 @@ def preflight():
     return checks
 
 
+def silent_servers(now, quiet_s=120):
+    """Running srcds whose console.log has not been written for quiet_s seconds, as "pid clone (silent N s)".
+    One wedged server holds network start-up of every new srcds on the machine, so a boot hang names them."""
+    try:
+        rows = subprocess.run(["powershell", "-NoProfile", "-Command",
+                               "Get-CimInstance Win32_Process -Filter \"Name='srcds.exe'\" | ForEach-Object { \"$($_.ProcessId)`t$($_.ExecutablePath)\" }"],
+                              capture_output=True, text=True, timeout=30).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    found = []
+    for row in rows:
+        pid, _, exe = row.partition("\t")
+        if not exe.strip():
+            continue
+        log = pathlib.Path(exe.strip()).parent / "garrysmod" / "console.log"
+        try:
+            quiet = now - log.stat().st_mtime
+        except OSError:
+            continue
+        if quiet > quiet_s:
+            found.append(f"{pid.strip()} {log.parent.parent.name} (silent {int(quiet)} s)")
+    return ", ".join(found)
+
+
 def stalled(out, t0, now):
     """Why a run must be killed although the probe reported nothing, or None."""
     prog = out / "progress.txt"
@@ -248,7 +272,10 @@ def stalled(out, t0, now):
         except OSError:
             pass
         limit = int(os.environ.get("TW_BOOT_S", "200"))  # a heavy Workshop RP map can load for longer than the default
-        return f"no heartbeat {limit} s after launch (boot hang)" if now - t0 > limit else None
+        if now - t0 <= limit:
+            return None
+        silent = silent_servers(now)
+        return f"no heartbeat {limit} s after launch (boot hang)" + (f"; silent servers that block new boots: {silent}" if silent else "")
     limit = int(os.environ.get("TW_HANG_S", "45"))  # a long synchronous load (first spawn of every model) can pass 45 s
     return f"heartbeat stopped for {limit} s (server hang)" if now - prog.stat().st_mtime > limit else None
 
