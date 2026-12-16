@@ -2858,6 +2858,14 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   the haul's own log is not recorded by the judge. mind_test's walk-stop check is flaky (fails ~1 run in 3 on unchanged
   code; freezing the clock did not help, reverted): being traced.
 
+- Building A f2a_carry (after 2f90417 judge kill-all without a recording hole, 6168ce4 mind_test drain, c7ac523 stranded
+  carrier gives up): watched part brought/risen/fixed/count/interrupt all PASS (interrupt passes for the first time: from
+  2 s after the side is shot nothing moves or is fixed without a man). look away FAIL (fixed 4 watched vs 7 unwatched,
+  allowed 1.0; third piece 40.8 s vs 37.8 s). unwatched brought FAIL: 2 pieces appeared at their slot (57/59 u, the 100 u
+  carry question) and 2 (pieces 2 and 12) were flung ~270 u in a rising arc (z 295 -> 347) by c7ac523's give-up: the carrier
+  stood still, the piece left his arms and physics shot it out. Unverified root: the piece, not solid while carried, sits
+  inside the ledge that stopped him, and Unhand releases it inside the world. Lane next.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
