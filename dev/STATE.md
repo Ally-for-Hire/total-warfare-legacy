@@ -2803,7 +2803,7 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 
 - Crew must be able to carry (this commit's parent: F.Crew Able). Root of the stall per f3_dig2 rows (unverified in engine
   after the fix): whenever the Rebels could pay for cover, their only squads were a colony work crew (Errand) and an AT team
-  held by Combined.Cover / Events orders, so nobody could take the dig job. Owner question below; coordinator default (c).
+  held by Combined.Cover / Events orders, so nobody could take the dig job. Owner question under "Questions for the owner"; coordinator default (c).
 
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
