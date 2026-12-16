@@ -2811,6 +2811,12 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   62.5 FAIL, 31.5, 25.5, 38.1 PASS, 105.2 FAIL: a flaky verdict on the HQ structure (site 3), which these fort changes do
   not touch; cause not traced (unverified). Open: ladder/pit/used (no gun pit or ladder built at any post yet).
 
+- Ship A rerun sa_r7 (gm_construct, inject plan, slot 7, HEAD 02dd019): the probe measures exactly (AGG-sums 386 = over_total,
+  worst 616 ms = judge's clock, 13 checks pass); TRUTH-1/2 NOT RUN: 0 of 6 injected stalls fired (judge tooling, open).
+  S1 smooth=False: 384 TW ticks over 50 ms in 260 s. By cause: hook Think/TW_Mind 286 ticks, 22.3 s, worst 217 ms, t=96-267
+  (tw_mind 64 is the default since 4c61b2e); hook Tick/TW_Jobs 64 ticks, worst 616 ms, t=2-106; timer TW_Fort 30 ticks,
+  worst 312 ms. Next (performance first): the mind keeps to a per-tick budget.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
