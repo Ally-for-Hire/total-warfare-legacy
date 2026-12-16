@@ -97,6 +97,7 @@ function W.Catch(npc, dmg)
 	if rest then npc:SetAngles(Angle(0, yaw, 0)) end
 	Pose(npc, seq)
 	W.List[#W.List + 1] = npc
+	hook.Run("TW_ManDown", npc, dmg:GetAttacker(), dmg.GetDamage and dmg:GetDamage() or 0) -- the squad saw who did it (sv_mind.lua)
 	D.Cry(npc)
 	if TW.Morale then TW.Morale.Hurt(npc, wound and 0.5 or 0) end
 	return true

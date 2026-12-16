@@ -25,6 +25,9 @@
 TW = TW or {}
 TW.Choose = TW.Choose or {}
 local C = TW.Choose
+C.MEN, C.ACTS, C.PASSES, C.NEAR = 32, 64, 8, 8 -- bounds: men planned together, acts one man weighs, passes of the plan, observers one look weighs
+C.CALM = 1e-3 -- harm (shares of a man's health, summed) under which a plan needs no rival
+C.Seeds = C.Seeds or { Asked = 0, Second = 0, Won = 0 } -- plans made, rivals settled, rivals that won
 C.Yield = C.Yield or nil -- optional: called before each value, so a caller with a time budget can pause between acts
 local exp, sqrt, max, min, acos, deg, log = math.exp, math.sqrt, math.max, math.min, math.acos, math.deg, math.log
 
@@ -252,7 +255,8 @@ end
 --- The most valuable of `acts`, its value.
 function C.Best(world, man, acts, enemies, horizon)
 	local field, best, value = C.Field(world, man, enemies, horizon), nil, nil
-	for _, act in ipairs(acts) do
+	for i = 1, math.min(#acts, C.ACTS) do
+		local act = acts[i]
 		if C.Yield then C.Yield() end
 		local v = C.Value(world, man, act, enemies, horizon, field)
 		if not value or v > value then best, value = act, v end
@@ -293,12 +297,12 @@ end
 -- enemy's worth from the rounds all of them put on each believed enemy place (a man's own value credits him only with
 -- the kills his mates leave him).
 local function Joint(world, men, plan, spot, enemies, horizon)
-	local sum, window, arrive, shake, taken, regard = 0, {}, {}, {}, {}, 0
+	local sum, window, arrive, shake, taken, regard, hurt = 0, {}, {}, {}, {}, 0, 0
 	for i, m in ipairs(men) do
 		local act = plan[i]
 		if act then
 			local _, harm = C.Value(world, View(men, spot, i), act, enemies, horizon)
-			taken[i] = harm
+			taken[i], hurt = harm, hurt + harm
 			local left
 			arrive[i], left = C.Window(world, m, act, horizon)
 			window[i], shake[i], regard = left, Shake(world, enemies, spot[i], arrive[i] + left / 2), m.SelfRegard
@@ -323,7 +327,7 @@ local function Joint(world, men, plan, spot, enemies, horizon)
 			sum = sum + e.W * p * (1 - exp(-dealt))
 		end
 	end
-	return sum
+	return sum, hurt
 end
 --- What a plan (acts by man) is worth to the whole squad, in requisition points, each thing counted once.
 function C.Worth(world, men, plan, enemies, horizon)
@@ -333,26 +337,30 @@ function C.Worth(world, men, plan, enemies, horizon)
 end
 
 --- A squad's plan: each man's best act while his mates stand where the plan puts them. Joint plans of mutual best answers
---- are many (all in the open, all behind the wall), so two are settled, one from where the men stand and one from each
---- man's best act on his own, and the squad takes the one worth more (C.Worth). men[i] = { At, Speed, HP, W, SelfRegard,
---- Size, Item }, or { At, W, HP, Size, Item, Down = { Left, Kneel } } for a man who is down (he acts for nobody, and a
---- mate who reaches him in time and lives saves him: C.Lost); actsOf(i) lists man i's acts. Returns the acts by man (none for a
---- man down), and whether that plan settled.
+--- are many (all in the open, all behind the wall). The plan settled from where the men stand is taken when nobody is hurt
+--- in it (C.CALM); otherwise the plan in which each man takes his best act on his own is weighed against it and the squad takes the
+--- one worth more (C.Worth). men[i] = { At, Speed, HP, W, SelfRegard, Size, Item }, or { At, W, HP, Size, Item, Down = { Left, Kneel } }
+--- for a man who is down (he acts for nobody, and a mate who reaches him in time and lives saves him: C.Lost); actsOf(i)
+--- lists man i's acts. Returns the acts by man (none for a man down), and whether that plan settled.
 function C.Plan(world, men, actsOf, enemies, horizon, passes)
-	passes = passes or 3
-	local here, alone = {}, {}
-	for i, m in ipairs(men) do
-		here[i] = m.At
-		local best = not m.Down and C.Best(world, m, actsOf(i), enemies, horizon)
-		alone[i] = best and best.To or m.At
-	end
-	local same = true
-	for i, m in ipairs(men) do same = same and alone[i] == m.At end
+	passes = math.min(passes or 3, C.PASSES)
+	if #men > C.MEN then men = { unpack(men, 1, C.MEN) } end
+	local here, spotA = {}, {}
+	for i, m in ipairs(men) do here[i] = m.At end
 	local planA, settledA = Settle(world, men, actsOf, enemies, horizon, passes, here)
-	if same then return planA, settledA end -- both start from the same cells: one plan
-	local planB, settledB = Settle(world, men, actsOf, enemies, horizon, passes, alone)
-	local spotA, spotB = {}, {}
-	for i, m in ipairs(men) do spotA[i], spotB[i] = planA[i] and planA[i].To or m.At, planB[i] and planB[i].To or m.At end
-	if Joint(world, men, planB, spotB, enemies, horizon) > Joint(world, men, planA, spotA, enemies, horizon) then return planB, settledB end
+	for i, m in ipairs(men) do spotA[i] = planA[i] and planA[i].To or m.At end
+	local worthA, hurtA = Joint(world, men, planA, spotA, enemies, horizon)
+	C.Seeds.Asked = C.Seeds.Asked + 1
+	if hurtA < C.CALM then return planA, settledA end -- nobody is hurt in it: no other plan can be worth more
+	local planB, spotB = {}, {}
+	for i, m in ipairs(men) do
+		planB[i] = not m.Down and C.Best(world, m, actsOf(i), enemies, horizon) or nil
+		spotB[i] = planB[i] and planB[i].To or m.At
+	end
+	C.Seeds.Second = C.Seeds.Second + 1
+	if Joint(world, men, planB, spotB, enemies, horizon) > worthA then
+		C.Seeds.Won = C.Seeds.Won + 1
+		return planB, true
+	end
 	return planA, settledA
 end

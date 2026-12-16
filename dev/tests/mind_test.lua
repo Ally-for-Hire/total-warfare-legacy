@@ -21,7 +21,8 @@ return function(check, root)
 	function vValue:Distance(o) return math.sqrt(self:DistToSqr(o)) end
 	function vValue:GetNormalized() local l = math.sqrt(self:LengthSqr()) return Vec(self.x / l, self.y / l, self.z / l) end
 	Vector = Vec
-	IsValid = function(e) return e ~= nil and e.Valid ~= false end
+	local null = { __newindex = function() error("tried to use a NULL entity") end }
+	IsValid = function(e) return e ~= nil and getmetatable(e) ~= null end
 	CurTime = function() return now end
 	SysTime = os.clock
 	hook = { Add = function(event, id, f) hooks[event] = hooks[event] or {} hooks[event][id] = f end, Remove = function() end }
@@ -47,8 +48,14 @@ return function(check, root)
 		end
 		return false
 	end
+	local traces, ceiling = 0, math.huge -- a hook call that spends more traces than `ceiling` is a runaway: it is stopped by an error
+	local function Count()
+		traces = traces + 1
+		if traces > ceiling then error("runaway: more than " .. ceiling .. " traces in one hook call") end
+	end
 	util = {
 		TraceLine = function(tr)
+			Count()
 			local out = tr.output
 			out.Hit, out.StartSolid, out.HitPos = false, false, nil
 			local a, b = tr.start, tr.endpos
@@ -59,7 +66,7 @@ return function(check, root)
 				out.Hit = true
 			end
 		end,
-		TraceHull = function(tr) tr.output.Hit = Blocked(tr.start, tr.endpos, 16) end,
+		TraceHull = function(tr) Count() tr.output.Hit = Blocked(tr.start, tr.endpos, 16) end,
 	}
 	TW = { Infantry = {}, Predict = { Below = function(x) if x <= -1 then return 0 elseif x >= 1 then return 1 end
 		if x < 0 then return (x + 1) ^ 2 / 2 end return 1 - (1 - x) ^ 2 / 2 end }, Friendly = function() return false end,
@@ -94,20 +101,30 @@ return function(check, root)
 			f(gun, { Src = gun.Pos + Vec(0, 0, 64), Dir = Vec(dx, dy, 0):GetNormalized(), Attacker = gun, Damage = 15, Num = 1, Spread = Vec(0.03) })
 		end
 	end
+	local thrown = {}
+	local function Call(f) -- one hook call, counted against the ceiling, an error kept
+		traces = 0
+		local ok, err = pcall(f)
+		if not ok then thrown[#thrown + 1] = tostring(err) end
+	end
 	local function Tick(seconds, each)
-		for _ = 1, math.floor(seconds / 0.05) do
+		for _ = 1, math.floor(seconds / 0.05 + 1e-6) do
 			now = now + 0.05
 			if each then each() end
-			for _, f in pairs(hooks.Think) do f() end
+			for _, f in pairs(hooks.Think) do Call(f) end
 		end
 	end
-	local function Reset(men, gun, extra)
-		for k in pairs(m.Squads) do m.Squads[k] = nil end
+	local function Remove(e) -- as SafeRemoveEntity leaves a held entity: invalid, no fields, no methods, no writes
+		for k in pairs(e) do e[k] = nil end
+		setmetatable(e, null)
+	end
+	local function Reset(men, gun, extra, keep)
+		if not keep then for k in pairs(m.Squads) do m.Squads[k] = nil end end
 		walls = {}
 		for _, w in ipairs(extra or {}) do walls[#walls + 1] = w end
 		local squad = { Members = men, Base = {}, Id = 1 }
 		for _, man in ipairs(men) do man.TW_Squad, man.Enemy = squad, gun end
-		TW.Infantry.Squads = { squad }
+		TW.Infantry.Squads = keep and { keep, squad } or { squad }
 		Tick(0.3) -- the squad is taken on at the next look
 		return squad
 	end
@@ -213,6 +230,70 @@ return function(check, root)
 		Tick(20, function() men3[1].Pos = Vec(850, 0) end)
 		local after = st.Known[far] and TW.Belief.Mass(st.Known[far].Bel) or 0
 		check(after > before * 0.5, "mind: with his back to the ground a man clears none of it")
+	end
+
+	do -- Every man and the enemy are removed while the squad is deciding, and again between decisions; a new squad then
+		-- appears. Removed bodies hold no fields and take no writes, and no hook call may spend more than a bound of traces.
+		ceiling = 3000
+		local men = { Body(0, 0), Body(40, 40), Body(0, -40) }
+		local gun = Body(1200, 0)
+		local squad = Reset(men, gun, { { x0 = 150, x1 = 190, y0 = 100, y1 = 500 } })
+		local before = #thrown
+		Tick(0.8, function() if math.floor(now * 20) % 2 == 0 then Fire(gun, -1, 0) end end) -- a decision is under way
+		for _, man in ipairs(men) do Remove(man) end
+		Remove(gun)
+		Tick(2)
+		check(m.Squads[squad] == nil, "mind: a squad whose men are all removed is dropped, whatever it was doing")
+		local men2 = { Body(0, 0), Body(40, 40), Body(0, -40) }
+		local gun2 = Body(1200, 0)
+		local squad2 = Reset(men2, gun2, { { x0 = 150, x1 = 190, y0 = 100, y1 = 500 } }, squad)
+		Tick(3, function() if math.floor(now * 20) % 2 == 0 then Fire(gun2, -1, 0) end end)
+		local moved = 0
+		for _, man in ipairs(men2) do if man.Goal then moved = moved + 1 end end
+		print(string.format("     after a scene is removed: stale squad dropped %s, new squad sends %d men, hook calls that threw %d", tostring(m.Squads[squad] == nil), moved, #thrown - before))
+		check(#thrown == before, "mind: removing men, squads and enemies mid-decision throws nothing and spends no runaway of traces (" .. tostring(thrown[before + 1]) .. ")")
+		check(moved >= 1, "mind: a squad that appears after a removed one is taken on and decides")
+		-- a long stall: the next look catches up in bounded steps, not in one step for each second missed
+		local state = m.Squads[squad2]
+		ceiling = 2500
+		now = now + 600
+		Call(function() for _, f in pairs(hooks.Think) do f() end end)
+		check(#thrown == before, "mind: after a ten-minute stall one look spends a bounded number of traces (" .. tostring(thrown[before + 1]) .. ")")
+		ceiling = math.huge
+		check(state ~= nil and #thrown == before, "mind: and the squad goes on")
+	end
+
+	do -- A mate is downed by a gun that has not fired and that no man sees: the squad saw who did it (TW_ManDown), prices the
+		-- gun by what the round did, and sends nobody into its sight; had the round been weak, one man goes.
+		local function Scene(damage)
+			local men = { Body(100, 300), Body(140, 300), Body(60, 300) }
+			local gun = Body(1200, 0)
+			local mate = Body(0, 0)
+			mate.TW_Down = { Wounded = true, Until = now + 60, Since = now }
+			local squad = Reset(men, gun, { { x0 = 500, x1 = 540, y0 = 100, y1 = 600 } })
+			squad.Members = { men[1], men[2], men[3], mate }
+			for _, man in ipairs(men) do man.TW_Squad, man.Enemy = squad, nil end
+			mate.TW_Squad = squad
+			for _, f in pairs(hooks.TW_ManDown) do f(mate, gun, damage) end
+			Tick(0.3)
+			local marked = men[1].TW_Mind and men[2].TW_Mind and men[3].TW_Mind
+			Tick(3)
+			local going = 0
+			for _, man in ipairs(men) do
+				local last = man.TW_MindPath and man.TW_MindPath[#man.TW_MindPath]
+				if last and last:Distance(mate.Pos) < 5 then going = going + 1 end
+			end
+			return going, m.Squads[squad] and m.Squads[squad].Known[gun] ~= nil, marked
+		end
+		local before = #thrown
+		local heavy, knownHeavy, marked = Scene(200)
+		local weak, knownWeak = Scene(4)
+		print(string.format("     mate down in a gun's sight: round of 200 sends %d (gun known %s), round of 4 sends %d", heavy, tostring(knownHeavy), weak))
+		check(knownHeavy and knownWeak, "mind: the squad of a man downed by a gun it never saw fire knows where the shot came from")
+		check(marked, "mind: from the moment something is believed every man is the mind's (no other order moves him while it decides)")
+		check(heavy == 0, "mind: a mate down in the sight of a gun that did that to a man: nobody steps into its sight")
+		check(weak == 1, "mind: the same mate in the sight of a gun whose round was weak: exactly one goes")
+		check(#thrown == before, "mind: the rescue throws nothing (" .. tostring(thrown[before + 1]) .. ")")
 	end
 
 	for k in pairs(m.Squads) do m.Squads[k] = nil end

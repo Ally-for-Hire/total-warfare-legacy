@@ -22,6 +22,10 @@ local RINGS, DIRS, AWAY, TURNS = { 160, 400 }, 6, { 400, 900 }, { -90, 90 } -- w
 local CLOSE, MOVED, EAR, WINDOW = 96, 128, 3000, 3 -- u a round passes and counts as fire on a man; u an enemy must move to be news; u a shot is heard; s of shots that make a rate
 local GIVE, LEG, ROUTES, FLOORS = 2, 192, 2000, 20000 -- s without 32 u of headway before a spot is given up; u between route points; routes and ground cells kept
 local HEIGHTS, EYE = { 30, 64 }, Vector(0, 0, 64)
+-- Bounds on every loop and every tick: hops a belief spreads in one look (a stalled server catches up in a few), traces a
+-- look may spend, ticks and seconds a decision may take before it is dropped, steps of a straight-walk check, rounds kept
+-- of a shooter's rate, and members of a squad weighed.
+local HOPS, LOOKS, TICKS, TIME, STRIDES, SHOTS, MEMBERS = 4, 300, 600, 3, 64, 64, 32
 
 M.Squads = M.Squads or {} -- [squad] = { Known = { [enemy] = { Bel, Pos, At, Last, Gone } }, ... }
 M.Stats = M.Stats or { Turns = 0, Cost = 0, Worst = 0 }
@@ -32,7 +36,10 @@ local function Clear(a, b) Tr.start, Tr.endpos = a, b util.TraceLine(Tr) return 
 local function Living(e) return IsValid(e) and e:Health() > 0 and not e.TW_Down end
 local function Men(squad)
 	local out = {}
-	for _, m in ipairs(squad.Members) do if Living(m) and not m.TW_Seat then out[#out + 1] = m end end -- a gunner stays on his gun
+	for i = 1, math.min(#squad.Members, MEMBERS) do
+		local m = squad.Members[i]
+		if Living(m) and not m.TW_Seat then out[#out + 1] = m end -- a gunner stays on his gun
+	end
 	return out
 end
 
@@ -52,7 +59,7 @@ local function Walk(a, b)
 		Hull.start, Hull.endpos = a, b
 		util.TraceHull(Hull)
 		ok = not HullOut.Hit
-		local n = math.floor(a:Distance(b) / 32)
+		local n = math.min(math.floor(a:Distance(b) / 32), STRIDES) -- a very long way is checked at wider steps
 		for k = 1, ok and n - 1 or 0 do
 			local at = a + (b - a) * (k / n)
 			Tr.start, Tr.endpos = at + Vector(0, 0, 32), at - Vector(0, 0, 32)
@@ -100,15 +107,23 @@ local function CellAt(p) return Rec(math.floor(p.x / CELL), math.floor(p.y / CEL
 
 -- What each shooter has been seen to fire: a gun is priced by its rounds, not by a guess at its kind.
 local Heard = setmetatable({}, { __mode = "k" })
-local function Hear(who, data)
+local function Shooter(who)
 	local h = Heard[who]
-	if not h then h = { At = {}, Item = { Rate = RIFLE.Rate } } Heard[who] = h end
+	if not h then h = { At = {}, Item = { Rate = RIFLE.Rate, Spread = RIFLE.Spread, Damage = RIFLE.Damage } } Heard[who] = h end
+	return h
+end
+local function Hear(who, data)
+	local h = Shooter(who)
 	local now, at, item, dir = CurTime(), h.At, h.Item, data.Dir
 	local flat = dir and math.sqrt(dir.x * dir.x + dir.y * dir.y) or 0
 	if flat > 0 then h.Facing = { x = dir.x / flat, y = dir.y / flat } end -- where his rounds go is where he is turned
 	h.Last = now
 	at[#at + 1] = now
-	while at[1] < now - WINDOW do table.remove(at, 1) end
+	for _ = 1, #at do
+		if at[1] >= now - WINDOW then break end
+		table.remove(at, 1)
+	end
+	while #at > SHOTS do table.remove(at, 1) end
 	item.Rate = math.max(item.Rate, #at / math.max(now - at[1], 1))
 	item.Spread = who.TW_AimSpread or data.Spread and data.Spread.x or RIFLE.Spread
 	item.Damage = math.max(data.Damage or 0, 1) * (data.Num or 1)
@@ -147,6 +162,21 @@ hook.Add("EntityFireBullets", "TW_Mind", function(ent, data)
 	end
 end)
 
+-- A man of the squad went down (sv_wounded.lua): the squad saw and heard the shot that did it. It is placed as the squad
+-- places any fire it did not see come from (sv_infantry_hear.lua: exactly where one of them sees the spot, else near it),
+-- and the gun is priced by what one round of it did to a man.
+hook.Add("TW_ManDown", "TW_Mind", function(man, by, damage)
+	local squad = IsValid(man) and man.TW_Squad
+	local state = squad and M.Squads[squad]
+	if not (state and IsValid(by) and (by:IsNPC() or by:IsNextBot() or by:IsPlayer())) or TW.Friendly(by, squad.Base) then return end
+	local heat = TW.Infantry and TW.Infantry.Heat
+	local from = heat and heat.Believe and squad.Pos and heat.Believe(squad, by, by:GetPos()) or by:GetPos()
+	local item = Shooter(by).Item
+	item.Damage = math.max(item.Damage, tonumber(damage) or 0)
+	Note(state, by, from)
+	state.Changed = true
+end)
+
 -- Damage our rounds are seen to land on a known enemy who stays up: he has at least that much more life than he seemed to.
 hook.Add("EntityTakeDamage", "TW_Mind", function(victim, dmg)
 	if next(M.Squads) == nil or not IsValid(victim) then return end
@@ -157,6 +187,7 @@ end)
 
 -- The chance one look from `man` finds an enemy on the ground of `key`: in front of him, in his sight, a line to a
 -- crouching man's height, and nearer the better (B.Detect).
+local Looks = 0 -- traces spent on looking this sense; past LOOKS the rest of the looking waits for the next
 local function Detect(man, key)
 	local rec = Recs[key]
 	if not (rec and IsValid(man)) then return 0 end
@@ -166,6 +197,8 @@ local function Detect(man, key)
 	if range2 >= sight * sight then return 0 end
 	local ahead = man.GetForward and man:GetForward()
 	if ahead and (to - eye):Dot(ahead) <= 0 then return 0 end
+	if Looks >= LOOKS then return 0 end
+	Looks = Looks + 1
 	Pause()
 	return Clear(eye, to) and B.Detect(math.sqrt(range2), sight) or 0
 end
@@ -178,7 +211,13 @@ local function Believe(state, men)
 			state.Known[enemy], state.Changed = nil, true
 		elseif now - k.At > 0.3 then
 			k.Gone, k.Last = k.Gone + ENEMY_SPEED * (now - k.Last), now
-			while k.Gone >= CELL do k.Gone = k.Gone - CELL B.Spread(k.Bel, Near) state.Changed = true end
+			for _ = 1, HOPS do
+				if k.Gone < CELL then break end
+				k.Gone = k.Gone - CELL
+				B.Spread(k.Bel, Near)
+				state.Changed = true
+			end
+			k.Gone = math.min(k.Gone, CELL) -- a stalled server does not owe the doubt the hops it missed
 			local before = B.Mass(k.Bel)
 			B.Look(k.Bel, men, Detect)
 			local mass = B.Mass(k.Bel)
@@ -405,7 +444,10 @@ local function Decide(state, squad, men)
 	local acts = {}
 	for i, man in pairs(actors) do
 		local kneeling = false
-		for _, d in ipairs(downs) do kneeling = kneeling or (d.Ent.TW_Down.Helper == man and d.Ent.TW_Down.Kneel) end
+		for _, d in ipairs(downs) do
+			local down = IsValid(d.Ent) and d.Ent.TW_Down
+			kneeling = kneeling or (down and down.Helper == man and down.Kneel)
+		end
 		acts[i] = Acts(world, points, man, pm[i].At, enemies, kneeling and {} or downs)
 	end
 	world.Blocked = Cone(points, spots, RIFLE.Spread)
@@ -424,26 +466,33 @@ local function Decide(state, squad, men)
 		return sum
 	end
 	local plan = C.Plan(world, pm, function(i) return acts[i] end, enemies, HORIZON, 2)
+	for _, d in ipairs(downs) do -- a mate down is the helper's who goes to him, and nobody's when nobody does
+		local down = IsValid(d.Ent) and d.Ent.TW_Down
+		if down and IsValid(down.Helper) and down.Helper.TW_Mind then down.Helper = nil end
+	end
 	for i, man in pairs(actors) do
 		local act = plan[i]
-		man.TW_MindPath = {}
-		if act and act.To ~= pm[i].At then
-			for k, n in ipairs(act.Path) do man.TW_MindPath[k] = points[n] end
-			if act.Mate and act.Mate.TW_Down then act.Mate.TW_Down.Helper = man end
-			Go(man, man.TW_MindPath[1])
-		else
-			man.Goal = nil
-		end
-		-- rounds go to where he most likely is, when this spot can reach it and nobody is in the man's own sights
-		local likely, most, mark
-		for _, e in ipairs(enemies) do
-			for c, p in pairs(e.Belief.P) do
-				if not likely or p > most then likely, most = points[c], p end
-				if act and world.Exposed(act.To, c) > 0 and (not mark or p > mark.P) then mark = { P = p, At = points[c] } end
+		if IsValid(man) then
+			man.TW_MindPath = {}
+			if act and act.To ~= pm[i].At then
+				for k, n in ipairs(act.Path) do man.TW_MindPath[k] = points[n] end
+				local down = act.Mate and IsValid(act.Mate) and act.Mate.TW_Down
+				if down then down.Helper = man end
+				Go(man, man.TW_MindPath[1])
+			else
+				man.Goal = nil
 			end
+			-- rounds go to where he most likely is, when this spot can reach it and nobody is in the man's own sights
+			local likely, most, mark
+			for _, e in ipairs(enemies) do
+				for c, p in pairs(e.Belief.P) do
+					if not likely or p > most then likely, most = points[c], p end
+					if act and world.Exposed(act.To, c) > 0 and (not mark or p > mark.P) then mark = { P = p, At = points[c] } end
+				end
+			end
+			man.TW_IdleLook = likely
+			if mark and not Living(man.Enemy) then man.TW_SupAt, man.TW_SupUntil = mark.At, now + 2 end
 		end
-		man.TW_IdleLook = likely
-		if mark and not Living(man.Enemy) then man.TW_SupAt, man.TW_SupUntil = mark.At, now + 2 end
 	end
 end
 
@@ -465,13 +514,22 @@ local function Follow(man)
 end
 
 local function Release(men)
-	for _, man in ipairs(men) do man.TW_Mind, man.TW_IdleLook, man.TW_MindPath = nil, nil, nil end
+	for i = 1, math.min(#men, MEMBERS) do
+		local man = men[i]
+		if IsValid(man) then man.TW_Mind, man.TW_IdleLook, man.TW_MindPath = nil, nil, nil end
+	end
 end
 
 -- A decision runs as a coroutine a slice of each tick, so no tick pays for all of it.
 local Running
+local function Alive(men)
+	for i = 1, math.min(#men, MEMBERS) do if Living(men[i]) then return true end end
+end
 local function Step()
 	if not Running then return end
+	Running.Ticks = (Running.Ticks or 0) + 1
+	-- a decision whose men are all gone, or that has taken too many ticks or too long, is dropped
+	if not Alive(Running.Men) or Running.Ticks > TICKS or Running.Spent > TIME then Running = nil return end
 	local began = SysTime()
 	Deadline = began + BUDGET
 	local ok, err = coroutine.resume(Running.Co)
@@ -490,18 +548,21 @@ local function Think()
 	local now = CurTime()
 	if now < Next then return end
 	Next = now + SENSE
+	Looks = 0
 	local want, have = CV:GetInt(), 0
 	for squad, state in pairs(M.Squads) do
 		if want == 0 or #Men(squad) == 0 then
+			M.Squads[squad] = nil -- dropped first: nothing after this can keep a dead squad registered and fail again on the next tick
 			Release(squad.Members)
-			M.Squads[squad] = nil
 		else
 			have = have + 1
 		end
 	end
 	if RecCount > FLOORS then Recs, RecCount = {}, 0 for _, state in pairs(M.Squads) do state.Known = {} end end
 	if now >= (M.CacheUntil or 0) then Seen, M.CacheUntil = {}, now + 10 end -- the walls stand; hulls and doors move
-	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+	local all = TW.Infantry and TW.Infantry.Squads or {}
+	for i = 1, math.min(#all, 1024) do
+		local squad = all[i]
 		if have >= want then break end
 		if not (M.Squads[squad] or squad.Swarm) and #Men(squad) > 0 then
 			M.Squads[squad], have = { Known = {}, Landed = setmetatable({}, { __mode = "k" }) }, have + 1
@@ -520,7 +581,11 @@ local function Think()
 			end
 		else
 			local ask = state.Changed
-			for _, man in ipairs(men) do ask = ask or man.TW_MindAsk man.TW_MindAsk = nil end
+			for _, man in ipairs(men) do
+				man.TW_Mind = true -- from the moment something is believed, no other order moves him (the decision takes ticks)
+				ask = ask or man.TW_MindAsk
+				man.TW_MindAsk = nil
+			end
 			for _, mate in ipairs(squad.Members) do -- a man down is the mind's to send help to, not sv_wounded.lua's
 				if IsValid(mate) and mate.TW_Down and not mate.TW_Down.Helper then ask = ask or mate.TW_Down.Wounded end
 			end

@@ -16,6 +16,7 @@ local max, min, pairs, ipairs, sort = math.max, math.min, pairs, ipairs, table.s
 
 B.CELLS = 96 -- budget: cells kept per enemy; the least likely go first
 B.MIN = 1e-4 -- budget: a cell holding less is dropped
+B.NEAR, B.LOOKERS = 8, 32 -- bounds: cells that touch one cell, spots that look or are compared at once
 
 --- The chance one look finds a body `range` away in a cell the looker can see, for a looker who sees `sight` far: 1 at his
 --- feet, 0 at the edge of his sight.
@@ -49,9 +50,10 @@ function B.Spread(bel, near)
 	local out = {}
 	for c, p in pairs(bel.P) do
 		local list = near(c)
-		local share = p / (#list + 1)
+		local n = math.min(#list, B.NEAR)
+		local share = p / (n + 1)
 		out[c] = (out[c] or 0) + share
-		for _, n in ipairs(list) do out[n] = (out[n] or 0) + share end
+		for i = 1, n do out[list[i]] = (out[list[i]] or 0) + share end
 	end
 	bel.P = out
 	B.Trim(bel)
@@ -79,7 +81,7 @@ function B.Seen(bel, cell) bel.P = { [cell] = 1 } end
 function B.Look(bel, from, detect)
 	for c, p in pairs(bel.P) do
 		local miss = 1
-		for _, spot in ipairs(from) do miss = miss * (1 - min(1, max(0, detect(spot, c)))) end
+		for i = 1, min(#from, B.LOOKERS) do miss = miss * (1 - min(1, max(0, detect(from[i], c)))) end
 		p = p * miss
 		bel.P[c] = p >= B.MIN and p or nil
 	end
@@ -93,7 +95,7 @@ function B.Knowing(bel, at, others, detect, stake)
 	for c, p in pairs(bel.P) do
 		local d = min(1, max(0, detect(at, c)))
 		if d > 0 then
-			for _, o in ipairs(others) do d = d * (1 - min(1, max(0, detect(o, c)))) end
+			for i = 1, min(#others, B.LOOKERS) do d = d * (1 - min(1, max(0, detect(others[i], c)))) end
 			sum = sum + p * d * (type(stake) == "function" and stake(c) or stake)
 		end
 	end
