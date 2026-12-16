@@ -34,6 +34,26 @@ local Out = {}
 local Tr = { mask = MASK_SHOT, output = Out, filter = function(e) return not (e:IsNPC() or e:IsNextBot() or e:IsPlayer()) end }
 local function Clear(a, b) Tr.start, Tr.endpos = a, b util.TraceLine(Tr) return not Out.Hit end
 local function Living(e) return IsValid(e) and e:Health() > 0 and not e.TW_Down end
+local function NewState() return { Known = {}, Landed = setmetatable({}, { __mode = "k" }) } end
+local function Count() local n = 0 for _ in pairs(M.Squads) do n = n + 1 end return n end
+
+-- Movement orders, for finding who moves a man (tw_mind_trace): tw_soldier.lua reports each order it is given or refuses,
+-- with the file and line that gave it. A man's last LOG_MAX orders are kept on him (TW_MindLog) and in M.Log.
+local LOG_MAX = 100
+M.Log = M.Log or {}
+function M.Trace(man, kind, pos, refused, depth)
+	local cv = TW.CV.MindTrace
+	local level = cv and cv:GetInt() or 0
+	if level == 0 or not IsValid(man) then return end
+	local at = debug.getinfo(depth or 3, "Sl")
+	local entry = { T = CurTime(), Kind = kind, To = pos and Vector(pos) or nil, From = man:GetPos(), Refused = refused or nil,
+		Mind = man.TW_Mind and true or false, By = at and (at.short_src .. ":" .. at.currentline) or "?" }
+	man.TW_MindLog = man.TW_MindLog or {}
+	for _, list in ipairs({ man.TW_MindLog, M.Log }) do
+		list[#list + 1] = entry
+		if #list > LOG_MAX then table.remove(list, 1) end
+	end
+end
 local function Men(squad)
 	local out = {}
 	for i = 1, math.min(#squad.Members, MEMBERS) do
@@ -78,20 +98,33 @@ end
 
 -- Belief cells: ground squares CELL wide, one for each level of 128 u, each with its walkable ground point and the
 -- squares that touch it. Kept while they stay under FLOORS.
+-- A cell's ground point is read again when the world changed (a solid prop or wall came or went: Epoch) and, whatever
+-- happened, when it is REGROUND s old: what a trace found there is a fact about the world as it was.
+local Epoch, Dirty, REGROUND = 0, false, 60
 local Recs, RecCount = {}, 0
+local function Live(key)
+	local rec = Recs[key]
+	if not rec then return nil end
+	local now = CurTime()
+	if rec.E ~= Epoch or now - rec.T > REGROUND then
+		rec.At, rec.Near, rec.E, rec.T = Ground(Vector((rec.GX + 0.5) * CELL, (rec.GY + 0.5) * CELL, rec.Z)), nil, Epoch, now
+	end
+	return rec.At and rec or nil
+end
 local function Rec(gx, gy, z)
 	local key = ((gx + 4096) * 8192 + gy + 4096) * 128 + math.floor(z / 128) % 128
 	local rec = Recs[key]
 	if rec == nil then
 		local at = Ground(Vector((gx + 0.5) * CELL, (gy + 0.5) * CELL, z))
-		rec = at and { Key = key, GX = gx, GY = gy, At = at } or false
+		rec = at and { Key = key, GX = gx, GY = gy, Z = z, At = at, E = Epoch, T = CurTime() } or false
 		Recs[key], RecCount = rec, RecCount + 1
+		return rec or nil
 	end
-	return rec or nil
+	return Live(key)
 end
 local STEPS = { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }
 local function Near(key)
-	local rec = Recs[key]
+	local rec = Live(key)
 	if not rec then return {} end
 	if not rec.Near then
 		rec.Near = {}
@@ -104,6 +137,8 @@ local function Near(key)
 	return rec.Near
 end
 local function CellAt(p) return Rec(math.floor(p.x / CELL), math.floor(p.y / CELL), p.z) end
+M.CellAt = CellAt
+function M.Epoch() return Epoch end -- how often the world has been read again (tests)
 
 -- What each shooter has been seen to fire: a gun is priced by its rounds, not by a guess at its kind.
 local Heard = setmetatable({}, { __mode = "k" })
@@ -168,6 +203,10 @@ end)
 hook.Add("TW_ManDown", "TW_Mind", function(man, by, damage)
 	local squad = IsValid(man) and man.TW_Squad
 	local state = squad and M.Squads[squad]
+	if squad and not state and not squad.Swarm and Count() < CV:GetInt() and #Men(squad) > 0 then
+		state = NewState() -- the squad is taken on at the shot: the next look is up to a quarter second away
+		M.Squads[squad] = state
+	end
 	if not (state and IsValid(by) and (by:IsNPC() or by:IsNextBot() or by:IsPlayer())) or TW.Friendly(by, squad.Base) then return end
 	local heat = TW.Infantry and TW.Infantry.Heat
 	local from = heat and heat.Believe and squad.Pos and heat.Believe(squad, by, by:GetPos()) or by:GetPos()
@@ -189,8 +228,8 @@ end)
 -- crouching man's height, and nearer the better (B.Detect).
 local Looks = 0 -- traces spent on looking this sense; past LOOKS the rest of the looking waits for the next
 local function Detect(man, key)
-	local rec = Recs[key]
-	if not (rec and IsValid(man)) then return 0 end
+	local rec = IsValid(man) and Live(key)
+	if not rec then return 0 end
 	local sight, eye = man.LookDist or SIGHT, man:GetPos() + EYE
 	local to = rec.At + Vector(0, 0, HEIGHTS[1])
 	local range2 = eye:DistToSqr(to)
@@ -312,7 +351,7 @@ local function Enemies(state, men, world, points)
 	local out = {}
 	for i = 1, math.min(#list, ENEMIES) do
 		local enemy, pValue = list[i].Who, {}
-		for key, p in pairs(B.Top(list[i].K.Bel, PLACES)) do pValue[world.Add(Recs[key].At)] = p end
+		for key, p in pairs(B.Top(list[i].K.Bel, PLACES)) do local rec = Live(key) if rec then pValue[world.Add(rec.At)] = p end end
 		local turn = enemy.loco and enemy.loco.GetMaxYawRate and enemy.loco:GetMaxYawRate() or nil
 		out[#out + 1] = { Belief = { P = pValue }, Who = enemy, Item = Item(enemy), Size = SIZE, W = WORTH, Facing = Facing(enemy),
 			HP = (men[1] and men[1]:GetMaxHealth() or 100) + (state.Landed[enemy] or 0), Look = enemy.LookEvery, Arc = enemy.AimYawMax, Turn = turn }
@@ -513,6 +552,22 @@ local function Follow(man)
 	if path[1] then Go(man, path[1]) else man.TW_MindAsk = true end -- arrived: his act ended, what is best for him is new
 end
 
+-- The mind takes a man: from here no other order moves him, and a walk some other order began stops where he is.
+local function Take(man)
+	if man.TW_Mind then return end
+	man.TW_Mind = true
+	if not (man.TW_MindPath and man.TW_MindPath[1]) and man.StopGoal then man:StopGoal() end
+end
+
+-- A solid that is not a body came or went (a prop, a door, a wall): what the caches read off the world is read again.
+local function Solid(ent)
+	if not IsValid(ent) then return end
+	local class = ent:GetClass()
+	if class ~= "prop_ragdoll" and (class:sub(1, 5) == "prop_" or class:sub(1, 5) == "func_") then Dirty = true end
+end
+hook.Add("OnEntityCreated", "TW_Mind", Solid)
+hook.Add("EntityRemoved", "TW_Mind", Solid)
+
 local function Release(men)
 	for i = 1, math.min(#men, MEMBERS) do
 		local man = men[i]
@@ -559,13 +614,16 @@ local function Think()
 		end
 	end
 	if RecCount > FLOORS then Recs, RecCount = {}, 0 for _, state in pairs(M.Squads) do state.Known = {} end end
-	if now >= (M.CacheUntil or 0) then Seen, M.CacheUntil = {}, now + 10 end -- the walls stand; hulls and doors move
+	if Dirty or now >= (M.CacheUntil or 0) then
+		if Dirty then Epoch, Ways, WaysUntil, Routed, RoutedN = Epoch + 1, {}, 0, {}, 0 end
+		Dirty, Seen, M.CacheUntil = false, {}, now + 10 -- a prop or wall came or went, or ten seconds passed: what a line reached is asked again
+	end
 	local all = TW.Infantry and TW.Infantry.Squads or {}
 	for i = 1, math.min(#all, 1024) do
 		local squad = all[i]
 		if have >= want then break end
 		if not (M.Squads[squad] or squad.Swarm) and #Men(squad) > 0 then
-			M.Squads[squad], have = { Known = {}, Landed = setmetatable({}, { __mode = "k" }) }, have + 1
+			M.Squads[squad], have = NewState(), have + 1
 		end
 	end
 	for squad, state in pairs(M.Squads) do
@@ -582,7 +640,7 @@ local function Think()
 		else
 			local ask = state.Changed
 			for _, man in ipairs(men) do
-				man.TW_Mind = true -- from the moment something is believed, no other order moves him (the decision takes ticks)
+				Take(man) -- from the moment something is believed, no other order moves him (the decision takes ticks)
 				ask = ask or man.TW_MindAsk
 				man.TW_MindAsk = nil
 			end

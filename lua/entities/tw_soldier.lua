@@ -201,7 +201,13 @@ end
 -- NPC compatibility ---------------------------------------------------------------------------------------------------
 
 function ENT:SetLastPosition(pos) self.TWGoalPos = pos end
+-- Every order that moves a soldier reports itself to the mind's trace (tw_mind_trace; free when it is 0).
+local function Traced(self, kind, pos, refused)
+	local mind = TW.Mind
+	if mind and mind.Trace then mind.Trace(self, kind, pos, refused, 4) end
+end
 function ENT:SetSchedule(sched)
+	Traced(self, "SetSchedule", self.TWGoalPos, self.TW_Mind and true or self.TW_Down and true or nil)
 	if self.TW_Mind then return end -- a squad driven by sv_mind.lua chooses its own acts
 	if self.TW_Down then return end -- down wounded or dying (sv_wounded.lua): no order moves him
 	if self.TW_Seat then self.TWGoalPos = self.TW_Seat end -- a gunner's every order is his emplacement (ENT:Seat)
@@ -239,6 +245,7 @@ function ENT:Flee(from, dist, secs)
 	local out = FleeTr.output
 	if out.StartSolid or out.Fraction * dist < 48 then return false end -- a wall at his back: he cannot back away
 	local to = out.HitPos - away * 16
+	Traced(self, "Flee", to)
 	self.Detour, self.DetourUntil = { to }, CurTime() + secs
 	if not self.Goal then self.Goal = to end
 	self.loco:SetDesiredSpeed(self.RunSpeed or 200)
@@ -977,7 +984,11 @@ local function Stop(me)
 	Act(me, false)
 end
 --- Drops the current goal (a soldier boarding a vehicle stops walking).
-function ENT:StopGoal() self.TWPath, self.TWGoalPos = nil, nil Stop(self) end
+function ENT:StopGoal()
+	Traced(self, "StopGoal", nil)
+	self.TWPath, self.TWGoalPos = nil, nil
+	Stop(self)
+end
 
 -- The body follows the legs: a soldier with a goal that stands still for STALL_S (blocked, at its goal, waiting on its
 -- path) plays its stance instead of running on the spot, and runs again once it moves; a new order does not restart the
@@ -1222,6 +1233,7 @@ function ENT:HandleStuck()
 		and not (TW.SoldierWatched and TW.SoldierWatched(here)) then -- seen, he keeps shuffling instead
 		self.TW_NudgeFrom, self.TW_NudgeUntil = nil, nil
 		self.TW_Nudged = (self.TW_Nudged or 0) + 1 -- set in place (the anims probe, sv_live.lua)
+		Traced(self, "Nudge", to)
 		self:SetPos(to)
 		return
 	end

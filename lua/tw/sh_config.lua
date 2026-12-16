@@ -22,7 +22,7 @@ for group, names in pairs({
 		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
 	world = { "memory", "memory_hulks", "director", "drama", "banter", "banter_gap", "colony", "reason" },
 	perf = { "living_world", "spectacle", "render_trim", "unseen_rescue", "vnav", "preload" },
-	debug = { "debug_draw", "debug_record", "debug_print", "task_popups" },
+	debug = { "debug_draw", "debug_record", "debug_print", "task_popups", "mind_trace" },
 	maintenance = { "nav_source", "compat_patches", "vehicle_gen", "builder" },
 }) do for _, name in ipairs(names) do GROUP_OF[name] = group end end
 for _, name in ipairs({ "spawn_exclusion", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
@@ -135,6 +135,7 @@ TW.CV = {
 	Reason         = Var("reason", 1, "1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing).", 0, 2),
 	Preload        = Var("preload", 1, "Load the war's models at map load.", 0, 1),
 	Mind           = Var("mind", 0, "How many squads decide by the Total Warfare mind (0 none)", 0, 64),
+	MindTrace      = Var("mind_trace", 0, "1 = record every movement order a soldier gets and who gave it (man.TW_MindLog, TW.Mind.Log), for the test judges.", 0, 1),
 	Builder        = Var("builder", 0, "1 = tanks, IFVs, APCs and the Rival's hunters are designed by the new builder from their purpose. 0 = today's generator. Applies to the vehicles created next.", 0, 1),
 }
 

@@ -48,6 +48,7 @@ return function(check, root)
 		end
 		return false
 	end
+	local floors = {} -- a raised floor: { x0, x1, y0, y1, top }; a straight-down trace over it lands on its top
 	local traces, ceiling = 0, math.huge -- a hook call that spends more traces than `ceiling` is a runaway: it is stopped by an error
 	local function Count()
 		traces = traces + 1
@@ -59,9 +60,13 @@ return function(check, root)
 			local out = tr.output
 			out.Hit, out.StartSolid, out.HitPos = false, false, nil
 			local a, b = tr.start, tr.endpos
-			if b.z < 0 and a.z > 0 then -- the ground: a plane at z 0
-				local k = a.z / (a.z - b.z)
-				out.Hit, out.HitPos = true, Vec(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, 0)
+			local top = 0
+			for _, f in ipairs(floors) do
+				if a.x >= f.x0 and a.x <= f.x1 and a.y >= f.y0 and a.y <= f.y1 and a.z > f.top and f.top > top then top = f.top end
+			end
+			if b.z < top and a.z > top then -- the ground: a plane at z 0, or the top of a raised floor
+				local k = (a.z - top) / (a.z - b.z)
+				out.Hit, out.HitPos = true, Vec(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k, top)
 			elseif Blocked(a, b, 0) then
 				out.Hit = true
 			end
@@ -72,7 +77,8 @@ return function(check, root)
 		if x < 0 then return (x + 1) ^ 2 / 2 end return 1 - (1 - x) ^ 2 / 2 end }, Friendly = function() return false end,
 		SideKey = function() return "side" end }
 	TW.Infantry.Alarm, TW.Infantry.ATVisible = function() end, function() return true end
-	TW.CV = { Mind = { GetInt = function() return 2 end } }
+	local traceLevel = 0
+	TW.CV = { Mind = { GetInt = function() return 2 end }, MindTrace = { GetInt = function() return traceLevel end } }
 	for _, f in ipairs({ "sv_cascade", "sv_field", "sv_signal", "sv_infantry_heat", "sv_infantry_hear", "sv_place", "sv_choose", "sv_belief", "sv_mind" }) do
 		dofile(root .. "lua/tw/" .. f .. ".lua")
 	end
@@ -87,6 +93,8 @@ return function(check, root)
 		function e:GetMaxHealth() return 100 end
 		function e:EntIndex() return self.Id end
 		function e:NextThink() end
+		function e:GetClass() return self.Class or "tw_soldier" end
+		function e:StopGoal() self.Goal, self.TWGoalPos = nil, nil end
 		function e:IsNPC() return true end
 		function e:IsNextBot() return false end
 		function e:IsPlayer() return false end
@@ -118,14 +126,14 @@ return function(check, root)
 		for k in pairs(e) do e[k] = nil end
 		setmetatable(e, null)
 	end
-	local function Reset(men, gun, extra, keep)
+	local function Reset(men, gun, extra, keep, noTick)
 		if not keep then for k in pairs(m.Squads) do m.Squads[k] = nil end end
 		walls = {}
 		for _, w in ipairs(extra or {}) do walls[#walls + 1] = w end
 		local squad = { Members = men, Base = {}, Id = 1 }
 		for _, man in ipairs(men) do man.TW_Squad, man.Enemy = squad, gun end
 		TW.Infantry.Squads = keep and { keep, squad } or { squad }
-		Tick(0.3) -- the squad is taken on at the next look
+		if not noTick then Tick(0.3) end -- the squad is taken on at the next look
 		return squad
 	end
 	local function Hidden(gun, p) return Blocked(gun.Pos + Vec(0, 0, 64), p + Vec(0, 0, 30), 0) end
@@ -294,6 +302,68 @@ return function(check, root)
 		check(heavy == 0, "mind: a mate down in the sight of a gun that did that to a man: nobody steps into its sight")
 		check(weak == 1, "mind: the same mate in the sight of a gun whose round was weak: exactly one goes")
 		check(#thrown == before, "mind: the rescue throws nothing (" .. tostring(thrown[before + 1]) .. ")")
+	end
+
+	do -- Who moves a man (tw_mind_trace): every order is kept with its kind and the line that gave it; off, nothing is kept.
+		local man = Body(0, 0)
+		local function Order(kind) m.Trace(man, kind, Vec(10, 0, 0), true, 3) end
+		Order("SetSchedule")
+		check(man.TW_MindLog == nil, "mind trace: off by default, nothing is kept")
+		traceLevel = 1
+		Order("SetSchedule")
+		local first = man.TW_MindLog and man.TW_MindLog[1]
+		check(first and first.Kind == "SetSchedule" and first.Refused and first.By:find("mind_test.lua", 1, true), "mind trace: an order is kept with its kind, whether it was refused and the file and line that gave it")
+		for _ = 1, 250 do Order("Flee") end
+		check(#man.TW_MindLog <= 100 and #m.Log <= 100, "mind trace: the log is bounded")
+		traceLevel = 0
+	end
+
+	do -- A man's squad is taken on when the shot that downs his mate is fired, not at the next look; the walk some other
+		-- order began stops where he is (nothing else may move him from then on).
+		local men = { Body(100, 300), Body(140, 300), Body(60, 300) }
+		local gun = Body(1200, 0)
+		local mate = Body(0, 0)
+		mate.TW_Down = { Wounded = true, Until = now + 60, Since = now }
+		local squad = Reset(men, gun, { { x0 = 500, x1 = 540, y0 = 100, y1 = 600 } }, nil, true)
+		squad.Members = { men[1], men[2], men[3], mate }
+		for _, man in ipairs(men) do man.TW_Squad, man.Enemy, man.Goal = squad, nil, Vec(900, 0, 0) end
+		mate.TW_Squad = squad
+		check(m.Squads[squad] == nil, "mind: (setup) the squad is not yet taken on")
+		for _, f in pairs(hooks.TW_ManDown) do f(mate, gun, 200) end
+		check(m.Squads[squad] ~= nil, "mind: a squad whose man is downed is taken on at the shot, before its next look")
+		now = now + 0.3 -- one look: the decision is under way (it takes more ticks), and the old walk is already stopped
+		Call(function() for _, f in pairs(hooks.Think) do f() end end)
+		local walking = 0
+		for _, man in ipairs(men) do if man.Goal ~= nil then walking = walking + 1 end end
+		check(walking == 0 and men[1].TW_Mind, "mind: a walk another order began stops when the mind takes the man")
+	end
+
+	do -- What a trace found is read again when a prop or wall comes or goes, and ground that is old: not kept for good.
+		local at = Vec(5000, 5000, 20)
+		local cell = m.CellAt(at)
+		check(cell and cell.At.z == 0, "mind: (setup) ground reads as the plane")
+		floors[1] = { x0 = 4800, x1 = 5200, y0 = 4800, y1 = 5200, top = 40 }
+		local before = m.Epoch()
+		local ragdoll, prop = Body(0, 0), Body(0, 0)
+		ragdoll.Class, prop.Class = "prop_ragdoll", "prop_physics"
+		for _, f in pairs(hooks.OnEntityCreated) do f(ragdoll) end
+		Tick(0.3)
+		check(m.Epoch() == before, "mind: a ragdoll or a body coming does not make the world read again")
+		check(m.CellAt(at).At.z == 0, "mind: ground already read is kept while the world does not change")
+		for _, f in pairs(hooks.OnEntityCreated) do f(prop) end
+		Tick(0.3)
+		check(m.Epoch() == before + 1, "mind: a prop coming makes the world read again")
+		check(m.CellAt(at).At.z == 40, "mind: a cell's ground is read again when a prop came (a point on a wall that is gone is not kept)")
+		floors[1] = nil
+		for _, f in pairs(hooks.EntityRemoved) do f(prop) end
+		Tick(0.3)
+		check(m.CellAt(at).At.z == 0, "mind: and again when it went")
+		floors[1] = { x0 = 4800, x1 = 5200, y0 = 4800, y1 = 5200, top = 40 }
+		now = now + 61 -- no prop event at all: old ground is read again by age
+		check(m.CellAt(at).At.z == 40, "mind: ground older than a minute is read again whatever happened")
+		floors[1] = nil
+		now = now + 61
+		check(m.CellAt(at).At.z == 0, "mind: (setup undone)")
 	end
 
 	for k in pairs(m.Squads) do m.Squads[k] = nil end

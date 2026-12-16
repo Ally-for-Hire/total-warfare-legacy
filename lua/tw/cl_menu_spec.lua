@@ -76,6 +76,7 @@ L.soldier_vehicle_damage = { "Vehicle weapons vs soldiers (x)" }
 L.infantry_damage = { "Soldier bullets vs soldiers (x)" }
 L.ways = { "Soldiers find their own way", "Over floors, ledges, gaps and ladders instead of the navmesh" }
 L.foreign = { "Fight other NPCs and NextBots", "Zombie-survival maps, spawned NPCs" }
+L.mind_trace = { "Mind: trace movement orders", "Dev: record every movement order a soldier gets and who gave it" }
 L.mind = { "Squads that think for themselves", "How many squads decide by the Total Warfare mind; 0 none" }
 L.infantry_command = { "Generals command infantry", "In a war without vehicles each side scouts, masses, strikes or refuses; off: every squad acts on its own" }
 L.squad_mixed_at = { "Rifle squads carry launchers too", "The older mixed squads" }

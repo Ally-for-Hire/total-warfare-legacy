@@ -277,7 +277,7 @@ def stalled(out, t0, now):
         if now - t0 <= limit:
             return None
         silent = silent_servers(now)
-        return f"no heartbeat {limit} s after launch (boot hang)" + (f"; silent servers that block new boots: {silent}" if silent else "")
+        return f"no heartbeat {limit} s after launch (boot hang)" + (f"; silent servers (a stuck one blocks new boots; a slow war is only quiet): {silent}" if silent else "")
     limit = int(os.environ.get("TW_HANG_S", "45"))  # a long synchronous load (first spawn of every model) can pass 45 s
     return f"heartbeat stopped for {limit} s (server hang)" if now - prog.stat().st_mtime > limit else None
 

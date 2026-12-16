@@ -98,7 +98,7 @@ function Inf.Nerve(squad, members, goal, now, move)
 	-- They cross: one half runs while the other stays down, turn about.
 	local turn = math.floor((now - state.Since) / Inf.BOUND_S) % 2
 	for i, man in ipairs(members) do
-		if IsValid(man) and now >= (man.TW_ScootUntil or 0) then
+		if IsValid(man) and not man.TW_Mind and now >= (man.TW_ScootUntil or 0) then -- a man the mind drives is not this order's
 			if i % 2 == turn then move(man, goal, true) elseif man.StopGoal then man:StopGoal() end
 		end
 	end

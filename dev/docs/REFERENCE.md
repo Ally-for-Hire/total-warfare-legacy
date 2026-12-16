@@ -59,6 +59,7 @@ when it is out of date).
 | `tw_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the TW Menu. | lua/tw/sh_config.lua |
 | `tw_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/tw/sh_config.lua |
 | `tw_mind` | 0 | 0 - 64 | How many squads decide by the Total Warfare mind (0 none) | lua/tw/sh_config.lua |
+| `tw_mind_trace` | 0 | 0 - 1 | 1 = record every movement order a soldier gets and who gave it (man.TW_MindLog, TW.Mind.Log), for the test judges. | lua/tw/sh_config.lua |
 | `tw_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with tw_nav_rebuild). | lua/tw/sh_config.lua |
 | `tw_nemesis` | 1 | 0 - 1 | 1 = each side is led by remembered commanders whose temperament changes how it fights. | lua/tw/sv_nemesis.lua |
 | `tw_pace` | 50 | 0 - 100 | How fast the war moves: vehicle arrivals, rocket cadence and the size of event battles. 0 slow, 100 frantic. | lua/tw/sh_config.lua |
@@ -249,6 +250,7 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `TW_Breach` | lua/tw/sv_ways_follow.lua |
 | `TW_DayEnded` | lua/tw/sv_campaign.lua |
 | `TW_LegionFielded` | lua/tw/sv_carrier.lua, lua/tw/sv_legion.lua |
+| `TW_ManDown` | lua/tw/sv_wounded.lua |
 | `TW_NPCKilled` | lua/entities/tw_soldier.lua, lua/tw/sv_factions.lua |
 | `TW_NavReady` | lua/tw/sv_nav.lua |
 | `TW_PieceEvent` | lua/tw/sv_haul.lua |
