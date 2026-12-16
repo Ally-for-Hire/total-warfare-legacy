@@ -93,6 +93,14 @@ local function Sample(i, t)
 			end
 		end
 	end
+	if i % 10 == 0 then -- a forward post stocks supply of its own (sv_fort.lua F.Depot): the works register names it, by its owner
+		for _, w in ipairs(TW and TW.Works and TW.Works.List or {}) do
+			if w.Kind == "post" and IsValid(w.Ent) and IsValid(w.Owner) then
+				local p, o = w.Ent:GetPos(), w.Owner:GetPos()
+				S.depots[#S.depots + 1] = { math.floor(p.x), math.floor(p.y), math.floor(p.z), "post", nearest(o.x, o.y) }
+			end
+		end
+	end
 	for _, class in ipairs(CLASSES) do
 		for _, e in ipairs(ents.FindByClass(class)) do
 			if not S.skip[e] and not S.byEnt[e] and not e:IsWeapon() and #S.pieces < 400 then

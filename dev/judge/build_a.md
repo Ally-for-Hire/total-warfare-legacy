@@ -40,8 +40,11 @@ model printed in the count check, with how many sat frozen for 20 s: a builder t
 owner decides whether that is a fault (see questions). The claim has to be made from the piece's first appearance: a piece that only
 becomes a work once fixed cannot be told from a grenade while it is carried, so it would fail interrupt with "no carrier". **A man** is a `tw_soldier`; his side is the base nearest to where he first stood. **Frozen** is
 the physics object's `IsMotionEnabled() == false` (no physics object counts as frozen). **Living** is health above 0 and not downed.
-**A depot** is any entity whose class name holds depot, cache, stockpile, supplydrop or yard. Sampled five times a second from the
-engine. No mod flag, list, log or convar is read to decide anything; the one mod value read is `works_cover`, printed as information.
+**A depot** is any entity whose class name holds depot, cache, stockpile, supplydrop or yard, and a side's forward post: a forward post
+stocks supply of its own (sv_fort.lua F.Depot), and is a plain prop the class rule cannot see, so it is the one entry the scene takes
+from the mod's works register (kind `post`, side by its owner), as the Building B judge does. Sampled five times a second from the
+engine. No other mod flag, list, log or convar is read to decide anything; the other mod value read is `works_cover`, printed as
+information.
 
 ## F2 tests
 
