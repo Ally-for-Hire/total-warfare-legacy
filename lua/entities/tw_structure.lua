@@ -411,6 +411,7 @@ function ENT:Rebuild()
 	self:Block(#hulls > 0)
 	self:SyncDoors()
 	self:SyncRails()
+	self:SyncLinks()
 	if #hulls == 0 then
 		self:PhysicsDestroy()
 		self:SetSolid(SOLID_NONE)
@@ -432,14 +433,16 @@ function ENT:Rebuild()
 	return true
 end
 
---- Takes the floors under the footprint out of the soldiers' routes (TW.Ways), or gives them back.
+--- Takes the floors under each standing piece out of the soldiers' routes (TW.Ways), or gives them back: a hollow structure
+--- keeps the floors inside it and in its door gaps, and a fallen piece blocks nothing.
 function ENT:Block(on)
 	local ways = TW.Ways
 	if not (ways and ways.Block) then return end
 	if not on then return ways.Unblock(self) end
-	local cx, cy, hx, hy, yaw, z0, z1 = TW.Structure.Footprint(self.TW_Structure)
-	-- A floor on top (a roof a ladder reaches) is a step up from the walls' top, not under them: only floors below it are blocked.
-	ways.Block(self, { X = cx, Y = cy, HX = hx + TW.Structure.ROUTE_MARGIN, HY = hy + TW.Structure.ROUTE_MARGIN, Yaw = yaw, Z0 = z0, Z1 = math.max(z0, z1 - (ways.STEP or 0)) })
+	local rects = TW.Structure.RouteRects(self.TW_Structure, ways.STEP or 0)
+	if #rects == 0 then return ways.Unblock(self) end
+	-- A floor on top (a roof a ladder reaches) is a step up from a piece's top, not under it: only floors below it are blocked.
+	ways.Block(self, rects)
 end
 
 -- The door leaf: a stock rotating door, the one class the soldiers' routes pass and open (TW.Ways.Passable, the follower's
@@ -511,9 +514,24 @@ function ENT:SyncRails()
 	ways.SetBuilt(self, #list > 0 and list or nil)
 end
 
+--- Lays the floors on either side of each door gap (TW.Structure.DoorLinks) into the soldiers' floor map once the structure is
+--- done, so a route can run through the door, and takes them away when it is not or gone.
+function ENT:SyncLinks()
+	local ways, st = TW.Ways, self.TW_Structure
+	if not (ways and ways.SetBuiltLinks) then return end
+	local list = {}
+	if st and TW.Structure.Done(st) then
+		for i, link in ipairs(TW.Structure.DoorLinks(st)) do
+			list[i] = { Out = Vector(link.Out.x, link.Out.y, link.Out.z), In = Vector(link.In.x, link.In.y, link.In.z) }
+		end
+	end
+	ways.SetBuiltLinks(self, #list > 0 and list or nil)
+end
+
 function ENT:OnRemove()
 	self:Block(false)
 	if TW.Ways and TW.Ways.SetBuilt then TW.Ways.SetBuilt(self, nil) end
+	if TW.Ways and TW.Ways.SetBuiltLinks then TW.Ways.SetBuiltLinks(self, nil) end
 	for _, leaf in ipairs(self.TW_DoorEnts or {}) do if IsValid(leaf) then leaf:Remove() end end
 end
 

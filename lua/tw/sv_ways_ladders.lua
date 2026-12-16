@@ -123,7 +123,7 @@ function W.MapOnlyRails()
 	return rails
 end
 
--- The floor of graph G nearest P: within a column and a step of its height.
+-- The open floor of graph G nearest P: within a column and a step of its height.
 local function NodeNear(g, p)
 	local s = g.Spacing
 	local gx, gy = math.floor(p.x / s + 0.5), math.floor(p.y / s + 0.5)
@@ -134,7 +134,65 @@ local function NodeNear(g, p)
 				local q = g.Pos[n]
 				if math.abs(q.z - p.z) <= 40 then
 					local d = (q.x - p.x) ^ 2 + (q.y - p.y) ^ 2
-					if not bestD or d < bestD then best, bestD = n, d end
+					if (not bestD or d < bestD) and not (W.SpareG == g.Pos and W.Spare[n]) and not (W.PointBlocked and W.PointBlocked(q)) then best, bestD = n, d end
+				end
+			end
+		end
+	end
+	return best
+end
+
+-- A new floor of graph G at P: a floor left by a taken-away work (the set W.Spare) moved here, else a fresh one. Nil at the node cap.
+local function NewNode(g, p)
+	local s = g.Spacing
+	local gx, gy = math.floor(p.x / s + 0.5), math.floor(p.y / s + 0.5)
+	local spare = W.Spare
+	while W.SpareG == g.Pos and next(spare) do
+		local n = next(spare)
+		spare[n] = nil
+		if g.Adj[n] and #g.Adj[n] == 0 then
+			local old = g.Cols[g.Col[n]]
+			for i = #old, 1, -1 do if old[i] == n then table.remove(old, i) end end
+			local key = W.ColKey(gx, gy)
+			g.Pos[n], g.Col[n] = p, key
+			g.Cols[key] = g.Cols[key] or {}
+			table.insert(g.Cols[key], n)
+			return n
+		end
+	end
+	if g.Count >= (W.NODES_MAX or 30000) or not W.AddNode then return nil end
+	return W.AddNode(g, gx, gy, p)
+end
+
+-- Remembers floor N of the live graph as free to use again (it has no links).
+local function Spare(n)
+	if W.SpareG ~= W.Pos then W.Spare, W.SpareG = {}, W.Pos end
+	W.Spare[n] = true
+end
+
+-- Takes every link A -> B of Kind out of the live graph.
+local function Drop(a, b, kind)
+	local adj = W.Adj[a]
+	for i = #adj - 1, 1, -2 do
+		if adj[i] == b and adj[i + 1] == kind then
+			table.remove(adj, i + 1)
+			table.remove(adj, i)
+			W.Kinds[kind] = math.max(0, W.Kinds[kind] - 1)
+		end
+	end
+end
+
+-- The floor of a joined door (W.JoinDoors) of graph G nearest P within DOOR_NEAR and a step's height, with a clear way to it.
+local DOOR_NEAR = 72
+local function DoorNear(g, p)
+	local best, bestD
+	for _, list in pairs(W.BuiltLinks or {}) do
+		for _, link in ipairs(list) do
+			for _, pair in ipairs({ { link.OutN, link.Out }, { link.InN, link.In } }) do
+				local n, q = pair[1], pair[2]
+				if n and g.Pos[n] == q and math.abs(q.z - p.z) <= 40 then
+					local d = (q.x - p.x) ^ 2 + (q.y - p.y) ^ 2
+					if d <= DOOR_NEAR * DOOR_NEAR and (not bestD or d < bestD) and not (W.SegmentBlocked and W.SegmentBlocked(p, q)) then best, bestD = n, d end
 				end
 			end
 		end
@@ -150,9 +208,11 @@ function W.JoinLadders(g, rails)
 	for i = 1, #rails do order[i] = rails[i] end
 	table.sort(order, function(p, q) return p.Foot.z < q.Foot.z end) -- a tower's stages from the ground up
 	for _, rail in ipairs(order) do
-		local a, b = NodeNear(g, rail.Foot), NodeNear(g, rail.Head)
-		if a and not b and W.AddNode then
-			b = W.AddNode(g, math.floor(rail.Head.x / g.Spacing + 0.5), math.floor(rail.Head.y / g.Spacing + 0.5), rail.Head)
+		local a, b = NodeNear(g, rail.Foot) or DoorNear(g, rail.Foot), NodeNear(g, rail.Head)
+		rail.HeadAdded, rail.G = nil, g.Pos
+		if a and not b then
+			b = NewNode(g, rail.Head)
+			rail.HeadAdded = b ~= nil
 		end
 		if a and b and a ~= b then
 			if not W.Linked(g, a, b) then W.Link(g, a, b, W.LADDER) end
@@ -242,31 +302,148 @@ end
 
 --- Gives a rail's floors back their links (and forgets its nodes). Safe on a rail that never joined.
 function W.Unjoin(rail)
-	local a, b = rail.FootN, rail.HeadN
-	rail.FootN, rail.HeadN, rail.FootNode, rail.HeadNode = nil, nil, nil, nil
+	local a, b, added, same = rail.FootN, rail.HeadN, rail.HeadAdded, rail.G == W.Pos
+	rail.FootN, rail.HeadN, rail.FootNode, rail.HeadNode, rail.HeadAdded, rail.G = nil, nil, nil, nil, nil, nil
 	if not (a and b and W.Adj) then return end
 	for _, other in ipairs(BuiltRails()) do -- links another rail over the same two floors still needs stay
 		if (other.FootN == a and other.HeadN == b) or (other.FootN == b and other.HeadN == a) then return end
 	end
-	for _, pair in ipairs({ { a, b }, { b, a } }) do
-		local adj = W.Adj[pair[1]]
-		for i = #adj - 1, 1, -2 do
-			if adj[i] == pair[2] and adj[i + 1] == W.LADDER then
-				table.remove(adj, i + 1)
-				table.remove(adj, i)
-				W.Kinds[W.LADDER] = math.max(0, W.Kinds[W.LADDER] - 1)
-			end
-		end
-	end
+	Drop(a, b, W.LADDER)
+	Drop(b, a, W.LADDER)
+	if added and same and #W.Adj[b] == 0 then Spare(b) end -- a head floor the rail made is free again
 	W.Cache, W.CacheN = {}, 0
 end
 
---- The job that joins the queued built rails to the live floors, then adopts the graph again so the routes see the links.
-function W.DrainBuilt()
+-- Door links: the two floors of a door gap of a finished structure (TW.Structure.DoorLinks), { Out, In } points. Each is a
+-- floor of its own, joined to the other and to the open floors near it, so a route can run through the gap; the walls round
+-- it keep blocking (sv_ways_block.lua). Laid and taken away like rails: queued while the graph is ready, joined by one job.
+W.BUILT_LINKS_MAX = 32
+W.BuiltLinks, W.Spare = W.BuiltLinks or {}, W.Spare or {}
+
+--- Takes Owner's door links away (Links nil) or sets them (a list of { Out, In } Vectors, at most BUILT_LINKS_MAX in all).
+--- Returns how many links Owner now holds.
+function W.SetBuiltLinks(owner, links)
+	if owner == nil then return 0 end
+	for _, link in ipairs(W.BuiltLinks[owner] or {}) do W.UnjoinLink(link) end
+	W.BuiltLinks[owner] = nil
+	local held = 0
+	for _, list in pairs(W.BuiltLinks) do held = held + #list end
+	local kept = {}
+	for _, link in ipairs(type(links) == "table" and links or {}) do
+		if held + #kept < W.BUILT_LINKS_MAX and type(link) == "table" and Point(link.Out) and Point(link.In) then
+			kept[#kept + 1] = { Out = link.Out, In = link.In, Link = true }
+		end
+	end
+	if #kept == 0 then return 0 end
+	W.BuiltLinks[owner] = kept
+	if W.Ready and TW.Job then
+		for _, link in ipairs(kept) do W.BuiltQueue[#W.BuiltQueue + 1] = link end
+		if not (TW.JobRunning and TW.JobRunning("ways_built")) then TW.Job("ways_built", W.DrainBuilt) end
+	end
+	return #kept
+end
+
+--- Takes a door link's floors out of the routes: its links go and its floors are free to use again.
+function W.UnjoinLink(link)
+	local joins, same = link.Joins, link.G == W.Pos
+	local out, into = link.OutN, link.InN
+	link.OutN, link.InN, link.Joins, link.G = nil, nil, nil, nil
+	if not (joins and same and W.Adj) then return end
+	for _, pair in ipairs(joins) do
+		Drop(pair[1], pair[2], W.WALK)
+		Drop(pair[2], pair[1], W.WALK)
+	end
+	for _, n in ipairs({ out, into }) do if #W.Adj[n] == 0 then Spare(n) end end
+	W.Cache, W.CacheN = {}, 0
+end
+
+local NEIGHBOURS = 3
+-- The open floors of graph G nearest P (not door floors) that a man can walk to from it: level enough, not in a block, not
+-- through one.
+local function OpenNear(g, p, isDoor)
+	local s = g.Spacing
+	local reach, found = math.max(64, s * 1.5), {}
+	local cols = math.ceil(reach / s)
+	local gx, gy = math.floor(p.x / s + 0.5), math.floor(p.y / s + 0.5)
+	for dx = -cols, cols do
+		for dy = -cols, cols do
+			for _, n in ipairs(g.Cols[W.ColKey(gx + dx, gy + dy)] or {}) do
+				local q = g.Pos[n]
+				local d = (q.x - p.x) ^ 2 + (q.y - p.y) ^ 2
+				if not isDoor[n] and not (W.SpareG == g.Pos and W.Spare[n]) and math.abs(q.z - p.z) <= 40 and d <= reach * reach and not (W.PointBlocked and W.PointBlocked(q))
+					and not (W.SegmentBlocked and W.SegmentBlocked(p, q)) then
+					found[#found + 1] = { n, d }
+				end
+			end
+		end
+	end
+	table.sort(found, function(x, y) return x[2] < y[2] end)
+	return found
+end
+
+--- Joins every door link not yet in graph G: its two floors, each other, and up to three open floors beside each. Returns
+--- how many links joined.
+function W.JoinDoors(g)
+	local isDoor, todo, joined = {}, {}, 0
+	for _, list in pairs(W.BuiltLinks) do
+		for _, link in ipairs(list) do
+			if link.OutN and g.Pos[link.OutN] == link.Out then isDoor[link.OutN], isDoor[link.InN] = true, true else todo[#todo + 1] = link end
+		end
+	end
+	for _, link in ipairs(todo) do
+		link.OutN, link.InN, link.Joins, link.G = nil, nil, nil, nil
+		local out, into = NewNode(g, link.Out), nil
+		if out then into = NewNode(g, link.In) end
+		if out and not into then Spare(out) end
+		if out and into then
+			isDoor[out], isDoor[into] = true, true
+			local joins = { { out, into } }
+			local outside = OpenNear(g, link.Out, isDoor)
+			for i = 1, math.min(NEIGHBOURS, #outside) do joins[#joins + 1] = { out, outside[i][1] } end
+			for i, near in ipairs(OpenNear(g, link.In, isDoor)) do
+				if i <= NEIGHBOURS then joins[#joins + 1] = { into, near[1] } end
+			end
+			if #outside > 0 then
+				for _, pair in ipairs(joins) do
+					W.Link(g, pair[1], pair[2], W.WALK)
+					W.Link(g, pair[2], pair[1], W.WALK)
+				end
+				link.OutN, link.InN, link.Joins, link.G = out, into, joins, g.Pos
+				joined = joined + 1
+			else
+				isDoor[out], isDoor[into] = nil, nil
+				Spare(out)
+				Spare(into)
+			end
+		end
+	end
+	return joined
+end
+
+--- After the live graph is replaced (W.Reblock): the works laid before it are joined to it again, by a job.
+function W.GraphReplaced()
+	if W.BuiltGen == W.Gen or not (W.Ready and TW.Job) then return end
 	local queue = W.BuiltQueue
-	W.BuiltQueue = {}
-	if #queue == 0 or not W.Ready then return end
-	local live = { Pos = W.Pos, Adj = W.Adj, Col = W.Col, Cols = W.Cols, Count = W.Count, Spacing = W.Spacing, Kinds = W.Kinds }
-	local joined = W.JoinLadders(live, queue)
-	if joined > 0 then W.Adopt(live, W.Source) end
+	for _, list in pairs(W.BuiltLinks) do
+		for _, link in ipairs(list) do if link.G ~= W.Pos then queue[#queue + 1] = link end end
+	end
+	for _, rail in ipairs(BuiltRails()) do if not rail.FootNode then queue[#queue + 1] = rail end end
+	if #queue > 0 and not (TW.JobRunning and TW.JobRunning("ways_built")) then TW.Job("ways_built", W.DrainBuilt) end
+end
+
+--- The job that joins the queued built rails and door links to the live floors, then adopts the graph again so the routes
+--- see the links.
+function W.DrainBuilt()
+	while #W.BuiltQueue > 0 and W.Ready do
+		local queue, rails = W.BuiltQueue, {}
+		W.BuiltQueue = {}
+		for _, item in ipairs(queue) do if not item.Link then rails[#rails + 1] = item end end
+		local live = { Pos = W.Pos, Adj = W.Adj, Col = W.Col, Cols = W.Cols, Count = W.Count, Spacing = W.Spacing, Kinds = W.Kinds }
+		local doors = W.JoinDoors(live) -- first: a ladder foot in a room joins the room's door floor
+		local joined = W.JoinLadders(live, rails)
+		if joined + doors > 0 then
+			W.BuiltGen = (W.Gen or 0) + 1
+			W.Adopt(live, W.Source)
+		end
+	end
 end

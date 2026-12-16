@@ -190,6 +190,57 @@ function S.Footprint(st)
 	return cx, cy, (x1 - x0) / 2, (y1 - y0) / 2, st.Yaw, st.Z + z0, st.Z + z1
 end
 
+--- The floors routes must not use, one oriented rect per standing piece (built, not broken, not a ghost): { X, Y, HX, HY,
+--- Yaw, Z0, Z1 } in the world, each piece's half sizes grown by ROUTE_MARGIN, its top lowered by Step (a floor on top of a
+--- piece is a step up from it, not under it). Never more than MAX_PIECES.
+function S.RouteRects(st, step)
+	local out = {}
+	step = Finite(step) and max(0, step) or 0
+	for _, p in ipairs(st.Pieces) do
+		if p.Stage <= st.Stage and p.HP > 0 and not p.Ghost and #out < S.MAX_PIECES then
+			local x, y = ToWorld(st, p.X, p.Y)
+			local z0, z1 = st.Z + p.Z - p.HZ, st.Z + p.Z + p.HZ
+			out[#out + 1] = { X = x, Y = y, HX = p.HX + S.ROUTE_MARGIN, HY = p.HY + S.ROUTE_MARGIN, Yaw = st.Yaw, Z0 = z0, Z1 = max(z0, z1 - step) }
+		end
+	end
+	return out
+end
+
+S.DOOR_REACH_MIN, S.DOOR_REACH_MAX = 24, 72 -- how far off a door gap's middle its two floors lie: the least, and the most tried
+
+--- The two floors of each door gap of a finished structure, as { Out, In } plain { x, y, z } points on either side of the
+--- gap's middle along its normal, each far enough off for no standing piece (grown by ROUTE_MARGIN) to hold it. Out is on
+--- the side away from the middle of the pieces. A door no clear distance exists for gets none. At most MAX_DOORS.
+function S.DoorLinks(st)
+	local out = {}
+	if not S.Done(st) then return out end
+	local x0, x1, y0, y1 = math.huge, -math.huge, math.huge, -math.huge
+	for _, p in ipairs(st.Pieces) do x0, x1, y0, y1 = min(x0, p.X - p.HX), max(x1, p.X + p.HX), min(y0, p.Y - p.HY), max(y1, p.Y + p.HY) end
+	local mx, my = (x0 + x1) / 2, (y0 + y1) / 2
+	local function Held(lx, ly, fz)
+		for _, p in ipairs(st.Pieces) do
+			if p.Stage <= st.Stage and p.HP > 0 and not p.Ghost and abs(lx - p.X) <= p.HX + S.ROUTE_MARGIN and abs(ly - p.Y) <= p.HY + S.ROUTE_MARGIN
+				and st.Z + p.Z + p.HZ > fz + 20 and st.Z + p.Z - p.HZ < fz + 64 then return true end
+		end
+		return false
+	end
+	for _, door in ipairs(st.Doors or {}) do
+		if #out >= S.MAX_DOORS then break end
+		local face = rad(door.Yaw)
+		local nx, ny = cos(face), sin(face)
+		if nx * (door.X - mx) + ny * (door.Y - my) < 0 then nx, ny = -nx, -ny end
+		local fz = st.Z + door.Z + (door.Group and st.Seats and st.Seats[door.Group] or 0)
+		local d = S.DOOR_REACH_MIN
+		while d <= S.DOOR_REACH_MAX and (Held(door.X + nx * d, door.Y + ny * d, fz) or Held(door.X - nx * d, door.Y - ny * d, fz)) do d = d + 8 end
+		if d <= S.DOOR_REACH_MAX then
+			local ox, oy = ToWorld(st, door.X + nx * d, door.Y + ny * d)
+			local ix, iy = ToWorld(st, door.X - nx * d, door.Y - ny * d)
+			out[#out + 1] = { Out = { x = ox, y = oy, z = fz }, In = { x = ix, y = iy, z = fz } }
+		end
+	end
+	return out
+end
+
 -- Faces of a box piece, as the client draws them: { axis (1 x, 2 y, 3 z), side (+1 or -1) }: top, bottom, +x, -x, +y, -y.
 S.FACE_AXIS = { { 3, 1 }, { 3, -1 }, { 1, 1 }, { 1, -1 }, { 2, 1 }, { 2, -1 } }
 S.FACE_PUSH = 0.25 -- a coplanar face is drawn this far out per earlier face it overlaps (no depth tie, so no z-fighting)
