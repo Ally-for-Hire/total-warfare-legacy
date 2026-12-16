@@ -116,6 +116,12 @@ def check_run(name, result, verdict, clock, plan):
     def near_row(r, e):  # the row's worst stall closed within MATCH_S of the injected stall's end
         return abs(r.get("worst_t", -1e9) - end_of(e)) <= MATCH_S
 
+    def same_tick(t, e):  # the judge's clock puts measured time t in the injected stall's own gap, not in another of its gaps
+        if not gaps:
+            return True
+        at = t + BASE[0]
+        return min(gaps, key=lambda g: abs(g["t"] - at)) is min(gaps, key=lambda g: abs(g["t"] - e["t"]))
+
     if mode in ("inject",):
         if len(tw_ev) < 3:
             out.append(("TRUTH-1", "NOT RUN", f"only {len(tw_ev)} TW stalls fired"))
@@ -139,8 +145,8 @@ def check_run(name, result, verdict, clock, plan):
             rows, ok = [], True
             named = [r for r in causes if r.get("class") == "tw" and "judgeoutsidestall" in str(r.get("cause", "")).lower()]
             for e in out_ev:
-                as_tw_rows = [r for r in causes if r.get("class") == "tw" and near_row(r, e) and STALL_MIN <= r.get("worst_ms", 0) <= STALL_MAX]
-                as_tw_ev = [x for x in (tw or []) if near(x[0], [end_of(e)])]
+                as_tw_rows = [r for r in causes if r.get("class") == "tw" and near_row(r, e) and same_tick(r.get("worst_t", -1e9), e) and STALL_MIN <= r.get("worst_ms", 0) <= STALL_MAX]
+                as_tw_ev = [x for x in (tw or []) if near(x[0], [end_of(e)]) and same_tick(x[0], e)]
                 as_out_ev = [x for x in (outs or []) if near(x[0], [end_of(e)]) and (x[1] or 0) >= STALL_MIN]
                 allev = (result.get("s1") or {}).get("events") or []
                 floor = min([x.get("Ms", 0) for x in allev] or [0])
@@ -263,6 +269,14 @@ def selftest():
         passed = all(st == "PASS" for _, st, _ in rows)
         print(f"{label:16} -> {'all PASS' if passed else 'not passed: ' + ','.join(c for c, st, _ in rows if st != 'PASS')}")
         ok &= passed == expect_all_pass
+    # A real TW hitch on its own tick 0.6 s after an outside stall (the judge's clock sees two gaps) is not the stall's.
+    after = dict(clock, gaps=clock["gaps"] + [{"t": 400.6, "ms": 79}])
+    res, ver = mk([T(150, "timer TW_JudgeStall_1"), T(250, "timer TW_JudgeStall_2"), T(300, "timer TW_JudgeStall_3"), T(400.6, "hook Think/TW_Mind")],
+                  [T(200, "outside TW"), T(350, "outside TW"), T(400, "outside TW")], 7, 122, False)
+    rows = check_run("hitch after", res, ver, after, plan)
+    passed = all(st == "PASS" for _, st, _ in rows)
+    print(f"{'hitch after':16} -> {'all PASS' if passed else 'not passed: ' + ','.join(c for c, st, _ in rows if st != 'PASS')}")
+    ok &= passed
     print("selftest", "OK" if ok else "BROKEN")
     return 0 if ok else 1
 
