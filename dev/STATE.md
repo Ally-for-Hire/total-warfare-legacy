@@ -2236,6 +2236,9 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 
 ## Questions for the owner
 - (2026-12-16) "Vehicles look like the old builder": every generated vehicle is bare since BARE. Do you want (a) the dress back
+- Who digs fort cover when a side can pay but every squad is a colony work crew on its errand or an AT team covering
+  armour? (a) an idle colony crew takes a dig job in reach; (b) the AT team digs while Combined.Cover finds no armour;
+  (c) nobody: cover waits for a bought squad (today; coordinator default while the owner is away). Evidence: f3_dig2.
   on builder vehicles (reverses BARE; would need visual-only, non-colliding look entities, since prop2mesh looks counted as ACF
   armour), (b) the builder's armour shapes to read more like a real tank (a design change in sv_builder_shell: the drawn armour
   is what stops rounds), or (c) was it only a check that tw_builder 1 took effect (it did: builder=1, IFV 32 parts)?
@@ -2797,6 +2800,10 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   t=870 (slots 1-2 occupied); two posts built (census post: 2). door/slit/get in PASS; ladder/pit/used FAIL. Next block: the
   nearest man stays 1500-1650 u from the slots most of the war and the dig job lapses (job left -25 / -35 / -60 s, DIG_LIFE
   20 s) before a crew arrives; money windows at t=450 (62), 690 (69), 810 (58); crew within 326 u only at t=810.
+
+- Crew must be able to carry (this commit's parent: F.Crew Able). Root of the stall per f3_dig2 rows (unverified in engine
+  after the fix): whenever the Rebels could pay for cover, their only squads were a colony work crew (Errand) and an AT team
+  held by Combined.Cover / Events orders, so nobody could take the dig job. Owner question below; coordinator default (c).
 
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
