@@ -103,11 +103,9 @@ local CACHE_DT, FIT_DT = 0.5, 5
 local PAD, MIN_HALF, MAX_HALF = 0.25, 1500, 40000
 local ENGAGE_RANGE = 6000
 local HOVER_PX = 12
-local GRID_MAX = 60 -- more region lines than this across the view (zoomed far out) are not drawn
 
 local Rt = GetRenderTarget("tw_warmap_rt", PIC_SIZE, PIC_SIZE)
 local PicMat = CreateMaterial("tw_warmap_pic", "UnlitGeneric", { ["$basetexture"] = Rt:GetName(), ["$vertexcolor"] = 1, ["$vertexalpha"] = 1 })
-local Disc = Material("sgm/playercircle")
 local OpenVar = CreateClientConVar("tw_warmap_open", "0", false, true, "Internal: 1 while a war map is shown (the server then sends it every unit).")
 local Rendering = false
 
@@ -139,9 +137,6 @@ local PANEL = {}
 function PANEL:Init()
 	self.Cx, self.Cy, self.Half = 0, 0, 4000
 	self.Manual = false
-	self.Zx, self.Zy, self.Zz, self.Zr, self.Zname, self.Zcol, self.Zcap, self.Zprog, self.Zhot, self.Zcont, self.Zent =
-		{}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}
-	self.Nz = 0
 	self.Bx, self.By, self.Bname, self.Bcol = {}, {}, {}, {}
 	self.Nb = 0
 	self.SideCol = {}
@@ -149,7 +144,7 @@ function PANEL:Init()
 	self.Fx, self.Fy = {}, {}
 	self.CacheAt, self.FitAt, self.PicAt = 0, 0, -1
 	self.Pic = nil -- the frame the picture was rendered with: { Cx, Cy, Half }
-	self.Sel = nil
+	self.Sel, self.SelX, self.SelY = nil, 0, 0 -- the picked region and the spot it is marked at
 	self.Poly = { { x = 0, y = 0 }, { x = 0, y = 0 }, { x = 0, y = 0 } }
 	self.WasShown = false
 	self:SetMouseInputEnabled(true)
@@ -161,8 +156,11 @@ function PANEL:OnRemove() if self.WasShown then self.WasShown = false SetShown(-
 --- Select a region by Id (nil clears); the view centres on it when it is off the map.
 function PANEL:Select(idx)
 	self.Sel = idx
+	local region
+	for _, other in ipairs(TW.Territory.Regions) do if other.Id == idx then region = other break end end
+	if region and not self.Picked then self.SelX, self.SelY = region.X, region.Y end
+	self.Picked = nil
 	if self.OnSelect then self:OnSelect(idx) end
-	local region = idx and TW.Territory.Regions[idx]
 	if region then
 		if math.abs(region.X - self.Cx) > self.Half or math.abs(region.Y - self.Cy) > self.Half then
 			self.Cx, self.Cy, self.Manual, self.Dirty = region.X, region.Y, true, RealTime()
@@ -174,22 +172,11 @@ end
 -- A region's ring shows its strongest challenger's share of it (half fills the ring: that side takes it).
 function PANEL:Refresh(now)
 	local territory = TW.Territory
-	local assault, radius = territory.AssaultName(), territory.Sec.Size
-	for i, region in ipairs(territory.Regions) do
-		self.Zx[i], self.Zy[i], self.Zz[i], self.Zr[i], self.Zname[i], self.Zent[i] = region.X, region.Y, region.Z, radius, region.Name, region.Id
-		local owner, lead = Entity(region.Owner), Entity(region.Lead)
-		self.Zcol[i] = IsValid(owner) and TW.HudFactionColor(owner) or C.Dim
-		self.Zcap[i] = IsValid(lead) and TW.HudFactionColor(lead) or nil
-		self.Zprog[i], self.Zhot[i], self.Zcont[i] = math.min(region.LeadShare * 2, 1), region.Name == assault, region.Owner ~= 0 and region.Lead ~= 0
-	end
-	self.Nz = #territory.Regions
 	local baseCount = 0
-	self.SecCol = self.SecCol or {}
 	for _, base in ipairs(ents.FindByClass("tw_base")) do
 		baseCount = baseCount + 1
 		local pos = base:GetPos()
 		self.Bx[baseCount], self.By[baseCount], self.Bname[baseCount], self.Bcol[baseCount] = pos.x, pos.y, UI.Upper(base:GetFactionName()), TW.HudFactionColor(base)
-		self.SecCol[base:EntIndex()] = self.Bcol[baseCount]
 	end
 	self.Nb = baseCount
 	local hudData = TW.HudData
@@ -203,7 +190,7 @@ function PANEL:Refresh(now)
 	if not self.Manual and now >= self.FitAt then
 		self.FitAt = now + FIT_DT
 		local pointCount, fitXs, fitYs = 0, self.Fx, self.Fy
-		for i = 1, self.Nz do pointCount = pointCount + 1 fitXs[pointCount], fitYs[pointCount] = self.Zx[i], self.Zy[i] end
+		for _, region in ipairs(territory.Regions) do pointCount = pointCount + 1 fitXs[pointCount], fitYs[pointCount] = region.X, region.Y end
 		for i = 1, baseCount do pointCount = pointCount + 1 fitXs[pointCount], fitYs[pointCount] = self.Bx[i], self.By[i] end
 		for i = 1, units and units.N or 0 do pointCount = pointCount + 1 fitXs[pointCount], fitYs[pointCount] = units.X[i], units.Y[i] end
 		local lp = LocalPlayer()
@@ -222,7 +209,8 @@ function PANEL:RenderPic(now)
 	local ground = 0
 	local lp = LocalPlayer()
 	if IsValid(lp) then ground = lp:GetPos().z end
-	if self.Nz > 0 then ground = 0 for i = 1, self.Nz do ground = ground + self.Zz[i] end ground = ground / self.Nz end
+	local regions = TW.Territory.Regions
+	if #regions > 0 then ground = 0 for _, region in ipairs(regions) do ground = ground + region.Z end ground = ground / #regions end
 	local trace = util.TraceLine({ start = Vector(cx, cy, ground + 100), endpos = Vector(cx, cy, ground + 32768), mask = MASK_SOLID_BRUSHONLY })
 	local top = trace.Hit and trace.HitPos.z - 8 or ground + 8000
 	Rendering = true
@@ -278,13 +266,7 @@ function PANEL:HoverAt(mx, my)
 		local distSq = (x + ox - mx) ^ 2 + (y + oy - my) ^ 2
 		if distSq < bestDistSq then bestDistSq, hoverKind, hoverIndex = distSq, "b", i end
 	end
-	if hoverKind then return hoverKind, hoverIndex end
-	local scale = size / (2 * half)
-	for i = 1, self.Nz do
-		local x, y = WM.ToView(cx, cy, half, size, self.Zx[i], self.Zy[i])
-		local radius = math.max(self.Zr[i] * scale, HOVER_PX)
-		if (x + ox - mx) ^ 2 + (y + oy - my) ^ 2 < radius * radius then return "z", i end
-	end
+	return hoverKind, hoverIndex
 end
 
 function PANEL:OnMousePressed(code)
@@ -301,8 +283,12 @@ function PANEL:OnMouseReleased(code)
 	if dragged then return end
 	if code == MOUSE_RIGHT then self:StrikeMenu() return end
 	if code ~= MOUSE_LEFT then return end
-	local hoverKind, hoverIndex = self:HoverAt(self:CursorPos())
-	if hoverKind == "z" then self:Select(self.Zent[hoverIndex]) else self:Select(nil) end
+	-- A click on the ground picks the region under it, marked where you clicked; nothing is drawn for the regions themselves.
+	local mx, my = self:CursorPos()
+	local wx, wy = WM.FromView(self.Cx, self.Cy, self.Half, self.Size or 1, mx - (self.Ox or 0), my - (self.Oy or 0))
+	local region = TW.Territory.At(wx, wy)
+	self.SelX, self.SelY, self.Picked = wx, wy, true
+	self:Select(region and region.Id or nil)
 end
 
 local STRIKE_COST = { he = 120, smoke = 40 } -- sv_strike.lua S.KINDS costs
@@ -379,38 +365,17 @@ function PANEL:Paint(w, h)
 		UI.Carbon(w, h)
 	end
 
-	-- Region grid: the lines between regions, lettered across and numbered by row, as the regions are named.
-	local sec, secCol = TW.Territory.Sec, self.SecCol
-	local step = TW.Territory.BLOCK * sec.Size
-	if sec.N > 0 and step > 0 and half * 2 / step < GRID_MAX then
-		surface.SetDrawColor(C.Line.r, C.Line.g, C.Line.b, 90)
-		for col = math.floor((cx - half - sec.X0) / step), math.floor((cx + half - sec.X0) / step) do
-			local x = WM.ToView(cx, cy, half, size, sec.X0 + col * step, cy)
-			if x > 0 then surface.DrawLine(ox + x, oy, ox + x, oy + size) end
-			local mid = WM.ToView(cx, cy, half, size, sec.X0 + (col + 0.5) * step, cy)
-			if col >= 0 and mid > 0 and mid < size then UI.Text(col < 26 and string.char(65 + col) or "Z" .. col, "TWUI.Caps", ox + mid, oy + 4, C.Faint, TEXT_ALIGN_CENTER) end
-		end
-		for row = math.floor((cy - half - sec.Y0) / step), math.floor((cy + half - sec.Y0) / step) do
-			local _, y = WM.ToView(cx, cy, half, size, cx, sec.Y0 + row * step)
-			if y < size then surface.DrawLine(ox, oy + y, ox + size, oy + y) end
-			local _, mid = WM.ToView(cx, cy, half, size, cx, sec.Y0 + (row + 0.5) * step)
-			if row >= 0 and mid > 0 and mid < size then UI.Text(tostring(row + 1), "TWUI.Caps", ox + 6, oy + mid, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER) end
-		end
-	end
-
-	-- Territory: each held cell tinted its holder's colour, stronger the more it is worth; unheld cells worth more
-	-- than plain ground show faintly.
-	if secCol then
-		for i = 1, sec.N do
-			local col, extra = secCol[sec.Owner[i]], (sec.Val and sec.Val[i] or 1) - 1
-			if col or extra > 0 then
-				local wx, wy = sec.X0 + sec.Gx[i] * sec.Size, sec.Y0 + sec.Gy[i] * sec.Size
-				local x0, y0 = WM.ToView(cx, cy, half, size, wx, wy + sec.Size)
-				local x1, y1 = WM.ToView(cx, cy, half, size, wx + sec.Size, wy)
-				x0, y0, x1, y1 = math.floor(x0), math.floor(y0), math.floor(x1), math.floor(y1)
-				if col then surface.SetDrawColor(col.r, col.g, col.b, 35 + 15 * extra) else surface.SetDrawColor(220, 220, 220, 10 * extra) end
-				surface.DrawRect(ox + x0, oy + y0, x1 - x0, y1 - y0)
-			end
+	-- Ground worth more than plain ground (the resources) shows faintly; who holds a region is not drawn.
+	local sec = TW.Territory.Sec
+	for i = 1, sec.N do
+		local extra = (sec.Val and sec.Val[i] or 1) - 1
+		if extra > 0 then
+			local wx, wy = sec.X0 + sec.Gx[i] * sec.Size, sec.Y0 + sec.Gy[i] * sec.Size
+			local x0, y0 = WM.ToView(cx, cy, half, size, wx, wy + sec.Size)
+			local x1, y1 = WM.ToView(cx, cy, half, size, wx + sec.Size, wy)
+			x0, y0, x1, y1 = math.floor(x0), math.floor(y0), math.floor(x1), math.floor(y1)
+			surface.SetDrawColor(220, 220, 220, 10 * extra)
+			surface.DrawRect(ox + x0, oy + y0, x1 - x0, y1 - y0)
 		end
 	end
 
@@ -425,13 +390,6 @@ function PANEL:Paint(w, h)
 		else Ring(ox + x, oy + y, radius, 24, 0, 6.2832, 200, 200, 195, 170) end
 	end
 
-	-- The side's contract target (sv_contract.lua): a pulsing gold ring.
-	local lp = LocalPlayer()
-	local contractPos = IsValid(lp) and lp:GetNW2Vector("TW_Contract", vector_origin)
-	if contractPos and (contractPos.x ~= 0 or contractPos.y ~= 0) then
-		local x, y = WM.ToView(cx, cy, half, size, contractPos.x, contractPos.y)
-		Ring(ox + x, oy + y, 9 + 3 * pulse, 16, 0, 6.2832, 255, 200, 60, 255)
-	end
 	-- The supply drop (sv_drop.lua): a pale gold double ring.
 	local dropPos = GetGlobal2Vector("TW_Drop", vector_origin)
 	if dropPos.x ~= 0 or dropPos.y ~= 0 then
@@ -481,22 +439,10 @@ function PANEL:Paint(w, h)
 		end
 	end
 
-	-- Regions: owner-tinted disc at the heart, the challenger's share as a ring in its colour, a pulse while another side
-	-- holds part of a held region, the assault tag, name.
-	for i = 1, self.Nz do
-		local x, y = WM.ToView(cx, cy, half, size, self.Zx[i], self.Zy[i])
-		x, y = ox + x, oy + y
-		local radius = math.max(self.Zr[i] * scale, 6)
-		local col = self.Zcol[i]
-		surface.SetMaterial(Disc)
-		surface.SetDrawColor(col.r, col.g, col.b, 55)
-		surface.DrawTexturedRect(x - radius, y - radius, radius * 2, radius * 2)
-		Ring(x, y, radius, 32, 0, math.pi * 2, col.r, col.g, col.b, self.Zcont[i] and 120 + 135 * pulse or 200)
-		local cap, prog = self.Zcap[i], self.Zprog[i]
-		if cap and prog > 0 and prog < 1 then Ring(x, y, radius + 3, 32, -math.pi / 2, -math.pi / 2 + prog * math.pi * 2, cap.r, cap.g, cap.b, 255) end
-		if self.Zent[i] == self.Sel then UI.Brackets(x - radius - 6, y - radius - 6, radius * 2 + 12, radius * 2 + 12, 6, C.Accent) end
-		UI.Text(UI.Upper(self.Zname[i]), "TWUI.Caps", x, y + radius + 4, C.Bright, TEXT_ALIGN_CENTER)
-		if self.Zhot[i] then UI.Text(UI.Upper(LT("Assault")), "TWUI.Caps", x, y - radius - 16, C.Warn, TEXT_ALIGN_CENTER) end
+	-- The picked region is marked where it was clicked.
+	if self.Sel then
+		local x, y = WM.ToView(cx, cy, half, size, self.SelX, self.SelY)
+		UI.Brackets(ox + x - 12, oy + y - 12, 24, 24, 6, C.Accent)
 	end
 
 	-- Bases.
@@ -577,9 +523,6 @@ function PANEL:Paint(w, h)
 		local title, sub
 		if hoverKind == "u" then title, sub = units.Label[hoverIndex], string.format("%d%%", math.floor(units.HP[hoverIndex] * 100 + 0.5))
 		elseif hoverKind == "b" then title, sub = self.Bname[hoverIndex], LT("Base")
-		elseif hoverKind == "z" then
-			title = UI.Upper(self.Zname[hoverIndex])
-			sub = self.Zcont[hoverIndex] and LT("Contested") or LT("Click to select")
 		end
 		if title then
 			surface.SetFont("TWUI.Body")
@@ -592,7 +535,7 @@ function PANEL:Paint(w, h)
 			UI.Text(sub, "TWUI.Caps", bx + 10, by + 27, C.Dim)
 		end
 	end
-	UI.Text(UI.Upper(LT("Scroll to zoom - drag to pan - double-click to fit - click a region")), "TWUI.Caps", ox + 8, oy + size - 8, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
+	UI.Text(UI.Upper(LT("Scroll to zoom - drag to pan - double-click to fit - click the ground to pick a region")), "TWUI.Caps", ox + 8, oy + size - 8, C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_BOTTOM)
 	return true
 end
 

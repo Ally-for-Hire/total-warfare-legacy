@@ -17,7 +17,6 @@ function ENT:Initialize()
 		self:SetMoveType(MOVETYPE_FLY)
 		self:SetSolid(SOLID_NONE)
 		self:DrawShadow(false)
-		util.SpriteTrail(self, 0, Color(220, 220, 220, 160), false, 12, 2, 0.6, 1 / 12, "trails/smoke")
 	end
 end
 

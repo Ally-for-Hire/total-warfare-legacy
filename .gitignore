@@ -2,3 +2,5 @@ dev/tools/runs/
 dev/tests/fixtures/
 __pycache__/
 dist/
+.codegraph/
+dev/judge/runs/

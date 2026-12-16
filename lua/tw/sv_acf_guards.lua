@@ -121,7 +121,7 @@ Patch.Register(Legacy({ Name = "cppi_owner", Watch = true, OnInstall = Mirror("C
 				if ok2 then G.CPPIWorld = (G.CPPIWorld or 0) + 1 return result2 end
 			end
 			G.CPPISwallowed = G.CPPISwallowed + 1
-			if G.CPPISwallowed == 1 then MsgN("[TW] prop protection rejected an owner-less part (kept world-owned): " .. tostring(result)) end
+			if G.CPPISwallowed == 1 then TW.MsgN("[TW] prop protection rejected an owner-less part (kept world-owned): " .. tostring(result)) end
 			return true
 		end
 	end }, "CPPIOriginal", "CPPIGuarded"))
@@ -177,7 +177,7 @@ local LABEL = {
 hook.Add("InitPostEntity", "TW_ACFGuards", function()
 	for _, entry in ipairs(LABEL) do
 		local ok, why = entry[1]()
-		MsgN("[TW] " .. entry[2] .. ": " .. (ok and "installed" or ("skipped: " .. tostring(why))))
+		TW.MsgN("[TW] " .. entry[2] .. ": " .. (ok and "installed" or ("skipped: " .. tostring(why))))
 	end
 end)
 if timer and timer.Remove then timer.Remove("TW_ImpactGuardWatch") end -- replaced by the registry's watch

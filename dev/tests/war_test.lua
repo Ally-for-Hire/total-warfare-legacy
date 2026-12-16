@@ -101,4 +101,6 @@ return function(check, root)
 	else
 		check(false, "war: the diagnosis is loaded for the start check")
 	end
+
+
 end

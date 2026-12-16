@@ -224,6 +224,21 @@ return function(check, root)
 		p.Missing = {}
 	end
 
+	-- A dupe is hostile input: a pose that is NaN, infinite or far outside any map never reaches the physics object
+	-- (vphysics.dll faults on one), while a sane pose still does.
+	do
+		local function Set(pos, ang)
+			local phys = setmetatable({}, physMeta)
+			p.DoGenericPhysics({ GetPhysicsObjectNum = function() return phys end }, { PhysicsObjects = { [0] = { Pos = pos, Angle = ang } } })
+			return phys
+		end
+		local still = Angle(0, 0, 0)
+		check(p.DoGenericPhysics ~= nil and Set(Vector(0 / 0, 0, 0), still).Pos == nil and Set(Vector(0, math.huge, 0), still).Pos == nil
+			and Set(Vector(0, 0, 9e9), still).Pos == nil and Set(Vector(0, 0, 0), Angle(0, 0 / 0, 0)).Ang == nil, "paste: a NaN, infinite or far-off pose is not given to physics")
+		local good = Set(Vector(100, -200, 50), Angle(0, 90, 0))
+		check(good.Pos and good.Pos.x == 100 and good.Ang and good.Motion == false, "paste: a sane pose is set and the part frozen")
+	end
+
 	-- Release paster: the factory profiler and line sampler are dev tools (lua/tw/dev/sv_paste_prof.lua, never shipped),
 	-- so the shipped file swaps no engine or ACF function and sets no debug hook.
 	do

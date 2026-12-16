@@ -38,7 +38,7 @@ end
 local function Quarantine(path, why)
 	if file.Delete then file.Delete(path .. ".bad") end
 	if file.Rename then file.Rename(path, path .. ".bad") end
-	print("[TW] save file " .. path .. " is unreadable (" .. why .. "): moved to " .. path .. ".bad, starting without it")
+	TW.Print("[TW] save file " .. path .. " is unreadable (" .. why .. "): moved to " .. path .. ".bad, starting without it")
 end
 
 -- Nothing is written before the map's save has been read once (Persist.Loaded, set by Persist.Load): a base spawned or changed in
@@ -46,6 +46,7 @@ end
 -- then, over the previous session's file, before Persist.Load reads it. A save asked for meanwhile is written right after.
 -- Returns false when the save was deferred.
 function Persist.Save()
+	if not TW.CV.Enabled:GetBool() then return false end -- off: nothing is written over the saves (sv_switch.lua)
 	if Persist.Loading then return false end
 	if not Persist.Loaded then Persist.SaveWanted = true return false end
 	local data = { Version = 1, Bases = {} }
@@ -74,7 +75,24 @@ local function LoadDone()
 	if Persist.SaveWanted then Persist.SaveWanted = nil Persist.SaveSoon() end
 end
 
+--- Spawns one base record ({ Pos, Yaw, Cfg }: a save's, or a hand-placed base put back for a new day, sv_campaign.lua).
+function Persist.Restore(rec)
+	local cfg = rec.Cfg
+	local ok, err = pcall(function()
+		local base = ents.Create("tw_base")
+		if not IsValid(base) then return end
+		base:SetPos(TVec(rec.Pos))
+		base:SetAngles(Angle(0, rec.Yaw, 0))
+		if cfg.ID then base:SetPersistID(cfg.ID) end -- before Spawn so defaults are skipped
+		base:Spawn()
+		base:Activate()
+		base:ApplyConfig(cfg) -- types and bounds every field; a save without a colour keeps the base's default
+	end)
+	if not ok then TW.Print("[TW] a saved base could not be restored: " .. tostring(err)) end
+end
+
 function Persist.Load()
+	if not TW.CV.Enabled:GetBool() then return end -- off: nothing is laid; sv_switch.lua reads the save when it is on again
 	local raw = file.Read(MapFile(), "DATA")
 	if not raw or raw == "" then return LoadDone() end
 	local data = #raw < 4e6 and Persist.Clean(util.JSONToTable(raw)) or nil
@@ -82,24 +100,11 @@ function Persist.Load()
 
 	Persist.Loading = true
 	for _, rec in ipairs(data.Bases) do
-		local cfg = rec.Cfg
-		if not (cfg.ID and TW.FindBaseByID(cfg.ID)) then
-			local ok, err = pcall(function()
-				local base = ents.Create("tw_base")
-				if not IsValid(base) then return end
-				base:SetPos(TVec(rec.Pos))
-				base:SetAngles(Angle(0, rec.Yaw, 0))
-				if cfg.ID then base:SetPersistID(cfg.ID) end -- before Spawn so defaults are skipped
-				base:Spawn()
-				base:Activate()
-				base:ApplyConfig(cfg) -- types and bounds every field; a save without a colour keeps the base's default
-			end)
-			if not ok then print("[TW] a saved base could not be restored: " .. tostring(err)) end
-		end
+		if not (rec.Cfg.ID and TW.FindBaseByID(rec.Cfg.ID)) then Persist.Restore(rec) end
 	end
 
 	Persist.Loading = false
-	print(string.format("[TW] Restored %d bases for %s", #(data.Bases or {}), game.GetMap()))
+	TW.Print(string.format("[TW] Restored %d bases for %s", #(data.Bases or {}), game.GetMap()))
 	LoadDone()
 end
 

@@ -18,8 +18,10 @@ return function(check, root)
 	local groundZ = 0
 	util.TraceLine = function(t) local o = t.output or {} o.Hit, o.StartSolid, o.HitPos = true, false, Vector(t.start.x, t.start.y, groundZ) return o end
 	util.PointContents = function(p) return (p.y > 50 and p.z < -30) and 32 or 0 end
-	groundZ = -60
+	groundZ = -90 -- the water 60 u deep there, past TW.FORD_DEPTH
 	check(vn.RingDry(0, 0, 0, 72) == false, "vnav shore: a flooded ramp below the floor is not dry")
+	groundZ = -60 -- 30 u deep: a ford
+	check(vn.RingDry(0, 0, 0, 72) == true, "vnav shore: water shallower than TW.FORD_DEPTH is driven through")
 	groundZ = 0
 	check(vn.RingDry(0, 0, 0, 72) == true, "vnav shore: a water brush under a dry bank is dry")
 	util.TraceLine = stl

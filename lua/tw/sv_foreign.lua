@@ -11,7 +11,7 @@ TW.Foreign = TW.Foreign or { List = {}, Index = {}, Hostile = {} }
 local Fo = TW.Foreign
 
 local REJUDGE = 5
-local Enabled = CreateConVar("tw_foreign", "1", FCVAR_ARCHIVE, "TW soldiers fight hostile NPCs and NextBots that are not TW's own (zombie-survival maps, spawned NPCs).")
+local Enabled = TW.CV.Foreign -- tw_foreign (sh_config.lua)
 
 -- Classes hostile to everyone when there is no player to ask (CLASS_* exist only on the server).
 local MONSTER = {}
@@ -19,7 +19,48 @@ for _, name in ipairs({ "CLASS_ZOMBIE", "CLASS_HEADCRAB", "CLASS_ANTLION", "CLAS
 	if _G[name] then MONSTER[_G[name]] = true end
 end
 
-local function Ours(ent) return ent.TW_Base ~= nil or ent.TW_Squad ~= nil or ent:GetClass() == "tw_soldier" end
+local function Ours(ent) return ent.TW_Base ~= nil or ent.TW_Squad ~= nil or ent.TW_Crow ~= nil or ent:GetClass() == "tw_soldier" end
+
+-- Kin: a foreign fighter of a side's own kind is never its enemy (a horde does not fight the map's zombies, the Combine
+-- not the map's metrocops). Engine NPCs by their class (Classify), NextBots by their entity class name.
+local KIN_CLASSES = {
+	zombies = { "CLASS_ZOMBIE", "CLASS_HEADCRAB" },
+	antlions = { "CLASS_ANTLION" },
+	combine = { "CLASS_COMBINE", "CLASS_COMBINE_HUNTER", "CLASS_METROPOLICE", "CLASS_MANHACK", "CLASS_SCANNER", "CLASS_COMBINE_GUNSHIP" },
+	rebels = { "CLASS_PLAYER_ALLY", "CLASS_PLAYER_ALLY_VITAL", "CLASS_CITIZEN_REBEL", "CLASS_VORTIGAUNT" },
+}
+KIN_CLASSES.police = KIN_CLASSES.combine
+local KIN_NAMES = { zombies = { "zombie", "zombine", "headcrab" }, antlions = { "antlion" }, combine = { "combine", "metrocop", "hunter" },
+	police = { "combine", "metrocop", "metropolice" }, rebels = { "rebel", "citizen", "vortigaunt" } }
+local KinSets = {}
+local function KinSet(kind)
+	local set = KinSets[kind]
+	if set then return set end
+	set = {}
+	for _, name in ipairs(KIN_CLASSES[kind] or {}) do if _G[name] then set[_G[name]] = true end end
+	KinSets[kind] = set
+	return set
+end
+
+--- True when the foreign Ent is of Kind's own kind (TW.Infantry.Kinds key: zombies, antlions, combine, police, rebels).
+function Fo.Kin(ent, kind)
+	if not kind or not IsValid(ent) then return false end
+	if not KIN_NAMES[kind] then -- a faction's own troop kind: kin by the look it is built on
+		local def = TW.Infantry and TW.Infantry.Kinds[kind]
+		kind = def and def.Base or kind
+	end
+	if ent:IsNPC() and KinSet(kind)[ent:Classify()] then return true end
+	local class = string.lower(ent:GetClass())
+	for _, word in ipairs(KIN_NAMES[kind] or {}) do
+		if class:find(word, 1, true) then return true end
+	end
+	return false
+end
+
+--- True when the foreign Ent is an enemy of a side of Kind: hostile (Fo.Judge) and not its kin.
+function Fo.HostileTo(ent, kind) return Fo.Hostile[ent] == true and not Fo.Kin(ent, kind) end
+
+local function KindOf(soldier) return soldier.TW_Squad and soldier.TW_Squad.Kind end
 
 local function FirstHuman()
 	for _, ply in ipairs(player.GetHumans()) do if IsValid(ply) and ply:Alive() then return ply end end
@@ -34,13 +75,16 @@ function Fo.Judge(ent)
 	return MONSTER[ent:Classify()] == true
 end
 
---- Makes one TW soldier and every hostile engine NPC hate each other (called when a soldier spawns).
+--- Makes one TW soldier and every hostile engine NPC hate each other, or like each other when they are kin (called when a
+--- soldier spawns).
 function Fo.RelateSoldier(soldier)
 	if not Enabled:GetBool() then return end
+	local kind = KindOf(soldier)
 	for _, ent in ipairs(Fo.List) do
 		if Fo.Hostile[ent] and IsValid(ent) then
-			if ent:IsNPC() then ent:AddEntityRelationship(soldier, D_HT, 50) end
-			if soldier.AddEntityRelationship then soldier:AddEntityRelationship(ent, D_HT, 50) end
+			local disp = Fo.Kin(ent, kind) and D_LI or D_HT
+			if ent:IsNPC() then ent:AddEntityRelationship(soldier, disp, 50) end
+			if soldier.AddEntityRelationship then soldier:AddEntityRelationship(ent, disp, 50) end
 		end
 	end
 end
@@ -49,8 +93,9 @@ local function RelateHostile(ent)
 	if not (ent:IsNPC() and TW.Infantry and TW.Infantry.EachMember) then return end
 	TW.Infantry.EachMember(function(soldier)
 		if IsValid(soldier) then
-			ent:AddEntityRelationship(soldier, D_HT, 50)
-			if soldier.AddEntityRelationship then soldier:AddEntityRelationship(ent, D_HT, 50) end
+			local disp = Fo.Kin(ent, KindOf(soldier)) and D_LI or D_HT
+			ent:AddEntityRelationship(soldier, disp, 50)
+			if soldier.AddEntityRelationship then soldier:AddEntityRelationship(ent, disp, 50) end
 		end
 	end)
 end

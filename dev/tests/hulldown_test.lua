@@ -129,6 +129,16 @@ return function(check, root)
 		check(not moved, "shield: under 4 s it waits")
 		t0 = 304.1 pcall(s.UpdateFire, s, t0)
 		check(moved and s.ShieldSince == nil, "shield: after 4 s of being body-blocked it sidesteps across its line of fire")
+		-- patience: a unit told how long to hold for its own foot soldiers fires after that; without it, it holds forever
+		TestTrace = function(t, o) o.Hit, o.HitWorld, o.Fraction, o.Entity, o.HitPos, o.StartSolid = false, false, 1, nil, t.endpos, false return o end
+		s.FriendNear = function(_, _, _, expendable) return not expendable end
+		s.AllyInLine = function() return false end
+		local function Look(t) t0 = t local before = s.FFHeld or 0 pcall(s.UpdateFire, s, t) return (s.FFHeld or 0) > before end
+		s.FFHeld = 0
+		check(Look(400) and Look(460), "patience: with none, a soldier near the mark holds the fire for good")
+		s.Patience, s.HeldSince = 10, nil
+		check(Look(500) and Look(509), "patience: it holds for its soldiers at first")
+		check(not Look(511), "patience: after its patience the shot is no longer held for foot soldiers")
 		TestTrace = nil
 		TW.PlayerHostileTo, TW.CV.SafeZone, CurTime = savedPHT, savedSZ, savedCT2
 	end

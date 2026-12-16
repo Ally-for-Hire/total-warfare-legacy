@@ -25,6 +25,7 @@ return function(check)
 			local rate, ahead = 0, 0
 			if turn ~= 0 and not k.Brake then
 				if neutral then rate = turn * 30 elseif thr ~= 0 then rate, ahead = turn * thr * 15, thr * 40 end
+			elseif turn == 0 and thr < 0 and not k.Brake then ahead = -100 -- backing straight it rolls (measured)
 			end
 			-- the nose on the wall: a pivot rolling forward is held there, and the probe sees the block
 			if u.Pos.y + 20 >= WALL_Y and ahead > 0 and u.Fwd.y > 0 then

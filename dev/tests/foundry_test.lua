@@ -4,7 +4,44 @@ return function(check, root)
 	local saved = TW.Foundry
 	TW.Foundry = nil
 	dofile(root .. "lua/tw/sv_foundry.lua")
+	-- the dress every class wears (Foundry.DressV1), as the game loads it; headless there is no include
+	if not (TW.Dress and TW.Dress.Wear) then
+		for _, name in ipairs({ "sv_dress", "sv_dress_skin", "sv_dress_form", "sv_dress_wear" }) do dofile(root .. "lua/tw/" .. name .. ".lua") end
+	end
 	local foundry = TW.Foundry
+	do -- chamfers come in the order the body's edges are met, so a recipe draws the same mesh on every load
+		local function Face(normal, ...) return { normal = normal, corners = { ... } } end
+		local function P(x, y, z) return { x = x * 10, y = y * 10, z = z * 10 } end
+		local function N(x, y, z) return { x = x, y = y, z = z } end
+		local box = { faces = {
+			Face(N(0, 1, 0), P(0, 1, 0), P(0, 1, 1), P(1, 1, 1), P(1, 1, 0)), Face(N(0, -1, 0), P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1)),
+			Face(N(1, 0, 0), P(1, 0, 0), P(1, 1, 0), P(1, 1, 1), P(1, 0, 1)), Face(N(-1, 0, 0), P(0, 0, 0), P(0, 0, 1), P(0, 1, 1), P(0, 1, 0)),
+			Face(N(0, 0, 1), P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)), Face(N(0, 0, -1), P(0, 0, 0), P(0, 1, 0), P(1, 1, 0), P(1, 0, 0)) } }
+		local planes = TW.Dress.ChamferPlanes(box, 0)
+		local got = {}
+		for _, plane in ipairs(planes) do got[#got + 1] = string.format("%d,%d,%d", math.floor(plane.n.x * 2 + 0.5), math.floor(plane.n.y * 2 + 0.5), math.floor(plane.n.z * 2 + 0.5)) end
+		-- the top's four edges first (-x, +z, +x, -z), then the bottom's, then the upright ones as the sides are met
+		local want = { "-1,1,0", "0,1,1", "1,1,0", "0,1,-1", "0,-1,-1", "1,-1,0", "0,-1,1", "-1,-1,0", "1,0,-1", "1,0,1", "-1,0,1", "-1,0,-1" }
+		check(table.concat(got, " ") == table.concat(want, " "), "foundry: a body's chamfers come in edge order (" .. table.concat(got, " ") .. ")")
+	end
+	do -- the dressed gun: never shorter than designed, nor short for the drawn turret (its face stands further forward)
+		local kitShape, savedPrint, short, tried = TW.Dress.KitShape, print, {}, 0
+		for seed = 1, 12 do
+			local recipe = { Class = "ifv", Seed = seed * 7919, Tier = 2, Livery = "steppe" }
+			local design = foundry.Design(recipe)
+			local shape, drawn = TW.Style.Shape(design, 2), nil
+			TW.Dress.KitShape = function(v) local a, c = kitShape(v) drawn = a return a, c end
+			print = function() end
+			foundry.DressV1(recipe, design, shape, TW.Plates.Mesh(shape))
+			print, TW.Dress.KitShape = savedPrint, kitShape
+			if drawn then
+				tried = tried + 1
+				local want = math.max(shape.barrel, 0.8 * (drawn.T.zf - drawn.T.zr))
+				if drawn.barrel < want - 0.5 then short[#short + 1] = string.format("%d: %.0f < %.0f", seed, drawn.barrel, want) end
+			end
+		end
+		check(tried >= 8 and #short == 0, "foundry: a dressed fighting vehicle's gun is not a stub (" .. tried .. " tried; " .. table.concat(short, ", ") .. ")")
+	end
 
 	local combine = { Id = "combine", Name = "Combine Overwatch", Roster = { { Provider = "soldier", Entry = "combine", Role = "line" } } }
 	local horde = { Id = "zombies", Name = "Zombie Horde", Roster = {} }
@@ -17,9 +54,46 @@ return function(check, root)
 	local tank = entries["gen:combine/tank"]
 	local n = 0
 	for _ in pairs(entries) do n = n + 1 end
-	check(n == #foundry.STYLES.combine.Classes and tank and tank.Pack == "works_combine" and tank.Type == "MBT" and tank.Generated.Tier == 3
+	check(n == #foundry.STYLES.combine.Classes * foundry.MARKS and tank and tank.Pack == "works_combine" and tank.Type == "MBT" and tank.Generated.Tier == 3
 		and tank.Generated.Livery == "overwatch" and entries["gen:combine/aa"].Type == "AA",
-		"foundry: one library entry per class, in the faction's works pack, typed by class, carrying its recipe")
+		"foundry: MARKS library entries per class, in the faction's works pack, typed by class, carrying its recipe")
+	local mk2, mk3 = entries["gen:combine/tank/2"], entries["gen:combine/tank/3"]
+	check(mk2 and mk3 and mk2.Generated.Class == "tank" and mk2.Generated.Seed ~= tank.Generated.Seed and mk3.Generated.Seed ~= mk2.Generated.Seed
+		and tank.Generated.Fallback == foundry.Seed("combine", 1) and mk2.Name ~= tank.Name,
+		"foundry: a class's marks are distinct designs with their own names, each falling back to the class's base seed")
+	check(mk2.Generated.Concept == "mbt" and mk3.Generated.Concept == "light_tank" and not tank.Generated.Concept
+		and not entries["gen:combine/ifv/2"].Generated.Concept,
+		"foundry: a faction's tank Mk II and III are designed from requirements, Mk I and other classes are not")
+	do -- a requirements design is built only inside a job; elsewhere, or when it refuses, version 1 stands in
+		local held, refuse = TW.Concept, false
+		TW.Concept = { Chassis = function(name) if refuse then return nil, "no" end return { name = name } end,
+			Dupe = function(built) return { Entities = {}, From = built.name } end }
+		local function InJob()
+			local co = coroutine.create(function() return foundry.Dupe(mk2.Generated) end)
+			local ok, out
+			repeat ok, out = coroutine.resume(co) until coroutine.status(co) == "dead"
+			assert(ok, out)
+			return out
+		end
+		local savedPrint = print
+		print = function() end
+		local shut = InJob() -- the look gate is shut: designed vehicles stay out of the war
+		foundry.DESIGNED = true
+		local made = InJob()
+		local outside = foundry.Dupe(mk2.Generated)
+		refuse = true
+		local refused = InJob()
+		print, TW.Concept, foundry.DESIGNED = savedPrint, held, false
+		check(not shut or shut.From == nil, "foundry: a designed vehicle is not fielded while the look gate is shut")
+		check(made and made.From == "mbt" and (not outside or outside.From == nil) and (not refused or refused.From == nil),
+			"foundry: the requirements design is served inside a job only, and a refusal falls back")
+	end
+	local salt = foundry.Salt
+	foundry.Salt = salt + 1
+	local salted = foundry.Entries(combine, foundry.STYLES.combine)["gen:combine/tank"]
+	foundry.Salt = salt
+	check(salted.Generated.Seed ~= tank.Generated.Seed and salted.Generated.Fallback == tank.Generated.Fallback,
+		"foundry: a new salt (one per load) gives new designs over the same fallback")
 	check(foundry.Arm(combine) and not foundry.Arm(combine) and combine.Roster[2].Entry == "works_combine" and combine.Roster[2].Provider == "acf",
 		"foundry: the faction is armed from its works pack once")
 
@@ -38,6 +112,11 @@ return function(check, root)
 		check(distinct and TW.Look.Paints("woodland", 2).paint.material == TW.Look.MATERIAL
 			and TW.Look.Paints("overwatch", 3).camo2.material == TW.Look.Paints("overwatch", 3).paint.material,
 			"foundry: each faction's armour wears its own surface (Combine metal, city steel, rust); the other liveries keep the default")
+		local painted = TW.Look.Paints("overwatch", 3)
+		check(painted.paint.material ~= "models/props_combine/metal_combinebridge001"
+			and painted.steel.material ~= "models/debug/debugwhite" and painted.dark.material ~= "models/debug/debugwhite"
+			and painted.rubber.material ~= "models/debug/debugwhite" and painted.canvas.material ~= "models/debug/debugwhite",
+			"foundry: no vehicle reads as a black slab (Combine armour is worn grey steel; the kit's metal, rubber and canvas are textured)")
 	end
 
 	local style = TW.Style
@@ -55,16 +134,24 @@ return function(check, root)
 		end
 		check(across > 0.25 and across > 2 * within, string.format(
 			"foundry: each faction's form gives its own outline (closest two sides %.2f apart, two designs of one side %.2f)", across, within))
-		local misfits = {}
-		for id, works in pairs(foundry.STYLES) do
-			for index, class in ipairs(works.Classes) do
-				local recipe = foundry.Entries({ Id = id, Name = id }, works)["gen:" .. id .. "/" .. class].Generated
-				local _, seed = foundry.Design(recipe)
-				local _, _, _, misfit = TW.Layout.Fit(style.Vehicle(seed, { class = class, schools = works.Schools, doctrine = works.Bias, form = works.Form, tier = works.Tier }), 2)
-				if misfit then misfits[#misfits + 1] = id .. "/" .. class .. " " .. misfit end
+		local misfits, designs, fellBack = {}, 0, 0
+		local savedSalt = foundry.Salt
+		for _, salt in ipairs({ 0, 1234, 777777 }) do -- the salt a load draws: every mark of every load must fit
+			foundry.Salt = salt
+			for id, works in pairs(foundry.STYLES) do
+				for key, entry in pairs(foundry.Entries({ Id = id, Name = id }, works)) do
+					local recipe = entry.Generated
+					local _, seed = foundry.Design(recipe)
+					designs = designs + 1
+					if seed == recipe.Fallback and seed ~= recipe.Seed then fellBack = fellBack + 1 end
+					local _, _, _, misfit = TW.Layout.Fit(style.Vehicle(seed, { class = recipe.Class, schools = works.Schools, doctrine = works.Bias, form = works.Form, tier = works.Tier }), 2)
+					if misfit then misfits[#misfits + 1] = key .. " salt " .. salt .. " " .. misfit end
+				end
 			end
 		end
-		check(#misfits == 0, "foundry: every shipped faction design fits its crew, engine and troops: " .. table.concat(misfits, ", "))
+		foundry.Salt = savedSalt
+		print(string.format("foundry: %d designs over 3 salts, %d fell back to the base design", designs, fellBack))
+		check(#misfits == 0, "foundry: every shipped faction design (every mark, any salt) fits its crew, engine and troops: " .. table.concat(misfits, ", "))
 	end
 
 	if style and TW.Layout and TW.Plates and TW.Slabs then -- the gun mantlet: its own block, thin unless armoured, cheeks either side
@@ -238,5 +325,31 @@ return function(check, root)
 	local vehicles = io.open(root .. "lua/tw/sv_vehicles.lua"):read("*a")
 	check(vehicles:find("TW.Foundry.Dupe(entry.Generated)", 1, true) and vehicles:find("not (entry.Designed or entry.Generated)", 1, true)
 		and vehicles:find("TW.Foundry.Publish(V.Library)", 1, true), "foundry: the library builds generated entries, never saves them, publishes them with the bundled packs")
+	-- an AA turret's gun ammunition box stays inside: under the roof's armour, within the turret's sides (or under its ring)
+	local styleValue, layout, chassisValue = TW.Style, TW.Layout, TW.Chassis
+	local boxes, outside = 0, {}
+	for seed = 1, 30 do
+		local design = layout.Fit(styleValue.Vehicle(seed, { class = "aa" }), 2)
+		for tier = 0, 3 do
+			local shape = styleValue.Shape(design, tier)
+			local arm = chassisValue.Armament(layout.Parts(design, shape), shape, "aa", tier)
+			local box = arm and arm.crate
+			if box and box.onGun then
+				boxes = boxes + 1
+				local roundWidth = 2 * box.half / math.max(box.across, box.high)
+				local top, mid, bottom = box.pos.z + box.high * roundWidth / 2, box.pos.z, box.pos.z - box.high * roundWidth / 2
+				local section = styleValue.SectionAt(shape.tur, box.pos.y)
+				-- in the turret at its middle, or (below the turret's floor) through the ring into the hull, above its belly
+				local inHull = mid < shape.TurY and bottom >= chassisValue.Belly(shape)
+				local half = section and styleValue.TurretHalf(section, inHull and shape.TurY + 1e-3 or mid)
+				local reach = math.abs(box.pos.x) + box.across * roundWidth / 2
+				if top > shape.TurY + shape.T.h - 2 + 1e-6 or not half or reach > half + 1e-6 then
+					outside[#outside + 1] = string.format("seed %d tier %d (top %.1f, roof %.1f)", seed, tier, top, shape.TurY + shape.T.h)
+				end
+			end
+		end
+	end
+	check(boxes > 0 and #outside == 0, "foundry: an AA turret's ammunition box is inside the turret (" .. #outside .. " of " .. boxes .. " outside"
+		.. (outside[1] and (": " .. outside[1]) or "") .. ")")
 	TW.Foundry = saved or TW.Foundry
 end

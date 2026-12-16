@@ -54,9 +54,19 @@ function TW.SideKey(base)
 	return alliance ~= 0 and ("a" .. alliance) or base:GetPersistID()
 end
 
+--- Whether Ply, no ally of Base's side, has attacked it and is not yet forgiven: such a player is no friend, on foot too.
+function TW.Attacked(ply, base)
+	if not (base and ply.TW_Aggro and TW.AggroLeft(ply, base) > 0) then return false end
+	local mine = TW.PlayerBase(ply)
+	return not mine or TW.BasesHostile(mine, base)
+end
+
 local IgnoreCV -- ai_ignoreplayers, looked up until the engine has it
---- True when no NPC may target Ply: GMod's "Ignore Players" (ai_ignoreplayers 1) or the player's notarget flag.
-function TW.IgnoresPlayer(ply)
+--- True when no NPC may target Ply: players are friends (tw_player_friend), GMod's "Ignore Players" (ai_ignoreplayers 1)
+--- or the player's notarget flag.
+function TW.IgnoresPlayer(ply, base)
+	if TW.CV.PlayerFriend and TW.CV.PlayerFriend:GetBool() and not (TW.InWarVehicle and TW.InWarVehicle(ply)) and not TW.Attacked(ply, base) then return true end
+	if TW.Arrive and TW.Arrive.Parley and TW.Arrive.Parley(ply, base) then return true end -- its patrol has not spoken yet (sv_arrive.lua)
 	IgnoreCV = IgnoreCV or (GetConVar and GetConVar("ai_ignoreplayers"))
 	if IgnoreCV and IgnoreCV:GetBool() then return true end
 	if ply.GetObserverMode and ply:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return true end -- a watcher (sv_watch.lua) or spectator
@@ -64,9 +74,10 @@ function TW.IgnoresPlayer(ply)
 end
 
 function TW.PlayerHostileTo(ply, base)
-	if not IsValid(ply) or not ply:Alive() or TW.IgnoresPlayer(ply) then return false end
+	if not IsValid(ply) or not ply:Alive() or TW.IgnoresPlayer(ply, base) then return false end
 	local mine = TW.PlayerBase(ply)
 	if mine and TW.BasesHostile(mine, base) then return true end
+	if not mine and TW.CV.HuntPlayers and TW.CV.HuntPlayers:GetBool() then return true end -- no side: fair game for all
 	-- Otherwise friendly, unless this player provoked Base's side recently (even its own members).
 	local aggro = ply.TW_Aggro
 	local aggroEntry = aggro and aggro[TW.SideKey(base)]
@@ -203,9 +214,19 @@ function TW.MarkHeavyHit(ent)
 end
 -- Hits push a living soldier nowhere (blasts and fragments threw NextBots across the map); a killing blow keeps a
 -- push of at most FLING_MAX for the corpse.
+-- The side a hit came from: a soldier, a vehicle part (TW_Unit) or a squad missile (TW_ATM); nil for anything else.
+local function SourceSide(e)
+	if not IsValid(e) then return end
+	if e.TW_ATM then return e.TW_ATM.Squad and e.TW_ATM.Squad.Base end
+	return TWOwner(e)
+end
 local FLING_MAX = 3000
 hook.Add("EntityTakeDamage", "TW_SoldierDamage", function(ent, dmg)
 	if not ent.TW_Squad then return end
+	-- Friendly veto (vision: units never kill their own side): no hit from a side that is not hostile to the victim's,
+	-- whatever carried it (stray rounds, an MG burst past its aim point, a blast).
+	local by = SourceSide(dmg:GetAttacker()) or SourceSide(dmg:GetInflictor())
+	if IsValid(by) and ent ~= dmg:GetAttacker() and not TW.BasesHostile(by, ent.TW_Squad.Base) then return true end
 	-- Vehicles and squads of a side form up and travel together: its own tracks do not kill its soldiers.
 	if dmg:IsDamageType(DMG_CRUSH) then
 		local by = TWOwner(dmg:GetInflictor()) or TWOwner(dmg:GetAttacker())
@@ -228,6 +249,16 @@ hook.Add("EntityTakeDamage", "TW_SoldierDamage", function(ent, dmg)
 		end
 	end
 end)
+-- The same veto for a player who joined a side (TW Menu): TW fire from that side or its allies never hurts him (for example
+-- players on Combine were hit by Combine units). Fire from other players is the game's own setting.
+hook.Add("EntityTakeDamage", "TW_PlayerFriendly", function(ent, dmg)
+	if not ent:IsPlayer() then return end
+	local by = SourceSide(dmg:GetAttacker()) or SourceSide(dmg:GetInflictor())
+	if not IsValid(by) then return end
+	if TW.CV.PlayerFriend and TW.CV.PlayerFriend:GetBool() and not (TW.InWarVehicle and TW.InWarVehicle(ent)) and not TW.Attacked(ent, by) then return true end -- everyone's friend (tw_player_friend)
+	local side = TW.PlayerBase(ent)
+	if IsValid(side) and not TW.BasesHostile(by, side) then return true end
+end)
 -- Players may not take the wheel of an NPC vehicle (it would hand the AIO controller to them).
 hook.Add("CanPlayerEnterVehicle", "TW_LockSeats", function(ply, veh)
 	local unit = veh.TW_Unit
@@ -247,8 +278,8 @@ end)
 
 -- The rest of the sandbox's hands stay off TW's war for non-admins too: no toolgun (weld, rope, no-collide, remover,
 -- colour, ...), no context-menu properties, no gravity gun, no physgun unfreeze (parts a builder froze stay frozen on purpose).
--- Covers vehicle parts (TW_Unit), soldiers (TW_Squad), bases and zones.
-local TW_CLASSES = { tw_base = true, tw_soldier = true, tw_missile = true }
+-- Covers vehicle parts (TW_Unit), soldiers (TW_Squad), bases, zones and structures.
+local TW_CLASSES = { tw_base = true, tw_soldier = true, tw_missile = true, tw_structure = true }
 function TW.IsWarEntity(ent)
 	return IsValid(ent) and (ent.TW_Unit ~= nil or ent.TW_Squad ~= nil or TW_CLASSES[ent:GetClass()] == true) or false
 end

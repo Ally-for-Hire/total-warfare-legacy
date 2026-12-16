@@ -24,12 +24,13 @@ Look.PAINTS = {
 	paint = { colour = Look.COLOUR, material = Look.MATERIAL },
 	low = { colour = { r = 84, g = 92, b = 68, a = 255 }, material = Look.MATERIAL },
 	era = { colour = { r = 74, g = 84, b = 52, a = 255 }, material = Look.MATERIAL },
-	dark = { colour = { r = 35, g = 38, b = 31, a = 255 }, material = FLAT },
-	steel = { colour = { r = 85, g = 88, b = 90, a = 255 }, material = FLAT },
-	rubber = { colour = { r = 28, g = 28, b = 26, a = 255 }, material = FLAT },
+	-- the bare metal and rubber of the kit wear a worn surface too (flat, they read as black slabs on a dark map)
+	dark = { colour = { r = 35, g = 38, b = 31, a = 255 }, material = "phoenix_storms/metal_plate" },
+	steel = { colour = { r = 85, g = 88, b = 90, a = 255 }, material = "phoenix_storms/grey_steel" },
+	rubber = { colour = { r = 28, g = 28, b = 26, a = 255 }, material = "phoenix_storms/car_tire" },
 	glass = { colour = { r = 24, g = 34, b = 42, a = 255 }, material = FLAT },
 	wood = { colour = { r = 107, g = 74, b = 44, a = 255 }, material = FLAT },
-	canvas = { colour = { r = 107, g = 106, b = 78, a = 255 }, material = FLAT },
+	canvas = { colour = { r = 107, g = 106, b = 78, a = 255 }, material = "models/props_c17/furniturefabric001a" }, -- woven, as a dust cover
 	jerry = { colour = { r = 61, g = 74, b = 40, a = 255 }, material = FLAT },
 	net = { colour = { r = 76, g = 79, b = 50, a = 255 }, material = FLAT },
 	light = { colour = { r = 243, g = 236, b = 192, a = 255 }, material = FLAT },
@@ -44,39 +45,41 @@ Look.PAINTS = {
 	gear = { colour = { r = 62, g = 74, b = 40, a = 255 }, material = Look.MATERIAL },
 }
 
--- Liveries (FACTIONS.md F7; palettes from the style prototype): base, two camo colours and a dark shade for the lower
--- hull, the running gear and the turret roof. A side's faction will name one (FACTIONS.md F1).
+-- Liveries (FACTIONS.md F7; palettes from the style prototype): the base colour and a dark shade for the running
+-- gear. A side's faction will name one (FACTIONS.md F1).
 local function Rgb(hex) return { r = tonumber(hex:sub(1, 2), 16), g = tonumber(hex:sub(3, 4), 16), b = tonumber(hex:sub(5, 6), 16), a = 255 } end
 Look.LIVERIES = {
-	woodland = { base = Rgb("5b6b3a"), camo2 = Rgb("2f3524"), camo3 = Rgb("7a6a4a"), dark = Rgb("3e4a28") },
-	steppe = { base = Rgb("8a7a52"), camo2 = Rgb("5a3f2a"), camo3 = Rgb("3d4a36"), dark = Rgb("5e5238") },
-	desert = { base = Rgb("c2a878"), camo2 = Rgb("9a7b52"), camo3 = Rgb("d8c79c"), dark = Rgb("8c7650") },
-	winter = { base = Rgb("d9dcd6"), camo2 = Rgb("5d6b52"), camo3 = Rgb("9aa39a"), dark = Rgb("8d948c") },
+	woodland = { base = Rgb("5b6b3a"), dark = Rgb("3e4a28") },
+	steppe = { base = Rgb("8a7a52"), dark = Rgb("5e5238") },
+	desert = { base = Rgb("c2a878"), dark = Rgb("8c7650") },
+	winter = { base = Rgb("d9dcd6"), dark = Rgb("8d948c") },
 	-- Faction liveries carry their own surface (material, a model texture tinted by the colours): what a side fields reads at
-	-- a glance. Combine: the Citadel's ribbed dark metal; Civil Protection: riveted city-issue plate; Resistance: rusted tram plate.
-	overwatch = { base = Rgb("9fb4c8"), camo2 = Rgb("6f8296"), camo3 = Rgb("c4d6e6"), dark = Rgb("56636f"), material = "models/props_combine/metal_combinebridge001" },
-	metro = { base = Rgb("8a98a6"), camo2 = Rgb("5e6b78"), camo3 = Rgb("aab6c2"), dark = Rgb("4a545e"), material = "phoenix_storms/metal_plate" },
-	scrap = { base = Rgb("e0cfb4"), camo2 = Rgb("a8b090"), camo3 = Rgb("c8a080"), dark = Rgb("7a6a58"), material = "models/props_wasteland/metal_tram001a" },
+	-- a glance. Combine: worn grey steel (the Citadel's own
+	-- ribbed metal is so dark the whole tank read as a black hole); Civil Protection: riveted city-issue plate; Resistance: rusted tram plate.
+	overwatch = { base = Rgb("9fb4c8"), dark = Rgb("56636f"), material = "phoenix_storms/grey_steel" },
+	metro = { base = Rgb("8a98a6"), dark = Rgb("4a545e"), material = "phoenix_storms/metal_plate" },
+	scrap = { base = Rgb("e0cfb4"), dark = Rgb("7a6a58"), material = "models/props_wasteland/metal_tram001a" },
 }
 local PRIMER, BARE_STEEL = Rgb("7a3b2a"), Rgb("6b6f72") -- tier 0: red-oxide primer and bare plate
+local floor = math.floor
+local DIRT = 0.88 -- the lower hull's shade of the base colour
 
---- The paints of one vehicle: Look.PAINTS with the livery's colours at a research tier. Tier 0 is primer and bare
---- steel; tier 1 one colour with a darker lower hull, running gear and turret roof; tier 2 and up add the camo colours.
+-- Plate groups Look.Paints gives the hull's own paint: drawn in its mesh, one controller instead of five.
+local AS_HULL = { camo2 = "paint", camo3 = "paint", roof = "paint", era = "paint" }
+
+--- The paints of one vehicle: Look.PAINTS with the livery's colours at a research tier. Flat paint, no camouflage:
+--- every plate group is the one base colour (primer at tier 0), the lower hull only a shade darker
+--- with road dirt, and the running gear dark.
 function Look.Paints(liveryName, tier)
 	local livery = Look.LIVERIES[liveryName] or Look.LIVERIES.woodland
 	local paints = {}
 	for name, paint in pairs(Look.PAINTS) do paints[name] = paint end
 	local surface = livery.material or Look.MATERIAL -- a faction livery's own surface
 	local function Set(name, colour) paints[name] = { colour = colour, material = surface } end
-	if tier == 0 then
-		for _, name in ipairs({ "paint", "camo2", "roof" }) do Set(name, PRIMER) end
-		for _, name in ipairs({ "camo3", "low", "era", "gear" }) do Set(name, BARE_STEEL) end -- camo3: plates still bare
-		return paints
-	end
-	Set("paint", livery.base)
-	for _, name in ipairs({ "low", "era", "gear", "roof" }) do Set(name, livery.dark) end
-	Set("camo2", tier >= 2 and livery.camo2 or livery.base)
-	Set("camo3", tier >= 2 and livery.camo3 or livery.base)
+	local base = tier == 0 and PRIMER or livery.base
+	for _, name in ipairs({ "paint", "camo2", "camo3", "roof", "era" }) do Set(name, base) end
+	Set("low", tier == 0 and BARE_STEEL or { r = floor(base.r * DIRT), g = floor(base.g * DIRT), b = floor(base.b * DIRT), a = 255 })
+	Set("gear", tier == 0 and BARE_STEEL or livery.dark)
 	return paints
 end
 
@@ -182,6 +185,7 @@ function Look.Parts(...)
 			end
 			for _, face in ipairs(body.faces) do
 				local paint = face.paint or body.paint or "paint"
+				paint = AS_HULL[paint] or paint
 				local mesh = part.byPaint[paint]
 				if not mesh then
 					mesh = { paint = paint, faces = {}, normals = {} }
@@ -191,6 +195,7 @@ function Look.Parts(...)
 				mesh.faces[#mesh.faces + 1] = DrawnCorners(face)
 				mesh.normals[#mesh.normals + 1] = TW.Slabs.ToDupe(face.normal)
 			end
+			if TW.Yield then TW.Yield() end -- inside a build job: a body at a time
 		end
 	end
 	table.sort(order, function(a, b) return (PART_ORDER[a.part] or 9) < (PART_ORDER[b.part] or 9) end)

@@ -21,6 +21,11 @@ return function(check, root)
 	local from = Vector(750, 750, 0)
 	check(sectors.PickRaid(a, from, {}) == Cell(1, 0), "guerrilla: a raid takes the nearest cell along our ground")
 	check(sectors.PickRaid(a, from, { [Cell(1, 0)] = true }) == Cell(1, 1), "guerrilla: a cell another squad raids is left to it")
+	TW.Fort = TW.Fort or {}
+	local oldGuarded = TW.Fort.Guarded
+	TW.Fort.Guarded = function(i, side) return (i == Cell(1, 0) and side == a) and 1 or 0 end -- a finished enemy fort stands there
+	check(sectors.PickRaid(a, from, {}) == Cell(1, 1), "guerrilla: raiders go round a cell an enemy fort holds")
+	TW.Fort.Guarded = oldGuarded
 	sectors.SeenSide[Cell(1, 1)], sectors.SeenW[Cell(1, 1)], sectors.SeenMixed[Cell(1, 1)] = b, 6, false
 	local pick = sectors.PickRaid(a, from, {})
 	check(pick ~= Cell(1, 0) and pick ~= Cell(1, 1) and pick ~= Cell(1, 2), "guerrilla: raiders leave a strong point and the cells around it alone")

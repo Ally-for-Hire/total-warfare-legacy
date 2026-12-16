@@ -6,6 +6,8 @@ return function(check, root)
 	if type(meta.DeathLog) ~= "function" then return end
 	local lines = {}
 	local savedMsg = MsgN
+	local savedLoud = rawget(TW.CV, "DebugPrint")
+	TW.CV.DebugPrint = { GetBool = function() return true end }
 	MsgN = function(s) lines[#lines + 1] = s end
 	local function Run(why, lastHit)
 		lines = {}
@@ -19,5 +21,5 @@ return function(check, root)
 	check(out:find("why=immobile", 1, true) and out:find("drive: engines disabled: Bad parent chain", 1, true), "death log: an immobile death names its engines (" .. out .. ")")
 	check(Run("knocked_out", 0):find("drive: ", 1, true), "death log: a knocked-out death names its engines")
 	check(not Run("crew", 0):find("drive: ", 1, true), "death log: a crew death has no drive line")
-	MsgN = savedMsg
+	MsgN, TW.CV.DebugPrint = savedMsg, savedLoud
 end

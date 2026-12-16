@@ -19,7 +19,7 @@ return function(check, root)
 	game = { GetMap = function() return "gm_test" end, SinglePlayer = function() return false end }
 	util = setmetatable({ TableToJSON = function() return "{json}" end, JSONToTable = function() return {} end, IsValidModel = function() return true end,
 		TraceLine = function(t) return { Hit = true, HitPos = Vector(t.start.x, t.start.y, 0), HitNormal = Vector(0, 0, 1) } end,
-		Decal = function() decals = decals + 1 end, Effect = function() effects = effects + 1 end }, { __index = saved.util })
+		Decal = function() decals = decals + 1 end, Effect = function() effects = effects + 1 end, PointContents = function() return 0 end }, { __index = saved.util })
 	EffectData = function() return { SetOrigin = function() end } end
 	local capCV = { GetInt = function() return 10 end }
 	TW.CV.MemoryHulks = capCV
@@ -44,7 +44,8 @@ return function(check, root)
 	end, FindByClass = ents0 and ents0.FindByClass or function() return {} end }
 	player = player or { GetAll = function() return {} end }
 	CurTime = CurTime or function() return 0 end
-	dofile(root .. "lua/tw/sv_memory.lua")
+	dofile(root .. "lua/tw/sv_memory.lua")
+	TW.Memory.PROPS = true -- these tests drive the hulk, mark and ruin code, which TW no longer uses live
 	mValue.Loaded = true
 	mValue.Hulks, mValue.Chronicle, mValue.Scars, mValue.Suspended = {}, {}, {}, false
 	local function Fire(name, ...) return hook.GetTable()[name].TW_Memory(...) end
@@ -137,6 +138,17 @@ return function(check, root)
 	check(added == #avoid and added > 0 and added < 25, "hulk avoid: at most a few hulks, so a route solve stays cheap (" .. added .. ")")
 	check(mValue.HulkAvoid(Vector(0, 0, 0), 150, {}) == added and mValue.HulkAvoid(Vector(1e6, 1e6, 0), 150, {}) == 0, "hulk avoid: the same query gives the same answer, and distant hulks add nothing")
 
+	-- A vehicle's own wreck is not removed by the count: TW lays none now ------------
+	local savedCap = TW.CV.MemoryHulks
+	mValue.Hulks = {}
+	for i = 1, 4 do Lay(i * 10) end
+	TW.CV.MemoryHulks = { GetInt = function() return 2 end }
+	mValue.Hulks[1].Vehicle = true
+	local mine = mValue.Hulks[1].Ent
+	mValue.TrimHulks()
+	check(#mValue.Hulks == 3 and mValue.Hulks[1].Ent == mine and mine.Valid ~= false, "hulk cap: a vehicle wreck is neither counted nor removed")
+	TW.CV.MemoryHulks = savedCap
+
 	-- ACF damage ----------------------------------------------------------------------------------------------------
 	dofile(root .. "lua/tw/sv_acf_memory.lua")
 	DMG_BLAST = DMG_BLAST or 64
@@ -157,22 +169,6 @@ return function(check, root)
 	Fire("ACF_OnDamageEntity", victim, result, info)
 	Fire("ACF_OnDamageEntity", victim, result, info)
 	check(not victim.Valid and Broken() == before + 1, "hulk acf: ACF damage breaks a hulk exactly once")
-
-	-- The hulk's model: the largest part that is a real drawn model, never a generated plate's placeholder.
-	local function Part(class, model, size, isPlayer, alpha)
-		return { Valid = true, IsPlayer = function() return isPlayer or false end, GetNoDraw = function() return false end,
-			GetClass = function() return class end, GetModel = function() return model end,
-			GetColor = function() return { r = 255, g = 255, b = 255, a = alpha or 255 } end,
-			OBBMaxs = function() return Vector(size, size, size) end, OBBMins = function() return Vector(0, 0, 0) end }
-	end
-	local hull = Part("prop_physics", "models/hull.mdl", 100)
-	local plate = Part("starfall_prop", "models/error.mdl", 900)
-	local errorProp = Part("prop_physics", "models/Error.mdl", 800)
-	local rider = Part("player", "models/player.mdl", 950, true)
-	local wheel = Part("prop_physics", "models/hunter/misc/sphere1x1.mdl", 700, false, 0) -- a chassis wheel, hidden by alpha
-	check(mValue.HulkPart({ plate, errorProp, hull, rider }) == hull, "hulk part: plates, error models and players are passed over for the real hull")
-	check(mValue.HulkPart({ wheel, hull }) == hull, "hulk part: a part drawn fully transparent (a hidden wheel) is never the hulk")
-	check(mValue.HulkPart({ plate, errorProp }) == nil and mValue.HulkPart(nil) == nil, "hulk part: no real part, no hulk")
 
 	-- Sight: a hulk across the line blocks it (the anti-armour sight passes through props, not through hulks).
 	util.IntersectRayWithOBB = function(start, delta, origin, _, mins, maxs) -- axis-aligned slab test, angles ignored

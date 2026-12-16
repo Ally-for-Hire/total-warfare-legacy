@@ -1,5 +1,6 @@
--- Battlefield memory (client): what the war left behind, shown only where you look or stand. Aimed at a hulk: white
--- oriented-box brackets and two lines of its story. Entering a named place: one toast. Nothing otherwise. The place names
+-- Battlefield memory (client): what the war left behind, shown only where you look or stand, in the world (cl_holo.lua's
+-- projected look). Aimed at a hulk: a plate over it with two lines of its story. A
+-- marker carries its place's name. Entering a named place: one toast, flat on the screen only with tw_hud_screen_text 1. The place names
 -- and the chronicle arrive as one snapshot (sh_memory.lua) and their text is built once, on receipt, never per frame.
 TW.Memory = TW.Memory or {}
 local M = TW.Memory
@@ -8,10 +9,8 @@ M.View = M.View or {} -- chronicle lines, oldest first: { Day, Text }
 
 local UI = TW.UI
 local Px = UI.Px
-local AMBER, FILL, WHITE = Color(255, 208, 64), Color(10, 8, 4), Color(255, 255, 255, 255)
-local AIM_RANGE, SNAP_S, ARM = 1500, 0.22, 0.28
+local AIM_RANGE, SNAP_S = 1500, 0.22
 local TOAST_S, TOAST_IN, TOAST_OUT = 4, 0.4, 0.8
-local PAD = 8
 
 local function Placed(name) local place = M.Places[name] return place and place.Text or nil end
 
@@ -33,80 +32,17 @@ net.Receive(TW.Net.Memory, function()
 	end
 	M.View = {}
 	for i, entry in ipairs(snap.Lines) do M.View[i] = { Day = entry.Day, Text = M.Line(entry, Placed) } end
-	M.SetScars(snap.Scars)
-end)
-
--- Scars: drawn here, not engine decals (the engine keeps 2048 decals and drops the oldest, so in a busy war every old
--- scorch went: FOUNDATIONS "Level 6 built"). Each kept place is one of the engine's scorch images on a flat patch lying
--- on the ground, lit like the spot, drawn within SCAR_RANGE. Its ground, turn and size are found once, on receipt.
-local SCAR_RANGE2, SCAR_LIFT = 3000 * 3000, 2 -- lifted 2 u: at 0.6 bumpy ground cut a straight edge into it (view h11)
-M.ScarList = M.ScarList or {}
-M.ScarsOff = false -- true holds the drawing off (a check)
--- The engine's two scorch images (each its own 128x128 texture; the Scorch decal's own material is a patch of the
--- shared decal sheet, which drawn whole showed every decal: level 6, view h9). A scar takes one by its place.
-local ScarMats = {}
-local function ScarMaterial(i)
-	if ScarMats[i] then return ScarMats[i] end
-	ScarMats[i] = CreateMaterial("tw_scar_" .. i, "UnlitGeneric", { ["$basetexture"] = "decals/scorch" .. i,
-		["$translucent"] = 1, ["$vertexcolor"] = 1, ["$vertexalpha"] = 1, ["$nocull"] = 1 })
-	M.ScarTexture = "decals/scorch" .. i
-	return ScarMats[i]
-end
-function M.SetScars(list)
-	local known, out = {}, {}
-	for _, s in ipairs(M.ScarList) do known[s.Key] = s end
-	for _, sc in ipairs(list or {}) do
-		local key = sc.x .. " " .. sc.y .. " " .. sc.z .. " " .. SCAR_LIFT .. " 2" -- a new lift or shape places them again
-		local s = known[key]
-		if not s then
-			local at = Vector(sc.x, sc.y, sc.z)
-			local tr = util.TraceLine({ start = at + Vector(0, 0, 48), endpos = at - Vector(0, 0, 64), mask = MASK_SOLID_BRUSHONLY })
-			local h = (sc.x * 73856093 + sc.y * 19349663) % 997 -- the same turn and size on every machine
-			s = { Key = key, Pos = (tr.Hit and tr.HitPos or at) + (tr.Hit and tr.HitNormal or Vector(0, 0, 1)) * SCAR_LIFT,
-				Normal = tr.Hit and tr.HitNormal or Vector(0, 0, 1), Turn = h % 360, Size = 56 + h % 33, Image = 1 + h % 2 }
-			local ang = s.Normal:Angle()
-			ang:RotateAroundAxis(s.Normal, s.Turn)
-			s.R, s.U = ang:Right() * (s.Size / 2), ang:Up() * (s.Size / 2) -- the patch's two half-sides, lying on the ground
-		end
-		out[#out + 1] = s
-	end
-	M.ScarList = out
-end
--- Drawn after the translucent renderables: some maps draw their ground after the opaque ones (rp_salla's snow), and it
--- covered every scar drawn before it, even lifted 30 u. A reload takes the drawing off the older step.
-hook.Remove("PostDrawOpaqueRenderables", "TW_MemoryScars")
-hook.Add("PostDrawTranslucentRenderables", "TW_MemoryScars", function(depth, sky)
-	if M.ScarsOff or depth or sky or #M.ScarList == 0 or not TW.CV.Memory:GetBool() then return end
-	local eye = EyePos()
-	for _, s in ipairs(M.ScarList) do
-		if s.Pos:DistToSqr(eye) < SCAR_RANGE2 then
-			render.SetMaterial(ScarMaterial(s.Image or 1))
-			if not s.Light then
-				local l = render.ComputeLighting(s.Pos + s.Normal * 4, s.Normal)
-				s.Light = math.Clamp(math.max(l.x, l.y, l.z) * 255, 40, 255)
-			end
-			-- Texture coordinates kept 2 % inside the edges: the image repeats, and its full edge drew a straight line
-			-- from the far side (view h15).
-			local p, r, u, l = s.Pos, s.R, s.U, s.Light
-			mesh.Begin(MATERIAL_QUADS, 1)
-			mesh.Position(p - r + u) mesh.TexCoord(0, 0.02, 0.02) mesh.Color(l, l, l, 255) mesh.AdvanceVertex()
-			mesh.Position(p + r + u) mesh.TexCoord(0, 0.98, 0.02) mesh.Color(l, l, l, 255) mesh.AdvanceVertex()
-			mesh.Position(p + r - u) mesh.TexCoord(0, 0.98, 0.98) mesh.Color(l, l, l, 255) mesh.AdvanceVertex()
-			mesh.Position(p - r - u) mesh.TexCoord(0, 0.02, 0.98) mesh.Color(l, l, l, 255) mesh.AdvanceVertex()
-			mesh.End()
-			M.ScarsDrawn = (M.ScarsDrawn or 0) + 1
-		end
-	end
+	if M.SetScars then M.SetScars(snap.Scars) end -- drawn by cl_scars.lua
 end)
 
 local function Active() return TW.CV.Memory:GetBool() and TW.ClientCV.Hud:GetBool() end
 
 -- Hulks: found every few seconds (their strings arrive with the entity), their boxes cached once ---------------------
 
-local Hulks = setmetatable({}, { __mode = "k" }) -- ent -> { Cx, Cy, Cz (8 corners), Mx, My, Mz, Title, Detail, Wt, Wd, Scale }
+local Hulks = setmetatable({}, { __mode = "k" }) -- ent -> { Cx, Cy, Cz (8 corners), Mx, My, Mz, Title, Detail }
 local Aimed, AimSince, Tracked = nil, 0, 0
-local MARK_RANGE2, Marks = 900 * 900, {} -- markers (a named place's grave or pole) found with the hulks: ent -> grid name
-local CORNER_BITS, FLIPS = { 0, 1, 2, 3, 4, 5, 6, 7 }, { 1, 2, 4 }
+local MARK_RANGE, Marks = 900, {} -- markers (a named place's grave or pole) found with the hulks: ent -> grid name
+local CORNER_BITS = { 0, 1, 2, 3, 4, 5, 6, 7 }
 
 local function Track(ent, caption)
 	local title, detail = M.CaptionLines(caption)
@@ -142,16 +78,26 @@ timer.Create("TW_MemoryHulks", 3, 0, function()
 	end
 end)
 
--- The place name above a nearby marker, in world space.
-hook.Add("HUDPaint", "TW_MemoryMarks", function()
-	local ply = LocalPlayer()
-	if not (IsValid(ply) and next(Marks) and Active()) then return end
-	local eye = ply:EyePos()
+-- The place name projected above a nearby marker, hidden by walls.
+local MarkAt = Vector()
+hook.Remove("HUDPaint", "TW_MemoryMarks")
+hook.Add("PostDrawTranslucentRenderables", "TW_MemoryMarks", function(depth, sky)
+	local hValue = TW.Holo
+	if depth or sky or not (hValue and hValue.Begin3D and next(Marks) and Active()) then return end
+	local eye, t = EyePos(), CurTime()
+	local light = hValue.LIGHT
 	for ent, region in pairs(Marks) do
 		local text = IsValid(ent) and Placed(region)
-		if text and ent:GetPos():DistToSqr(eye) < MARK_RANGE2 then
-			local screen = (ent:GetPos() + Vector(0, 0, ent:OBBMaxs().z + 12)):ToScreen()
-			if screen.visible then UI.Text(text, "TWUI.Small", screen.x, screen.y, AMBER, TEXT_ALIGN_CENTER) end
+		local pos = text and ent:GetPos()
+		local shown = pos and hValue.Handover(pos:Distance(eye), MARK_RANGE) or 0 -- fades out before the limit
+		if shown > 0 then
+			MarkAt:SetUnpacked(pos.x, pos.y, pos.z + ent:OBBMaxs().z + 16)
+			local a = 230 * shown * hValue.Flicker(ent:EntIndex() * 2.3, t, hValue.Calm()) * hValue.Seen(ent, ent, MarkAt)
+			if a >= 1 then
+				hValue.Begin3D(MarkAt, hValue.PanelScale(MarkAt:Distance(eye), 0.08, 400), true)
+					hValue.Text(string.upper(text), "TW_HoloSmall", 0, 0, light[1], light[2], light[3], a, 1)
+				hValue.End3D()
+			end
 		end
 	end
 end)
@@ -179,7 +125,28 @@ timer.Create("TW_MemoryAim", 0.1, 0, function()
 	if found then surface.PlaySound("common/wpn_moveselect.wav") end
 end)
 
-local PointA, PointB = Vector(), Vector()
+local CardAt = Vector()
+
+-- The hulk's story on a small projected plate over its highest corner.
+local function Card(box, alpha)
+	local hValue = TW.Holo
+	if not (hValue and hValue.Begin3D) then return end
+	local top = box.Cz[1]
+	for i = 2, 8 do if box.Cz[i] > top then top = box.Cz[i] end end
+	CardAt:SetUnpacked(box.Mx, box.My, top + 50)
+	local t = CurTime()
+	local a = alpha * hValue.Flicker(box.Mx * 0.01, t, hValue.Calm())
+	local light = hValue.LIGHT
+	surface.SetFont("TW_HoloMid")
+	local wt = surface.GetTextSize(box.Title)
+	surface.SetFont("TW_HoloSmall")
+	local w, h = math.max(wt, (surface.GetTextSize(box.Detail))) + 48, 96
+	hValue.Begin3D(CardAt, hValue.PanelScale(CardAt:Distance(EyePos()), 0.1, 500), true)
+		hValue.Plate(w, h, light[1], light[2], light[3], a * 0.8, t)
+		hValue.Text(box.Title, "TW_HoloMid", 0, -h / 2 + 12, light[1], light[2], light[3], a, 1)
+		hValue.Text(box.Detail, "TW_HoloSmall", 0, -h / 2 + 54, 225, 240, 250, a * 0.9, 1)
+	hValue.End3D()
+end
 
 hook.Add("PostDrawTranslucentRenderables", "TW_Memory", function(depth, sky)
 	if depth or sky or not IsValid(Aimed) then return end
@@ -187,68 +154,21 @@ hook.Add("PostDrawTranslucentRenderables", "TW_Memory", function(depth, sky)
 	if not box then return end
 	local age = (CurTime() - AimSince) / SNAP_S
 	if age > 1 then age = 1 end
-	local ease = 1 - (1 - age) * (1 - age)
-	local scale = 1.35 - 0.35 * ease -- snaps in from a larger box
-	WHITE.a = 255 * ease
-	render.SetColorMaterial()
-	local mx, my, mz = box.Mx, box.My, box.Mz
-	local cx, cy, cz = box.Cx, box.Cy, box.Cz
-	for i = 1, 8 do
-		local ax, ay, az = mx + (cx[i] - mx) * scale, my + (cy[i] - my) * scale, mz + (cz[i] - mz) * scale
-		PointA:SetUnpacked(ax, ay, az)
-		for _, flip in ipairs(FLIPS) do
-			local j = bit.bxor(i - 1, flip) + 1
-			PointB:SetUnpacked(ax + (cx[j] - cx[i]) * ARM * scale, ay + (cy[j] - cy[i]) * ARM * scale, az + (cz[j] - cz[i]) * ARM * scale)
-			render.DrawLine(PointA, PointB, WHITE, false)
-		end
-	end
+	Card(box, 255 * (1 - (1 - age) * (1 - age))) -- the plate alone: nothing is outlined around a wreck
 end)
 
--- Plates: a black box with a thin amber outline, as the other TW HUD elements ------------------------------------------
-
-local function Plate(x, y, w, h, alpha)
-	draw.RoundedBox(6, x, y, w, h, FILL)
-	surface.SetDrawColor(AMBER.r, AMBER.g, AMBER.b, alpha)
-	surface.DrawOutlinedRect(x, y, w, h)
-end
-
 local Toast, LastRegion
-local function Measure(font, text) surface.SetFont(font) return (surface.GetTextSize(text)) end
 
 hook.Add("HUDPaint", "TW_Memory", function()
-	if Toast then
-		local age = CurTime() - Toast.Start
-		if age >= TOAST_S then Toast = nil else
-			local alpha = 255 * math.min(1, age / TOAST_IN, (TOAST_S - age) / TOAST_OUT)
-			if Toast.Scale ~= UI.S then
-				Toast.Scale = UI.S
-				Toast.W = math.max(Measure("TWUI.Big", Toast.Name), Measure("TWUI.Small", Toast.Story)) + Px(PAD * 4)
-			end
-			local x, y, h = (ScrW() - Toast.W) / 2, Px(96), Px(58)
-			Plate(x, y, Toast.W, h, alpha)
-			AMBER.a = alpha
-			UI.Text(Toast.Name, "TWUI.Big", ScrW() / 2, y + Px(PAD), AMBER, TEXT_ALIGN_CENTER)
-			WHITE.a = alpha
-			UI.Text(Toast.Story, "TWUI.Small", ScrW() / 2, y + Px(PAD + 26), WHITE, TEXT_ALIGN_CENTER)
-			AMBER.a = 255
-		end
-	end
-	local box = IsValid(Aimed) and Hulks[Aimed]
-	if not box then return end
-	local age = math.min(1, (CurTime() - AimSince) / SNAP_S)
-	if box.Scale ~= UI.S then
-		box.Scale = UI.S
-		box.Wt, box.Wd = Measure("TWUI.Caps", box.Title), Measure("TWUI.Small", box.Detail)
-	end
-	local w, h = math.max(box.Wt, box.Wd) + Px(PAD * 4), Px(48)
-	local x, y = (ScrW() - w) / 2, ScrH() / 2 + Px(80)
-	local alpha = 255 * age
-	Plate(x, y, w, h, alpha)
-	AMBER.a = alpha
-	UI.Text(box.Title, "TWUI.Caps", ScrW() / 2, y + Px(PAD), AMBER, TEXT_ALIGN_CENTER)
-	WHITE.a = alpha
-	UI.Text(box.Detail, "TWUI.Small", ScrW() / 2, y + Px(PAD + 18), WHITE, TEXT_ALIGN_CENTER)
-	AMBER.a = 255
+	if not Toast then return end
+	local age = CurTime() - Toast.Start
+	if age >= TOAST_S then Toast = nil return end
+	local hValue = TW.Holo
+	if not (hValue and hValue.Text2D and TW.ClientCV.HudScreen and TW.ClientCV.HudScreen:GetBool()) then return end
+	local alpha = 255 * math.min(1, age / TOAST_IN, (TOAST_S - age) / TOAST_OUT)
+	local light, mid, y = hValue.LIGHT, ScrW() / 2, Px(96)
+	local _, h = hValue.Text2D(string.upper(Toast.Name), "TW_SleekCaps", mid, y, light[1], light[2], light[3], alpha, 1)
+	hValue.Text2D(Toast.Story, "TW_SleekSmall", mid, y + h + 4, 235, 242, 248, alpha, 1)
 end)
 
 -- Entering a named place: one toast, when the region you stand in changes ----------------------------------------------
@@ -264,5 +184,4 @@ timer.Create("TW_MemoryPlace", 0.5, 0, function()
 	local place = name and M.Places[name]
 	if not place then return end
 	Toast = { Name = place.Text, Story = place.Story, Start = CurTime() }
-	surface.PlaySound("common/wpn_select.wav")
 end)

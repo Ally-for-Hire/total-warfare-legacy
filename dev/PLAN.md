@@ -1,5 +1,9 @@
 # PB NPC Bases — Master Plan
 
+> **Historical.** Written in the PB era. The current layer model is `dev/tools/layers.py`; the current
+> architecture and plan are `dev/docs/ARCHITECTURE.md` and `dev/docs/REDESIGN.md`. The owner's 2026-12-03
+> direction (living civilization, headless first) is in `dev/HANDOFF.md` and overrides both where they differ.
+
 The build plan for taking PB from "working prototype" to a Workshop-grade addon. Written to be
 executed top to bottom by one agent. Every phase ends in a gate; do not start the next phase with
 a red gate. When this plan and the code disagree, fix one of them in the same commit.
@@ -486,6 +490,8 @@ Design questions go to the owner or a stronger model, never into the code.
 - Every bug found on the server becomes a headless test or a probe assertion before it is fixed.
 - Commit per green gate. Update README, this plan's state table and the wiki page in the same commit.
 - Unknown API? Read the installed source. Record what was verified, and what was not.
+- A gate or step that a screen decides (Phase 4's visible tactics, Phase 8's presentation, every foundations level
+  that ends in "the player sees") is checked with the glance method: `dev/docs/LIVE.md` "Seeing".
 
 ## 6. Definition of done
 

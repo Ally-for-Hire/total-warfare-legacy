@@ -19,7 +19,7 @@ return function(check, root)
 		check(info and info[name] and cv[key], "registry: tw_" .. name .. " is a Var in sh_config.lua (TW.CV." .. key .. ")")
 	end
 	-- Every setting sits in one menu group (review P2-3's Rules tabs), and how a change applies is known.
-	local groups = { war = true, zones = true, players = true, infantry = true, perf = true, debug = true, maintenance = true }
+	local groups = { main = true, war = true, territory = true, access = true, infantry = true, at = true, world = true, perf = true, debug = true, maintenance = true }
 	local apply = { live = true, new = true, rebuild = true }
 	local bad = {}
 	for name, i in pairs(info or {}) do
@@ -38,8 +38,8 @@ return function(check, root)
 	-- Client settings (each player's own HUD and sound): ClientVar in sh_config.lua, metadata on both realms (the
 	-- server's menu spec can list them), the convar itself only on the client (TW.ClientCV).
 	local cinfo = savedInfo
-	for _, name in ipairs({ "hud", "hud_units", "hud_tactics", "hud_scores", "hud_feed", "hud_intel", "hud_zones", "hud_rings", "hud_scale", "hud_colorblind",
-		"ambience", "stingers", "radio" }) do
+	for _, name in ipairs({ "hud", "hud_units", "hud_tactics", "hud_scores", "hud_feed", "hud_intel", "hud_scale", "hud_colorblind",
+		"ambience", "radio", "chat_news" }) do
 		check(cinfo and cinfo[name], "registry: tw_" .. name .. " is a ClientVar in sh_config.lua")
 	end
 	for _, f in ipairs({ "cl_hud", "cl_ambience" }) do
@@ -52,11 +52,13 @@ return function(check, root)
 	local nav, savedSrc, savedPrint, printed = TW.Nav, rawget(TW.CV, "NavSource"), print, 0
 	local src = "navmeh"
 	TW.CV.NavSource = { GetString = function() return src end }
+	local savedLoud = rawget(TW.CV, "DebugPrint")
+	TW.CV.DebugPrint = { GetBool = function() return true end }
 	print = function() printed = printed + 1 end
 	local a, b = nav.SourceSetting and nav.SourceSetting(), nav.SourceSetting and nav.SourceSetting()
 	src = "ain"
 	local c = nav.SourceSetting and nav.SourceSetting()
-	print, TW.CV.NavSource = savedPrint, savedSrc
+	print, TW.CV.NavSource, TW.CV.DebugPrint = savedPrint, savedSrc, savedLoud
 	check(a == "auto" and b == "auto" and printed == 1 and c == "ain", "registry: an unknown tw_nav_source warns once and builds as auto; a known one is kept")
 	-- Help text tells the truth (review P2-4): the ranges it states are the code's own limits.
 	dofile(root .. "lua/tw/sv_infantry_aim.lua")
@@ -71,7 +73,7 @@ return function(check, root)
 	local ex, baseSrc = TW.CVInfo.spawn_exclusion, io.open(root .. "lua/entities/tw_base/init.lua"):read("*a")
 	local cMin, cMax = baseSrc:match("math%.Clamp%(cfg%.Exclusion, (%d+), (%d+)%)")
 	check(tonumber(cMin) == ex.Min and tonumber(cMax) == ex.Max, "registry: a base config's exclusion is clamped to tw_spawn_exclusion's own range")
-	for _, f in ipairs({ "sv_vnav", "sv_banter", "sv_debug", "sv_insert" }) do
+	for _, f in ipairs({ "sv_vnav", "sv_banter", "sv_debug", "sv_insert", "sv_foreign", "sh_factions" }) do
 		local src = io.open(root .. "lua/tw/" .. f .. ".lua"):read("*a")
 		check(not src:find("CreateConVar(", 1, true), "registry: " .. f .. ".lua creates no convar of its own")
 	end

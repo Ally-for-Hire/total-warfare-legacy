@@ -50,3 +50,18 @@ hook.Add("ACF_OnDamageEntity", "TW_SoldierACFMark", function(ent) TW.MarkHeavyHi
 hook.Add("ACF_OnPushEntity", "TW_SoldierNoShove", function(ent)
 	if ent.TW_Squad then return false end
 end)
+
+--- Whether Ply sits in a war vehicle (an ACF contraption with an engine, gun or turret): friend mode covers a player on
+--- foot, never the vehicle they fight in (owner: "enemy vehicle dont shoot at my vehicle"). Looked up once a second.
+function TW.InWarVehicle(ply)
+	if not (ply.InVehicle and ply:InVehicle()) then return false end
+	local now = CurTime()
+	if now >= (ply.TW_MountedAt or 0) then
+		local veh = ply:GetVehicle()
+		local con = IsValid(veh) and TW.Infantry and TW.Infantry.ConOf and TW.Infantry.ConOf(veh)
+		local kinds = con and istable(con.entsbyclass) and con.entsbyclass
+		ply.TW_Mounted = kinds and (kinds.acf_engine or kinds.acf_gun or kinds.acf_turret) and true or false
+		ply.TW_MountedAt = now + 1
+	end
+	return ply.TW_Mounted
+end

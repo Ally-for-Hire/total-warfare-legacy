@@ -71,7 +71,7 @@ FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY, SERVER, CLIENT = 1, 2, 4, false, 
 GetGlobal2Float = function(_, d) return d end
 GetGlobal2Vector = function(_, d) return d end
 GetGlobal2Entity = function(_, d) return d end
-LocalPlayer = function() return { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetNW2Vector = function(_, _, d) return d end, GetNW2String = function(_, _, d) return d end, GetNW2Int = function(_, _, d) return d end, GetNW2Float = function(_, _, d) return d end } end
+LocalPlayer = function() return { Valid = true, GetPos = function() return Vector(0, 0, 0) end, GetNW2Vector = function(_, _, d) return d end, GetNW2String = function(_, _, d) return d end, GetNW2Int = function(_, _, d) return d end, GetNW2Float = function(_, _, d) return d end, GetActiveWeapon = function() return NULL end, KeyDown = function() return true end } end
 function unpack_safe(t) return unpack(t) end
 
 -- Catch-all Derma/surface proxy: any method call returns another proxy; any field read returns a proxy function.
@@ -84,7 +84,7 @@ PM.__index = function(t, k)
 end
 PM.__call = function() return Proxy() end
 Proxy = function() return setmetatable({}, PM) end
-vgui = { Create = function() return Proxy() end, Register = function() end }
+vgui = { Create = function() return Proxy() end, Register = function() end, GetWorldPanel = function() return { GetChildren = function() return {} end } end }
 derma = setmetatable({}, PM)
 Material = function() return Proxy() end
 local NumProxy = Proxy
@@ -140,8 +140,10 @@ do -- TW.Tactics is the wire vocabulary of the tactic labels: taken from sh_conf
 	local F = assert(io.open("lua/tw/sh_config.lua")) local Src = F:read("*a") F:close()
 	TW.Tactics = assert(loadstring("return " .. Src:match("TW%.Tactics = (%b{})")))()
 	TW.BaseLimits = assert(loadstring("return " .. Src:match("TW%.BaseLimits = (%b{})")))() -- the Bases form's slider ranges
+	TW.SPEED_MAX = tonumber(Src:match("TW%.SPEED_MAX = (%d+)")) -- the War speed buttons of the menu
 	-- TW.L (player-facing text) from sh_config.lua too: the HUD builds its strings with it.
 	assert(loadstring(Src:match("(local Phrase, .-function TW%.L%(.-\nend)\n")))() -- with its phrase cache
+	assert(loadstring(Src:match("(local function Quiet%(%).-function TW%.MsgC%(.-\n)")))() -- TW.Print and kin, quiet unless tw_debug_print
 	language = language or { GetPhrase = function(name) return name end } -- no translations loaded: every phrase falls back
 end
 
@@ -489,13 +491,20 @@ do -- a repeat paint of unchanged text measures nothing: widths are remembered p
 	rawset(surface, "GetTextSize", nil)
 	Check(n == 0, "client: a repeat HUD paint measures no text (" .. n .. " GetTextSize calls)")
 end
-local Ok2, Err2 = pcall(Hooks.PostDrawTranslucentRenderables.TW_RegionRings, false, false, false)
-Check(Ok2, "client: region rings drew (" .. tostring(Err2) .. ")")
+Check(not (Hooks.PostDrawTranslucentRenderables or {}).TW_RegionRings, "client: no region rings are drawn on the ground")
 
 -- state snapshot -> menu
 dofile(Rel("lua/tw/cl_style.lua"))
 Check(TW.UI and TW.UI.C and type(TW.UI.Row) == "function", "client: style kit loads headless")
-dofile(Rel("lua/tw/cl_menu.lua"))
+do -- every menu file, in the loader's order: the kit and the spec before the areas, the frame last
+	local h = io.open(Rel("lua/autorun/tw_total_warfare.lua"), "rb") local loader = h:read("*a") h:close()
+	local n = 0
+	for name in loader:gmatch('Client%("(cl_menu[%w_]*%.lua)"%)') do
+		dofile(Rel("lua/tw/" .. name))
+		n = n + 1
+	end
+	Check(n > 1, "client: the loader sends the menu as several files (" .. n .. ")")
+end
 Check(type(Concmds.tw_menu) == "function", "client: tw_menu console command registered")
 Check(not (Hooks.OnPlayerChat and Hooks.OnPlayerChat.TW_MenuChat), "client: the old !pb chat command is retired")
 do -- One writer for the chat note (review P3 "one WriteNote"): Notify, NotifyPlayer and the menu's replies share it.
@@ -504,22 +513,27 @@ do -- One writer for the chat note (review P3 "one WriteNote"): Notify, NotifyPl
 	for _ in s:gmatch("net%.Start%(TW%.Net%.Note%)") do n = n + 1 end
 	Check(n == 1, "wire: the chat note is written in one place (" .. n .. ")")
 end
-do -- A player who turned the TW HUD off gets no war broadcasts in chat; messages meant for them alone still arrive.
-	local hudOn = false
+do -- Nothing TW says reaches the chat unless tw_chat_news asks for it (and the HUD is on); the console keeps it.
+	local hudOn, newsOn = true, false
 	rawset(TW.ClientCV, "Hud", { GetBool = function() return hudOn end })
+	rawset(TW.ClientCV, "ChatNews", { GetBool = function() return newsOn end })
 	for i = #Queue, 1, -1 do if Queue[i].name == "tw_note" then table.remove(Queue, i) end end -- notes of earlier sections
 	local n = #Chat
 	TW.Notify("Red holds the map.")
 	Deliver("tw_note")
-	Check(#Chat == n, "client: with tw_hud 0 a war broadcast is not printed to chat")
 	TW.NotifyPlayer(Admin, "Mine buried.")
 	Deliver("tw_note")
-	Check(#Chat == n + 1, "client: a message for the player alone still is")
+	Check(#Chat == n, "client: by default no war broadcast and no personal note is printed to chat")
+	newsOn, hudOn = true, false
+	TW.Notify("Red holds the map.")
+	Deliver("tw_note")
+	Check(#Chat == n, "client: with tw_hud 0 nothing reaches chat even when tw_chat_news is on")
 	hudOn = true
 	TW.Notify("Red holds the map.")
 	Deliver("tw_note")
-	Check(#Chat == n + 2, "client: with the HUD on, broadcasts show")
+	Check(#Chat == n + 1, "client: tw_chat_news with the HUD on shows broadcasts")
 	rawset(TW.ClientCV, "Hud", nil)
+	rawset(TW.ClientCV, "ChatNews", nil)
 end
 do -- Chat titles are opt-in (tw_chat_titles): by default TW leaves every chat line to the gamemode and other addons.
 	local on = false

@@ -63,9 +63,16 @@ PATTERNS = ("[pb_npc_bases]", "[Total Warfare]", "[total_warfare]", "lua/tw/", "
             "pausing vehicle", "prop protection rejected", "[TW-live]", "TEAM KILL", "vehicle lanes")
 
 
+CLIENT_IMAGES = ("gmod.exe", "gmod_win64.exe")  # the x86-64 branch, launched from Steam, runs as gmod_win64.exe
+
+
+def client_running():
+    out = subprocess.run(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout.lower()
+    return any(f'"{image}"' in out for image in CLIENT_IMAGES)
+
+
 def running():
-    out = subprocess.run(["tasklist", "/FI", "IMAGENAME eq gmod.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout
-    return "gmod.exe" in out or dedicated_running()
+    return client_running() or dedicated_running()
 
 
 CMDFILE = GM / "garrysmod" / "data" / "tw_live" / "cmd.txt"
@@ -81,7 +88,9 @@ def send(*commands):
                 f.write(c + chr(10))
         return
     CMDFILE.parent.mkdir(parents=True, exist_ok=True)
-    filed = [c for c in commands if c.split()[0].startswith("tw_") or c.split()[0] == "con_logfile"]
+    # "cl tw_x" runs TW command tw_x on every client (sv_live_cmd.lua): it goes through the file channel too.
+    filed = [c for c in commands if c.split()[0].startswith("tw_") or c.split()[0] == "con_logfile"
+             or (c.split()[0] == "cl" and len(c.split()) > 1 and c.split()[1].startswith("tw_"))]
     other = [c for c in commands if c not in filed]
     with open(CMDFILE, "a", encoding="utf-8") as f:
         for c in filed:
@@ -120,7 +129,7 @@ def start_dedicated(map_name, players, preset, tools=False):
         send("tw_live 1")
         print("dedicated server already running: live reports turned on")
         return
-    if "gmod.exe" in subprocess.run(["tasklist", "/FI", "IMAGENAME eq gmod.exe", "/FO", "CSV", "/NH"], capture_output=True, text=True).stdout:
+    if client_running():
         sys.exit("close the client first: a listen server holds the game port (the client rejoins once the server is up)")
     addons = ["--profile", "pb"] + (["--tools"] if tools else []) + (["--addons", "preset", "--preset", preset] if preset else [])
     argv = [sys.executable, str(GMOD_SERVER), "up", "pb", *addons, "--share-data", *SHARED_DATA, "--map", map_name,
@@ -197,9 +206,16 @@ def report_events(r, seen, last):
         last[k] = c.get(k, 0)
     if r.get("TeamKills"):
         out.append(f"[live-report] team kills in the last window: {r['TeamKills']}")
+        for row in (r.get("TeamKillLog") or [])[:min(3, r["TeamKills"])]:
+            out.append(f"  TK t={row.get('T')} {row.get('Attacker')} ({row.get('AttackerSide')}) killed {row.get('Victim')} ({row.get('VictimSide')})"
+                       f" via {row.get('Inflictor', '-')} same_base={row.get('SameBase')} dist={row.get('Dist', '-')}"
+                       + (f" gun={row['Gun']} beyond_aim={row.get('Beyond')} from_aim={row.get('FromAim')}" if row.get("Gun") else ""))
     t = r.get("Tick", {})
     if t.get("Over100", 0) > 10 and r.get("Focused", True) and t.get("MaxMs", 0) < 20000:  # a 20 s+ gap is a pause
-        out.append(f"[live-report] lag: {t['Over100']} ticks > 100 ms in {r.get('Window')} s (worst {t.get('MaxMs', 0):.0f} ms, TW {r.get('TW', {}).get('AvgMs') or 0:.2f} ms/tick)")
+        # The report has no figure for TW's own share of a tick (TW.TickAvgMs is the whole server's tick gap): which code
+        # a burst belongs to takes `tw_live_report prof`.
+        out.append(f"[live-report] lag: {t['Over100']} ticks > 100 ms in {r.get('Window')} s (worst {t.get('MaxMs', 0):.0f} ms,"
+                   f" whole-server tick avg {t.get('AvgMs', 0):.1f} ms; TW's share unmeasured, see prof)")
     return out
 
 

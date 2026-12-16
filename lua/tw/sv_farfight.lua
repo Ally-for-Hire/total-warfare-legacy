@@ -10,6 +10,7 @@ TW = TW or {}
 TW.FarFight = TW.FarFight or { Markers = {} }
 local FF = TW.FarFight
 FF.FAR, FF.NEAR = 5200, 3600     -- u: beyond FAR from every player a unit may become a marker; within NEAR a marker is made real
+FF.SEEN = 12000                  -- u: a unit in clear view this close stays real
 FF.MEET = 700                    -- u: markers of hostile sides this close are fighting
 FF.RATE = 0.06                   -- the square-law rate: a marker's damage per second per unit of enemy strength opposing it
 FF.DETOUR = 1.35                 -- route length over straight line, for a marker with no route (pending, or the map has none)
@@ -83,7 +84,7 @@ function FF.Freeze(base, unit, provider, entry)
 	local list = FF.Markers[base]
 	if not list then list = {} FF.Markers[base] = list end
 	list[#list + 1] = marker
-	if not FF.Announced then FF.Announced = true print("[TW] far fight: " .. entry .. " of " .. tostring(IsValid(base) and base.GetFactionName and base:GetFactionName() or "?") .. " is a marker while no player is near") end
+	if not FF.Announced then FF.Announced = true TW.Print("[TW] far fight: " .. entry .. " of " .. tostring(IsValid(base) and base.GetFactionName and base:GetFactionName() or "?") .. " is a marker while no player is near") end
 	return marker
 end
 
@@ -145,6 +146,11 @@ end
 
 --- One step (dt seconds): freeze far units, advance and fight markers, thaw those near a player. `target` gives a base's
 --- objective position or nil: function(base) -> Vector.
+local function Seen(unit)
+	local at = unit:GetPos()
+	return TW.HumanSees and TW.HumanSees(at.x, at.y, at.z + 40, FF.NEAR * FF.NEAR, FF.SEEN * FF.SEEN, -1, 0)
+end
+
 function FF.Step(dt, target)
 	local legion = TW.Legion
 	if not legion then return end
@@ -166,7 +172,7 @@ function FF.Step(dt, target)
 	for _, row in pairs(legion.Units) do live = live + #row end
 	for pass = 1, #real do
 		local row = real[pass]
-		if row.Far > FF.FAR or live > budget then
+		if live > budget or row.Far > FF.FAR and not Seen(row.Unit) then -- far is not enough: never vanish in front of anyone
 			for i = #row.List, 1, -1 do
 				if row.List[i] == row.Unit then table.remove(row.List, i) break end
 			end
@@ -216,7 +222,7 @@ function FF.Step(dt, target)
 			local marker = list[i]
 			if marker.Hp <= 0 then
 				table.remove(list, i)
-			elseif IsValid(base) and live < budget and FF.NearestHuman(marker.Pos) <= FF.NEAR then
+			elseif IsValid(base) and live < budget and (FF.NearestHuman(marker.Pos) <= FF.NEAR or TW.CamSees and TW.CamSees(marker.Pos.x, marker.Pos.y, marker.Pos.z)) then
 				local unit = FF.Thaw(marker)
 				if unit then
 					table.remove(list, i)

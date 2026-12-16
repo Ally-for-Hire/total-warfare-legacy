@@ -6,9 +6,21 @@ return function(check, root)
 	dofile(root .. "lua/tw/sv_emplace.lua")
 	local em = TW.Emplace
 
-	-- Guns sit on a mount on the ground, never float: every prop kind has one, and a tilted gun rests on it
+	-- Guns sit on a mount on the ground, never float: every prop kind's layout stands its weapon on a part
+	-- (sv_emplace_parts.lua), and a tilted gun rests on it
+	local savedParts = TW.EmplaceParts
+	dofile(root .. "lua/tw/sv_emplace_parts.lua")
 	local mounted = true
-	for kind, def in pairs(em.KINDS) do if def.Models and not (def.Bases and def.Bases[1]) then mounted = false end end
+	for kind, def in pairs(em.KINDS) do
+		if not def.Dupe then
+			local weapon
+			for _, part in ipairs(TW.EmplaceParts.Layout(kind, "rebels", 1, function() return true end)) do
+				if part.Weapon then weapon = part end
+			end
+			if not (weapon and weapon.On) then mounted = false end
+		end
+	end
+	TW.EmplaceParts = savedParts
 	check(mounted, "emplace: every gun kind has a mount to sit on")
 	local level = em.Bottom(Vector(-16, -7, -6), Vector(35, 4, 8), 0)
 	check(math.abs(level - 6) < 1e-6, "emplace: a level gun's origin sits its lowest point above the mount")
@@ -32,6 +44,7 @@ return function(check, root)
 	check(em.PickGunner({ creature, launcher, dead, busy, rifle }, { [busy] = true }) == rifle,
 		"emplace: the gunner is a living rifleman not already on a gun (no creature, no anti-armour soldier)")
 	check(em.PickGunner({ creature, launcher }, {}) == nil and em.PickGunner(nil, {}) == nil, "emplace: no rifleman, no gunner")
+	check(em.PickGunner({ man({ TW_Seat = {} }), rifle }, {}) == rifle, "emplace: a seated member (a colony worker) is never taken for a gun")
 
 	local pit = { x = 0, y = 0, z = 0 }
 	local close, near, far, beyond = { x = 300, y = 0, z = 0 }, { x = 1500, y = 0, z = 0 }, { x = 4000, y = 0, z = 0 }, { x = 9000, y = 0, z = 0 }
@@ -94,12 +107,104 @@ return function(check, root)
 	check(unit:find("if self.Static then return end", 1, true) ~= nil and unit:find("if self.Static then self:SlowCalm(now) return end", 1, true) ~= nil
 		and spawn:find("if not self.Static then self.TestUntil", 1, true) ~= nil and read("lua/tw/sv_vehicles.lua"):find("req.At or req.Base:GetPos()", 1, true) ~= nil,
 		"emplace: a static unit never drives, drive-tests or gets recycled for standing still, and is pasted where its post asks")
-	check(read("lua/tw/sv_expand.lua"):find("TW.Emplace.PostGone(post)", 1, true) ~= nil and read("lua/tw/sv_strike.lua"):find("TW.Emplace.Wreck(pos)", 1, true) ~= nil,
+	check(read("lua/tw/sv_expand.lua"):find("TW.Emplace.PostGone(post)", 1, true) ~= nil and read("lua/tw/sv_strike.lua"):find("TW.Works.Wreck(pos)", 1, true) ~= nil and TW.Emplace.Wreck == nil,
 		"emplace: a fallen post takes its emplacements, a blast wrecks the ones it hits")
 	local src = read("lua/tw/sv_emplace.lua")
 	check(src:find("if #nests > 0 and Em.CrewAt(post, fort, expand) then", 1, true) ~= nil and src:find("fort.Crew(inf.Squads", 1, true) ~= nil,
 		"emplace: engineers: a post builds or rebuilds an emplacement only while a work crew of its side stands at it")
 	check(read("lua/autorun/tw_total_warfare.lua"):find('Server("sv_emplace.lua")', 1, true) ~= nil, "emplace: the loader loads it")
 	check(read("lua/tw/sv_providers.lua"):find('row.Role ~= "static"', 1, true) ~= nil, "emplace: a static roster row is never bought to drive")
+	-- A pasted emplacement (sv_emplace.lua) is frozen in every part once it settles: it never drives.
+	local frozenParts = 0
+	local function Part() return { IsValid = function() return true end, GetPhysicsObject = function()
+		return { IsValid = function() return true end, EnableMotion = function(_, on) if on == false then frozenParts = frozenParts + 1 end end } end } end
+	check(TW.Emplace.Freeze({ Part(), Part(), Part() }) == 3 and frozenParts == 3, "emplace: a pasted emplacement is frozen in every part")
+	local em = io.open(root .. "lua/tw/sv_emplace.lua", "rb") local emSrc = em:read("*a") em:close()
+	check(emSrc:find("Em.Freeze(items)", 1, true) ~= nil, "emplace: a pasted emplacement freezes once it has settled")
+	-- a nest is a work (sv_works.lua): its mount shares its flag, a blast reaches it through the registry, a fallen post retires it
+	local works, em2 = TW.Works, TW.Emplace
+	check(works.Kinds.nest and works.Kinds.nest.Radius == em2.WRECK_R, "emplace: a nest is a work a blast wrecks within WRECK_R")
+	local function Gun(x) local g = { Valid = true } g.GetPos = function() return Vector(x, 0, 0) end g.SetNW2Bool = function() end g.Remove = function() g.Valid = false end return g end
+	local savedList, whys = em2.List, {}
+	hook.Add("TW_WorkLost", "emplace_test", function(_, why) whys[#whys + 1] = why end)
+	local hitGun, farGun = Gun(20), Gun(5000)
+	em2.List = { { Ent = hitGun }, { Ent = farGun } }
+	works.Add("nest", hitGun, {}, nil)
+	works.Add("nest", farGun, {}, nil)
+	works.Wreck(Vector(0, 0, 0))
+	check(not hitGun.Valid and #em2.List == 1 and em2.List[1].Ent == farGun and whys[#whys] == "wrecked", "emplace: a blast through the works destroys the nest it reaches, not the rest")
+	local post = {}
+	em2.List[1].Post = post
+	em2.PostGone(post)
+	check(not farGun.Valid and #em2.List == 0 and works.ByEnt[farGun] == nil and whys[#whys] == "retired", "emplace: a fallen post's nests leave the works as retired")
+	hook.Remove("TW_WorkLost", "emplace_test")
+	-- every part of a nest is the nest's: no shot breaks a crate out from under its gun (a blast wrecks the whole nest
+	-- through the works), and a part removed takes the nest down
+	check(TW.Emplace.Shield({ TW_Nest = {} }) == true and TW.Emplace.Shield({}) == nil
+		and emSrc:find("ent.TW_Nest = rec", 1, true) ~= nil, "emplace: a nest's parts take no damage and each one belongs to the nest")
+	em2.List = savedList
+	check(emSrc:find('Works.Add("nest", rec.Ent, post', 1, true) and not emSrc:find('SetNW2Bool("TW_Fort"', 1, true) and emSrc:find('Tell("nest_built"', 1, true)
+		and not emSrc:find("TW.Notify(", 1, true), "emplace: a nest registers as a work and is told through the voice")
+	-- When a post builds (BuildPass): once its wall is as complete as the ground lets it be (a wall is as long as its open
+	-- ground, never less than WALL_MIN pieces), toward the nearest enemy when no cell round it is lost.
+	do
+		if not TW.Fort then
+			dofile(root .. "lua/tw/sv_strike.lua")
+			dofile(root .. "lua/tw/sv_fort.lua")
+		end
+		local keep = { TW.Expand, TW.Sectors, TW.Doctrine, TW.Quota, TW.Infantry, TW.BasesHostile, TW.ActiveBases, TW.EmplaceParts, TW.Units, TW.Works, util }
+		local owner = { Valid = true, GetPoints = function() return 500 end, SetPoints = function() end, GetFactionName = function() return "x" end }
+		local enemy = { Valid = true, GetPos = function() return Vector(4000, 2000, 0) end }
+		local post = { Owner = owner, Cell = 5, Pos = Vector(1000, 2000, 0) }
+		local squad = { Base = owner, Pos = Vector(1000, 2000, 0), Members = { {} } }
+		local outward, layouts, probes = 0, {}, {}
+		TW.Expand = { Posts = { post }, POST_R = 500, PER_POST = 6 }
+		TW.Sectors = { OutwardYaw = function() return outward end }
+		TW.Doctrine = { Of = function() return { Nests = { "mg" } } end }
+		TW.Quota = { Free = function() return 500 end }
+		TW.Infantry = { Squads = { squad }, Kinds = {} }
+		TW.BasesHostile = function(a, b) return a ~= b end
+		TW.ActiveBases = function() return { owner, enemy } end
+		TW.EmplaceParts = { Layout = function(kind) layouts[#layouts + 1] = kind return { { Role = "gun", Stage = 1 } } end }
+		TW.Units = { GroundAt = function(x, y) probes[#probes + 1] = { x, y } return nil end, Wet = function() return false end }
+		util = util or {}
+		util.IsValidModel = util.IsValidModel or function() return true end
+		local fort = TW.Fort
+		local function run(plan, standing)
+			layouts, probes = {}, {}
+			fort.Plans[post] = plan and { Pieces = plan } or nil
+			local list = {}
+			for i = 1, standing do list[i] = { Valid = true } end
+			fort.Pieces[post] = list
+			TW.Emplace.BuildPass()
+		end
+		run({ {}, {}, {} }, 3)
+		check(layouts[1] == "mg", "emplace: a post whose wall is as long as its ground allows (3 of 3) builds its nest, not only at 6 pieces")
+		check(post.NestWhy == nil, "emplace: a post that starts a nest has nothing to explain")
+		run({ {}, {}, {}, {}, {}, {}, {}, {} }, 3)
+		check(#layouts == 0, "emplace: opposite: a wall with more ground to cover (3 of 6) is not complete, no nest yet")
+		check(post.NestWhy == "cover 3 of 6", "emplace: a post that waits on its wall says how far the wall is (" .. tostring(post.NestWhy) .. ")")
+		run({ {}, {}, {}, {}, {}, {}, {}, {} }, 6)
+		check(layouts[1] == "mg", "emplace: a full wall builds the nest")
+		run(nil, 0)
+		check(#layouts == 0, "emplace: a post whose cover was never planned builds no nest")
+		outward = nil
+		run({ {}, {} }, 2)
+		check(layouts[1] == "mg" and probes[1] and math.abs(probes[1][1] - (1000 + TW.Emplace.KINDS.mg.Out)) < 1e-6 and math.abs(probes[1][2] - 2000) < 1e-6,
+			"emplace: a post with no lost cell round it faces the nearest enemy base, as its cover does")
+		outward = 90
+		run({ {}, {} }, 2)
+		check(probes[1] and math.abs(probes[1][1] - 1000) < 1e-3 and math.abs(probes[1][2] - (2000 + TW.Emplace.KINDS.mg.Out)) < 1e-6,
+			"emplace: opposite: a lost cell round the post decides the facing")
+		TW.Infantry.Squads = {}
+		run({ {}, {} }, 2)
+		check(#layouts == 0 and post.NestWhy == "no work crew at the post", "emplace: no work crew at the post, no nest, and it says so")
+		TW.Infantry.Squads = { squad }
+		TW.Doctrine = { Of = function() return { Nests = {} } end }
+		run({ {}, {} }, 2)
+		check(#layouts == 0 and post.NestWhy == "its doctrine builds no emplacements", "emplace: a doctrine with no emplacements builds none, and says so")
+		TW.Expand, TW.Sectors, TW.Doctrine, TW.Quota, TW.Infantry, TW.BasesHostile, TW.ActiveBases, TW.EmplaceParts, TW.Units, TW.Works, util = unpack(keep, 1, 11)
+		fort.Plans[post], fort.Pieces[post] = nil, nil
+	end
 	TW.Emplace = saved or TW.Emplace
 end

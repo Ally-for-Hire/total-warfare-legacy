@@ -41,6 +41,10 @@ M.Safe = Safe
 
 function M.Enabled() return TW.CV.Memory:GetBool() end
 
+-- Nothing TW invents stands on the map. No hulks, marks or ruins are laid, restored or saved; what an older
+-- load left standing is removed (M.Purge); scars (TW's drawn ground marks) go the same way. The chronicle and place names stay.
+M.PROPS = false
+
 local function SideName(base) return IsValid(base) and base.GetFactionName and base:GetFactionName() or "" end
 M.SideName = SideName
 
@@ -70,6 +74,7 @@ end
 local function Track(ent, rec) return { Ent = ent, Rec = rec, Pos = ent:GetPos(), Radius = ent:BoundingRadius() } end
 
 function M.Save()
+	if not TW.CV.Enabled:GetBool() then return false end -- off: nothing is written over the saves (sv_switch.lua)
 	if M.Loaded == nil then M.SaveWanted = true return false end -- never over a file not read yet
 	PruneHulks()
 	PruneMarks()
@@ -110,17 +115,21 @@ local function Ground(x, y, z)
 	return tr.HitPos
 end
 
---- A scorch mark on the world under Pos: the place is kept (up to MAX_SCARS) and drawn by every client.
-function M.Scar(pos)
-	if not M.Enabled() or not pos then return end
-	local clean = M.Clean({ Scars = { { x = pos.x, y = pos.y, z = pos.z } } }).Scars[1]
+--- A mark on the world under Pos, of Kind (M.SCAR_KIND: "blood", "crater", "burn"; a scorch otherwise) and Weight
+--- (1..7): the place is kept (up to MAX_SCARS) and drawn by every client (cl_scars.lua). Nothing stays in water.
+function M.Scar(pos, kind, weight)
+	if not M.PROPS or not M.Enabled() or not pos then return end
+	local clean = M.Clean({ Scars = { { x = pos.x, y = pos.y, z = pos.z, k = M.SCAR_KIND[kind], n = weight } } }).Scars[1]
 	local hit = clean and Ground(clean.x, clean.y, clean.z)
-	if not hit then return end
-	M.Push(M.Scars, { x = hit.x, y = hit.y, z = hit.z }, M.MAX_SCARS)
+	if not hit or bit.band(util.PointContents(hit + Vector(0, 0, 4)), CONTENTS_WATER) ~= 0 then return end
+	M.Push(M.Scars, { x = hit.x, y = hit.y, z = hit.z, k = clean.k, n = clean.n }, M.MAX_SCARS)
 	M.Dirty()
 end
 
 -- Hulks --------------------------------------------------------------------------------------------------------------
+
+-- Stock models that once stood in for a dead vehicle: a saved one is never laid again.
+local STAND_IN = { ["models/props_vehicles/apc001.mdl"] = true, ["models/props_vehicles/car002a_physics.mdl"] = true }
 
 local function SpawnHulk(rec)
 	local ent = ents.Create("prop_physics")
@@ -184,7 +193,7 @@ local function Shatter(ent, removing)
 	local fx = EffectData()
 	fx:SetOrigin(pos)
 	util.Effect("Explosion", fx, true, true)
-	M.Scar(pos)
+	M.Scar(pos, "crater", 5)
 	M.Record("event", pos, { Unit = "hulk_broken", Side = "" })
 	M.Dirty()
 	if not removing then ent:Remove() end
@@ -229,20 +238,45 @@ local function Occupied(ent)
 	return false
 end
 
---- Removes the oldest hulks beyond the cap (tw_memory_hulks, at most MAX_HULKS).
+--- Removes the oldest hulks beyond the cap (tw_memory_hulks, at most MAX_HULKS). A vehicle's own wreck is not counted:
+--- it steps down only out of sight (Wreck.Age).
 function M.TrimHulks()
 	PruneHulks()
-	local cap = math.Clamp(TW.CV.MemoryHulks:GetInt(), 0, M.MAX_HULKS)
-	while #M.Hulks > cap do
-		local old = table.remove(M.Hulks, 1)
-		Retire(old.Ent)
+	local over = -math.Clamp(TW.CV.MemoryHulks:GetInt(), 0, M.MAX_HULKS)
+	for _, hulk in ipairs(M.Hulks) do if not hulk.Vehicle then over = over + 1 end end
+	local i = 1
+	while over > 0 and M.Hulks[i] do
+		if M.Hulks[i].Vehicle then i = i + 1
+		else
+			Retire(table.remove(M.Hulks, i).Ent)
+			over = over - 1
+		end
 	end
+end
+
+--- Takes away the stock stand-in hulks (a hulk with a record): models laid for a dead vehicle before the vehicle became its
+--- own wreck (laid by an older version; it has no record). Nothing lays one now; saved by older versions they stood about as
+--- black wheels, bombs and engine blocks. Once per run of the game, when this file is loaded.
+function M.DropStandIns()
+	local gone = 0
+	for i = #M.Hulks, 1, -1 do
+		if M.Hulks[i].Rec then
+			Retire(table.remove(M.Hulks, i).Ent)
+			gone = gone + 1
+		end
+	end
+	if gone > 0 then M.Dirty() end
+	return gone
+end
+if not M.StandInsDropped then
+	M.StandInsDropped = true
+	M.DropStandIns()
 end
 
 --- Leaves a frozen, darkened copy of Model at Pos/Ang as cover, with its story (Facts: Kind, Day, Side, Unit, Foe, Gun).
 --- Returns the entity, or nil (switched off, over nothing, unknown model, a player in the way).
 function M.Hulk(model, pos, ang, facts)
-	if not M.Enabled() or math.Clamp(TW.CV.MemoryHulks:GetInt(), 0, M.MAX_HULKS) == 0 then return nil end
+	if not M.PROPS or not M.Enabled() or math.Clamp(TW.CV.MemoryHulks:GetInt(), 0, M.MAX_HULKS) == 0 then return nil end
 	if type(model) ~= "string" or not util.IsValidModel(model) or not pos or not ang then return nil end
 	local rec = M.Clean({ Hulks = { { M = model, X = pos.x, Y = pos.y, Z = pos.z, P = ang.p, W = ang.y, R = ang.r, C = M.Caption(facts or {}) } } }).Hulks[1]
 	local ent = rec and SpawnHulk(rec)
@@ -311,7 +345,7 @@ end
 --- Plants the marker of the place Name (a region grid name) near Pos, its model chosen by Kind (the dominant history).
 --- Returns the entity, or nil (switched off, one stands already, no model, no fitting ground).
 function M.Mark(name, pos, kind)
-	if not M.Enabled() or type(name) ~= "string" or not pos then return nil end
+	if not M.PROPS or not M.Enabled() or type(name) ~= "string" or not pos then return nil end
 	PruneMarks()
 	for _, mark in ipairs(M.Marks) do if mark.Rec.R == name then return nil end end
 	local model = M.MarkModel(kind, name)
@@ -400,14 +434,31 @@ end
 
 --- Lays every remembered hulk again (map load, or after a cleanup wiped them); a hulk still standing is replaced. Scars are
 --- drawn by the clients, so a cleanup cannot wipe them.
+--- Removes every hulk, mark, ruin and scar, and forgets them (clients are told).
+function M.Purge()
+	for _, hulk in ipairs(M.Hulks) do Retire(hulk.Ent) end
+	for _, mark in ipairs(M.Marks) do Retire(mark.Ent) end
+	M.Hulks, M.Marks, M.Scars = {}, {}, {}
+	if M.SetRuins then M.SetRuins({}) end
+	for _, ent in ipairs(ents.GetAll()) do
+		if ent.TW_Hulk or ent.TW_Mark or ent.TW_Ruin then Retire(ent) end
+	end
+
+	if M.Loaded ~= nil then M.Dirty() end
+end
+
 function M.Restore()
+	if not TW.CV.Enabled:GetBool() then return end -- off: nothing is laid (sv_switch.lua)
 	M.Suspended = false
+	if not M.PROPS then M.Purge() end
 	local list = M.Hulks
 	M.Hulks = {}
 	for _, hulk in ipairs(list) do
 		Retire(hulk.Ent)
-		local ok, ent = pcall(SpawnHulk, hulk.Rec)
-		if ok and ent then M.Hulks[#M.Hulks + 1] = Track(ent, hulk.Rec) elseif not ok then Fail(ent) end
+		if hulk.Rec and not STAND_IN[hulk.Rec.M] then -- a vehicle's own wreck has no record: its parts went with it
+			local ok, ent = pcall(SpawnHulk, hulk.Rec)
+			if ok and ent then M.Hulks[#M.Hulks + 1] = Track(ent, hulk.Rec) elseif not ok then Fail(ent) end
+		end
 	end
 	M.TrimHulks()
 	local marks = M.Marks
@@ -430,12 +481,13 @@ end
 
 --- Reads the map's memory once (a bad file is set aside as .bad), then lays hulks and scars. Saving waits until this ran.
 function M.Load()
+	if not TW.CV.Enabled:GetBool() then return end
 	local raw = file.Read(MapFile(), "DATA")
 	local data = raw and raw ~= "" and #raw < 2e6 and M.Clean(util.JSONToTable(raw)) or nil
 	if raw and raw ~= "" and not data then
 		if file.Delete then file.Delete(MapFile() .. ".bad") end
 		if file.Rename then file.Rename(MapFile(), MapFile() .. ".bad") end
-		print("[TW] memory file " .. MapFile() .. " is unreadable: moved to .bad, starting without it")
+		TW.Print("[TW] memory file " .. MapFile() .. " is unreadable: moved to .bad, starting without it")
 	end
 	if data then
 		for _, hulk in ipairs(M.Hulks) do Retire(hulk.Ent) end
@@ -508,7 +560,8 @@ end)
 hook.Add("PreCleanupMap", "TW_Memory", function() M.Suspended = true end)
 -- Generic damage (bullets, explosions, crushing) reaches a hulk here; the vehicle provider adds its own damage on top.
 hook.Add("EntityTakeDamage", "TW_Memory", Safe(function(ent, info)
-	if ent.TW_Hulk then M.DamageHulk(ent, info:GetDamage(), info:GetAttacker()) end
+	if not ent.TW_Hulk or ent.TW_Wreck and info:IsDamageType(DMG_BURN) then return end -- a wreck's own fire does not eat it
+	M.DamageHulk(ent, info:GetDamage(), info:GetAttacker())
 end))
 -- A marker takes no damage; one removed by anything but this file is simply gone (see EntityRemoved below).
 hook.Add("EntityTakeDamage", "TW_MemoryMark", function(ent) if ent.TW_Mark then return true end end)
@@ -533,3 +586,5 @@ concommand.Add("tw_memory_clear", function(ply)
 	M.Clear()
 	TW.Notify(TW.L("memory.cleared", "The map's memory was wiped."), AMBER)
 end, nil, "Wipes this map's battlefield memory: the chronicle, the place names and the hulks.")
+
+timer.Simple(0, function() if not M.PROPS then M.Purge() end end) -- a reload clears what the last load laid

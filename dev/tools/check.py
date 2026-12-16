@@ -19,6 +19,8 @@ import subprocess
 import sys
 import tempfile
 
+import task_note
+
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 GUARD = "C:/Users/owner/Dev/GMod-LLM-Wiki/tools/gmod_regression_guard.py"
 
@@ -30,6 +32,24 @@ def find_luajit(explicit):
     return None
 
 
+def start(cmd, env=None):
+    """Start a gate in the background (one core each): the gates share nothing, so they run side by side."""
+    # Output goes to a file, not a pipe: a pipe holds ~64 KB, and a gate nobody is reading yet would stall on it and not run in parallel.
+    log = tempfile.TemporaryFile(mode="w+", encoding="utf-8", errors="replace")
+    proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env={**os.environ, **env} if env else None)
+    proc.log = log
+    return proc
+
+
+def finish(proc):
+    """Wait for a gate started with start(): (exit code, everything it printed)."""
+    proc.wait()
+    proc.log.seek(0)
+    out = proc.log.read()
+    proc.log.close()
+    return proc.returncode, out
+
+
 def step(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + (": " + detail if detail else ""))
     return ok
@@ -37,6 +57,11 @@ def step(name, ok, detail=""):
 
 def main():
     args = sys.argv[1:]
+    known = {"--internal", "--gma", "--luajit"}
+    unknown = [a for a in args if a.startswith("-") and a not in known]
+    if unknown:  # --help (or a typo) prints the usage instead of starting the whole gate
+        print(__doc__)
+        return 0 if unknown == ["--help"] or unknown == ["-h"] else 2
     luajit = find_luajit(args[args.index("--luajit") + 1] if "--luajit" in args else None)
     results = []
     internal = "--internal" in args
@@ -64,16 +89,20 @@ def main():
                                 bad.append(os.path.relpath(p, ROOT) + ": reads undefined " + ", ".join(stray))
         results.append(step("lua compile", not bad, f"{files} files" if not bad else "; ".join(bad[:5])))
 
+        # The slow gates start now and are collected below, so the whole check takes as long as its slowest gate.
+        smoke, chaos = start([luajit, "dev/tests/net_smoke.lua"]), start([luajit, "dev/tools/bench/chaos.lua", "--seconds", "60", "--n", "8"])
+        bench = start([luajit, "dev/tools/bench/tw_bench.lua", "--sizes", "2", "--seconds", "10"]) if internal else None
         if internal:  # the detailed suite: an internal tool (see the module docstring)
             # 2. Headless tests, TEST_RUNS times: a test that leaks state into a seeded one fails only some runs (a doctrine
             # test that taught the global assault learner failed 4-5 runs in 10), so one green run is not enough.
             TEST_RUNS = 5
             bad_runs, detail, fails = 0, "", []
-            for _ in range(TEST_RUNS):
-                r = subprocess.run([luajit, "dev/tests/run_tests.lua"], cwd=ROOT, capture_output=True, text=True)
-                out = r.stdout + r.stderr
+            # TW_TEST_ALL: every test; a bare run_tests.lua runs only the core list (dev/tests/core.txt).
+            runs = [start([luajit, "dev/tests/run_tests.lua"], {"TW_TEST_ALL": "1"}) for _ in range(TEST_RUNS)]
+            for proc in runs:
+                rc, out = finish(proc)
                 m = re.search(r"(\d+) passed, (\d+) failed", out)
-                run_ok = r.returncode == 0 and m is not None and m.group(2) == "0"
+                run_ok = rc == 0 and m is not None and m.group(2) == "0"
                 if not detail or not run_ok:
                     detail = m.group(0) if m else "no summary: " + (out.strip().splitlines() or ["?"])[-1][:200]
                 if not run_ok:
@@ -83,30 +112,29 @@ def main():
             results.append(step("tests", bad_runs == 0, detail + flaky + ("; " + "; ".join(fails[:3]) if fails else "")))
 
         # 2b. Menu protocol smoke + fuzz (real sv_net/cl_hud/cl_menu against a strict mock net; hostile payloads).
-        r = subprocess.run([luajit, "dev/tests/net_smoke.lua"], cwd=ROOT, capture_output=True, text=True)
-        out = r.stdout + r.stderr
+        rc, out = finish(smoke)
         m = re.search(r"net smoke: (\d+) passed, (\d+) failed", out)
-        ok = r.returncode == 0 and m is not None and m.group(2) == "0"
+        ok = rc == 0 and m is not None and m.group(2) == "0"
         fails = [l for l in out.splitlines() if l.startswith("FAIL")]
         results.append(step("net smoke + fuzz", ok, (m.group(0) if m else "no summary") + ("; " + "; ".join(fails[:3]) if fails else "")))
 
         # 2c. Chaos gate: TW's tick under throwing AIO calls, vanishing parts and NaN positions (dev/tools/bench/chaos.lua).
-        r = subprocess.run([luajit, "dev/tools/bench/chaos.lua", "--seconds", "60", "--n", "8"], cwd=ROOT, capture_output=True, text=True)
-        out = (r.stdout + r.stderr).strip().splitlines()
-        results.append(step("chaos gate", r.returncode == 0, "; ".join(l for l in out if l.startswith("chaos:"))[:300]))
+        rc, out = finish(chaos)
+        out = out.strip().splitlines()
+        results.append(step("chaos gate", rc == 0, "; ".join(l for l in out if l.startswith("chaos:"))[:300]))
 
         if internal:
             # 2d. Bench smoke: every tw_bench scenario at the smallest army runs without a Lua error (the bench's mock engine
             # rots silently otherwise: soldier scenarios errored for a day before anyone ran it).
-            r = subprocess.run([luajit, "dev/tools/bench/tw_bench.lua", "--sizes", "2", "--seconds", "10"], cwd=ROOT, capture_output=True, text=True)
-            out = (r.stdout + r.stderr).strip().splitlines()
+            rc, out = finish(bench)
+            out = out.strip().splitlines()
             errs = [l.strip() for l in out if "ERROR" in l]
             # The park scenario has nothing to do, so no unit may have a target: otherwise it measures something else (it
             # measured a standoff for weeks once guns engaged at any range they could see: STATE 306).
             park = next((out[i + 2].split() for i, l in enumerate(out) if l.startswith("park:") and i + 2 < len(out)), [])
             idle = bool(park) and park[-1] == "0/2"
             if not errs and not idle: errs = ["park: units found targets (" + (park[-1] if park else "no row") + "); the scenario no longer measures an idle army"]
-            results.append(step("bench smoke", r.returncode == 0 and not errs, ("; ".join(errs[:2]) if errs else "all scenarios ran")[:300]))
+            results.append(step("bench smoke", rc == 0 and not errs, ("; ".join(errs[:2]) if errs else "all scenarios ran")[:300]))
 
     if internal:
         # 3. Regression guard (errors are blockers).
@@ -130,7 +158,7 @@ def main():
         results.append(step("naming scheme", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1]
                             + ("" if r.returncode == 0 else " (fix: python dev/tools/rename_locals.py lua dev/tests dev/tools/bench)")))
 
-        # 3d2. Layers (dev/tools/layers.py): the engine and core files name no mod; ACF mentions there may only fall.
+        # 3d2. Layers (dev/tools/layers.py): every file in one layer; core, engine, terrain and story name no mod.
         r = subprocess.run([sys.executable, os.path.join(ROOT, "dev", "tools", "layers.py")], cwd=ROOT, capture_output=True, text=True)
         results.append(step("layers", r.returncode == 0, (r.stdout.strip().splitlines() or ["?"])[-1].replace("PASS layers: ", "").replace("FAIL layers: ", "")))
 
@@ -176,4 +204,6 @@ def main():
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    with task_note.task("Running the full checks", 420) as result:  # a pop-up in the running game
+        result.ok = main() == 0
+    sys.exit(0 if result.ok else 1)

@@ -17,13 +17,14 @@ local Inf = TW.Infantry
 Inf.Squads = Inf.Squads or {}
 Inf.NextId = Inf.NextId or 0
 
--- Faction looks. Weapons per slot cycle through the list.
+local Before = Inf.Kinds -- a hot reload keeps the factions' own kinds that squads in play are made of
+-- Faction looks. Weapons is the kind's roster by slot; each squad draws its slots in a random order (Inf.Roster).
 Inf.Kinds = {
-	combine = { Class = "npc_combine_s", Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_shotgun" }, Health = 60 },
-	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg" }, Health = 50 },
-	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol" }, Health = 45 },
+	combine = { Class = "npc_combine_s", Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_shotgun", "weapon_ar2" }, Health = 60 },
+	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg", "weapon_crossbow", "weapon_shotgun", "weapon_357", "weapon_pistol" }, Health = 50 },
+	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol", "weapon_357" }, Health = 45 },
 }
--- Specialists by squad slot (a key past #Weapons is that slot only; otherwise slots past #Weapons wrap, like weapons): Model (a path, or a function returning one) and Health
+-- Specialists by squad slot (a key past #Weapons is that slot only; otherwise slots past #Weapons wrap, like weapons): Model (a path or a list of paths, one picked per soldier; warm-up loads every path listed) and Health
 -- (a multiple of the kind's) for our soldier body; Medic heals squadmates (sv_medic.lua); Arch makes the slot a creature body
 -- (sh_arch.lua) fighting beside the men. Combine squads lead with an
 -- Elite, keep a prison-guard shotgunner and, at full strength, a hunter; rebel squads carry a vortigaunt and a medic.
@@ -32,11 +33,14 @@ Inf.Kinds.combine.Cover = { "models/props_combine/combine_barricade_med01a.mdl",
 Inf.Kinds.rebels.Cover = { "models/props_wasteland/barricade001a.mdl", "models/props_c17/concrete_barrier001a.mdl", "models/props_wasteland/barricade002a.mdl" }
 Inf.Kinds.combine.Special = { [1] = { Name = "elite", Model = "models/combine_super_soldier.mdl", Health = 1.6 },
 	[4] = { Name = "shotgunner", Model = "models/combine_soldier_prisonguard.mdl", Health = 1.2 }, [6] = { Name = "hunter", Arch = "hunter" } }
-Inf.Kinds.rebels.Special = { [2] = { Name = "vortigaunt", Arch = "vortigaunt" }, [3] = { Name = "medic", Model = function() return string.format("models/humans/group03m/male_0%d.mdl", math.random(1, 9)) end, Medic = true } }
+local MEDIC_MODELS = {}
+for i = 1, 9 do MEDIC_MODELS[i] = string.format("models/humans/group03m/male_0%d.mdl", i) end
+Inf.Kinds.rebels.Special = { [2] = { Name = "vortigaunt", Arch = "vortigaunt" }, [3] = { Name = "medic", Model = MEDIC_MODELS, Medic = true } }
 -- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
 -- mix. SquadMult: a creature squad is that many times a squad's size for the same price (they win by numbers). Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
 Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90, SquadMult = 1.5 }
 Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlionworker", "antlion", "antlionguard" }, Health = 60, SquadMult = 2 }
+for id, kind in pairs(Before or {}) do if kind.Source then Inf.Kinds[id] = kind end end
 Inf.KindOrder = {}
 for _, kind in ipairs(TW.InfantryKinds) do
 	if not Inf.Kinds[kind.Id].Swarm then Inf.KindOrder[#Inf.KindOrder + 1] = kind.Id end -- bases take the three human looks in turn
@@ -51,11 +55,11 @@ end
 
 hook.Add("InitPostEntity", "TW_InfantrySwepCheck", function()
 	if not Inf.HasSweps() and not Inf.UseBots() then
-		MsgN("[TW] Optional: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs) are not installed. Infantry use HL2 weapons; anti-armour soldiers fire TW's guided missile instead of ACF launchers.")
+		TW.MsgN("[TW] Optional: ACF SWEPs (github.com/ACF-Team/ACF-3-SWEPs) are not installed. Infantry use HL2 weapons; anti-armour soldiers fire TW's guided missile instead of ACF launchers.")
 	end
 end)
 
-local SQUAD_PRICE = 45
+local SQUAD_PRICE = 16
 Inf.SlotSpacing = 140
 
 function Inf.All() return Inf.Squads end
@@ -154,7 +158,7 @@ function Inf.DeriveKind(id, troops, fallback)
 			slot = math.floor(tonumber(slot) or 0)
 			if slot >= 1 and slot <= TROOP_MAX and type(spec) == "table" then
 				kind.Special[slot] = { Name = type(spec.Name) == "string" and spec.Name:sub(1, 32) or nil,
-					Model = type(spec.Model) == "string" and spec.Model:sub(-4) == ".mdl" and spec.Model or nil,
+					Model = type(spec.Model) == "string" and spec.Model:sub(-4) == ".mdl" and spec.Model or Strings(spec.Model, ".mdl"),
 					Arch = type(spec.Arch) == "string" and spec.Arch or nil, Medic = spec.Medic == true or nil, Health = Num(spec.Health, 0.1, 10) }
 			end
 		end
@@ -199,7 +203,10 @@ end
 function Inf.UseBots() return TW.CV.InfantryEngine and TW.CV.InfantryEngine:GetInt() == 1 and scripted_ents.Get("tw_soldier") ~= nil end
 local BOT_MODELS = {
 	combine = function() return "models/combine_soldier.mdl" end,
-	rebels = function() return string.format("models/humans/group03/male_0%d.mdl", math.random(1, 9)) end,
+	rebels = function() -- men and women of the Resistance, as Half-Life 2 mixes them
+		if math.random() < 0.3 then return string.format("models/humans/group03/female_0%d.mdl", ({ 1, 2, 3, 4, 6, 7 })[math.random(6)]) end
+		return string.format("models/humans/group03/male_0%d.mdl", math.random(1, 9))
+	end,
 	police = function() return "models/police.mdl" end,
 }
 
@@ -227,6 +234,7 @@ function Inf.ArmAT(npc, from)
 	local launchers = Inf.ATWeapons()
 	for i = from or 1, #launchers do pcall(npc.Give, npc, launchers[i]) end
 	pcall(npc.SelectWeapon, npc, launchers[1])
+	if Inf.TubeArm then Inf.TubeArm(npc) end -- sv_infantry_tube.lua
 	npc.TW_Range = Inf.WeaponRange("at")
 	if npc.SetMaxLookDistance then npc:SetMaxLookDistance(npc.TW_Range) end
 end
@@ -279,6 +287,7 @@ hook.Add("TW_SquadWiped", "TW_InfantryComp", function(squad)
 end)
 
 Inf.SOLDIER_FLAGS = bit.bor(256, 512, 8192) -- long visibility, fade corpse, no weapon drop
+local ENGINE_WEAPON = { weapon_crossbow = "weapon_ar2", weapon_357 = "weapon_pistol" } -- weapons engine NPCs cannot fire
 
 --- A soldier of Kind with Weapon at Pos in squad SquadName, created but not spawned (squad spawns and the warm-up).
 function Inf.BuildSoldier(kind, weapon, pos, squadName)
@@ -291,7 +300,7 @@ function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	npc:SetKeyValue("squadname", squadName)
 	npc:SetKeyValue("spawnflags", tostring(Inf.SOLDIER_FLAGS))
 	for key, value in pairs(kindDef.KeyValues or {}) do npc:SetKeyValue(key, value) end
-	npc:SetKeyValue("additionalequipment", weapon)
+	npc:SetKeyValue("additionalequipment", bot and weapon or ENGINE_WEAPON[weapon] or weapon)
 	if arch then
 		npc.TWArch, npc.TWModel, npc.TWHealth = weapon, arch.Models[math.random(#arch.Models)], arch.Health
 	elseif bot then
@@ -303,15 +312,41 @@ function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	return npc
 end
 
+--- A squad's roster: position i takes roster slot Roster[i]. Every slot a kind defines (weapons and one-off specialists)
+--- is drawn in a random order, so squads of the same kind differ and small squads still meet the late specialists. A
+--- squad that leads with an officer keeps slot 1 in front; positions past the kind's slots keep their own number (wrap).
+function Inf.Roster(kindDef, size)
+	local last = #kindDef.Weapons
+	for slot in pairs(kindDef.Special or {}) do
+		if isnumber(slot) and slot > last then last = slot end
+	end
+	local first = kindDef.Swarm and 1 or 2
+	local pool = {}
+	for slot = first, last do pool[#pool + 1] = slot end
+	for i = #pool, 2, -1 do
+		local j = math.random(i)
+		pool[i], pool[j] = pool[j], pool[i]
+	end
+	local roster = {}
+	for i = 1, size do roster[i] = i < first and i or pool[i - first + 1] or i end
+	return roster
+end
+
+-- A kind (TW.Arch name) is fielded only if every machine has its content (sv_rules.lua R.Fielded; level 4). Without the
+-- rules loaded (headless tests) every kind is.
+local function Fielded(name) return not (TW.Rules and TW.Rules.Fielded) or TW.Rules.Fielded(name) end
+
 local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	local kindDef = Inf.Kinds[kind]
-	local weapon = chosen or kindDef.Weapons[(slot - 1) % #kindDef.Weapons + 1] -- chosen: an archetype or weapon by name
+	local pick = squad.Roster and squad.Roster[slot] or slot -- the roster slot this position draws (Inf.Roster)
+	local weapon = chosen or kindDef.Weapons[(pick - 1) % #kindDef.Weapons + 1] -- chosen: an archetype or weapon by name
 	local atValue = not kindDef.Swarm and slot <= Inf.ATCount(squad)
 	local specials = not chosen and not atValue and kindDef.Special
-	local special = specials and (specials[slot] or specials[(slot - 1) % #kindDef.Weapons + 1]) or nil -- the exact slot first: one-off specialists
+	local special = specials and (specials[pick] or specials[(pick - 1) % #kindDef.Weapons + 1]) or nil -- the exact slot first: one-off specialists
 	local body = special and special.Arch and TW.Arch and TW.Arch.Get(special.Arch)
-	if body and Inf.UseBots() and (not (util and util.IsValidModel) or util.IsValidModel(body.Models[1])) then weapon = special.Arch end -- a body whose content is missing stays a soldier
+	if body and Inf.UseBots() and Fielded(special.Arch) then weapon = special.Arch end -- a body some machine lacks stays a soldier
 	local arch = TW.Arch and TW.Arch.Get(weapon)
+	if arch and not Fielded(weapon) then return end -- a creature some machine cannot show is not fielded
 	-- With the ACF SWEP pack the soldier carries the real launchers; without it the HL2 RPG is only the prop and TW
 	-- fires the guided missile (sv_infantry_missile.lua).
 	if atValue then weapon = Inf.ATWeapon() end
@@ -319,7 +354,8 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	if not npc then return end
 	if special and not special.Arch and Inf.UseBots() then
 		local model = special.Model
-		npc.TWModel = isfunction(model) and model() or model or npc.TWModel
+		if istable(model) then model = model[math.random(#model)] elseif isfunction(model) then model = model() end
+		npc.TWModel = isstring(model) and model or npc.TWModel
 		npc.TW_Medic = special.Medic or nil
 	end
 	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
@@ -329,7 +365,7 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	local health = arch and arch.Health or math.floor(kindDef.Health * (special and special.Health or 1))
 	npc:SetHealth(health)
 	npc:SetMaxHealth(health)
-	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Base:GetDifficulty(), squad.Kills)) -- sv_infantry_ride.lua
+	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Kills)) -- sv_infantry_ride.lua
 	local tint = TW.FactionData and TW.FactionData.Tint(squad.Base) -- none for a faction in its own uniforms
 	if tint then npc:SetColor(tint) end
 	npc.TW_Squad = squad
@@ -345,19 +381,28 @@ end
 -- Warm-up (the engine's first-spawn cost per NPC kind, paid once at map start) lives in sv_infantry_warmup.lua.
 
 --- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At), of Count soldiers
---- (default: the role's squad size). Returns the squad or nil.
+--- (default: the role's squad size). Work marks a squad outside the standing army (a colony crew, sv_colony_run.lua): it
+--- takes only the room no side short of its army needs, and an army squad that finds no room releases such crews
+--- (Inf.MakeRoom). Returns the squad or nil.
 local SQUAD_RINGS = { 90, 40 }
-function Inf.SpawnSquad(base, atPos, role, count)
+function Inf.SpawnSquad(base, atPos, role, count, work)
 	if TW.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
 	local size = count or (role == "at" and TW.CV.ATSquadSize:GetInt() or TW.CV.SquadSize:GetInt())
 	if not count then size = math.floor(size * (Inf.Kinds[Inf.KindFor(base)].SquadMult or 1) + 0.5) end -- a horde wins by numbers
-	if Inf.NPCCount() + size > Inf.NPCCap() then return end -- governor-scaled cap plus the war squads
+	-- governor-scaled cap plus the war squads, shared fairly between the sides
+	if work then
+		if size > Inf.SpareRoom() then return end
+	elseif size > Inf.Room(base, size) then
+		Inf.MakeRoom(base, size) -- the freed places clear when the engine removes the men: the squad fields on the next try
+		return
+	end
 
 	Inf.NextId = Inf.NextId + 1
 	local squad = { Id = Inf.NextId, Base = base, Members = {}, Name = "tw_squad_" .. Inf.NextId, Kind = Inf.KindFor(base),
-		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime(), Role = role }
+		Order = nil, Escort = nil, NextThink = 0, Spawned = CurTime(), Role = role, Work = work or nil }
 	squad.Swarm = Inf.Kinds[squad.Kind].Swarm or nil
+	squad.Roster = Inf.Roster(Inf.Kinds[squad.Kind], size)
 	local intel = TW.Intel and TW.Intel.For and TW.Intel.For(base)
 	if not squad.Swarm then Inf.ComposeAT(squad, intel and TW.ATAim.ThreatMix(intel:Threats(CurTime()))) end -- nil mix: compose on first contact
 
@@ -396,7 +441,8 @@ end
 --- Adds one member with Weapon (an archetype name for creature kinds) at Pos to a living squad, within the NPC cap.
 --- Returns it, or nil (the squad is gone, the cap is reached, or it could not spawn). Infection uses it (sv_infection.lua).
 function Inf.AddMember(squad, weapon, pos)
-	if not (squad and IsValid(squad.Base) and #squad.Members > 0) or Inf.NPCCount() >= Inf.NPCCap() then return end
+	if not (squad and IsValid(squad.Base) and #squad.Members > 0) then return end
+	if (squad.Work and Inf.SpareRoom() or Inf.NPCCap() - Inf.NPCCount()) < 1 then return end
 	local npc = SpawnSoldier(squad, squad.Kind, pos, #squad.Members + 1, weapon)
 	if not npc then return end
 	squad.Members[#squad.Members + 1] = npc
@@ -411,6 +457,8 @@ function Inf.OnMemberGone(npc)
 		if squad.Members[i] == npc or not IsValid(squad.Members[i]) then table.remove(squad.Members, i) end
 	end
 	if #squad.Members == 0 then
+		if IsValid(npc) then squad.LastPos, squad.LastDied = npc:GetPos(), npc:Health() <= 0 end -- where the last man fell
+		squad.LastOrder = squad.Order and squad.Order.Type
 		for i = #Inf.Squads, 1, -1 do if Inf.Squads[i] == squad then table.remove(Inf.Squads, i) end end
 		if squad.Escort then squad.Escort.Squad = nil end
 		hook.Run("TW_SquadWiped", squad)
@@ -430,8 +478,11 @@ end
 Inf.BROKEN_FOR = 30
 function Inf.SetOrder(squad, order, now)
 	if (squad.BrokenUntil or 0) > (now or CurTime()) and not (order and order.Type == "retreat") then return end
+	-- a squad in a staged scene or a last stand (sv_stage.lua, sv_morale.lua) takes only their orders until it ends
+	if (squad.StageUntil or 0) > (now or CurTime()) and not (order and (order.Stage or order.Type == "retreat")) then return end
 	squad.Order = order
 	squad.Arrived = false
+	if TW.Ripple then TW.Ripple.Ordered(squad, order, now or CurTime()) end -- sv_ripple.lua
 end
 
 --- Breaks Squad at Now (its officer was killed): it lets go of its vehicle or player and falls back to its base.
@@ -521,13 +572,82 @@ function Inf.EmptyCarriers(units)
 	return count
 end
 
---- Live soldier cap: the governor-scaled tw_max_npcs plus every base's war squads at the same scale.
+--- Live soldier cap: the rule's body cap (sv_rules.lua R.BodyCap: the governor's tw_max_npcs cut by the measured cost)
+--- plus every base's war squads, never over the governor's ceiling (tw_max_npcs is a true maximum).
 function Inf.NPCCap()
-	local gov = TW.Gov
-	local cap = gov and gov.MaxNPCs() or TW.CV.MaxNPCs:GetInt()
+	local gov, now = TW.Gov, TW.Rules and TW.Rules.Now
+	local ceiling = gov and gov.MaxNPCs() or TW.CV.MaxNPCs:GetInt()
+	local cap = now and now.Cap or ceiling
 	local perBase, size, extra = math.max(SquadsPerBase(), 0), TW.CV.SquadSize:GetInt(), 0
 	for _, base in ipairs(TW.ActiveBases()) do extra = extra + (Inf.RifleCap(base) - perBase) * size end
-	return cap + math.floor(extra * (gov and gov.Scale or 1) + 0.5)
+	return math.min(cap + math.floor(extra * (gov and gov.Scale or 1) + 0.5), ceiling)
+end
+
+--- Soldiers Base may still add (Size: the squad it wants): what the cap leaves, less one squad's room kept for each other
+--- side that fields rifle squads and has fewer men than one squad. The cap stays first come, but a side stripped of its men
+--- can always requisition (judge, ttt_alstoybarn_night: the Combine at 0 men, a bank of 500, 280 s, the other side holding
+--- every freed place under the shared cap).
+function Inf.Room(base, size)
+	local men = {}
+	for _, squad in ipairs(Inf.Squads) do men[squad.Base] = (men[squad.Base] or 0) + #squad.Members end
+	local kept = 0
+	for _, other in ipairs(TW.ActiveBases()) do
+		if other ~= base and Inf.RifleCap(other) > 0 and (men[other] or 0) < size then kept = kept + size end
+	end
+	return math.max(Inf.NPCCap() - Inf.NPCCount() - kept, 0)
+end
+
+--- Soldiers a squad outside the standing army (Work) may add: what the cap leaves, less one squad's room for every side
+--- short of its standing army (Inf.Short), so a crew never holds the places an army needs.
+function Inf.SpareRoom()
+	local reserve, size = 0, TW.CV.SquadSize:GetInt()
+	for _, other in ipairs(TW.ActiveBases()) do
+		if Inf.RifleCap(other) > 0 and Inf.Short(other) then reserve = reserve + size end
+	end
+	return math.max(Inf.NPCCap() - Inf.NPCCount() - reserve, 0)
+end
+
+--- Releases the oldest Work squads until a squad of Size fits Base's room, when they hold enough to make it fit (none
+--- otherwise: nobody is sent away for nothing). Returns whether any were released. Army squads are never touched.
+function Inf.MakeRoom(base, size)
+	local need, held, crews = size - Inf.Room(base, size), 0, {}
+	if need <= 0 then return false end
+	for _, squad in ipairs(Inf.Squads) do
+		if squad.Work then crews[#crews + 1], held = squad, held + #squad.Members end
+	end
+	if held < need then return false end
+	table.sort(crews, function(first, second) return first.Spawned < second.Spawned end)
+	for _, squad in ipairs(crews) do
+		if need <= 0 then break end
+		need = need - #squad.Members
+		Inf.RemoveSquad(squad)
+	end
+	return true
+end
+
+--- Whether Base's standing army (tw_squads_per_base rifle or anti-tank squads) is short. The army comes first: until it
+--- is whole, squads wait for neither saving nor building (judge, gm_marsh: two squads a side, no shot in ten minutes).
+function Inf.Short(base)
+	if not (TW.CV.Infantry and TW.CV.Infantry:GetBool()) then return false end -- no infantry: nothing owed
+	local count = 0
+	for _, squad in ipairs(Inf.Squads) do
+		if squad.Base == base and not (squad.Captive or squad.Work) then count = count + 1 end
+	end
+	return count < SquadsPerBase()
+end
+
+-- The opening army: until a side has once had its standing army it marches out free, a squad every DEPLOY_S, so a war
+-- starts at its size and not minutes later. Never where a player would see it arrive: then it is bought as ever.
+Inf.DEPLOY_S = 3
+local function Deploy(base, squads, now)
+	local at = TW.Expand and TW.Expand.SpawnAt(base)
+	local spot = at or base:GetPos() + base:GetForward() * 220
+	if player and #player.GetHumans() > 0 and TW.SoldierWatched and TW.SoldierWatched(spot) then return false end
+	local squad = Inf.SpawnSquad(base, at, "rifle")
+	if not squad then return false end
+	squads[#squads + 1] = squad
+	base.TWState.NextSquad = now + Inf.DEPLOY_S
+	return true
 end
 
 --- Production: one squad at a time (8 s apart), appended to Squads. Anti-tank teams first, while the base knows of
@@ -536,16 +656,26 @@ function Inf.Produce(base, squads, now)
 	if now < (base.TWState.NextSquad or 0) then return end
 	local rifles, teams = 0, 0
 	for _, squad in ipairs(squads) do -- prisoners carry their captor's base (Inf.Surrender) but fill none of its slots
-		if squad.Captive then elseif squad.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end
+		if squad.Captive or squad.Work then elseif squad.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end -- a colony crew fills no war slot
 	end
+	if SquadsPerBase() > 0 and rifles >= SquadsPerBase() then base.TWState.Deployed = true end
+	if not base.TWState.Deployed and rifles < SquadsPerBase() and base.GetForward and Deploy(base, squads, now) then return end
 	local atPrice, points = TW.CV.ATSquadPrice:GetFloat(), base:GetPoints()
+	-- the first vehicle comes before more squads, never before the first: a side saving up still has men on the field
+	-- Past the first squad the first vehicle is waited for; past the standing army, whatever else is held (Inf.Short).
+	if rifles + teams > 0 and TW.Quota and TW.Quota.Held then
+		-- short of the standing army, only the first vehicle and a hunter being saved for (sv_rival.lua) are waited for
+		local short = math.max(base.TWState.VehicleReserve or 0, base.TWState.RivalHold or 0)
+		points = points - (rifles + teams < SquadsPerBase() and short or TW.Quota.Held(base))
+	end
 	-- War squads (Inf.RifleCap past tw_squads_per_base) are anti-tank teams while the general wants an answer to armour.
 	local rifleCap = Inf.RifleCap(base)
 	local warAT = base.TWState.WarAT and rifleCap - math.max(SquadsPerBase(), 0) or 0
 	local role, price
-	if not Inf.Kinds[Inf.KindFor(base)].Swarm and teams < TW.CV.ATSquads:GetInt() + warAT and points >= atPrice * 2 and Inf.ArmorKnown(base, now) then
+	local times = rifles + teams < SquadsPerBase() and 1 or 2 -- the standing army at its price; more only with as much again
+	if not Inf.Kinds[Inf.KindFor(base)].Swarm and teams < TW.CV.ATSquads:GetInt() + warAT and points >= atPrice * times and Inf.ArmorKnown(base, now) then
 		role, price = "at", atPrice
-	elseif rifles < rifleCap - warAT and points >= SQUAD_PRICE * 2 then
+	elseif rifles < rifleCap - warAT and points >= SQUAD_PRICE * times then
 		role, price = "rifle", SQUAD_PRICE
 	end
 	if not role then return end
@@ -580,12 +710,115 @@ end
 -- wait in our frontier cells where enemy ground touches ours. An order holds until its cell changes: taken, lost, turned
 -- strong, off the frontier, or the cells were laid again.
 Inf.GUERRILLA_MAIN = 3
+-- Frontier raids grow a side outward from home; on small or broken maps two sides can grow apart and never meet. A side
+-- that has known no enemy for PROBE_BLIND s sends its raiders toward the nearest hostile base until contact returns.
+Inf.PROBE_BLIND = 30
+Inf.MARCHED2 = 600 * 600 -- a march this close to its target has arrived
+--- True while any soldier of Base's side has an enemy in front of him. What the side merely remembers does not count: a
+--- memory outlives the fight by minutes, and the squads stand about meanwhile.
+function Inf.InContact(base)
+	for _, squad in ipairs(Inf.ForBase(base)) do
+		for _, member in ipairs(squad.Members or {}) do
+			if IsValid(member) and IsValid(member.Enemy) then return true end
+		end
+	end
+	return false
+end
+--- True once State's side has known no enemy (Known false) for PROBE_BLIND s; any known enemy resets the clock.
+function Inf.Blind(state, known, now)
+	if known then state.BlindSince = nil return false end
+	state.BlindSince = state.BlindSince or now
+	return now - state.BlindSince >= Inf.PROBE_BLIND
+end
+--- True when the walking graph joins From and To, or cannot say. A march on a base on another level never arrives.
+function Inf.Walkable(from, to)
+	local nav = TW.Nav
+	if not (nav and nav.Ready and nav.Nearest and nav.Comp) then return true end
+	local a, b = nav.Nearest(from), nav.Nearest(to)
+	return not (a and b) or nav.Comp[a] == nav.Comp[b] or Inf.Bridged ~= nil and Inf.Bridged(nav, a, b) == true -- sv_infantry_pieces.lua
+end
+--- The hostile base nearest Pos among Bases (Hostile(a, b) decides sides) that can be walked to, or nil.
+function Inf.ProbeTarget(base, pos, bases, hostile)
+	local best, bestD
+	for _, other in ipairs(bases) do
+		if other ~= base and IsValid(other) and hostile(base, other) and Inf.Walkable(pos, other:GetPos()) then
+			local d = other:GetPos():DistToSqr(pos)
+			if not bestD or d < bestD then best, bestD = other, d end
+		end
+	end
+	return best
+end
 local function GuerrillaHolds(sectors, order, base)
 	local cell = order.Sector
 	if order.Gen ~= sectors.Gen or not cell or cell > sectors.N then return false end
 	if order.Type == "raid" then return sectors.Owner[cell] ~= base and sectors.EnemyAround(cell, base) < sectors.STRONG end
 	return sectors.Frontier(cell, base)
 end
+--- A vehicle is parked when it is not moving and has no order or stands at its order's place (within PARKED_R u):
+--- its escort has nothing to screen and may dig (Inf.Dig).
+Inf.PARKED_R = 600
+function Inf.Parked(unit)
+	if unit.Vel and unit.Vel:Length() > 60 then return false end
+	local order = unit.Order
+	return not (order and order.Pos and unit.Pos) or order.Pos:DistToSqr(unit.Pos) < Inf.PARKED_R * Inf.PARKED_R
+end
+
+--- Squad keeps its dig order while that job stands (its fort renews it while it still wants a piece, sv_fort.lua), and
+--- with a Reach it takes its side's nearest open dig job within Reach u. A horde digs nothing. True when it digs.
+--- A squad holding a place (HOLD_DIG orders, not one held off the stage) digs only works within DIG_NEAR of it.
+Inf.DIG_NEAR, Inf.HOLD_DIG = 1200, { garrison = true, hold = true, defend = true }
+function Inf.Dig(squad, claimed, reach)
+	local fort, why, order = TW.Fort, TW.FortWhy, squad.Order
+	if not (fort and fort.DigList and fort.Digs and why and why.PickHold and squad.Pos) then return false end
+	local kind = Inf.Kinds and Inf.Kinds[squad.Kind]
+	if kind and kind.Swarm then return false end
+	local job = order and order.Type == "dig" and order.Dig
+	if job and fort.Digs[job.Site] == job and not claimed[job] then
+		claimed[job] = true
+		if order.Pos:DistToSqr(job.Pos) > 1 then Inf.SetOrder(squad, { Type = "dig", Dig = job, Pos = Vector(job.Pos.x, job.Pos.y, job.Pos.z) }) end
+		return true
+	end
+	if not reach then return false end
+	job = why.PickHold(fort.DigList(CurTime()), squad.Base, squad.Pos, claimed)
+	if not (job and squad.Pos:DistToSqr(job.Pos) <= reach * reach) then return false end
+	claimed[job] = true
+	Inf.SetOrder(squad, { Type = "dig", Dig = job, Pos = Vector(job.Pos.x, job.Pos.y, job.Pos.z) })
+	return true
+end
+
+--- How far Squad goes for a new dig job from where it stands: an escort only while its vehicle is parked (DIG_REACH), a
+--- squad holding a place DIG_NEAR; nil when it takes none.
+function Inf.DigReach(squad)
+	local order, fort = squad.Order, TW.Fort
+	if squad.Escort then return Inf.Parked(squad.Escort) and fort and fort.DIG_REACH or nil end
+	return order and Inf.HOLD_DIG[order.Type] and not order.Stage and Inf.DIG_NEAR or nil
+end
+
+--- Squad (guerrilla Role) digs or mans its side's forts (sv_fort.lua): first a dig job (Inf.Dig), else one finished
+--- fort, keeping the one it holds: an anti-tank team any fort, a rifle squad only a hot one (the enemy seen or men
+--- lost there). True when busy.
+function Inf.HoldFort(squad, role, claimed)
+	local fort, why, base, order = TW.Fort, TW.FortWhy, squad.Base, squad.Order
+	if not (fort and fort.Holds and why and why.PickHold) then return false end
+	if Inf.Dig(squad, claimed, fort.DIG_REACH) then return true end
+	local kind = Inf.Kinds and Inf.Kinds[squad.Kind]
+	if kind and kind.Swarm then return false end
+	local held = order and order.Type == "hold" and order.Fort
+	if held and fort.HoldOf[held.Site] == held and held.Done and held.Owner == base and (role == "patrol" or held.Hot) then
+		claimed[held] = true
+		return true
+	end
+	local forts = fort.Holds()
+	if role ~= "patrol" then
+		for k = #forts, 1, -1 do if not forts[k].Hot then table.remove(forts, k) end end
+	end
+	local pick = why.PickHold(forts, base, squad.Pos, claimed)
+	if not pick then return false end
+	claimed[pick] = true
+	Inf.SetOrder(squad, { Type = "hold", Fort = pick, Pos = Vector(pick.Pos.x, pick.Pos.y, pick.Pos.z) })
+	return true
+end
+
 --- Gives Squad a guerrilla order (a cell not in Claimed, which it then claims), or keeps the one it has. False: the
 --- squad is one of the general's, or there is no cell for it.
 function Inf.Guerrilla(squad, claimed)
@@ -597,9 +830,26 @@ function Inf.Guerrilla(squad, claimed)
 		local mainEvery = TW.Doctrine and TW.Doctrine.Of(base).MainEvery or Inf.GUERRILLA_MAIN -- sh_doctrine.lua
 		squad.Guerrilla = squad.Role == "at" and "patrol" or state.GuerrillaN % mainEvery == 0 and "main" or "raid"
 	end
-	local role = squad.Guerrilla
+	local role, order = squad.Guerrilla, squad.Order
+	-- A quiet side (nobody fighting for PROBE_BLIND s) goes to find the enemy: raiders and main squads alike.
+	local blind = role ~= "patrol" and Inf.Blind(base.TWState, Inf.InContact(base), CurTime())
+	-- The warlord's declared target (sv_nemesis_tactics.lua) is the raiders' at once, everyone's on a quiet side.
+	local aim = (role == "raid" or blind) and TW.Nemesis and TW.Nemesis.Objective and TW.Nemesis.Objective(base) or nil
+	-- A march under way carries on until it arrives: a shot fired elsewhere does not turn it round.
+	if aim and not Inf.Walkable(squad.Pos, aim:GetPos()) then aim = nil end
+	if order and order.Probe and IsValid(order.Probe) and Inf.Walkable(squad.Pos, order.Pos) and (not aim or order.Probe == aim) and squad.Pos:DistToSqr(order.Pos) > Inf.MARCHED2 then return true end
+	if aim or blind then
+		local target = aim or order and order.Type == "sweep" and order.Probe
+		if not (IsValid(target) and Inf.Walkable(squad.Pos, target:GetPos())) then target = Inf.ProbeTarget(base, squad.Pos, TW.ActiveBases(), TW.BasesHostile) end
+		if target then
+			if not (order and order.Probe == target) then
+				local p = target:GetPos()
+				Inf.SetOrder(squad, { Type = "sweep", Probe = target, Pos = Vector(p.x, p.y, p.z) })
+			end
+			return true
+		end
+	end
 	if role == "main" then return false end
-	local order = squad.Order
 	local supply, expand = TW.Supply, TW.Expand
 	if role == "raid" and supply and expand then -- a supply route its side has seen: lie in ambush on it (sv_supply.lua)
 		local now = CurTime()
@@ -612,6 +862,7 @@ function Inf.Guerrilla(squad, claimed)
 			return true
 		end
 	end
+	if Inf.HoldFort(squad, role, claimed) then return true end
 	if order and order.Type == role and GuerrillaHolds(sectors, order, base) then return true end
 	local pick
 	if role == "raid" then pick = sectors.PickRaid(base, squad.Pos, claimed) else pick = sectors.PickPatrol(base, squad.Pos, claimed) end
@@ -634,21 +885,32 @@ function Inf.AssignSpare(squad, zone, huntPos, claimed)
 		return
 	end
 	-- A forward post's garrison holds it; a war event (sv_events.lua) sends every other spare squad of the side.
-	local post = TW.Expand and TW.Expand.GarrisonFor(squad)
+	local marching = TW.Army and TW.Army.Busy(squad) -- a squad on its way for its general is not peeled off to hold
+	local post = not marching and TW.Expand and TW.Expand.GarrisonFor(squad)
 	if post then
 		if not (squad.Order and squad.Order.Post == post) then Inf.SetOrder(squad, { Type = "garrison", Post = post, Pos = Vector(post.Pos.x, post.Pos.y, post.Pos.z) }) end
 		return
 	end
+	if not marching and TW.Garrison and TW.Garrison.Send and TW.Garrison.Send(squad) then return end -- hold a building (sv_garrison_send.lua)
 	local eventPos, eventKind -- (a call after `and` keeps one value, so ask only when the module is loaded)
-	if TW.Events then eventPos, eventKind = TW.Events.Directive(squad.Base) end
-	if eventPos then
+	if TW.Events then eventPos, eventKind = TW.Events.Directive(squad.Base, squad) end
+	if eventPos and not (eventKind == "offensive" and TW.Army and squad.Directive) then -- its general outranks a timed attack
 		local order = squad.Order
 		if not (order and order.Type == eventKind and order.Pos:DistToSqr(eventPos) < SWEEP_MOVE2) then Inf.SetOrder(squad, { Type = eventKind, Pos = Vector(eventPos.x, eventPos.y, eventPos.z) }) end
 		return
 	end
+	if TW.Army and TW.Army.Follow(squad) then return end -- its general's order (sv_army.lua)
 	if Inf.Guerrilla(squad, claimed or {}) then return end
 	if not IsValid(zone) then
-		if not huntPos then return end
+		if not huntPos then
+			if TW.Apply then TW.Apply.Search(squad) end -- nothing from the war: the side's knowledge and purpose (level 4)
+			local target = not squad.Order and squad.Pos and TW.ActiveBases and Inf.ProbeTarget(squad.Base, squad.Pos, TW.ActiveBases(), TW.BasesHostile)
+			if target then -- still nothing: no squad stands about with no order at all
+				local p = target:GetPos()
+				Inf.SetOrder(squad, { Type = "sweep", Probe = target, Pos = Vector(p.x, p.y, p.z) })
+			end
+			return
+		end
 		local order = squad.Order
 		if order and order.Type == "sweep" and (order.Pos.x - huntPos.x) ^ 2 + (order.Pos.y - huntPos.y) ^ 2 < SWEEP_MOVE2 then return end
 		Inf.SetOrder(squad, { Type = "sweep", Pos = Vector(huntPos.x, huntPos.y, huntPos.z) })
@@ -680,8 +942,15 @@ function Inf.AssignEscorts(base, squads, needy, focus, now, huntAt)
 		end
 		if s.EscortPly then -- escorting a player (sv_escort.lua): no other job until that ends
 		elseif s.Bailed then -- a crew out of its wreck runs home (sv_infantry_ride.lua bail-out)
+		elseif s.Errand and now < s.Errand then -- until this time it runs an errand that keeps its own order (sv_colony_run.lua)
+		elseif (s.StageUntil or 0) > now then Inf.Attach(s, nil) -- marching for the director (sv_stage_watch.lua)
 		elseif Inf.Hunt(s, now, s.Role == "at" and TW.CV.ATRange:GetFloat() or 3000) then -- anti-tank teams look as far as they launch
 			Inf.Attach(s, nil)
+		elseif TW.Combined and TW.Combined.Cover(s, now) then -- an anti-tank team covering against known armour
+			Inf.Attach(s, nil)
+		elseif s.Tech then Inf.AssignSpare(s, focus, huntAt, claimed) -- it has its own ride (sv_technicals.lua)
+		elseif not (TW.Army and TW.Army.Busy(s)) and Inf.Dig(s, claimed, Inf.DigReach(s)) then
+			Inf.Attach(s, nil) -- a digging squad digs on; an escort of a parked vehicle lends a hand
 		elseif not s.Escort then
 			local pos = s.Pos or base:GetPos()
 			local best, bestI, bestD = nil, nil, math.huge
@@ -721,19 +990,26 @@ end)
 
 -- Corpses -------------------------------------------------------------------------------------
 -- A server-side ragdoll per dead soldier is a full multi-bone physics object that keeps colliding with everything until
--- it fades; dozens of them were steady lag on every map. A TW soldier's corpse becomes debris at once (no collisions
--- with vehicles, props or players), lasts CORPSE_TIME s, and at most MAX_CORPSES exist (oldest go first).
+-- it goes; dozens of them were steady lag on every map. A TW soldier's corpse becomes debris at once (no collisions
+-- with vehicles, props or players). Nothing vanishes in view: past CORPSE_TIME s or over MAX_CORPSES it goes once no
+-- player or battle cam could see it (TW.SoldierWatched); only far over the cap does the oldest go anyway.
 local CORPSE_TIME, MAX_CORPSES = 8, 6
 Inf.Corpses = Inf.Corpses or {}
+function Inf.SweepCorpses(now)
+	local items, watched = Inf.Corpses, TW.SoldierWatched
+	local i = 1
+	while i <= #items do
+		local body = items[i]
+		if IsValid(body) and (now - (body.TW_DiedAt or 0) >= CORPSE_TIME or #items > MAX_CORPSES) and not (watched and watched(body:GetPos())) then body:Remove() end
+		if IsValid(body) then i = i + 1 else table.remove(items, i) end
+	end
+	while #items > MAX_CORPSES * 4 do table.remove(items, 1):Remove() end
+end
+if timer and timer.Create then timer.Create("TW_CorpseSweep", 1, 0, function() Inf.SweepCorpses(CurTime()) end) end
 hook.Add("CreateEntityRagdoll", "TW_Corpses", function(owner, ragdoll)
 	if not (IsValid(owner) and owner.TW_Squad and IsValid(ragdoll)) then return end
 	ragdoll:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
-	local items = Inf.Corpses
-	for i = #items, 1, -1 do if not IsValid(items[i]) then table.remove(items, i) end end
-	items[#items + 1] = ragdoll
-	while #items > MAX_CORPSES do
-		local old = table.remove(items, 1)
-		if IsValid(old) then old:Remove() end
-	end
-	SafeRemoveEntityDelayed(ragdoll, CORPSE_TIME)
+	ragdoll.TW_DiedAt = CurTime()
+	Inf.Corpses[#Inf.Corpses + 1] = ragdoll
+	Inf.SweepCorpses(CurTime())
 end)

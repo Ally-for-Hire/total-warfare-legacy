@@ -31,7 +31,7 @@ return function(check, root)
 	check(nx and nx.Name == "Hawks", "campaign: a new war brings back the most-played side not already fighting")
 	check(camp.NextSide(roster, { Wolves = true, Hawks = true, Bears = true }) == nil, "campaign: no returning side when all are on the map")
 	local cfg = camp.Cfg(nx, { Income = 2 })
-	check(cfg.Name == "Hawks" and cfg.Difficulty == camp.Rank(nx) and cfg.Income == 2 and cfg.Color, "campaign: a returning side keeps its name, colour and rank")
+	check(cfg.Name == "Hawks" and cfg.Difficulty == nil and cfg.Income == 2 and cfg.Color, "campaign: a returning side keeps its name and colour; its record buys it no skill")
 	local bad = camp.Clean({ Day = "x", Sides = { { Name = string.rep("a", 99), Wins = 1 }, { Name = "Ok", Wins = -3, Days = 1e99, Color = { x = 0.5, y = 2, z = 0 } }, 5 } })
 	check(bad and #bad.Sides == 1 and bad.Sides[1].Wins == 0 and bad.Sides[1].Days <= camp.MAX_COUNT and bad.Day == 0, "campaign: a damaged save keeps only sane records")
 	check(camp.Summary(roster):find("day 6", 1, true) and camp.Summary(roster):find("Wolves", 1, true), "campaign: the war start names the day and the sides' records")
@@ -84,7 +84,7 @@ return function(check, root)
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
 	check(Src("lua/tw/sv_campaign.lua"):find('SetGlobal2Float("TW_RoundAt"', 1, true) and Src("lua/tw/cl_hud.lua"):find('GetGlobal2Float("TW_RoundAt"', 1, true),
 		"round: the HUD shows who is about to win the day and when")
-	check(Src("lua/tw/sv_net.lua"):find('Section("Campaign"', 1, true) and Src("lua/tw/cl_menu.lua"):find('Card(side, "Campaign")', 1, true),
+	check(Src("lua/tw/sv_net.lua"):find('Section("Campaign"', 1, true) and dofile(root .. "dev/tests/menu_source.lua")(root):find('Card(side, "Campaign")', 1, true),
 		"campaign: the Command page shows the campaign card")
 	-- Career badge: every credited kill puts the player's title, score and next title's score on them (NW2), which
 	-- the HUD shows and chat prefixes.
@@ -117,7 +117,7 @@ return function(check, root)
 	check(#hist.Contracts == camp.MAX_CONTRACTS and hist.Contracts[1].Day == camp.MAX_CONTRACTS + 2, "contracts: the newest few are kept, newest first")
 	local back = camp.Clean({ Contracts = { { Day = 3, Side = "Hawks", Target = "LT", By = "Bo", Reward = 40 }, { Day = "x" }, "junk" } })
 	check(#back.Contracts == 1 and back.Contracts[1].By == "Bo" and #camp.View(back).Contracts == 1, "contracts: saved history is checked on load and shown on the card")
-	check(Src("lua/tw/sv_contract.lua"):find("TW.Campaign.LogContract", 1, true) and Src("lua/tw/cl_menu.lua"):find("Recent contracts:", 1, true), "contracts: completions are logged and listed")
+	check(Src("lua/tw/sv_contract.lua"):find("TW.Campaign.LogContract", 1, true) and dofile(root .. "dev/tests/menu_source.lua")(root):find("Recent contracts:", 1, true), "contracts: completions are logged and listed")
 	-- Friendly fire: a kill on the player's own side or an ally earns no career, streak or supply; an enemy kill does.
 	local function Side(a) return { IsValid = function() return true end, GetAlliance = function() return a end, GetPoints = function() return 0 end,
 		SetPoints = function() end, GetFactionName = function() return "S" end } end
@@ -138,5 +138,5 @@ return function(check, root)
 	camp.EndStreak(ace)
 	check(ace.TW_Streak == 0 and ace.TW_FreeStrikes == 1, "kill streak: dying resets the streak, not the banked strike")
 	check(Src("lua/tw/cl_hud.lua"):find('GetNW2String("TW_Title"', 1, true) and Src("lua/tw/cl_hud.lua"):find('"OnPlayerChat"', 1, true),
-		"career: the HUD shows the player's title and chat prefixes it")
+		"career: chat can prefix the player's title (opt-in)")
 end

@@ -172,8 +172,32 @@ return function(check, root)
 	TW.Units.List[1], TW.Units.List[2], TW.Units.List[3] = me, ally, enemy
 	TW.Infantry = { Squads = {} }
 	check(me:FriendNear(Vector(1000, 0, 0), { Unit = enemy }) == true, "splash veto: an ally 200 u from the aim point holds fire")
+	check(me:FriendNear(Vector(1000, 0, 0), { Unit = enemy }, true) == true, "splash veto: a friendly vehicle holds even a shot that would spend soldiers")
 	ally.Pos = Vector(2000, 0, 0)
 	check(me:FriendNear(Vector(1000, 0, 0), { Unit = enemy }) == false, "splash veto: no ally near the aim point, fire")
+	-- Line cone (Unit:AllyInLine): an ally off the thin muzzle-to-aim line but inside the guns' 3 degree firing cone
+	-- holds fire (live: a 35 mm burst killed a rifleman 128 u from the muzzle); one well beside the muzzle does not.
+	do
+		local savedTH, savedFriendly, savedValid3 = util.TraceHull, TW.Friendly, IsValid
+		local soldier, allyAt = {}, nil
+		IsValid = function(x) return x ~= nil end
+		TW.Friendly = function(ent) return ent == soldier end
+		util.TraceHull = function(d)
+			local lo, hi = math.min(d.start.x, d.endpos.x) + d.mins.x, math.max(d.start.x, d.endpos.x) + d.maxs.x
+			d.output.Entity = (allyAt and allyAt.x >= lo and allyAt.x <= hi and math.abs(allyAt.y) <= d.maxs.y) and soldier or nil
+			return d.output
+		end
+		me.T = { Filter = {} }
+		allyAt = Vector(128, 20, 0)
+		check(me:AllyInLine(Vector(0, 0, 0), Vector(700, 0, 0), { Unit = enemy }) == true, "line cone: a rifleman 20 u off the line 128 u out holds the gun")
+		allyAt = Vector(500, 45, 0)
+		check(me:AllyInLine(Vector(0, 0, 0), Vector(700, 0, 0), { Unit = enemy }) == true, "line cone: an ally inside the cone near the target holds the gun")
+		allyAt = Vector(60, 60, 0)
+		check(me:AllyInLine(Vector(0, 0, 0), Vector(700, 0, 0), { Unit = enemy }) == false, "line cone: an ally 60 u beside the muzzle is outside the cone, fire")
+		allyAt = nil
+		check(me:AllyInLine(Vector(0, 0, 0), Vector(700, 0, 0), { Unit = enemy }) == false, "line cone: a clear cone fires")
+		util.TraceHull, TW.Friendly, IsValid, me.T = savedTH, savedFriendly, savedValid3, nil
+	end
 	TW.BasesHostile, TW.Infantry, IsValid = savedHostile, savedInf, savedValid2
 	for i = #TW.Units.List, 1, -1 do TW.Units.List[i] = nil end
 	for i, x in ipairs(savedList and {} or {}) do TW.Units.List[i] = x end

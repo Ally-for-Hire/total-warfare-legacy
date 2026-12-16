@@ -1,5 +1,5 @@
 -- The player-facing war flow: one-click "start a war" (the ground is sv_war_place.lua; names and colours), a war asked
--- for before navigation is ready, ending it, the auto-difficulty director and the welcome notice. The problem list with
+-- for before navigation is ready, ending it and the welcome notice. The problem list with
 -- its fix buttons is sv_problems.lua. Pure decisions live in sv_netcheck.lua (tested);
 -- this file does the GMod calls. Every function is safe to call with a bad argument and never throws into the game.
 
@@ -32,13 +32,14 @@ function War.Blocked(facts)
 end
 
 --- Start (or extend) a war around Ply. Safe to call repeatedly; the caller has already checked permission and rate.
-War.BATTLE_CHEST = 2500 -- a full treasury (sv_commander.lua MAX_POINTS)
--- An event battle: both armies in mass (Gov.Mass) and paid for up front, so they deploy at once instead of trickling
--- in on income.
+War.BATTLE_CHEST = 500 -- the grant cap, and a battle's purse without doctrines; the treasury is then held to tw_req_cap
+-- An event battle: both armies in mass (Gov.Mass), each on its doctrine's starting purse.
 local function BeginBattle(ply)
 	TW.Battle = true
 	local all = TW.ActiveBases()
-	for _, base in ipairs(all) do base:SetPoints(War.BATTLE_CHEST) end
+	-- each side starts on its doctrine's own purse (sh_doctrine.lua D.StartOf): a battle is a struggle for scraps, not a full treasury
+	local start = TW.Doctrine and TW.Doctrine.StartOf
+	for _, base in ipairs(all) do base:SetPoints(start and start(base) or War.BATTLE_CHEST) end
 	if TW.Notify then TW.Notify("The Battle of " .. game.GetMap() .. ": " .. Names(all), Color(255, 220, 90)) end
 	Say(ply, "The battle is set: both armies deploy in full. Hold C and open TW Command to join a side; tw_battlecam follows the fight.", false)
 end
@@ -146,59 +147,6 @@ function War.WeakestBase()
 	end
 	return best
 end
-
--- Auto difficulty and the comeback --------------------------------------------------------------------------------------
-
---- A side's comeback multiplier (NC.Comeback) from its lead over the director's window; announced when it starts or
---- stops rallying (well behind) or overreaching (far ahead), so players see why it suddenly fields more.
-local function Comeback(base, pbState, lead)
-	local m = NC.Comeback(lead, TW.CV.Comeback and TW.CV.Comeback:GetFloat() or 1)
-	local mood = m > 1.05 and "rally" or (m < 0.97 and "upkeep" or nil)
-	pbState.Comeback = m
-	if mood ~= pbState.ComebackState then
-		pbState.ComebackState = mood
-		if TW.Notify then
-			local name = base:GetFactionName()
-			if mood == "rally" then TW.Notify(name .. " is rallying: reinforcements pour in (+" .. math.floor((m - 1) * 100 + 0.5) .. "% income).", Color(255, 200, 90))
-			elseif mood == "upkeep" then TW.Notify(name .. " is stretched thin: holding so much costs it supplies.", Color(200, 200, 255)) end
-		end
-	end
-end
-
-timer.Create("TW_WarDirector", 30, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
-	local now = CurTime()
-	local bases = TW.ActiveBases()
-	if #bases < 2 then
-		for _, base in ipairs(bases) do if base.TWState then base.TWState.Comeback, base.TWState.ComebackState = 1, nil end end
-		return
-	end
-	local sectors = TW.Sectors
-	for _, base in ipairs(bases) do
-		-- Territory (sv_sectors.lua): its share of the worth any side holds.
-		local held, total = 0, 0
-		if sectors and sectors.Total > 0 then held, total = sectors.Held(base), sectors.HeldAll() end
-		local pbState = base.TWState
-		if pbState and base:GetBaseActive() and pbState.Stats then
-			pbState.Dir = pbState.Dir or { K0 = pbState.Stats.Kills, L0 = pbState.Stats.Lost }
-			local dir = pbState.Dir
-			local lead = NC.Lead(pbState.Stats.Kills - dir.K0, pbState.Stats.Lost - dir.L0, held, total, #bases)
-			Comeback(base, pbState, lead)
-		end
-		if pbState and pbState.AutoDiff ~= false and base:GetBaseActive() and pbState.Stats then
-			local dir = pbState.Dir
-			local lead = NC.Lead(pbState.Stats.Kills - dir.K0, pbState.Stats.Lost - dir.L0, held, total, #bases)
-			local cur = base:GetDifficulty()
-			local new = NC.AdaptDifficulty(dir, cur, lead, now)
-			if new ~= cur then
-				base:SetDifficulty(new)
-				dir.K0, dir.L0 = pbState.Stats.Kills, pbState.Stats.Lost
-				pbState.DiffNote = (new > cur) and "sharpened to keep the war close" or "eased to keep the war close"
-				print(string.format("[TW] auto difficulty: %s %d -> %d (lead %.2f)", base:GetFactionName(), cur, new, lead))
-			end
-		end
-	end
-end)
 
 -- Welcome ------------------------------------------------------------------------------------------------------------------
 

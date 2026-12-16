@@ -14,7 +14,7 @@ local CCV = TW.ClientCV -- the player's own settings (sh_config.lua ClientVar)
 local HudVar, HudUnits, HudScores, HudFeed = CCV.Hud, CCV.HudUnits, CCV.HudScores, CCV.HudFeed
 -- Faction intel (opt-in): the generals' radio banter (each line says what that general just decided) and which factions
 -- treat you as an enemy and for how long. Off, a client sees nothing of a faction's internal decisions.
-local HudIntel, HudRings, HudZones = CCV.HudIntel, CCV.HudRings, CCV.HudZones
+local HudIntel = CCV.HudIntel
 TW.ClientBases = TW.ClientBases or {}
 
 local surface, math, string, CurTime = surface, math, string, CurTime
@@ -36,9 +36,11 @@ local TextW, TextH, TextN, TEXT_MAX = {}, {}, 0, 512
 local function MakeFonts()
 	local height, scale = ScrH(), Scale()
 	TextW, TextH, TextN = {}, {}, 0
-	surface.CreateFont("TW_Small", { font = "Tahoma", size = floor(max(12, floor(height / 80)) * scale), weight = 600, extended = true })
-	surface.CreateFont("TW_Score", { font = "Tahoma", size = floor(max(14, floor(height / 62)) * scale), weight = 800, extended = true })
-	surface.CreateFont("TW_Big", { font = "Tahoma", size = floor(max(22, floor(height / 36)) * scale), weight = 900, extended = true })
+	-- Roboto and Roboto Condensed ship with GMod, the same faces as the menu (cl_style.lua).
+	surface.CreateFont("TW_Small", { font = "Roboto", size = floor(max(12, floor(height / 78)) * scale), weight = 400, extended = true })
+	surface.CreateFont("TW_Score", { font = "Roboto Condensed", size = floor(max(14, floor(height / 58)) * scale), weight = 400, extended = true })
+	surface.CreateFont("TW_Caps", { font = "Roboto Condensed", size = floor(max(10, floor(height / 100)) * scale), weight = 600, extended = true })
+	surface.CreateFont("TW_Big", { font = "Roboto Condensed", size = floor(max(22, floor(height / 36)) * scale), weight = 300, extended = true })
 end
 MakeFonts()
 hook.Add("OnScreenSizeChanged", "TW_HudFonts", function() MakeFonts() end)
@@ -53,9 +55,31 @@ local function Text(text, x, y, red, green, blue, alpha)
 	surface.SetTextPos(x, y)
 	surface.DrawText(text)
 end
-local ZonesWord = TW.L("hud.regions", "Regions") -- drawn every frame: looked up once
-local HotWord = TW.L("hud.assault", "ASSAULT")
-
+local function Holo() return CCV.HudHolo and CCV.HudHolo:GetBool() end
+-- A pane of projected glass (cl_holo.lua's look on the screen): dark see-through fill, faint scanlines, a thin line of
+-- projector light along the top and corner brackets; solid black in high contrast. Seed gives it its own gentle hum.
+local GLASS = { 8, 14, 18 }
+local function Glass(x, y, w, h, alpha, seed)
+	local holo = TW.Holo
+	local light = holo and holo.LIGHT or { 170, 228, 255 }
+	local a = alpha * (holo and holo.Flicker(seed or 1, CurTime(), holo.Calm()) or 1)
+	if holo and holo.Contrast() then
+		surface.SetDrawColor(0, 0, 0, 230 * alpha / 255)
+		surface.DrawRect(x, y, w, h)
+	else
+		surface.SetDrawColor(GLASS[1], GLASS[2], GLASS[3], a * 0.6)
+		surface.DrawRect(x, y, w, h)
+		surface.SetDrawColor(light[1], light[2], light[3], a * 0.025)
+		for line = y + 2, y + h - 2, 3 do surface.DrawRect(x, line, w, 1) end
+	end
+	surface.SetDrawColor(light[1], light[2], light[3], a * 0.55)
+	surface.DrawRect(x, y, w, 1)
+	local arm = floor(min(w, h) * 0.2)
+	surface.SetDrawColor(light[1], light[2], light[3], a * 0.8)
+	surface.DrawRect(x, y, arm, 2) surface.DrawRect(x, y, 2, arm)
+	surface.DrawRect(x + w - arm, y + h - 2, arm, 2) surface.DrawRect(x + w - 2, y + h - arm, 2, arm)
+	return light
+end
 --- Width of Str in Font; leaves Font selected (callers draw in it next).
 local function Measure(font, text)
 	surface.SetFont(font)
@@ -84,12 +108,11 @@ local ROLE_SHORT = { MBT = "MBT", LT = "LT", IFV = "IFV", SPG = "SPG", AA = "AA"
 local RoleName = {}
 for index, roleType in ipairs(TW.TypeOrder or {}) do RoleName[index] = ROLE_SHORT[roleType] or roleType end
 
-local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Col = {}, Row = {}, NameW = {}, PanelW = 0 }
+local Bs = { N = 0, Ent = {}, Kills = {}, Lost = {}, Inc = {}, Plan = {}, Name = {}, Force = {}, Col = {}, Cells = {}, NameW = {}, NameColW = 0 }
 -- E: the entity a marker follows while it is in this client's PVS (else X, Y, Z from the server, twice a second).
 local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, Label = {}, LabelW = {}, Draw = {}, NDraw = 0,
 	Role = {}, Tac = {}, Count = {}, Word = {}, Vet = {}, Spot = {} }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
-local ZoneList, Zs = {}, { N = 0, X = {}, Y = {}, Z = {}, Name = {}, Col = {}, Rad = {}, Prog = {}, Cont = {}, CapCol = {}, Label = {}, LabelW = {}, Init = {}, Hot = {} }
 local NameByEnt = {}
 -- The war map (cl_warmap.lua) reads the same received arrays; nothing is copied.
 TW.HudData = { Us = Us, Bs = Bs }
@@ -234,22 +257,26 @@ net.Receive(TW.Net.Say, function()
 	local idx, who, text = net.ReadUInt(MAX_EDICT_BITS), net.ReadString(), net.ReadString()
 	table.insert(Radio, 1, { Exp = CurTime() + RADIO_LIFE, Base = idx, Who = who .. ": ", Text = text })
 	for i = #Radio, MAX_RADIO + 1, -1 do Radio[i] = nil end
-	MsgC(Color(200, 200, 200), "[TW radio] " .. who .. ": " .. text .. "\n")
+	TW.MsgC(Color(200, 200, 200), "[TW radio] " .. who .. ": " .. text .. "\n")
 end)
 
 net.Receive(TW.Net.Note, function()
 	local message, col, broadcast = net.ReadString(), net.ReadColor(false), net.ReadBool()
-	if broadcast and not CCV.Hud:GetBool() then return end -- TW HUD off: no war news; lines for this player alone still show
-	chat.AddText(col, "[TW] ", WHITE, message)
+	-- Nothing TW says reaches the chat unless asked for (tw_chat_news, a debug aid): the console keeps it, and no
+	-- "[TW]" tone ever reaches a player.
+	if not (CCV.ChatNews and CCV.ChatNews:GetBool() and CCV.Hud:GetBool()) then
+		TW.MsgC(col, "[TW] ", WHITE, message, "\n")
+		return
+	end
+	chat.AddText(col, message)
 end)
 
 -- Refresh (0.5 s): everything that reads entities or builds strings -------------------------------------------------
 
 local NextRefresh = 0
 
--- Regions shown (cl_territory.lua): the NEAR_MAX nearest within NEAR, and the one under assault wherever it is.
-local NEAR, NEAR_MAX = 9000, 8
-local function ByName(first, second) return first.Name < second.Name end
+local COLS = { TW.L("hud.col_supply", "SUPPLY"), TW.L("hud.col_income", "/MIN"), TW.L("hud.col_vehicles", "VEH"),
+	TW.L("hud.col_map", "MAP"), TW.L("hud.col_kills", "K / L") }
 
 local function Refresh(now)
 	NextRefresh = now + 0.5
@@ -260,153 +287,86 @@ local function Refresh(now)
 		local ent = Entity(Bs.Ent[i])
 		if IsValid(ent) and ent.GetFactionName then
 			local force = ent.GetNW2String and ent:GetNW2String("TW_Force", "") or "" -- its force, read from its vehicles (sh_doctrine.lua)
-			Bs.Name[i], Bs.Col[i] = ent:GetFactionName() .. (force ~= "" and " - " .. force or ""), FactionColor(ent)
+			Bs.Name[i], Bs.Force[i], Bs.Col[i] = ent:GetFactionName(), force, FactionColor(ent)
 			NameByEnt[Bs.Ent[i]] = ent:GetFactionName()
-			local plan = Bs.Plan[i] ~= "" and ("   " .. Bs.Plan[i]) or ""
 			local mapPct = ent.GetNW2Int and ent:GetNW2Int("TW_MapPct", 0) or 0 -- its share of the map's worth (sv_sectors.lua)
-			Bs.Row[i] = TW.L("hud.score_row", "Supply %d (+%d/min)   Vehicles %d/%d   Map %d%%   Regions %d   Kills %d  Lost %d%s",
-				ent:GetPoints(), Bs.Inc[i], ent:GetUnitCount(), ent.GetCapNow and ent:GetCapNow() or ent:GetMaxUnits(), mapPct, ent:GetRegionsHeld(), Bs.Kills[i], Bs.Lost[i], plan)
+			local cells = Bs.Cells[i] or {}
+			Bs.Cells[i] = cells
+			cells[1], cells[2] = tostring(floor(tonumber(ent:GetPoints()) or 0)), "+" .. floor(Bs.Inc[i] or 0)
+			cells[3] = ent:GetUnitCount() .. "/" .. (ent.GetCapNow and ent:GetCapNow() or ent:GetMaxUnits())
+			cells[4], cells[5] = mapPct .. "%", Bs.Kills[i] .. " / " .. Bs.Lost[i]
 		else
-			Bs.Col[i], Bs.Row[i] = NEUTRAL, ""
+			Bs.Col[i], Bs.Cells[i], Bs.Force[i] = NEUTRAL, nil, ""
 		end
-		Bs.NameW[i] = Measure("TW_Score", Bs.Name[i])
-		pw = max(pw, Bs.NameW[i] + 18 + Measure("TW_Small", Bs.Row[i]) + 12)
+		Bs.NameW[i] = Measure("TW_Score", Bs.Name[i] or "")
+		pw = max(pw, Bs.NameW[i] + (Bs.Force[i] ~= "" and Measure("TW_Small", Bs.Force[i]) + 10 or 0))
 	end
-	Bs.PanelW = pw
-
-	-- Regions near you: sorted, with owner colour, the strongest challenger's share (half: it takes the region) and a
-	-- pre-built label.
-	local territory, items = TW.Territory, ZoneList
-	for i = #items, 1, -1 do items[i] = nil end
-	local eye, assault = EyePos(), territory.AssaultName()
-	local ex, ey = eye.x, eye.y
-	local dist = {}
-	for _, region in ipairs(territory.Regions) do
-		local d2 = (region.X - ex) ^ 2 + (region.Y - ey) ^ 2
-		if d2 < NEAR * NEAR or region.Name == assault then items[#items + 1], dist[region] = region, region.Name == assault and -1 or d2 end
-	end
-	table.sort(items, function(a, b) return dist[a] < dist[b] end)
-	for i = #items, NEAR_MAX + 1, -1 do items[i] = nil end
-	table.sort(items, ByName)
-	for i, region in ipairs(items) do
-		Zs.X[i], Zs.Y[i], Zs.Z[i] = region.X, region.Y, region.Z
-		Zs.Name[i], Zs.Rad[i], Zs.Prog[i] = region.Name, territory.Sec.Size / 2, math.min(region.LeadShare * 2, 1)
-		Zs.Cont[i] = region.Owner ~= 0 and region.Lead ~= 0
-		Zs.Col[i] = FactionColor(Entity(region.Owner))
-		Zs.CapCol[i] = FactionColor(Entity(region.Lead))
-		Zs.Init[i] = region.Name
-		Zs.Hot[i] = region.Name == assault
-		local label = string.format(Zs.Hot[i] and "%s  " .. HotWord .. "  %dm" or "%s  %dm", Zs.Name[i], floor(eye:Distance(Vector(region.X, region.Y, region.Z)) * 0.0254))
-		Zs.Label[i], Zs.LabelW[i] = label, Measure("TW_Small", label)
-	end
-	Zs.N = #items
+	Bs.NameColW = pw
 end
 
--- World rings -----------------------------------------------------------------------------------------------------------
-
-local RingPos, RingAng = Vector(), Angle()
-
-hook.Add("PostDrawTranslucentRenderables", "TW_RegionRings", function(_, skybox, skybox3D)
-	if skybox or skybox3D or Zs.N == 0 or not HudVar:GetBool() or not HudRings:GetBool() then return end
-	local eye = EyePos()
-	local ex, ey, ez = eye.x, eye.y, eye.z
-	for i = 1, Zs.N do
-		local dx, dy, dz = Zs.X[i] - ex, Zs.Y[i] - ey, Zs.Z[i] - ez
-		local d2 = dx * dx + dy * dy + dz * dz
-		if d2 < 9000 * 9000 then
-			local radius, color = Zs.Rad[i], Zs.Col[i]
-			RingPos:SetUnpacked(Zs.X[i], Zs.Y[i], Zs.Z[i] + 6)
-			cam.Start3D2D(RingPos, RingAng, 1)
-				surface.DrawCircle(0, 0, radius, color.r, color.g, color.b, 200)
-				if d2 < 2500 * 2500 then surface.DrawCircle(0, 0, radius - 4, color.r, color.g, color.b, 120) end
-				local progress = Zs.Prog[i]
-				if progress > 0 and progress < 1 then
-					local capColor = Zs.CapCol[i]
-					surface.DrawCircle(0, 0, radius * progress, capColor.r, capColor.g, capColor.b, 180)
-				end
-			cam.End3D2D()
-		end
-	end
-end)
+hook.Remove("PostDrawTranslucentRenderables", "TW_RegionRings") -- the ground rings are gone: a reload drops the old hook
 
 -- Screen drawing ---------------------------------------------------------------------------------------------------------
 
 local ScreenPos = Vector()
 
+-- The status board, top left: one row per side (colour, name, force, then supply, income, vehicles, map share and
+-- kills / losses in columns). Returns its bottom edge.
+local ColW, ColRight = {}, {}
+local BOARD_LINE = Color(170, 228, 255, 22)
 local function DrawScores()
-	local x, y = 16, 16
-	local rows = Bs.N + 1
-	surface.SetDrawColor(0, 0, 0, 120)
-	surface.DrawRect(x - 6, y - 6, max(Bs.PanelW, 200) + 12, rows * 24 + 8)
+	local s = Scale()
+	local x, y, pad = 14, 14, floor(10 * s)
+	local rowH, headH, gap = floor(26 * s), floor(20 * s), floor(14 * s)
+	-- Each column is as wide as its widest cell, so "38%" never runs into "11 / 5".
+	local colW, colsW = ColW, 0
+	for c = 1, #COLS do
+		local w = Measure("TW_Caps", COLS[c])
+		for i = 1, Bs.N do w = max(w, Measure("TW_Score", Bs.Cells[i] and Bs.Cells[i][c] or "")) end
+		colW[c] = w + gap
+		colsW = colsW + colW[c]
+	end
+	local width = pad * 2 + floor(8 * s) + Bs.NameColW + pad + colsW
+	local colRight = ColRight
+	local edge = x + width - pad
+	for c = #COLS, 1, -1 do colRight[c] = edge edge = edge - colW[c] end
+	local height = headH + Bs.N * rowH + pad
+	local light = Glass(x, y, width, height, 255, 11)
+	surface.SetFont("TW_Caps")
+	for c = 1, #COLS do
+		local label = COLS[c]
+		Text(label, colRight[c] - Measure("TW_Caps", label), y + floor(6 * s), light[1] * 0.75, light[2] * 0.75, light[3] * 0.8, 255)
+	end
+	surface.SetDrawColor(BOARD_LINE.r, BOARD_LINE.g, BOARD_LINE.b, BOARD_LINE.a)
+	surface.DrawRect(x + pad, y + headH, width - pad * 2, 1)
+	local scoreH, smallH = Height("TW_Score"), Height("TW_Small")
 	for i = 1, Bs.N do
 		local color = Bs.Col[i] or NEUTRAL
-		local rowY = y + (i - 1) * 24
+		local rowY = y + headH + (i - 1) * rowH
 		surface.SetDrawColor(color.r, color.g, color.b, 255)
-		surface.DrawRect(x, rowY + 2, 8, 18)
+		surface.DrawRect(x + pad, rowY + floor(5 * s), floor(3 * s), rowH - floor(10 * s))
+		local nameX = x + pad + floor(10 * s)
 		surface.SetFont("TW_Score")
-		Text(Bs.Name[i] or "?", x + 14, rowY + 1, color.r, color.g, color.b, 255)
-		surface.SetFont("TW_Small")
-		Text(Bs.Row[i] or "", x + 14 + (Bs.NameW[i] or 0) + 12, rowY + 4, 235, 235, 235, 255)
-	end
-	-- One square per region shown, in the colour of whoever holds it; flashing outline while another side holds part of it.
-	local rowY = y + Bs.N * 24
-	surface.SetFont("TW_Small")
-	Text(ZonesWord, x, rowY + 4, 200, 200, 200, 255)
-	local sx = x + 52
-	local blink = floor(CurTime() * 3) % 2 == 0
-	for i = 1, Zs.N do
-		local color = Zs.Col[i]
-		local bx = sx + (i - 1) * 20
-		if Zs.Cont[i] and blink then surface.SetDrawColor(255, 220, 60, 255) else surface.SetDrawColor(0, 0, 0, 200) end
-		surface.DrawRect(bx - 1, rowY + 3, 18, 18)
-		surface.SetDrawColor(color.r, color.g, color.b, 255)
-		surface.DrawRect(bx, rowY + 4, 16, 16)
-		local progress = Zs.Prog[i]
-		if progress > 0 and progress < 1 then
-			local capColor = Zs.CapCol[i]
-			surface.SetDrawColor(capColor.r, capColor.g, capColor.b, 255)
-			surface.DrawRect(bx, rowY + 18, 16 * progress, 2)
+		Text(Bs.Name[i] or "?", nameX, rowY + (rowH - scoreH) / 2, 225, 240, 250, 255)
+		if Bs.Force[i] and Bs.Force[i] ~= "" then
+			surface.SetFont("TW_Small")
+			Text(Bs.Force[i], nameX + (Bs.NameW[i] or 0) + floor(8 * s), rowY + (rowH - smallH) / 2 + 1, 130, 138, 146, 255)
 		end
-	end
-end
-
-local function DrawZones()
-	local eye = EyePos()
-	local ex, ey, ez = eye.x, eye.y, eye.z
-	local blink = floor(CurTime() * 3) % 2 == 0
-	surface.SetFont("TW_Small")
-	for i = 1, Zs.N do
-		ScreenPos:SetUnpacked(Zs.X[i], Zs.Y[i], Zs.Z[i] + 140)
-		local screen = ScreenPos:ToScreen()
-		if screen.visible then
-			local dx, dy, dz = Zs.X[i] - ex, Zs.Y[i] - ey, Zs.Z[i] + 140 - ez
-			local dist = sqrt(dx * dx + dy * dy + dz * dz)
-			local color = (Zs.Cont[i] and blink) and nil or Zs.Col[i]
-			local size = max(18, min(34, 34 - dist / 600)) * Scale()
-			if Zs.Hot[i] then -- the region under assault (sv_assault.lua): an orange frame
-				surface.SetDrawColor(255, 150, 60, 255)
-				surface.DrawRect(screen.x - size / 2 - 3, screen.y - size / 2 - 3, size + 6, size + 6)
-			end
-			surface.SetDrawColor(0, 0, 0, 200)
-			surface.DrawRect(screen.x - size / 2, screen.y - size / 2, size, size)
-			if color then surface.SetDrawColor(color.r, color.g, color.b, 255) else surface.SetDrawColor(255, 220, 60, 255) end
-			surface.DrawRect(screen.x - size / 2 + 2, screen.y - size / 2 + 2, size - 4, size - 4)
-			local iw, ih = Measure("TW_Score", Zs.Init[i]), Height("TW_Score")
-			Text(Zs.Init[i], screen.x - iw / 2, screen.y - ih / 2, 0, 0, 0, 255)
-			local progress = Zs.Prog[i]
-			if progress > 0 and progress < 1 then
-				local capColor = Zs.CapCol[i]
-				surface.SetDrawColor(0, 0, 0, 160)
-				surface.DrawRect(screen.x - 20, screen.y + size / 2 + 3, 40, 4)
-				surface.SetDrawColor(capColor.r, capColor.g, capColor.b, 255)
-				surface.DrawRect(screen.x - 20, screen.y + size / 2 + 3, 40 * progress, 4)
-			end
-			if dist < 6000 then
-				surface.SetFont("TW_Small")
-				Text(Zs.Label[i], screen.x - Zs.LabelW[i] / 2, screen.y + size / 2 + 9, 255, 255, 255, 255)
+		local cells = Bs.Cells[i]
+		if cells then
+			surface.SetFont("TW_Score")
+			for c = 1, #COLS do
+				local cell = cells[c] or ""
+				local dim = c == 2
+				Text(cell, colRight[c] - Measure("TW_Score", cell), rowY + (rowH - scoreH) / 2, dim and 130 or 215, dim and 170 or 235, dim and 190 or 248, 255)
 			end
 		end
+		if i < Bs.N then
+			surface.SetDrawColor(BOARD_LINE.r, BOARD_LINE.g, BOARD_LINE.b, BOARD_LINE.a)
+			surface.DrawRect(x + pad, rowY + rowH, width - pad * 2, 1)
+		end
 	end
+	return y + height
 end
 
 -- Where a marker is now: its entity while the client has it (live), else the server's last position.
@@ -421,7 +381,7 @@ end
 
 -- The marker nearest the crosshair (within AIM_PX) gets an info card: side, type and tactic, orders, health, distance.
 local AIM_PX = 40
-local CARD_BG, CARD_LINE = Color(8, 12, 18, 225), Color(0, 208, 255)
+local CARD_BG, CARD_LINE = Color(10, 8, 4, 235), Color(255, 208, 64)
 local function DrawCard(i, x, y, d2)
 	local color = Bs.Col[Us.B[i]] or NEUTRAL
 	local hp = floor(Us.HP[i] * 100 + 0.5)
@@ -492,25 +452,30 @@ local function DrawUnits()
 			end
 		end
 	end
-	if pick then DrawCard(pick, pickX, pickY, pickD2) end
+	if pick and not Holo() then DrawCard(pick, pickX, pickY, pickD2) end
 end
 
--- Top left, below the scoreboard when it is shown (the game's own kill feed, top right, never lists TW soldiers).
-local function DrawFeed(now, y)
-	surface.SetFont("TW_Small")
+-- Top right, where a kill feed is looked for; the toolgun's panel owns the top left (the game's own feed, also top
+-- right, never lists TW soldiers). Glass panes, a strip in the killer's side colour.
+local function DrawFeed(now)
 	for i = #Feed, 1, -1 do if now > Feed[i].Exp then table.remove(Feed, i) end end
+	local right, y, lh = ScrW() - 16, floor(ScrH() * 0.12), Height("TW_Small") + 10
+	surface.SetFont("TW_Small")
 	for i = 1, #Feed do
 		local entry = Feed[i]
 		local alpha = min(255, (entry.Exp - now) * 255)
 		local total = entry.KW + entry.MW + entry.VW
-		local x = 16
-		surface.SetDrawColor(0, 0, 0, alpha * 0.45)
-		surface.DrawRect(x - 6, y - 2, total + 12, 20)
+		local x = right - total - 22
+		Glass(x, y - 5, total + 22, lh, alpha, 20 + i)
+		local strip = entry.KText ~= "" and entry.KCol or entry.VCol
+		surface.SetDrawColor(strip.r, strip.g, strip.b, alpha)
+		surface.DrawRect(x + 3, y - 1, 3, lh - 8)
+		x = x + 13
 		surface.SetFont("TW_Small")
 		Text(entry.KText, x, y, entry.KCol.r, entry.KCol.g, entry.KCol.b, alpha)
-		Text(entry.Mid, x + entry.KW, y, 220, 220, 220, alpha)
+		Text(entry.Mid, x + entry.KW, y, 200, 200, 200, alpha)
 		Text(entry.VText, x + entry.KW + entry.MW, y, entry.VCol.r, entry.VCol.g, entry.VCol.b, alpha)
-		y = y + 22
+		y = y + lh + 4
 	end
 end
 
@@ -526,8 +491,7 @@ local function DrawRadio(now)
 		local alpha = min(255, (entry.Exp - now) / RADIO_FADE * 255)
 		local ww, tw = Measure("TW_Small", entry.Who), Measure("TW_Small", entry.Text)
 		local x = floor((w - ww - tw) / 2)
-		surface.SetDrawColor(0, 0, 0, alpha * 0.45)
-		surface.DrawRect(x - 8, y - 3, ww + tw + 16, lh)
+		Glass(x - 8, y - 3, ww + tw + 16, lh, alpha * 0.8, 40 + i)
 		local base = Entity(entry.Base)
 		local col = IsValid(base) and FactionColor(base) or WHITE
 		surface.SetFont("TW_Small")
@@ -535,37 +499,6 @@ local function DrawRadio(now)
 		Text(entry.Text, x + ww, y, 235, 235, 235, alpha)
 		y = y - lh
 	end
-end
-
--- Gold marks with their distance: the side's contract target (sv_contract.lua, NW2 TW_Contract) and the supply drop
--- (sv_drop.lua, Global2 TW_Drop); zero = none.
-local function DrawMark(pos, lift, label)
-	if pos.x == 0 and pos.y == 0 and pos.z == 0 then return end
-	ScreenPos:SetUnpacked(pos.x, pos.y, pos.z + lift)
-	local screen = ScreenPos:ToScreen()
-	if not screen.visible then return end
-	local x, y = screen.x, screen.y
-	surface.SetDrawColor(0, 0, 0, 200)
-	surface.DrawRect(x - 9, y - 9, 18, 18)
-	surface.SetDrawColor(255, 200, 60, 255)
-	surface.DrawOutlinedRect(x - 7, y - 7, 14, 14, 2)
-	local tw = Measure("TW_Small", label)
-	Text(label, x - tw / 2, y + 12, 255, 200, 60, 255)
-end
-
-local ContractLabel, DropLabel, MarkAt = "", "", 0
-local function DrawContract(now)
-	local lp = LocalPlayer()
-	if not IsValid(lp) then return end
-	local contractPos, dropPos = lp:GetNW2Vector("TW_Contract", vector_origin), GetGlobal2Vector("TW_Drop", vector_origin)
-	if now >= MarkAt then
-		MarkAt = now + 0.5
-		local here = lp:GetPos()
-		ContractLabel = TW.L("hud.contract", "CONTRACT  %d m", floor(here:Distance(contractPos) * 0.01905))
-		DropLabel = TW.L("hud.drop", "SUPPLY DROP  %d m", floor(here:Distance(dropPos) * 0.01905))
-	end
-	DrawMark(contractPos, 220, ContractLabel)
-	DrawMark(dropPos, 60, DropLabel)
 end
 
 -- The round clock (sv_campaign.lua RoundTick): the side holding most of the map and how long until it wins the day.
@@ -586,31 +519,6 @@ local function DrawRound(now)
 	surface.SetDrawColor(0, 0, 0, 170)
 	surface.DrawRect(x - 10, y - 4, tw + 20, Height("TW_Score") + 8)
 	Text(RoundLabel, x, y, color.r, color.g, color.b, 255)
-end
-
--- The player's career (sv_campaign.lua C.Badge, NW2 TW_Title/TW_Score/TW_NextAt): title, score and progress to the next.
-local CareerLabel, CareerFill, CareerAt = "", 0, 0
-local function DrawCareer(now)
-	local lp = LocalPlayer()
-	if not IsValid(lp) then return end
-	if now >= CareerAt then
-		CareerAt = now + 1
-		local title = lp:GetNW2String("TW_Title", "")
-		local score, nextAt = lp:GetNW2Int("TW_Score", 0), lp:GetNW2Int("TW_NextAt", 0)
-		CareerLabel = title ~= "" and (nextAt > 0 and TW.L("hud.career", "%s  %d / %d", title, score, nextAt) or TW.L("hud.career_top", "%s  %d", title, score)) or ""
-		local streak, free = lp:GetNW2Int("TW_Streak", 0), lp:GetNW2Int("TW_Free", 0)
-		if streak > 0 then CareerLabel = CareerLabel .. TW.L("hud.streak", "   streak %d", streak) end
-		if free > 0 then CareerLabel = CareerLabel .. TW.L("hud.free_strike", "   FREE STRIKE x%d", free) end
-		CareerFill = nextAt > 0 and score / nextAt or 1
-	end
-	if CareerLabel == "" then return end
-	local tw = Measure("TW_Small", CareerLabel)
-	local x, y = floor((ScrW() - tw) / 2), ScrH() - 30
-	surface.SetDrawColor(0, 0, 0, 150)
-	surface.DrawRect(x - 8, y - 3, tw + 16, 22)
-	surface.SetDrawColor(255, 200, 60, 200)
-	surface.DrawRect(x - 8, y + 17, floor((tw + 16) * CareerFill), 2)
-	Text(CareerLabel, x, y, 255, 220, 140, 255)
 end
 
 -- Opt-in (tw_chat_titles 1): chat lines from players with a career carry their title, as the default line would read
@@ -650,14 +558,16 @@ hook.Add("HUDPaint", "TW_Hud", function()
 	local now = CurTime()
 	if now >= NextRefresh then Refresh(now) end
 
-	local scores = HudScores:GetBool() and Bs.N > 0
+	-- Nothing is forced flat onto the screen: the board shows while the scoreboard key is held (and steps aside for the
+	-- toolgun's own panel); the feed, radio, clock and alarm need tw_hud_screen_text 1. The projected HUD
+	-- (cl_holo_hud.lua) carries the clock and the alarm on the base holograms.
+	local lp = LocalPlayer()
+	local weapon = IsValid(lp) and lp:GetActiveWeapon()
+	local scores = HudScores:GetBool() and Bs.N > 0 and IsValid(lp) and lp:KeyDown(IN_SCORE) and not (IsValid(weapon) and weapon:GetClass() == "gmod_tool")
 	if scores then DrawScores() end
-	if HudZones:GetBool() then DrawZones() end
-	DrawContract(now)
-	DrawRound(now)
-	DrawCareer(now)
-	DrawAlarm(now)
+	local holo, screen = Holo(), CCV.HudScreen and CCV.HudScreen:GetBool()
+	if screen and not holo then DrawRound(now) DrawAlarm(now) end
 	if HudUnits:GetBool() then DrawUnits() end
-	if HudFeed:GetBool() then DrawFeed(now, scores and 16 + (Bs.N + 1) * 24 + 14 or 16) end
-	if HudIntel:GetBool() then DrawRadio(now) end
+	if screen and HudFeed:GetBool() then DrawFeed(now) end
+	if screen and HudIntel:GetBool() then DrawRadio(now) end
 end)

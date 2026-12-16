@@ -73,7 +73,7 @@ end
 --- Never while NPCs ignore its owner (TW.IgnoresPlayer).
 function Inf.ConHostileTo(target, base)
 	local ply = target.Ply
-	if not IsValid(ply) or TW.IgnoresPlayer(ply) then return false end
+	if not IsValid(ply) or TW.IgnoresPlayer(ply, base) then return false end
 	return TW.PlayerHostileTo(ply, base)
 end
 
@@ -209,14 +209,17 @@ end
 function Inf.ATTargets(now) if now - (Inf.ATCandsAt or -1) < 1 then return Inf.ATCands end return BuildCands(now) end
 Inf.ATHostile, Inf.ATEnt, Inf.ATAlive, Inf.ATState, Inf.ATPos = Hostile, TEnt, TAlive, TState, TPos
 
--- Sight and air checks shared by the soldiers and their missiles (world only: brushes block, props do not).
+-- Sight and air checks shared by the soldiers and their missiles (world only: brushes block, props do not, except a
+-- wreck hulk, which stands in the way like a wall: sv_memory.lua M.HulkBlocks).
 local Trace = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 local TraceOut = Trace.output
 local function Visible(from, to)
 	if TW.Strike and TW.Strike.Blocks(from, to) then return false end -- smoke screens (sv_strike.lua)
 	Trace.start, Trace.endpos = from, to
 	util.TraceLine(Trace)
-	return not TraceOut.Hit
+	if TraceOut.Hit then return false end
+	local memory = TW.Memory
+	return not (memory and memory.HulkBlocks and memory.HulkBlocks(from, to))
 end
 local function Airborne(pos)
 	Trace.start, Trace.endpos = pos, pos - UP * 300

@@ -40,6 +40,24 @@ return function(check, root)
 	tt.W.Now = 100
 	g:PhaseHunts(tt)
 	check(#tt.Hunts == 1 and tt.Hunts[1].KillWorth == 0.75, "toll hunt: a fresh player tank is a hunt candidate on its cost, worth no more than any contact")
+	-- The war's tempo tips the choice for every contact alike, and nothing changes without it.
+	TW.Flow = { Bias = function() return 1.2 end }
+	local tipped = { W = tt.W, Cfg = g.Cfg, ZById = {} }
+	g:PhaseHunts(tipped)
+	TW.Flow = nil
+	check(#tipped.Hunts == 1 and math.abs(tipped.Hunts[1].KillWorth - 0.9) < 1e-9, "flow: a hunt in the fight the war is building is worth a little more")
+	-- What a side has seen enemy guns do: the best penetration among the contacts it remembers.
+	local pens = intel.New()
+	check(pens:BestPen() == 0, "intel pen: nothing seen, nothing to armour against")
+	pens:See("t1", "armor", 300, Vector(0, 0, 0), 0, nil, 180)
+	pens:See("t2", "armor", 300, Vector(10, 0, 0), 0, nil, 420)
+	pens:See("t2", "armor", 300, Vector(20, 0, 0), 1, nil, 300)
+	pens:See("i1", "inf", 40, Vector(0, 0, 0), 0)
+	check(pens:BestPen() == 420, "intel pen: the best round a contact was seen to carry is kept (" .. pens:BestPen() .. ")")
+	pens:See("t3", "armor", 300, Vector(0, 0, 0), 0, nil, "x")
+	check(pens:BestPen() == 420, "intel pen: a bad number is not a penetration")
+	pens:Forget("t2")
+	check(pens:BestPen() == 180, "intel pen: a contact that is gone is not planned for")
 	local i = intel.New()
 	i:Toll("p3", 200, 0)
 	i:Toll("p3", 100, 0)

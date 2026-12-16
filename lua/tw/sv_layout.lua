@@ -14,6 +14,9 @@ local STEP = 2              -- how far one growth step moves a gene
 local MAX_STEPS = 80        -- growth steps before a design is given up as not fitting
 local JUMPS = { 1, 4 }      -- step sizes tried for each gene
 local SEAT_W, SEAT_H, SEAT_D = 22, 30, 22   -- a seated crewman
+-- A seated model reaches further than its seat box: this far behind its origin, this far ahead, half as wide (Chassis.SEATED).
+local BODY_BACK, BODY_FRONT, BODY_HALF = 27.5, 18.2, 11.6 -- the tallest model behind, the medium one ahead
+local RING_CLEAR = 9 -- the traverse motor's radius under the ring's axis, which every seat stays off
 local ENGINE_W, ENGINE_H, ENGINE_D = 64, 38, 62  -- rear powerpack: engine and transmission in one block
 local NOSE_W, NOSE_D = 48, 80              -- a front powerpack is narrower and longer (the driver sits beside it)
 local BREECH_W, BREECH_H = 16, 14
@@ -63,7 +66,7 @@ function Layout.Parts(genome, shape)
 	if ram > 0 then parts[#parts + 1] = Mirror("ram", breechW, gunY - breechH / 2, gunY + breechH / 2, bz0 - recoil - ram, bz0 - recoil, TURRET_GROW) end
 
 	local auto = genome.autoload == true -- loaded by machine: no loader seat, a carousel for the rounds
-	local side = breechW / 2 + CLEAR -- turret crew sit beside the breech
+	local side = max(breechW / 2 + CLEAR, RING_CLEAR + BODY_HALF - SEAT_W / 2) -- turret crew sit beside the breech and the ring's motor
 	local seatY0 = hullY - 18
 	local remote = genome.remote == true -- a weapon station: nobody rides in it, so no basket
 	local basket = remote and 0 or turretDims.rw * 0.8 -- the turret basket's reach
@@ -80,14 +83,28 @@ function Layout.Parts(genome, shape)
 	end
 
 	-- The hull front: the driver ahead of the basket (the unmanned school puts all three crew abreast there).
-	local dz0 = turretDims.zc + max(basket, (auto and not remote) and CAROUSEL_R or 0) + CLEAR
+	-- the hull crew sit beyond every turret seat's circle: the turret turns them past at any bearing
+	local sweep = 0
+	for _, part in ipairs(parts) do
+		if part.inTurret then
+			local x = max(abs(part.min.x + part.max.x) / 2 + BODY_HALF, 0)
+			local mid = (part.min.z + part.max.z) / 2 - turretDims.zc
+			local z = max(abs(mid - BODY_BACK), abs(mid + BODY_FRONT))
+			sweep = max(sweep, math.sqrt(x * x + z * z))
+		end
+	end
+	local bay = turretDims.zc + max(basket, (auto and not remote) and CAROUSEL_R or 0) + CLEAR -- where a nose powerpack starts
+	local ahead = max(sweep, RING_CLEAR + 2) + BODY_BACK - SEAT_D / 2
+	local dz0 = turretDims.zc + max(basket, (auto and not remote) and CAROUSEL_R or 0, ahead) + CLEAR
+	-- a narrow hull puts the seat behind the driver under the ring: it sits wholly ahead of the motor there
+	if (remote or genome.unmanned) and lowW - CLEAR - SEAT_W / 2 - BODY_HALF < RING_CLEAR then dz0 = max(dz0, turretDims.zc + RING_CLEAR + BODY_BACK + BODY_FRONT + CLEAR) end
 	local dy0 = belly + 4
 	if genome.deckFront then
 		-- engine in the nose: the driver at the left wall, the powerpack beside him
 		local dx0 = -lowW + CLEAR
 		parts[#parts + 1] = Box("driver", dx0, dx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0, dz0 + SEAT_D, FRONT_GROW)
 		local ex0 = dx0 + SEAT_W + CLEAR
-		parts[#parts + 1] = Box("powerpack", ex0, ex0 + NOSE_W, belly + 3, belly + 3 + ENGINE_H, dz0, dz0 + NOSE_D, FRONT_GROW)
+		parts[#parts + 1] = Box("powerpack", ex0, ex0 + NOSE_W, belly + 3, belly + 3 + ENGINE_H, bay, bay + NOSE_D, FRONT_GROW)
 	elseif genome.unmanned then
 		for i, name in ipairs({ "gunner", "driver", "commander" }) do
 			local cx = (i - 2) * (SEAT_W + CLEAR)
@@ -101,7 +118,8 @@ function Layout.Parts(genome, shape)
 	local behindDriver = remote and { "gunner" } or (genome.unmanned and genome.deckFront) and { "gunner", "commander" } or {}
 	for i, name in ipairs(behindDriver) do
 		local cx0 = i == 1 and -lowW + CLEAR or lowW - CLEAR - SEAT_W
-		parts[#parts + 1] = Box(name, cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, dz0 - CLEAR - SEAT_D, dz0 - CLEAR, FRONT_GROW)
+		local back = dz0 - CLEAR - (BODY_BACK + BODY_FRONT - SEAT_D) -- room for the driver's back and this one's knees
+		parts[#parts + 1] = Box(name, cx0, cx0 + SEAT_W, dy0, dy0 + SEAT_H, back - SEAT_D, back, FRONT_GROW)
 	end
 	if genome.troops then -- the troop compartment at the rear, two rows facing out, the ramp in the rear plate
 		local rows = math.ceil(genome.troops / 2)

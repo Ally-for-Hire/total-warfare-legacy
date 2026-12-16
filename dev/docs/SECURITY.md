@@ -35,6 +35,10 @@ Admin console commands are tier-gated (destructive or debug); sv_debug_cmd.lua c
 limited. Player gameplay commands (pb_spot, pb_ping, pb_request_*, pb_mine, pb_satchel, pb_strike, pb_ai_insert)
 validate the caller and cost supply or toggle cheap state.
 
+War speed (`tw_speed`, net command `speed`): the "destructive" tier (host, admin), the net gate costs 3 with a 1 s cooldown, and the value is read
+with `TW.Speed.Clamp` (a finite number, kept inside 1 to `TW.SPEED_MAX`; anything else is refused). Only `game.SetTimeScale`
+is called, never `host_timescale`, so `sv_cheats` stays off. The speed is put back to 1 on shutdown and when anything else changes the time scale.
+
 | Finding | Risk | Outcome |
 | --- | --- | --- |
 | The `cvar` command was edit-tier: with pb_menu_admin_only 0 any player could change every PB setting (budget, governor, debug recorder, compat patches, the admin switch itself) | Privilege: griefing and lag by a non-admin on servers that opened editing | NC.CvarTier: perf, debug, maintenance settings and menu_admin_only always need an admin; war rules stay edit-tier. |

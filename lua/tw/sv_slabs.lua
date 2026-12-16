@@ -88,11 +88,12 @@ local function DropClosePoints(points)
 end
 
 --- One body's slabs: { body, prop, role, thickness, outer = corners, inner = their inner points, points }.
+--- A face that carries its own `need` (a thickness in units) keeps it, uncapped; the others take their role's armour.
 function Slabs.ForBody(body)
 	local smallest = SmallestExtent(body)
 	local corners = {} -- key -> { point, faces }
 	for _, face in ipairs(body.faces) do
-		face.thickness = Slabs.Thickness(face.role, smallest)
+		face.thickness = face.need or Slabs.Thickness(face.role, smallest)
 		for _, p in ipairs(face.corners) do
 			local key = PointKey(p)
 			corners[key] = corners[key] or { point = p, faces = {} }
@@ -174,9 +175,9 @@ function Slabs.PropSpecs(props)
 	return specs
 end
 
---- A spec as a dupe entity for the paster (game only: builds Vectors), parented to dupe entity parentId. Invisible
---- (prop2mesh draws the vehicle); the armour materials ride on ACF's own ACF_ArmorMesh modifier, applied per convex in
---- mesh order.
+--- A spec as a dupe entity for the paster (game only: builds Vectors), parented to dupe entity parentId. Shown plain:
+--- the armour is what is seen (tw_bare, sh_bare.lua); the armour materials ride on ACF's own ACF_ArmorMesh modifier,
+--- applied per convex in mesh order.
 function Slabs.DupeEntity(spec, parentId)
 	local mesh = {}
 	for i, convex in ipairs(spec.convexes) do
@@ -191,7 +192,7 @@ function Slabs.DupeEntity(spec, parentId)
 		sfmeshdata = mesh, -- starfall_prop's factory takes the convex table as well as its compressed string
 		EntityMods = {
 			ACF_ArmorMesh = { Materials = spec.materials },
-			colour = { Color = { r = 255, g = 255, b = 255, a = 0 }, RenderMode = 1 },
+			tw_bare = { true },
 		},
 		BuildDupeInfo = { DupeParentID = parentId },
 		TW_Part = spec.part,

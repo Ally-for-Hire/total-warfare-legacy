@@ -53,6 +53,7 @@ EXTRA = {"acf3_sweps": "C:/Users/owner/Dev/gmodds/addons_stage/acf3_sweps"}
 # Nadmod Prop Protection broke every owner-less ACF part in the owner's playtest (2026-11-19).
 GMCACHE = pathlib.Path(os.environ.get("TW_GMCACHE", "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/cache/workshop"))
 OPTIONAL_GMAS = {"nadmod": "159298542.gma"}
+MAP_GMAS["gm_marsh"] = str(GMCACHE / "878761545.gma")  # absolute: it sits in the game's own workshop cache
 TOP_SKIP = {"garrysmod", "logs", "steamapps"}
 GM_COPY = {"lua", "cfg", "settings"}  # small; lua gets the probe
 GM_SKIP = {"addons", "addons$1", "data", "console.log", "sv.db", "clientside_errors.txt", "GameState.txt",
@@ -113,7 +114,7 @@ def ensure_instance(n):
 
 def snapshot(dst):
     """Copies the addon (lua, data, addon.json...) without git, tests, dev/tools/runs and other bulk."""
-    skip = shutil.ignore_patterns(".git", "runs", "fixtures", "__pycache__", "docs", "tests")
+    skip = shutil.ignore_patterns(".git", ".codegraph", "runs", "fixtures", "__pycache__", "docs", "tests")
     shutil.copytree(S.REPO, dst, ignore=skip)
 
 
@@ -172,6 +173,7 @@ def reset_instance(root, job_text, map_name=None, sweps=True, optional=(), acf=T
     (auto / "sftool_serve_bench.lua").unlink(missing_ok=True)
     (auto / "pb_selftest.lua").unlink(missing_ok=True)  # the probe under its PB NPC Bases name: a reused clone would load both
     shutil.copyfile(S.REPO / "dev" / "tools" / "tw_selftest_probe.lua", auto / "tw_selftest.lua")
+    S.s1_install(gm)  # S1: server tick stalls and their causes in every run
 
 
 def servers_running():
@@ -214,6 +216,7 @@ def archive(root, run_tag):
         shutil.copyfile(gm / "console.log", dst / "console.log")
     if (out / "result.txt").exists():
         shutil.copyfile(out / "result.txt", dst / "result.json")
+        S.s1_archive(out, dst)
         return True
     return False
 
@@ -235,6 +238,7 @@ def main():
         if not ok:
             sys.exit("preflight failed: " + what)
 
+    S.prune_runs()
     job_text = __import__("json").dumps(S.job_from_args(args))
     wait_for_capacity(len(maps), args.slot)
     runs, t0 = [], time.time()
@@ -282,6 +286,8 @@ def main():
             continue
         res = subprocess.run([sys.executable, str(S.REPO / "dev" / "tools" / "analyze.py"), r["tag"], "--json"], capture_output=True, text=True)
         lines = [l for l in res.stdout.splitlines() if l.startswith(("reason:", "verdict:", "FAILED", "all requested"))]
+        run = S.REPO / "dev" / "tools" / "runs" / r["tag"]
+        lines.append(S.s1_verdict(run, S.s1_numbers(__import__("json").loads((run / "result.json").read_text()).get("s1"))))
         print(f"[{r['tag']}] " + "\n    ".join(lines))
         worst = max(worst, 1 if res.returncode else 0)
     return worst

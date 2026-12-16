@@ -42,6 +42,9 @@ function G:PhaseCount(t)
 	t.Cfg, t.Now, t.Stats, t.Zones, t.Units, t.Out, t.ById, t.ZById, t.Army, t.NArmy, t.Free, t.ByRole = cfg, now, stats, zones, units, out, byId, zById, army, nArmy, free, byRole
 end
 
+--- The war's tempo (sv_flow.lua): a small, even nudge toward the fight the war is building, 1 when it is not loaded.
+local function Flow(pos, who) return TW.Flow and TW.Flow.Bias and TW.Flow.Bias(pos, who) or 1 end
+
 function G:PhaseHunts(t)
 	local w, cfg, zById = t.W, t.Cfg, t.ZById
 	-- Hunts: every fresh contact is also a candidate objective, sized by all the enemy that could join that fight, so an
@@ -56,7 +59,7 @@ function G:PhaseHunts(t)
 			local hunt = { Id = "h" .. tostring(contact.Key), Name = "hunt " .. contact.Cls, Pos = contact.Pos, Radius = 600, Owner = 0, Value = 0,
 				Contact = threat, Enemy = threat, EnemyCls = { [contact.Cls] = threat }, Hunt = true, Player = contact.Player, Toll = toll,
 				-- a raider removed is no substitute for holding ground, unless it has been costing us
-				KillWorth = 0.75 + min(cfg.TollWorthMax, cfg.TollWorth * toll / max(contact.Cost, 1)) }
+				KillWorth = (0.75 + min(cfg.TollWorthMax, cfg.TollWorth * toll / max(contact.Cost, 1))) * Flow(contact.Pos, "hunt") }
 			hunts[#hunts + 1] = hunt
 			zById[hunt.Id] = hunt
 		end
@@ -260,8 +263,12 @@ function G:PhaseObjective(t)
 	local playerFirst = best and Rampage(best) and best ~= cur and not Rampage(cur) -- a rampaging contact is taken up at once
 	if best and (not cur or playerFirst or (main.State == "stage" and best ~= cur and now - main.Since >= cfg.MinCommit and bestU > cur.U * cfg.SwitchMargin + 0.05)) then
 		if cur and main.State ~= "stage" then self:EndAssault(main, false) end
-		if cur then stats.Switches = stats.Switches + 1 end
+		if cur then
+			stats.Switches = stats.Switches + 1
+			if main.State == "stage" and (cur.Need or 0) > off then stats.Refused = (stats.Refused or 0) + 1 end
+		end
 		main.Target, main.State, main.Since, main.Wave = best.Id, "stage", now, nil
+		main.Name = best.Name
 		if best.Hunt then
 			if self.Try then self.Try:Abort() self.Try = nil end
 		else
@@ -342,22 +349,27 @@ function G:PhaseMain(t)
 			-- counts as gathered and goes with the wave.
 			local scout
 			if cfg.Scout and not cur.Hunt then
-				for uId, unit in pairs(main.Members) do if unit.Class == "LT" and (not scout or uId < scout) then scout = uId end end
+				for uId, unit in pairs(main.Members) do if unit.Class == (w.ScoutClass or "LT") and (not scout or uId < scout) then scout = uId end end
 			end
 			main.Scout = scout
 			local got, gotN = 0, 0
 			for uId, unit in pairs(main.Members) do
 				if uId == scout or D2(unit.Pos, rally) < cfg.GatherR ^ 2 then got, gotN = got + unit.Cost, gotN + 1 end
 			end
-			local open = enemyValue <= 0 and cur.Contact <= 0 -- nothing known to fight there: no need to mass, everyone goes now
+			-- Nothing known to fight at a place it has looked at: no need to mass, everyone goes now. A place not yet looked
+			-- at (A.Brief) is scouted first: unknown is not empty.
+			local blind = cur.Unlooked and now - main.Since <= cfg.StageMax
+			local open = not blind and enemyValue <= 0 and cur.Contact <= 0
+			main.Got, main.Need, main.Foe, main.Blind = got, need, enemyValue, blind or nil
 			if open and main.N > 0 then got, gotN = main.Cost, main.N end
 			local force = cfg.ForceProgress and w.AtCap and not open and got > 0 and gotN >= min(2, main.N) and got < need
-				and now - (main.LastGo or main.Since) > cfg.NoProgress
+				-- waiting helps only while something could still join: more of the army, or new purchases below the cap
+				and (gotN >= t.NArmy or now - (main.LastGo or main.Since) > cfg.NoProgress)
 			-- Supply (sv_assault.lua): a launch waits until the side can rebuy what it expects to lose (at most what it
 			-- sends, at most the enemy's worth there); an open region needs none.
 			local afford = open or (w.Supply or huge) >= min(got, enemyValue)
 			if not force and not afford and got >= need then stats.SupplyWaits = (stats.SupplyWaits or 0) + 1 end
-			if force or (afford and got >= need and gotN >= min(2, main.N) and (open or got >= 0.75 * main.Cost or now - main.Since > cfg.StageMax)) then
+			if force or (not blind and afford and got >= need and gotN >= min(2, main.N) and (open or got >= 0.75 * main.Cost or now - main.Since > cfg.StageMax)) then
 				main.State, main.LaunchCost, main.Wave, main.GoSince = "go", got, {}, now
 				main.K0, main.L0 = stats.KilledCost, stats.LostCost
 				for uId, unit in pairs(main.Members) do if open or uId == scout or D2(unit.Pos, rally) < cfg.GatherR ^ 2 then main.Wave[uId] = true end end
@@ -389,7 +401,7 @@ function G:PhaseMain(t)
 				self:Tell("timeout", cur)
 			-- A forced wave (no progress) went in under strength on purpose: it falls back only once it has lost half of
 			-- what it launched with, not at once (live: the first forced wave turned back on the next think).
-			elseif (main.Forced and wave < (main.LaunchCost or 0) * 0.5) or (not main.Forced and wave < enemyValue * cfg.FallbackRatio) or not next(main.Wave) then -- an emptied wave regroups even against nothing
+			elseif not next(main.Wave) or not w.Relentless and (main.Forced and wave < (main.LaunchCost or 0) * 0.5 or not main.Forced and wave < enemyValue * cfg.FallbackRatio) then -- an emptied wave regroups even against nothing
 				main.State, main.Since, main.Wave = "stage", now, nil
 				stats.Fallbacks = stats.Fallbacks + 1
 				self:EndAssault(main, false)
@@ -402,9 +414,11 @@ end
 
 function G:PhaseOrders(t)
 	local w, cfg, stats, units, out, zById, res, main, resPos = t.W, t.Cfg, t.Stats, t.Units, t.Out, t.ZById, t.Res, t.Main, t.ResPos
+	self.Rear = w.Home -- artillery stands off toward it (G:Order)
 	-- Orders. A waiting unit (reserve, or staging) that a stronger enemy can reach falls back home instead of being
 	-- overrun where it stands: O(waiting units x (units + threats)), a few hundred distance checks.
 	local function Evade(unit)
+		if w.Relentless then return false end
 		local near, mine = cfg.SafeNear ^ 2, 0
 		for _, other in ipairs(units) do if D2(other.Pos, unit.Pos) < near then mine = mine + other.Cost end end
 		if self:ThreatAt(w, unit.Pos) <= mine * cfg.EvadeRatio then return false end
@@ -412,6 +426,7 @@ function G:PhaseOrders(t)
 		for _, threat in ipairs(w.Threats or {}) do if threat.Age < 3 and D2(threat.Pos, unit.Pos) < close then return false end end
 		if not (self.Last[unit.Id] and self.Last[unit.Id].Task == "evade") then stats.Evades = stats.Evades + 1 end
 		self:Order(out, unit, "hold", nil, w.Home, 500, "evade")
+		t.Fallen = (t.Fallen or 0) + unit.Cost -- G:WishPlace: what falls back home
 		return true
 	end
 	for _, group in pairs(self.Groups) do
@@ -420,7 +435,7 @@ function G:PhaseOrders(t)
 		-- (SupportD away), firing onto it, instead of driving the SPGs into the zone with the rest.
 		local line = false
 		if group == main and zone and main.State == "go" and cfg.Support then
-			for uId, unit in pairs(group.Members) do if main.Wave[uId] and unit.Class ~= "SPG" and unit.Class ~= "INF" then line = true break end end
+			for uId, unit in pairs(group.Members) do if main.Wave[uId] and unit.Class ~= "SPG" and unit.Class ~= "AA" and unit.Class ~= "INF" then line = true break end end
 		end
 		-- Formations: the staging body forms a line abreast at the rally facing the objective; the assault wave a wedge on
 		-- the objective, point toward the enemy. Support SPGs and the scout keep their own posts; hunts stay loose.
@@ -431,7 +446,7 @@ function G:PhaseOrders(t)
 			fx, fy = fx / len, fy / len
 			rank = {}
 			if main.State == "go" then
-				nForm = RankByCost(group.Members, function(uId, unit) return main.Wave[uId] and not (line and unit.Class == "SPG") end, rank)
+				nForm = RankByCost(group.Members, function(uId, unit) return main.Wave[uId] and not (line and (unit.Class == "SPG" or unit.Class == "AA")) end, rank)
 			else
 				nForm = RankByCost(group.Members, function(uId) return uId ~= main.Scout end, rank)
 			end
@@ -448,11 +463,11 @@ function G:PhaseOrders(t)
 				self:Order(out, unit, "defend", zone, p, zone.Radius * 0.3, "defend")
 			elseif group.Task == "pressure" then self:Order(out, unit, "capture", zone, zone.Pos, zone.Radius * 0.3, "pressure")
 			elseif group == main then
-				if line and unit.Class == "SPG" and main.Wave[uId] and not zone.Hunt then
+				if line and (unit.Class == "SPG" or unit.Class == "AA") and main.Wave[uId] and not zone.Hunt then
 					local from = main.Rally or unit.Pos
 					local dxValue, dyValue = from.x - zone.Pos.x, from.y - zone.Pos.y
 					local len = max(sqrt(dxValue * dxValue + dyValue * dyValue), 1)
-					local scale = min(cfg.SupportD, len) / len
+					local scale = min(cfg.SupportD * (unit.Class == "AA" and 0.6 or 1), len) / len -- AA closer: it covers the wave
 					local before = #out
 					self:Order(out, unit, "hold", zone, { x = zone.Pos.x + dxValue * scale, y = zone.Pos.y + dyValue * scale, z = zone.Pos.z }, 300, "support")
 					if #out > before then stats.Supports = stats.Supports + 1 end
@@ -485,6 +500,30 @@ function G:PhaseOrders(t)
 			end
 		end
 	end
+end
+
+--- Heaven's wish for this think, written as place value by time beside the orders (Gen.Wish; nothing here moves a unit).
+--- Every place this general just chose is worth its stake in cost units (Gen.Stake): each group's target zone, the rally
+--- the main body stages at, the reserve's post, and home for what fell back. A staging body wants its target zone when
+--- staging ends at the latest (StageMax after it began), then for AssaultMax; a launched wave wants it until its time
+--- runs out. A group's price is what it puts at stake where it waits. The rows replace the last think's.
+function G:WishPlace(t)
+	local w, cfg, now, zById, main, res, resPos = t.W, t.Cfg, t.Now, t.ZById, t.Main, t.Res, t.ResPos
+	local rows, row = {}, Gen.Wish.Row
+	local stageEnd = main.Since + cfg.StageMax
+	if stageEnd <= now then stageEnd = now + cfg.StageMax end -- overdue staging (a launch held up by supply) still waits a window
+	for _, group in pairs(self.Groups) do
+		local zone = group.Target and zById[group.Target]
+		if zone and zone.Pos and group.N > 0 then
+			if group ~= main then row(rows, zone.Pos, Gen.Stake(cfg, zone), now, now + cfg.StageMax)
+			elseif main.State == "go" then row(rows, zone.Pos, Gen.Stake(cfg, zone), now, (main.GoSince or main.Since) + cfg.AssaultMax)
+			else row(rows, zone.Pos, Gen.Stake(cfg, zone), stageEnd, stageEnd + cfg.AssaultMax) end
+		end
+	end
+	if main.N > 0 and main.Rally and main.State == "stage" then row(rows, main.Rally, main.Cost, now, stageEnd) end
+	if res and res.N > 0 and resPos then row(rows, resPos, res.Cost, now, now + cfg.StageMax) end
+	if t.Fallen and w.Home then row(rows, w.Home, t.Fallen, now, now + cfg.StageMax) end
+	Gen.Wish.Set(self.Name, self, rows, now)
 end
 
 function G:PhasePurchase(t)
@@ -542,6 +581,7 @@ end
 --- The plan label the HUD and banter show; returns the think result.
 function G:PhasePlan(t)
 	local now, stats, out, army, res, main, defending, off, bestNeed, maxE, cur, threat, byPly, want, wantCls, gap = t.Now, t.Stats, t.Out, t.Army, t.Res, t.Main, t.Defending, t.Off, t.BestNeed, t.MaxE, t.Cur, t.Threat, t.ByPly, t.Want, t.WantCls, t.Gap
+	self:WishPlace(t) -- heaven's wish for this think, beside the orders
 	local defCost = 0
 	for _, gr in pairs(defending) do defCost = defCost + gr.Cost end
 	local countering = gap > army * 0.3 and (byPly[wantCls] or 0) > 0.5 * threat[wantCls]

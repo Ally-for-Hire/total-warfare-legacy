@@ -80,6 +80,10 @@ function Nav.Outdoors(p)
 end
 local LINK_K = 2097152 -- link key a * LINK_K + b; above any node count
 Nav.LINK_K = LINK_K
+-- Water this deep at the ground is a ford a vehicle drives through (an AFV fords about 1 m unprepared); deeper is water
+-- it does not (lanes, Units.Wet, the drowning check). gm_marsh, STATE 853.
+TW.FORD_DEPTH = 40
+Nav.FORD = TW.FORD_DEPTH -- kept on TW too: tests replace TW.Nav with a mock
 local LINK_DIP = 200 -- a creek bed this far under the straight line between two node floors still counts
 local LinkQ, LinkFrom, LinkTo, LinkTr = Vector(), Vector(), Vector(), {}
 local LinkData = { start = LinkFrom, endpos = LinkTo, output = LinkTr, mask = MASK_SOLID_BRUSHONLY }
@@ -87,16 +91,16 @@ local function Contents(x, y, z)
 	LinkQ:SetUnpacked(x, y, z)
 	return bit.band(util.PointContents(LinkQ) or 0, CONTENTS_WATER) ~= 0
 end
---- Water at the ground under (x, y, z): at z + 24, or in a dip down to LINK_DIP whose own floor is wet (a water brush
+--- Water at the ground under (x, y, z) deeper than a ford: at z + FORD, or in a dip down to LINK_DIP whose own floor is wet (a water brush
 --- reaching under a dry bank is not).
 local function WetUnder(x, y, z)
-	if Contents(x, y, z + 24) then return true end
+	if Contents(x, y, z + Nav.FORD) then return true end
 	if not Contents(x, y, z - LINK_DIP) then return false end
-	LinkFrom:SetUnpacked(x, y, z + 24)
+	LinkFrom:SetUnpacked(x, y, z + Nav.FORD)
 	LinkTo:SetUnpacked(x, y, z - LINK_DIP - 40)
 	LinkData.start, LinkData.endpos = LinkFrom, LinkTo
 	util.TraceLine(LinkData)
-	return LinkTr.Hit and not LinkTr.StartSolid and Contents(x, y, LinkTr.HitPos.z + 24) or false
+	return LinkTr.Hit and not LinkTr.StartSolid and Contents(x, y, LinkTr.HitPos.z + Nav.FORD) or false
 end
 local SHIFT_DROP = 64
 local ShiftFrom, ShiftTo, ShiftTr = Vector(), Vector(), {}
@@ -161,14 +165,15 @@ local function Finalize(g, source)
 		local bucket = hash[k]
 		if not bucket then bucket = {} hash[k] = bucket end
 		bucket[#bucket + 1] = n
+		if n % 512 == 0 then Yield() end
 	end
 
-	-- Water at a node (24 u above its floor): vehicles do not route through it (AStar), infantry may. A dry node with
+	-- Water at a node (FORD above its floor): vehicles do not route through it (AStar), infantry may. A dry node with
 	-- water within SHORE_R is shore: wide vehicles pay more there.
 	local water, shore, wp = {}, {}, Vector()
 	for n = 1, g.Count do
 		local p = g.Pos[n]
-		wp:SetUnpacked(p.x, p.y, p.z + 24)
+		wp:SetUnpacked(p.x, p.y, p.z + Nav.FORD)
 		if bit.band(util.PointContents(wp), CONTENTS_WATER) ~= 0 then water[n] = true end
 		if n % 256 == 0 then Yield() end
 	end
@@ -186,9 +191,11 @@ local function Finalize(g, source)
 		end
 	end
 	Nav.Water, Nav.ShoreN, Nav.HasWater = water, shore, nw + ns > 0 or far
+	Yield()
+	if TW.JobNote then TW.JobNote("nav wet links") end
 	local wetL, nl = Nav.WetLinks(g, water)
 	Nav.WetL = wetL
-	if Nav.HasWater then print(string.format("[TW] Nav: water near the graph (%d nodes in water, %d on a shore, %d wet links)", nw, ns, nl)) end
+	if Nav.HasWater then TW.Print(string.format("[TW] Nav: water near the graph (%d nodes in water, %d on a shore, %d wet links)", nw, ns, nl)) end
 	-- Dry pieces: connected through dry nodes only (islands joined by water are separate). War sites and zones must share
 	-- a dry piece, so a non-amphibious vehicle can reach every objective without swimming.
 	local dry = Graph.Label(g.Adj, g.Count, function(n) return not water[n] end, Yield)
@@ -199,7 +206,9 @@ local function Finalize(g, source)
 	Nav.Wid, Nav.Rough = g.Wid, g.Rough
 	Nav.Source, Nav.Ready, Nav.Generation = source, g.Count > 0, (Nav.Generation or 0) + 1
 
-	print(string.format("[TW] Nav ready: %s, %d nodes, %d components (largest %d)", source, g.Count, nextComp, largest))
+	TW.Print(string.format("[TW] Nav ready: %s, %d nodes, %d components (largest %d)", source, g.Count, nextComp, largest))
+	Yield()
+	if TW.JobNote then TW.JobNote("nav ready listeners") end
 	hook.Run("TW_NavReady", source, g.Count)
 end
 
@@ -216,8 +225,9 @@ local function BuildFromNavmesh()
 	local areas = navmesh.GetAllNavAreas()
 
 	for _, area in ipairs(areas) do
-		if not area:IsUnderwater() and area:GetSizeX() >= 40 and area:GetSizeY() >= 40 then
-			local n = AddNode(g, area:GetCenter())
+		local at = area:GetCenter()
+		if not area:IsUnderwater() and area:GetSizeX() >= 40 and area:GetSizeY() >= 40 and not Nav.InSkyRoom(at.x, at.y, at.z) then
+			local n = AddNode(g, at)
 			idOf[area:GetID()] = n
 			g.Wid[n] = math.min(area:GetSizeX(), area:GetSizeY())
 			-- Soft ground (grass, dirt, sand) is slow and bogs wheels: roads and paving are preferred. One short trace per area.
@@ -396,7 +406,7 @@ local function GridCenters()
 		src = "map file anchors"
 		local text = MapEntityText()
 		centers = Nav.LumpAnchors(text)
-		print(string.format("[TW] Nav: no spawns or anchor entities; map file entity lump %s bytes, %d anchors", text and #text or "no", #centers))
+		TW.Print(string.format("[TW] Nav: no spawns or anchor entities; map file entity lump %s bytes, %d anchors", text and #text or "no", #centers))
 	end
 	-- Players last: on a map with no spawns they start at the origin, in the air above the ground or outside the world.
 	if #centers == 0 then
@@ -431,24 +441,29 @@ function Nav.GridGround(x, y, top, bottom, trace)
 		local contents = util.PointContents(GgUp)
 		-- Met from the void (solid just above the hit): the shell's roof, a sky ceiling included. On a map whose sky is
 		-- lower than Top every column starts above it, and refusing "sky" first left such maps with no ground at all.
-		-- A trace that starts inside a brush and leaves it (FractionLeftSolid) has already landed on what is under it:
-		-- a sky brush hundreds of units thick is passed in one trace, not GRID_ROOF_SKIP at a time.
+		-- A trace that starts inside a brush passes displacements after it leaves (gm_genesis: its terrain was missed and
+		-- a floor 1100 u under it taken), so the column is traced again from just under where it left: a sky brush
+		-- hundreds of units thick still costs one step, not GRID_ROOF_SKIP at a time.
 		local solidAbove = bit.band(contents, CONTENTS_SOLID) ~= 0
-		local sky = Nav.SkyBox
-		if sky and x >= sky.MinX and x <= sky.MaxX and y >= sky.MinY and y <= sky.MaxY and hz >= sky.MinZ and hz <= sky.MaxZ then
-			z = sky.MinZ - 1 -- the 3D skybox room (Nav.FindSkyBox) can sit over the map: its floor is no ground
+		local left = GgOut.FractionLeftSolid or 0
+		if GgOut.StartSolid then
+			z = left > 0 and left < 1 and z + (bottom - z) * left - 1 or z - Nav.GRID_ROOF_SKIP
 			if z <= bottom then break end
-		elseif solidAbove or (GgOut.StartSolid and (GgOut.FractionLeftSolid or 0) <= 0) then
-			z = (GgOut.StartSolid and z or hz) - Nav.GRID_ROOF_SKIP
+		elseif solidAbove then
+			z = hz - Nav.GRID_ROOF_SKIP
 			if z <= bottom then break end
 		elseif GgOut.HitSky then
 			return nil, "sky" -- sky met from inside the map: a pit, not ground
 		else
 			if GgOut.HitNormal.z <= 0.75 then return nil, "steep" end
-			if bit.band(contents, CONTENTS_WATER) == 0 then return Vector(x, y, hz) end
-			-- Water: no node, but a map can stack spaces, and dry ground may lie under this bed.
-			wet, z = true, hz - Nav.GRID_ROOF_SKIP
-			if z <= bottom then break end
+			if Nav.InSkyRoom(x, y, hz) then
+				z = hz - Nav.GRID_ROOF_SKIP -- the 3D skybox's floor, wherever the room sits: on through it
+				if z <= bottom then break end
+			elseif bit.band(contents, CONTENTS_WATER) == 0 then return Vector(x, y, hz)
+			else -- water: no node, but a map can stack spaces, and dry ground may lie under this bed
+				wet, z = true, hz - Nav.GRID_ROOF_SKIP
+				if z <= bottom then break end
+			end
 		end
 	end
 	return nil, wet and "wet" or "roof"
@@ -602,6 +617,99 @@ end
 
 --- The 3D skybox room around the map's sky_camera as a box { MinX, MaxX, MinY, MaxY, MinZ, MaxZ }, or nil: a trace
 --- from the camera along each axis finds its walls.
+local function Clear(a, b) return not util.TraceLine({ start = a, endpos = b, mask = MASK_SOLID_BRUSHONLY }).Hit end
+
+-- Whether a brush line joins the camera to (X, Y, Z): directly, or up to the ceiling over the point, across just under
+-- it to the camera's column, then down to the camera.
+local function Reaches(cam, x, y, z)
+	local at = Vector(x, y, z + 16)
+	if Clear(cam, at) then return true end
+	local up = util.TraceLine({ start = at, endpos = Vector(x, y, z + 65536), mask = MASK_SOLID_BRUSHONLY })
+	if up.StartSolid or not up.Hit then return false end
+	local roof = up.HitPos.z - 8
+	if roof <= cam.z then return false end
+	local over = Vector(cam.x, cam.y, roof)
+	return Clear(Vector(x, y, roof), over) and Clear(over, cam)
+end
+
+Nav.SKY_PLAY_AREAS = 48 -- navmesh areas sampled as known play area when checking the sky camera
+
+Nav.SKY_PLAY_PROPS = 48 -- loose map props sampled as known play area when checking the sky camera
+-- Classes a mapper never puts in a 3D skybox: things that move, open or are picked up.
+Nav.SKY_PLAY_CLASSES = { "prop_physics*", "prop_door_rotating", "func_door*", "item_*", "weapon_*" }
+
+-- Places surely in the play area: player spawns, the players, a spread of the map's navmesh areas, and loose props,
+-- doors and pickups (a spawn room can be closed off from the rest, as on gm_genesis; a navmesh never covers the skybox,
+-- and with neither a navmesh nor a spawn in the open, the props are what is left).
+local function PlayArea()
+	local out = {}
+	for _, spawn in ipairs(ents.FindByClass("info_player_*")) do
+		if IsValid(spawn) then out[#out + 1] = spawn:GetPos() end
+	end
+	for _, ply in ipairs(player.GetAll and player.GetAll() or {}) do
+		if IsValid(ply) and ply:Alive() then out[#out + 1] = ply:GetPos() end
+	end
+	local props = 0
+	for _, class in ipairs(Nav.SKY_PLAY_CLASSES) do
+		for _, ent in ipairs(ents.FindByClass(class)) do
+			if props >= Nav.SKY_PLAY_PROPS then break end
+			if IsValid(ent) then out[#out + 1], props = ent:GetPos(), props + 1 end
+		end
+	end
+	if navmesh and navmesh.IsLoaded and navmesh.IsLoaded() then
+		local areas = navmesh.GetAllNavAreas()
+		local stride = math.max(1, math.floor(#areas / Nav.SKY_PLAY_AREAS))
+		for n = 1, #areas, stride do out[#out + 1] = areas[n]:GetCenter() end
+	end
+	return out
+end
+
+-- A real 3D skybox is a sealed room: no player spawn is in its camera's visibility set. Then that set says what is in
+-- it, whatever a navmesh generated in there claims (gm_genesis: 10 066 areas up there, none of the 39 093 others).
+local function SealedSky()
+	if Nav.Sealed ~= nil then return Nav.Sealed end
+	local cam, spawns = ents.FindByClass("sky_camera")[1], ents.FindByClass("info_player_*")
+	local sealed = IsValid(cam) and cam.TestPVS and #spawns > 0 and cam or false
+	for _, spawn in ipairs(sealed and spawns or {}) do
+		if IsValid(spawn) and cam:TestPVS(spawn:GetPos() + Vector(0, 0, 40)) then sealed = false break end
+	end
+	Nav.Sealed = sealed
+	return sealed
+end
+
+--- The 3D skybox camera's position, or false: no sky_camera, or one that reaches the play area (gm_genesis: it stands
+--- in the open at the map's middle; then no space it reaches is a skybox). Found once per map.
+function Nav.SkyCam()
+	if Nav.SkyCamPos ~= nil then return Nav.SkyCamPos end
+	local cam = ents.FindByClass("sky_camera")[1]
+	local pos = IsValid(cam) and cam:GetPos() or false
+	if pos then
+		for _, at in ipairs(PlayArea()) do
+			if Reaches(pos, at.x, at.y, at.z) then
+				pos = false
+				break
+			end
+		end
+	end
+	Nav.SkyCamPos = pos
+	return pos
+end
+local function ForgetSkyCam() Nav.SkyCamPos, Nav.Sealed = nil, nil end -- asked before the map's entities exist, it found none
+hook.Add("InitPostEntity", "TW_NavSkyCam", ForgetSkyCam)
+hook.Add("PostCleanupMap", "TW_NavSkyCam", ForgetSkyCam)
+
+--- Whether ground at (X, Y, Z) lies in the 3D skybox room: the room is sealed by brushes, so a clear brush line from its
+--- camera reaches only its own space. The room's miniature hills and buildings hide much of its floor from the camera,
+--- so a second way is tried: up to the ceiling over the point, across just under it to the camera's column, down to
+--- the camera. Axis traces from the camera (Nav.FindSkyBox) stop on those same miniatures and miss most of the room
+--- (gm_construct: a 570 u box in a room spanning the map 11 000 u up).
+function Nav.InSkyRoom(x, y, z)
+	local sealed = SealedSky()
+	if sealed then return IsValid(sealed) and sealed:TestPVS(Vector(x, y, z + 8)) end
+	local cam = Nav.SkyCam()
+	return cam and Reaches(cam, x, y, z) or false
+end
+
 function Nav.FindSkyBox()
 	local cam = ents.FindByClass("sky_camera")[1]
 	if not IsValid(cam) then return nil end
@@ -618,7 +726,7 @@ end
 local function BuildFromGrid()
 	local centers, src = GridCenters()
 	Nav.FootOnly = false
-	print(string.format("[TW] Nav: grid centered on %d %s", #centers, src))
+	TW.Print(string.format("[TW] Nav: grid centered on %d %s", #centers, src))
 	local minX, maxX, minY, maxY, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge, math.huge, -math.huge
 	for _, c in ipairs(centers) do
 		minX, maxX, minY, maxY = math.min(minX, c.x), math.max(maxX, c.x), math.min(minY, c.y), math.max(maxY, c.y)
@@ -633,7 +741,6 @@ local function BuildFromGrid()
 		-- run from the world's top to its bottom, so the open ground on top is found.
 		if src ~= "bases" then top, bottom = wmax.z - 1, wmin.z + 1 end
 	end
-	Nav.SkyBox = Nav.FindSkyBox()
 	local mid = Vector((minX + maxX) / 2, (minY + maxY) / 2, 0)
 	local reach = math.max(GRID_MIN_REACH, math.max(maxX - minX, maxY - minY) / 2)
 	local spacing = math.max(GRID_SPACING, math.ceil(reach / GRID_HALF_MAX))
@@ -698,7 +805,7 @@ local function BuildFromGrid()
 	local cuts = {}
 	for k, v in pairs(cut) do cuts[#cuts + 1] = k .. " " .. v end
 	table.sort(cuts)
-	print(string.format("[TW] Nav: grid of %d nodes at %d u; links bent over %d crests; cut: %s", g.Count, spacing, Nav.GridBent, table.concat(cuts, ", ")))
+	TW.Print(string.format("[TW] Nav: grid of %d nodes at %d u; links bent over %d crests; cut: %s", g.Count, spacing, Nav.GridBent, table.concat(cuts, ", ")))
 	return g
 	end
 
@@ -757,14 +864,14 @@ local function BuildFromGrid()
 				if footLargest >= bestLargest then best, bestLargest, how, fine = foot, footLargest, "the same grid", spacing end
 			end
 			if Nav.GridFootOnly(hullLargest, g.Count, bestLargest, covered, spacing) then
-				print(string.format("[TW] Nav: a vehicle cannot use this ground (largest piece %d of %d nodes, %d%% of spawns reached); linked on foot, %s (%d nodes, largest piece %d)",
+				TW.Print(string.format("[TW] Nav: a vehicle cannot use this ground (largest piece %d of %d nodes, %d%% of spawns reached); linked on foot, %s (%d nodes, largest piece %d)",
 					hullLargest, g.Count, covered * 100, how, best.Count, bestLargest))
 				g, spacing, Nav.FootOnly = best, fine, true
 			end
 		end
 	end
 	if g.Count == 0 then
-		print(string.format("[TW] Nav: grid found no ground (%d centers, mid %d %d, z %d..%d, spacing %d): %d miss, %d sky, %d roof, %d steep, %d wet",
+		TW.Print(string.format("[TW] Nav: grid found no ground (%d centers, mid %d %d, z %d..%d, spacing %d): %d miss, %d sky, %d roof, %d steep, %d wet",
 			#centers, mid.x, mid.y, top, bottom, spacing, fails.miss, fails.sky, fails.roof, fails.steep, fails.wet))
 		-- What the column over the first center met on its way down, for whoever reads the console.
 		local c, z, steps = centers[1], top, {}
@@ -776,7 +883,7 @@ local function BuildFromGrid()
 			if not out.Hit then break end
 			z = (out.StartSolid and z or out.HitPos.z) - Nav.GRID_ROOF_SKIP
 		end
-		print(string.format("[TW] Nav: column over the first center (%d %d %d): %s", c.x, c.y, c.z, table.concat(steps, "; ")))
+		TW.Print(string.format("[TW] Nav: column over the first center (%d %d %d): %s", c.x, c.y, c.z, table.concat(steps, "; ")))
 	end
 	return g
 end
@@ -832,7 +939,7 @@ local function UncoveredDist(g, bases)
 	end
 end
 
-local function Skip(source, why) print(string.format("[TW] Nav: %s not used (%s); TW's own grid covers the map instead", source, why)) end
+local function Skip(source, why) TW.Print(string.format("[TW] Nav: %s not used (%s); TW's own grid covers the map instead", source, why)) end
 
 local SOURCES, Warned = { auto = true, navmesh = true, ain = true, grid = true }, nil
 --- The tw_nav_source to build from: a value that is not a source warns once (per value) and builds as auto.
@@ -841,7 +948,7 @@ function Nav.SourceSetting()
 	if SOURCES[setting] then return setting end
 	if Warned ~= setting then
 		Warned = setting
-		print(string.format("[TW] tw_nav_source \"%s\" is not a source (auto, navmesh, ain or grid): building as auto", setting))
+		TW.Print(string.format("[TW] tw_nav_source \"%s\" is not a source (auto, navmesh, ain or grid): building as auto", setting))
 	end
 	return "auto"
 end
@@ -921,11 +1028,17 @@ end, nil, "Rebuild TW's navigation for this map (slow; the result is cached).")
 
 --- Nearest node to Pos (optionally restricted to a connected component, and to nodes Ok(pos, nodePos) accepts, tested
 --- only on a node closer than the best so far; with none accepted, the nearest). Returns id, distSqr.
-function Nav.Nearest(pos, comp, ok)
+-- Ok is a trace (a soldier's walk to the node): it runs on at most OK_TRIES candidates of the ring search, and when none
+-- passes, the plain nearest node is the answer. Unbounded, a squad walled off from every node near it traced every node
+-- of its rings and then every node of the map in one job slice (live: 50-110 ms slices in a city war).
+local OK_TRIES = 16
+--- Pause: the caller is a job that may be paused (the whole-map fallback then yields; it ran 232 ms in one slice).
+function Nav.Nearest(pos, comp, ok, pause)
 	if not Nav.Ready or not Nav.InWorld(pos) then return end
 	local cx, cy = Cell(pos)
 	local best, bestD = nil, math.huge
 	local hash, nPos, nComp = Nav.Hash, Nav.Pos, Nav.Comp
+	local tries = 0
 
 	for ring = 0, 4 do
 		for x = cx - ring, cx + ring do
@@ -937,7 +1050,14 @@ function Nav.Nearest(pos, comp, ok)
 							local n = bucket[i]
 							if not comp or nComp[n] == comp then
 								local distSqr = nPos[n]:DistToSqr(pos)
-								if distSqr < bestD and (not ok or ok(pos, nPos[n])) then best, bestD = n, distSqr end
+								if distSqr < bestD then
+									if not ok then
+										best, bestD = n, distSqr
+									elseif tries < OK_TRIES then
+										tries = tries + 1
+										if ok(pos, nPos[n]) then best, bestD = n, distSqr end
+									end
+								end
 							end
 						end
 					end
@@ -948,15 +1068,16 @@ function Nav.Nearest(pos, comp, ok)
 		if best and bestD < ((ring) * CELL) ^ 2 then break end
 	end
 
+	if not best and ok then return Nav.Nearest(pos, comp, nil, pause) end
 	if not best then
 		for n = 1, Nav.Count do
+			if pause and n % 2000 == 0 then Yield() end
 			if not comp or nComp[n] == comp then
 				local distSqr = nPos[n]:DistToSqr(pos)
-				if distSqr < bestD and (not ok or ok(pos, nPos[n])) then best, bestD = n, distSqr end
+				if distSqr < bestD then best, bestD = n, distSqr end
 			end
 		end
 	end
-	if not best and ok then return Nav.Nearest(pos, comp) end
 
 	return best, bestD
 end
@@ -1006,6 +1127,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 	local nPos, nAdj, nWid, nRough, stuck, fRead = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, TW.Field.Chan("stuck"), TW.Field.Read
 	local trap = TW.Field.Chan("trap")
 	local lossC, lossK = loss and TW.Field.Ch[loss], TW.Field.LOSS_K
+	local oldC, oldK = TW.Field.Ch.old, TW.Field.OLD_K -- remembered killing ground (sv_memory.lua), the same for every side
 	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
@@ -1014,6 +1136,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 	seed = seed or 0
 	local gen0 = Nav.Generation
 	SliceT = SysTime()
+	local stats = Nav.Stats
 
 	Stamp[start], GScore[start], Came[start], Closed[start] = Gen, 0, nil, nil
 	size = HeapPush(size, start, nPos[start]:Distance(goalPos))
@@ -1039,8 +1162,13 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 			Closed[cur] = Gen
 			iter = iter + 1
 			if iter > maxIter then Nav.LastIter = iter return end
-			if iter % 192 == 0 then
+			-- One node costs up to ~0.5 ms (avoid zones and field reads for every neighbour), so the budget is checked every
+			-- 16 nodes: at 192 a single slice ran 56-88 ms in a large war.
+			if iter % 16 == 0 then
+				local gap = (SysTime() - SliceT) * 1000
+				if gap > (stats.WorstGapMs or 0) then stats.WorstGapMs = gap end
 				Yield() -- the shared scratch arrays are only touched by this job, so waiting mid-search is safe
+				SliceT = SysTime()
 				if Nav.Generation ~= gen0 then return end -- graph rebuilt underneath us
 			end
 
@@ -1062,6 +1190,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					if width > 0 and nShore[nb] then costMul = costMul + SHORE_K end -- live: wide hulls slid off lake edges
 					costMul = costMul + fRead(stuck, nbPos.x, nbPos.y, now) + fRead(trap, nbPos.x, nbPos.y, now)
 					if lossC then costMul = costMul + lossK * fRead(lossC, nbPos.x, nbPos.y, now) end
+					if oldC then costMul = costMul + oldK * fRead(oldC, nbPos.x, nbPos.y, now) end
 					if mode == 3 then costMul = costMul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
 					local stepLen = curPos:Distance(nbPos)
 					if width > 0 then -- vehicles: steep links (stairs, ramps over ~14 degrees) cost more; walkers do not care
@@ -1166,10 +1295,20 @@ Nav.Stats = Nav.Stats or { Searches = 0, Fails = 0, Iter = 0, MaxIter = 0, Worst
 --- Asynchronously finds a path. Callback(pathVectors|nil, why). Requester is any table (dedupes requests).
 --- Opts (all optional): Width = hull width the vehicle needs, Mode = 1..3 (see Nav.Modes), Seed = variation for mode 3.
 function Nav.Request(requester, from, to, avoid, callback, opts)
-	for i = #Nav.Queue, 1, -1 do
-		if Nav.Queue[i].Requester == requester then table.remove(Nav.Queue, i) end
+	-- A newer ask keeps the older one's place. A vehicle (it gives its Width) goes ahead of the squads: it stands still
+	-- for its route, and waited behind thirty of theirs (live: "pathwait" stalls).
+	local queue, at = Nav.Queue, nil
+	for i = 1, #queue do if queue[i].Requester == requester then at = i break end end
+	local req = { Requester = requester, From = from, To = to, Avoid = avoid, Callback = callback, Opts = opts }
+	if at then queue[at] = req
+	else
+		at = #queue + 1
+		if opts and opts.Width then
+			at = 1
+			while queue[at] and queue[at].Opts and queue[at].Opts.Width do at = at + 1 end
+		end
+		table.insert(queue, at, req)
 	end
-	Nav.Queue[#Nav.Queue + 1] = { Requester = requester, From = from, To = to, Avoid = avoid, Callback = callback, Opts = opts }
 	if not TW.JobRunning("nav_solve") then TW.Job("nav_solve", Nav.Drain) end
 end
 
@@ -1180,20 +1319,20 @@ local ISLAND_REACH2, ISLAND_JOIN2 = 1500 * 1500, 3000 * 3000
 --- nearest the vehicle when that is within ISLAND_JOIN (live ws43: a base's large piece joined 19800 u away, a straight
 --- drive across the map).
 function Nav.Ends(from, to, reach)
-	local goalNode = Nav.Nearest(to)
+	local goalNode = Nav.Nearest(to, nil, nil, true)
 	local near, nearDistSqr
 	if goalNode then
-		near, nearDistSqr = Nav.Nearest(from, Nav.Comp[goalNode], reach)
+		near, nearDistSqr = Nav.Nearest(from, Nav.Comp[goalNode], reach, true)
 		if near and nearDistSqr < 900 * 900 then return near, goalNode end
 	end
-	local startNode = Nav.Nearest(from, nil, reach)
+	local startNode = Nav.Nearest(from, nil, reach, true)
 	if not startNode then return nil, nil, "nonav" end
-	local own = Nav.Nearest(to, Nav.Comp[startNode])
+	local own = Nav.Nearest(to, Nav.Comp[startNode], nil, true)
 	if own and Nav.Pos[own]:DistToSqr(to) <= ISLAND_REACH2 then return startNode, own end
 	if near and nearDistSqr < ISLAND_JOIN2 then
 		local stats = Nav.Stats
 		stats.IslandJoins = (stats.IslandJoins or 0) + 1
-		if stats.IslandJoins <= 3 then print(string.format("[TW] Nav: island start at %.0f %.0f joins the goal's piece %.0f u away", from.x, from.y, math.sqrt(nearDistSqr))) end
+		if stats.IslandJoins <= 3 then TW.Print(string.format("[TW] Nav: island start at %.0f %.0f joins the goal's piece %.0f u away", from.x, from.y, math.sqrt(nearDistSqr))) end
 		return near, goalNode
 	end
 	if not own then return startNode, nil, "nogoal" end
@@ -1202,7 +1341,11 @@ end
 
 local function Solve(req)
 	if not Nav.Ready then return nil, "nonav" end
+	TW.JobNote("nav ends")
+	local endsAt = SysTime()
 	local startNode, goalNode, why = Nav.Ends(req.From, req.To, req.Opts and req.Opts.Reach)
+	local endsMs = (SysTime() - endsAt) * 1000
+	if endsMs > (Nav.Stats.WorstEndsMs or 0) then Nav.Stats.WorstEndsMs = endsMs end
 	if not startNode then return nil, why end
 	if not goalNode then return nil, why end
 	if startNode == goalNode then return { Nav.EndLeg(Nav.Pos[goalNode], req.To) }, "ok" end
@@ -1210,6 +1353,7 @@ local function Solve(req)
 	local opts = req.Opts or {}
 	-- Strict first (gaps far narrower than the hull are walls); a map whose only way out is measured narrower (dense
 	-- city blocks) falls back to the soft penalty rather than leaving the vehicle with no route at all.
+	TW.JobNote(string.format("nav search avoid %d width %d mode %s", req.Avoid and #req.Avoid or 0, opts.Width or 0, tostring(opts.Mode)))
 	local ids = AStar(startNode, goalNode, req.Avoid, 40000, opts.Width, opts.Mode, opts.Seed, (opts.Width or 0) > 0, opts.Water, opts.Loss)
 	if not ids and (opts.Width or 0) > 0 then
 		Nav.Stats.StrictMiss = (Nav.Stats.StrictMiss or 0) + 1
@@ -1222,6 +1366,7 @@ local function Solve(req)
 		out[#out + 1] = Nav.EndLeg(nPos[ids[#ids]], req.To)
 		return out, "ok"
 	end
+	TW.JobNote("nav simplify")
 	return Simplify(ids, req.From, req.To, opts.Width), "ok"
 end
 
@@ -1237,7 +1382,11 @@ function Nav.Drain()
 		stats.MaxIter = math.max(stats.MaxIter, Nav.LastIter or 0)
 		stats.TotalMs = stats.TotalMs + ms
 		if not path then stats.Fails = stats.Fails + 1 end
+		TW.JobNote("nav callback")
+		local calledAt = SysTime()
 		req.Callback(path, why)
+		local callMs = (SysTime() - calledAt) * 1000
+		if callMs > (stats.WorstCallbackMs or 0) then stats.WorstCallbackMs = callMs end
 		Yield()
 	end
 end

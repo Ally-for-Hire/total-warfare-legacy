@@ -112,8 +112,22 @@ function Unit:TurnToFight(now)
 	return Units.Heard(self, target.Unit)
 end
 
+-- What ACF's controller can carry out when S is wanted: it applies no brake while reversing, so a vehicle still
+-- rolling forward brakes first; and a tracked hull brake-steering from a standstill bogs its engine at idle, so it
+-- backs straight until it is rolling, then turns for as long as it keeps rolling. Returns back, left, right, brake.
+local ROLLING_FWD, ROLLING_BACK, STOPPED_BACK = 80, -60, -20 -- u/s along the hull
+function Unit:ReverseInputs(fwd, back, left, right, brake)
+	if not back then self.RollingBack = nil return back, left, right, brake end
+	local along = self.Vel:Dot(fwd)
+	if along > ROLLING_FWD then return false, false, false, true end
+	if along < ROLLING_BACK then self.RollingBack = true elseif along > STOPPED_BACK then self.RollingBack = nil end
+	if not (self.Wheeled or self.CanNeutral or self.RollingBack) then return true, false, false, brake end
+	return back, left, right, brake
+end
+
 function Unit:Drive(now)
 	self:LearnDrive(now)
+	if TW.Lifts and TW.Lifts.Wheels then TW.Lifts.Wheels(self) end
 	local throttleFwd, turnLeft, throttleBack, turnRight, brake = false, false, false, false, false
 	local baseplate = self.Baseplate
 	local speed = self.Vel:Length() * KMH
@@ -143,6 +157,12 @@ function Unit:Drive(now)
 		if not self.CanNeutral then throttleFwd = turnLeft or turnRight end
 		brake = not (turnLeft or turnRight)
 		self.WantsMove = false -- stopped on purpose: not a stall
+	elseif self.BraceError and not (self.InHold or self.LiftWheels) and self:BraceError(now, fwd, myYaw) then
+		-- An enemy vehicle is on its flank or rear (sv_unit_brace.lua): turn the front to it before driving on.
+		turnLeft, turnRight = Steer(self, self.BraceErr, 12, nil, now)
+		if not self.CanNeutral then throttleFwd = turnLeft or turnRight end
+		brake = not (turnLeft or turnRight)
+		self.WantsMove = false
 	elseif self.InHold or now < self.HaltUntil or now < self.YieldUntil or self.Overwatch then
 		-- Holding: angle the hull toward the threat (armor angling) or just park.
 		-- The threat's flat offset in numbers (no Vector per step): a visible target's point, else where the last hit came from (Units.ThreatAt).
@@ -174,10 +194,14 @@ function Unit:Drive(now)
 		self.WantsMove = false
 	else
 		local wp = self:Waypoint()
-		if now < (self.WallHoldUntil or 0) and self.PathPending then
+		if now < (self.BoardUntil or 0) then
+			brake = true -- infantry getting on or off (sv_infantry_board.lua)
+		elseif now < (self.WallHoldUntil or 0) and self.PathPending then
 			brake = true -- the leg ahead went through a wall (Unit:WallAhead): wait for the new route instead of ramming
 		elseif not wp then
 			brake = true -- nowhere to go: nothing to steer
+		elseif TW.Lifts and TW.Lifts.Hold and TW.Lifts.Hold(self, wp, now) then
+			brake, self.WantsMove = true, false -- waiting for, or riding, a lift (sv_lifts.lua)
 		else
 			local tx, ty = wp.x - self.Pos.x, wp.y - self.Pos.y -- flat offset to the waypoint, in numbers
 			local dist = math_sqrt(tx * tx + ty * ty)
@@ -266,6 +290,8 @@ function Unit:Drive(now)
 				if tipped and absErr > 10 then cap = math_min(cap, turnCap) end
 				if self.Closing then cap = math_min(cap, COLUMN_KMH) end
 			end
+			local board = TW.Lifts and TW.Lifts.Cap and TW.Lifts.Cap(wp, dist)
+			if board then cap = math_min(cap, board) end
 			-- Brake above the cap until back under CAP_RESUME of it (one brake per slow-down, not a pulse on the cap).
 			if speed > cap then self.OverCap = true elseif speed < cap * CAP_RESUME then self.OverCap = false end
 			if (self.OverCap or cornerBrake) and not (not tipped and self.Wheeled and (turnLeft or turnRight) and speed < cap * 1.6) then brake = true end
@@ -279,6 +305,7 @@ function Unit:Drive(now)
 	end
 
 	if not (throttleFwd or turnLeft or turnRight or throttleBack) then self.WantsMove = false end
+	throttleBack, turnLeft, turnRight, brake = self:ReverseInputs(fwd, throttleBack, turnLeft, turnRight, brake)
 
 	-- Dwell (Units.Dwell): a turn or throttle starts at most once per hold time; letting go is never delayed.
 	local turn, thr = turnLeft and 1 or (turnRight and -1 or 0), throttleFwd and 1 or (throttleBack and -1 or 0)

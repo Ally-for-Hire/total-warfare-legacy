@@ -47,19 +47,31 @@ local function Pause() TW.Yield() end
 
 local function Report(_, message)
 	P.Stats.ModErrors = P.Stats.ModErrors + 1
-	if P.Stats.ModErrors <= 20 then print("[TW] paste: " .. tostring(message)) end
+	if P.Stats.ModErrors <= 20 then TW.Print("[TW] paste: " .. tostring(message)) end
 end
 P.Report = Report
 
 -- Creation (AD2 CreateEntityFromTable, Player == nil) ----------------------------------------------------------------
 
+-- A pose from a dupe is hostile input: NaN, infinity or a place far outside any map faults vphysics.dll, so only a finite
+-- pose within POSE_MAX of the origin reaches a physics object.
+local POSE_MAX = 32768
+local function Finite(n) return type(n) == "number" and n == n and n > -POSE_MAX and n < POSE_MAX end
+local function SanePos(v) return (type(v) == "table" or type(v) == "userdata") and Finite(v.x) and Finite(v.y) and Finite(v.z) end
+local function SaneAngle(a) return a ~= nil and Finite(a.p) and Finite(a.y) and Finite(a.r) end
+
 local function DoGenericPhysics(ent, data)
 	if type(data.PhysicsObjects) ~= "table" then return end
 	for bone, args in pairs(data.PhysicsObjects) do
 		local phys = ent:GetPhysicsObjectNum(bone)
-		if IsValid(phys) then phys:SetPos(args.Pos) phys:SetAngles(args.Angle) phys:EnableMotion(false) end
+		if IsValid(phys) and type(args) == "table" then
+			if SanePos(args.Pos) then phys:SetPos(args.Pos) end
+			if SaneAngle(args.Angle) then phys:SetAngles(args.Angle) end
+			phys:EnableMotion(false)
+		end
 	end
 end
+P.DoGenericPhysics = DoGenericPhysics -- tests
 
 -- Classes this server cannot make (P.Missing[class] = parts skipped): a bundled vehicle's part from an addon that is
 -- not installed (Primitive, prop2mesh, Tank Track Tool, Wiremod). The part is skipped as AdvDupe2 skips it; the class
@@ -563,6 +575,7 @@ function P.Step()
 	if coroutine.status(job.Co) == "dead" then Close(job) end
 end
 
-hook.Add("Tick", "TW_PasteStep", function()
+local function Tick()
 	if TW.CV.Enabled:GetBool() then P.Step() end
-end)
+end
+hook.Add("Tick", "TW_PasteStep", TW.Paced and TW.Paced(Tick) or Tick) -- a slow part is repaid by idle ticks (sv_tick.lua)

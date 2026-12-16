@@ -40,6 +40,9 @@ local TROOP_HATCH_W, TROOP_HATCH_D, TROOP_HATCH_OUT, TROOP_HATCH_BACKS = 16, 20,
 local PORT_BACKS, PORT_HEIGHTS = { 22, 40, 58 }, { 16, 20, 12, 8 }
 local EXHAUST_LENGTH, EXHAUST_HEIGHT, EXHAUST_UPS = 12, 8, { 17, 7 }
 local VANE_SHARE, VANE_DEPTH, VANE_BACKS = 0.7, 12, { 8, 10, 12, 14, 6 }
+-- blow-off panels over a bustle magazine (Abrams, Leopard 2): a pair on the turret roof's rear, width x depth, each
+-- sought across (shares of the ring's radius, outermost first) and back from the turret's rear edge
+local BLOWOFF_W, BLOWOFF_D, BLOWOFF_ACROSS, BLOWOFF_BACKS = 16, 16, { 0.42, 0.32, 0.24 }, { 10, 13, 16, 20, 24, 28, 32, 38 }
 local VENT_RADIUS, VENT_SPOTS = 4.5, { { 0, 14 }, { -0.35, 14 }, { 0.35, 14 }, { 0, 24 }, { -0.35, 24 } }
 local SNORKEL_LENGTH, SNORKEL_RADIUS, SNORKEL_HEIGHTS = 44, 2.6, { 0.88, 0.14, 0.94, 0.08, 0.8, 0.22 }
 local AMMO_DOOR_WIDTH, AMMO_DOOR_HEIGHT, AMMO_DOOR_HEIGHTS = 20, 16, { 0.5, 0.42, 0.58 }
@@ -50,11 +53,15 @@ local LWR_BACKS, LWR_HEIGHT = { 14, 22, 30 }, 0.62
 local APS_BACKS, APS_OUTS = { 14, 22, 30 }, { 0.78, 0.88 } -- the launchers' spots in from the turret's back, out of its half-width
 local ARENA_MAST, ARENA_MAST_BACKS, ARENA_CELLS = 10, { 16, 24, 32 }, { 6, 4, 3 } -- the eastern radar's mast and spots, cells a row
 local ARENA_CELL_HEIGHTS, ARENA_CELL_BACKS = { 0.5, 0.3, 0.7 }, { 30, 40, 50 } -- the cell rows' spots up the flank, in from its front
--- the gun's depression: at most this, checked over this arc of traverse either side in steps, the barrel's radius below
+-- the gun's depression: at most this, checked all round in steps, the barrel's radius below
 -- its axis, and how far ahead of the pivot the barrel starts
-local DEPRESSION_MAX, DEPRESSION_ARC, DEPRESSION_STEP, BARREL_CLEARANCE, BARREL_ROOT = 10, 60, 10, 3, 4
+local DEPRESSION_MAX, DEPRESSION_STEP, BARREL_CLEARANCE, BARREL_ROOT = 10, 5, 3, 4
+local RAISE_MOST = -30 -- degrees up: the most a blocked gun is asked to lift before the design is hopeless
 local APS_PANEL_INSETS, APS_PANEL_HEIGHTS = { 14, 24, 34, 46 }, { 0.5, 0.75, 0.3 } -- the radar panels' spots in from the turret's ends, up its side
 local PHONE_OUTS, PHONE_DROP = { 0.82, 0.72, 0.9 }, 12
+local SCOPE_AHEAD = { 14, 20, 26, 32 } -- the driver's periscopes ahead of the driver's seat, nearest first
+local CABLE_BACKS = { 18, 38 } -- the tow cable's other places behind the nose when the periscopes hold its first
+local PHONE_FENDER_BACK = 6 -- on a shape with fenders: the phone's centre ahead of the right fender's back end
 local EYE_SHARES, EYE_INSET = { 0.78, 0.66, 0.54, 0.54, 0.42 }, { 8, 12, 16, 24, 24 }
 local LOUVRE_WIDTH, LOUVRE_HEIGHT, LOUVRE_SLAT, LOUVRE_DROP, LOUVRE_OUT = 26, 14, 3.2, 18, 0.5
 local COAX_RADIUS, COAX_LENGTH, COAX_PORT, COAX_GAP = 0.6, 7, 3.2, 0.5
@@ -189,6 +196,7 @@ end
 
 -- Mount one fitting: built once in its own frame to size it, checked by the validator, then built where it landed.
 local function Fit(kit, name, froms, dir, fx, fz, rules, build)
+	if TW.Yield then TW.Yield() end -- inside a build job: each fitting's search is a step of its own
 	local probe = { frame = IDENTITY, out = {} }
 	build(probe)
 	local w, h, d = LocalSize(probe.out)
@@ -214,9 +222,16 @@ end
 
 local function Gun(b, s, gy, gz, gunX, tier, east, class)
 	local bl, turret = s.barrel, s.T
-	local r = 3.4 * max(0.5, min(1.1, bl / 190)) -- small guns get thinner barrels
+	-- the barrel's outside: the calibre's bore and its wall (about 1.7 bores across plus half an inch, as real tubes near
+	-- the muzzle); without the chassis loaded, by length
+	local guns = TW.Chassis and TW.Chassis.GUNS
+	local gun = guns and guns[class]
+	local caliber = gun and gun.calibers[tier + 1]
+	local r = caliber and (caliber / 25.4 * 1.7 + 0.5) / 2 or 3.4 * max(0.5, min(1.1, bl / 190))
 	local halfW, halfH = s.mant / 2, turret.h * 0.31
-	local back, front, inset = turret.zf - 2, turret.zf - 2 + MANTLET_DEPTH, MANTLET_CHAMFER
+	-- on the face at the gun's height (s.face, Dress.KitShape), which a raked or wedge turret has behind its foremost point
+	local face = s.face or { near = turret.zf, deep = turret.zf }
+	local back, front, inset = face.deep - 2, (face.mid or face.near) + (s.face and MANTLET_CHAMFER or MANTLET_DEPTH - 2), MANTLET_CHAMFER
 	if not s.mantlet then -- a mantlet block of the shape's own (Style.Shape) is armour; without one, the kit draws it
 		Prism(b, { V(gunX - halfW, gy - halfH, back), V(gunX + halfW, gy - halfH, back), V(gunX + halfW, gy + halfH, back), V(gunX - halfW, gy + halfH, back) },
 			{ V(gunX - halfW + inset, gy - halfH + inset, front), V(gunX + halfW - inset, gy - halfH + inset, front),
@@ -235,6 +250,7 @@ local function Gun(b, s, gy, gz, gunX, tier, east, class)
 		Cylinder(b, COAX_RADIUS, COAX_LENGTH, x, gy + coaxY, front + COAX_LENGTH / 2, "z", "dark")
 	end
 	Cylinder(b, r, bl, gunX, gy, gz + bl / 2, "z", "paint")
+	if front < gz then Cylinder(b, r, gz - front, gunX, gy, (front + gz) / 2, "z", "paint") end -- the root, back to the block
 	Cylinder(b, r * BREECH_WIDTH, bl * BREECH_SHARE, gunX, gy, gz + bl * BREECH_SHARE / 2, "z", "paint")
 	if class == "tank" and tier >= 2 then -- an MBT gun: thermal sleeve, and a muzzle sensor on western ones
 		if not east then Box(b, r * 1.5, 2.4, 5, gunX, gy + r + 1.2, gz + bl - 8, "dark") end -- behind the muzzle ring
@@ -261,7 +277,8 @@ local function Gun(b, s, gy, gz, gunX, tier, east, class)
 	end
 end
 
--- The side skirts over the track, by the design's style and the tier.
+-- The side skirts over the track, by the design's style and the tier: outside the hull's side, or outside skirtW where the
+-- shape gives one (a hull that sits between its tracks).
 local SKIRT_STEP = 8 -- the rear panel's rise over a rear sprocket (M1, Leopard 2)
 local function Skirts(b, g, s, tier)
 	local skA, skB = s.z0 + 5, s.z1 - 24
@@ -269,7 +286,7 @@ local function Skirts(b, g, s, tier)
 	local skirt = ({ [0] = "none", "plain", g.skirt, g.skirtUp })[tier]
 	local guard = s.guard
 	for _, side in ipairs({ -1, 1 }) do
-		local x = side * (s.W + 0.7)
+		local x = side * ((s.skirtW or s.W) + 0.7)
 		local function Panel(th, drop, za, zb, paint) Box(b, th, drop, zb - za, x + side * (th - 1.2) / 2, guard - drop / 2, (za + zb) / 2, paint) end
 		local function Panels(za, zb, n, drop, paint, th)
 			local len = (zb - za) / n
@@ -298,7 +315,7 @@ local function Skirts(b, g, s, tier)
 			end
 		end
 		if tier == 3 and g.slat and skirt ~= "era" then -- a slat cage over the rear of the track
-			local za, zb, xs = skA, skA + skL * 0.34, side * (s.W + 7)
+			local za, zb, xs = skA, skA + skL * 0.34, side * ((s.skirtW or s.W) + 7)
 			for _, y in ipairs({ -3, -13, -23 }) do Box(b, 0.8, 0.8, zb - za, xs, guard + y, (za + zb) / 2, "dark") end
 			for z = za, zb, 4 do Box(b, 0.5, 22, 0.5, xs, guard - 13, z, "dark") end
 		end
@@ -321,30 +338,10 @@ local function Fittings(kit, g, s, tier, gy)
 				local a = -1 + i * 0.5
 				Box(b, 4, 2.4, 2, sin(a) * 8, 4.2, cos(a) * 8, "glass", a)
 			end
-			if tier == 3 and west and g.class == "tank" then -- a remote weapon station: the commander fights from under armour
-				Box(b, 7, 3, 7, 0, 4.5, 0, "dark") -- its turntable
-				Box(b, 5, 5, 8, -1, 8.5, 0, "paint") -- the cradle
-				Box(b, 3.4, 3, 3, 3.6, 9, 2.5, "dark") -- the sight box
-				Box(b, 2.4, 2.4, 0.4, 3.6, 9, 4.1, "glass")
-				Cylinder(b, 1, 12, -1, 9, 10, "z", "dark") -- the gun's barrel
-			elseif tier >= 1 then
-				Cylinder(b, 0.9, 3, 0, 6, 0, "y", "steel") -- the roof machine gun's pintle
-				Box(b, 4, 4, 10, 0, 9, 0, "dark") -- its receiver
-				Box(b, 2, 3, 4, -1, 5.6, 2, "jerry") -- the ammunition can on the cradle
-				for _, x in ipairs({ -1.2, 1.2 }) do Box(b, 0.8, 2.6, 0.8, x, 9.5, -4.6, "dark") end -- the spade grips
-				Cylinder(b, 1.8, 5, 0, 9, 7.5, "z", "dark") -- the ribbed barrel jacket
-				Cylinder(b, 1.1, 8.4, 0, 9, 14.2, "z", "dark")
-				Cylinder(b, 1.5, 1.6, 0, 9, 18.2, "z", "dark") -- the muzzle
-			end
 		end)
 		Fit(kit, "loader's hatch", Top(-rw * 0.45, turret.zc - 6), DOWN, 7, 7, onTurret, function(b)
 			Hatch(b, 8)
 			Box(b, 3, 1.4, 3, 0, 3, 4.5, "dark")
-			if west and tier >= 2 and g.class == "tank" then -- the loader's 7.62 mm gun on a rail at the hatch's rim (M1, Leopard 2)
-				Box(b, 1.2, 4, 1.2, -6.5, 3.2, 0, "steel")
-				Box(b, 2.6, 2.6, 7, -6.5, 6.4, 1, "dark")
-				Cylinder(b, 0.7, 9, -6.5, 6.4, 9, "z", "dark")
-			end
 		end)
 	else
 		Fit(kit, "panoramic sight", Top(0, turret.zc - 4), DOWN, 5, 5, onTurret, function(b)
@@ -366,8 +363,12 @@ local function Fittings(kit, g, s, tier, gy)
 		Box(b, 7, 4, 0.6, 0, 3.4, 4.1, "glass")
 	end)
 	if not g.unmanned then
-		Fit(kit, "driver's periscopes", { V(-42, FAR, roofZ - 9), V(-42, FAR, roofZ - 20), V(-24, FAR, roofZ - 9),
-			V(-42, FAR, roofZ + 6), V(-42, FAR, roofZ + 14) }, DOWN, 7, 3.5, onHull,
+		local froms = { V(-42, FAR, roofZ - 9), V(-42, FAR, roofZ - 20), V(-24, FAR, roofZ - 9), V(-42, FAR, roofZ + 6), V(-42, FAR, roofZ + 14) }
+		if s.driverAt then -- a shape that knows its driver's seat: on the roof just ahead of it, past the turret's overhang
+			froms = {}
+			for i, ahead in ipairs(SCOPE_AHEAD) do froms[i] = V(s.driverAt.x, FAR, s.driverAt.z + ahead) end
+		end
+		Fit(kit, "driver's periscopes", froms, DOWN, 7, 3.5, onHull,
 			function(b)
 				Box(b, 14, 2.2, 7, 0, 1.1, 0, "dark")
 				Box(b, 12, 1.4, 0.6, 0, 1.3, 3.6, "glass")
@@ -387,8 +388,9 @@ local function Fittings(kit, g, s, tier, gy)
 		end)
 	end
 	if not g.deckFront then Grilles(Top(0, z0 + 12 + grilleLength / 2)) end
+	local tailY = max(s.Hy - 19, s.guard + 4) -- the round exhaust stays above the track's upper run
 	if west or g.class ~= "tank" then
-		Fit(kit, "exhaust", { V(-(hullW - 9), s.Hy - 19, -FAR), V(-(hullW - 20), s.Hy - 19, -FAR) }, BACK_TO_FRONT, 3.5, 3.5, onHull, function(b)
+		Fit(kit, "exhaust", { V(-(hullW - 9), tailY, -FAR), V(-(hullW - 20), tailY, -FAR) }, BACK_TO_FRONT, 3.5, 3.5, onHull, function(b)
 			Cylinder(b, 3.5, 7, 0, 3.5, 0, "y", "dark")
 		end)
 	else -- an eastern exhaust: a louvred outlet in the left hull side above the track, near the back
@@ -404,7 +406,7 @@ local function Fittings(kit, g, s, tier, gy)
 	if tier >= 1 then
 		for _, side in ipairs({ -1, 1 }) do
 			local sd = side > 0 and "right" or "left"
-			Fit(kit, sd .. " headlight", Top(side * (hullW - 16), z1 - 16), DOWN, 3, 2, onHull, function(b)
+			Fit(kit, sd .. " headlight", Top(side * (s.fenderX or hullW - 16), z1 - 16), DOWN, 3, 2, onHull, function(b)
 				Box(b, 6, 5, 4, 0, 2.5, 0, "dark")
 				Cylinder(b, 2.4, 0.8, 0, 2.6, 2.3, "z", "light")
 				for _, x in ipairs({ -3.4, 3.4 }) do Box(b, 0.5, 5.4, 0.5, x, 2.7, 2.8, "steel") end -- the brush guard's hoops
@@ -477,7 +479,7 @@ local function Fittings(kit, g, s, tier, gy)
 			local binH = min(5, gy - 5.6 - s.Hy)
 			if west and binH >= 2.4 then
 				local froms = {}
-				local binX = g.class == "ifv" and hullW - 21 or hullW - 15 -- an IFV's bins sit inboard of the troops' vision blocks
+				local binX = s.fenderX or g.class == "ifv" and hullW - 21 or hullW - 15 -- an IFV's bins sit inboard of the troops' vision blocks; on the fenders where the shape has them
 				for i, q in ipairs({ 26, 18, 36, 44 }) do froms[i] = V(side * binX, FAR, z0 + q) end
 				Fit(kit, sd .. " rear stowage bin", froms, DOWN, 8, 9, onHull, function(b)
 					Box(b, 18, binH, 20, 0, binH / 2, 0, "low")
@@ -492,11 +494,15 @@ local function Fittings(kit, g, s, tier, gy)
 				Box(b, 12.6, 0.8, 2, 0, 7, 0, "dark")
 			end)
 		end
-		Fit(kit, "tow cable", Top(0, z1 - 28), DOWN, 18, 4, onHull, function(b)
+		local cableFroms = Top(0, z1 - 28)
+		if s.driverAt then -- the periscopes stand by the driver's seat and may hold this spot: then ahead of or behind them
+			for _, back in ipairs(CABLE_BACKS) do cableFroms[#cableFroms + 1] = V(0, FAR, z1 - back) end
+		end
+		Fit(kit, "tow cable", cableFroms, DOWN, 18, 4, onHull, function(b)
 			for i = 0, 7 do Cylinder(b, 0.9, 6.2, -17.5 + i * 5, 0.9, (i % 2) * 1.6 - 0.8, "x", "steel") end
 		end)
 		local froms = {}
-		for i, q in ipairs({ 18, -8, 40, -30 }) do froms[i] = V(-(hullW - 13), FAR, turret.zc + q) end
+		for i, q in ipairs({ 18, -8, 40, -30 }) do froms[i] = V(-(s.fenderX or hullW - 13), FAR, turret.zc + q) end
 		for _, q in ipairs({ -95, -115 }) do froms[#froms + 1] = V(0, FAR, turret.zc + q) end -- out of a remote gun's reach
 		Fit(kit, "pioneer tools", froms, DOWN, 8, 20, onHull, function(b)
 			Box(b, 2.4, 1.2, 40, -5, 0.6, 0, "wood")
@@ -609,20 +615,22 @@ local function Fittings(kit, g, s, tier, gy)
 					for i = 0, 3 do Box(b, 5.2, 1.6, 7, -8.4 + i * 5.6, 0.8, 0, "steel") end
 				end)
 		end
-		if g.addon == "era" then -- reactive bricks on the glacis and the turret front, each mounted and checked
-			for row = 0, 1 do
-				for i = 0, 5 do
-					Fit(kit, "glacis brick", Top(-45 + i * 18, z1 - 44 - row * 13), DOWN, 7, 4.5, onHull, function(b)
-						Box(b, 15, 2.2, 10, 0, 1.1, 0, "era")
-					end)
-				end
+	end
+	-- reactive bricks on the glacis and the turret front, each mounted and checked: from g.eraTier (a research upgrade at
+	-- tier 3 unless the design says when its armour carries them)
+	if g.addon == "era" and tier >= (g.eraTier or 3) then
+		for row = 0, 1 do
+			for i = 0, 5 do
+				Fit(kit, "glacis brick", Top(-45 + i * 18, z1 - 44 - row * 13), DOWN, 7, 4.5, onHull, function(b)
+					Box(b, 15, 2.2, 10, 0, 1.1, 0, "era")
+				end)
 			end
-			for _, side in ipairs({ -1, 1 }) do
-				for i = 0, 1 do
-					local a = (30 + i * 26) * pi / 180
-					Fit(kit, "turret brick", { V(side * sin(a) * FAR, s.TurY + turret.h * 0.5, turret.zc + cos(a) * FAR) }, V(-side * sin(a), 0, -cos(a)),
-						5, 4.5, anywhere, function(b) Box(b, 11, 4, 10, 0, 2, 0, "era") end)
-				end
+		end
+		for _, side in ipairs({ -1, 1 }) do
+			for i = 0, 1 do
+				local a = (30 + i * 26) * pi / 180
+				Fit(kit, "turret brick", { V(side * sin(a) * FAR, s.TurY + turret.h * 0.5, turret.zc + cos(a) * FAR) }, V(-side * sin(a), 0, -cos(a)),
+					5, 4.5, anywhere, function(b) Box(b, 11, 4, 10, 0, 2, 0, "era") end)
 			end
 		end
 	end
@@ -699,11 +707,14 @@ local function LiftingEyes(kit, s)
 	end
 end
 
--- the infantry telephone: a small box with a handset door on the rear plate, outboard on the right
+-- the infantry telephone: a small box with a handset door on the rear plate, outboard on the right, or on the right
+-- fender's back end where the shape has fenders (shape.fenderX)
 local function InfantryPhone(kit, s)
-	local froms = {}
-	for i, out in ipairs(PHONE_OUTS) do froms[i] = V(s.W * out, s.Hy - PHONE_DROP, -FAR) end
-	Fit(kit, "infantry phone", froms, BACK_TO_FRONT, 3.5, 4.5, { hull = true }, function(b)
+	local froms, dir = {}, BACK_TO_FRONT
+	if s.fenderX then froms, dir = { V(s.fenderX, FAR, s.z0 + PHONE_FENDER_BACK) }, DOWN else
+		for i, out in ipairs(PHONE_OUTS) do froms[i] = V(s.W * out, s.Hy - PHONE_DROP, -FAR) end
+	end
+	Fit(kit, "infantry phone", froms, dir, 3.5, 4.5, { hull = true }, function(b)
 		Box(b, 7, 3, 9, 0, 1.5, 0, "paint")
 		Box(b, 5.4, 0.6, 6, 0, 3.3, 0.6, "dark")
 	end)
@@ -822,7 +833,8 @@ end
 
 -- the eastern self-entrenching blade folded across the lower front plate, under the spare track links
 local function DozerBlade(kit, s)
-	local width, froms = s.W * BLADE_SHARE * 2, {}
+	-- no wider than the lower plate it folds on, which sits between the tracks
+	local width, froms = min(s.W * BLADE_SHARE, (s.trackIn or s.lowW or s.W) - 0.5) * 2, {}
 	for i, drop in ipairs(BLADE_DROPS) do froms[i] = V(0, s.noseY - drop, FAR) end
 	Fit(kit, "dozer blade", froms, FRONT_TO_BACK, width / 2, BLADE_HEIGHT / 2, { hull = true }, function(b)
 		Box(b, width, 1.6, BLADE_HEIGHT, 0, 0.8, 0, "paint")
@@ -886,6 +898,23 @@ local function SnorkelTube(kit, s)
 	end)
 end
 
+-- blow-off panels over the bustle magazine: flush lids in a dark seam with lifting handles, the vent path that sends a
+-- cook-off up and away from the crew
+local function BlowOffPanels(kit, s)
+	local turret = s.T
+	for _, side in ipairs({ -1, 1 }) do
+		local froms = {}
+		for _, across in ipairs(BLOWOFF_ACROSS) do
+			for _, back in ipairs(BLOWOFF_BACKS) do froms[#froms + 1] = V(side * turret.rw * across, FAR, turret.zr + back) end
+		end
+		Fit(kit, (side > 0 and "right" or "left") .. " blow-off panel", froms, DOWN, BLOWOFF_W / 2, BLOWOFF_D / 2, { minY = s.TurY + turret.h - 5 }, function(b)
+			Box(b, BLOWOFF_W, 0.6, BLOWOFF_D, 0, 0.3, 0, "dark")
+			Box(b, BLOWOFF_W - 1.6, 0.6, BLOWOFF_D - 1.6, 0, 0.7, 0, "paint")
+			for _, z in ipairs({ -BLOWOFF_D / 3, BLOWOFF_D / 3 }) do Box(b, 4, 1.2, 1, 0, 1.4, z, "steel") end -- lifting handles
+		end)
+	end
+end
+
 -- the crew compartment's ventilator: a low fan housing with a wider cap, toward the turret roof's rear
 local function Ventilator(kit, s)
 	local turret, froms = s.T, {}
@@ -908,34 +937,6 @@ local function FiringPorts(kit, s)
 				Cylinder(b, 0.7, 2.4, 0, 2.6, 0, "y", "steel")
 			end)
 		end
-	end
-end
-
--- an IFV's anti-tank missiles: a western twin launcher box folded against the turret's left side, or an eastern
--- launch tube on a bracket on the turret roof
-local function MissileLauncher(kit, s, west)
-	local turret = s.T
-	if west then
-		local froms = {}
-		for _, up in ipairs({ 0.5, 0.3, 0.7 }) do
-			for _, q in ipairs({ -26, -34, -18 }) do froms[#froms + 1] = V(-FAR, s.TurY + turret.h * up, turret.zc + q) end
-		end
-		Fit(kit, "missile launcher", froms, V(1, 0, 0), 11, 4, {}, function(b)
-			Box(b, 22, 6, 8, 0, 3, 0, "paint")
-			for _, x in ipairs({ -10.6, 10.6 }) do -- the two tubes' caps at each end
-				for _, z in ipairs({ -2, 2 }) do Cylinder(b, 1.7, 1, x, 3, z, "x", "dark") end
-			end
-		end)
-	else
-		local froms = {}
-		for _, x in ipairs({ -0.45, 0, 0.2 }) do
-			for _, q in ipairs({ -22, -30 }) do froms[#froms + 1] = V(turret.rw * x, FAR, turret.zc + q) end
-		end
-		Fit(kit, "missile launcher", froms, DOWN, 3, 12, { minY = s.TurY + turret.h - 5 }, function(b)
-			Box(b, 2, 5, 2, 0, 2.5, 0, "dark") -- the bracket
-			Cylinder(b, 2.6, 30, 0, 7.5, 2, "z", "paint")
-			Cylinder(b, 2.9, 1.2, 0, 7.5, 16.4, "z", "dark") -- the front cap
-		end)
 	end
 end
 
@@ -994,33 +995,65 @@ local function RearLouvres(kit, s)
 	end
 end
 
---- The gun's depression limit in degrees, negative: the deepest the barrel dips anywhere over the front arc of traverse
---- without meeting the hull's armour (a low turret over a long glacis dips less, as on the eastern tanks).
-function Kit.Depression(s, plates)
+-- A test of one bearing and dip: whether the barrel clears the hull. Only plates the barrel can reach are kept: nothing
+-- wholly under the muzzle's lowest point.
+local function BarrelTest(s, plates)
+	local pivot, turret = TW.Style.GunPivot(s), s.T
+	local floorY = pivot.y - BARREL_CLEARANCE - (s.barrel + BARREL_ROOT) * sin(math.rad(DEPRESSION_MAX)) - 1
 	local hull = {}
 	for _, body in ipairs(plates) do
-		if TW.Slabs.PartOf(body.name) == "hull" then hull[#hull + 1] = body end -- the turret's plates turn with the gun
+		if TW.Slabs.PartOf(body.name) == "hull" then -- the turret's plates turn with the gun
+			local faces = {}
+			for _, face in ipairs(body.faces) do
+				for _, corner in ipairs(face.corners) do
+					if corner.y >= floorY then faces[#faces + 1] = face break end
+				end
+			end
+			if #faces > 0 then hull[#hull + 1] = { name = body.name, faces = faces } end
+		end
 	end
-	local cast, pivot, turret = PlateCaster(hull), TW.Style.GunPivot(s), s.T
-	local back = pivot.z - turret.zc
-	local function Clear(traverse, dip)
-		local st, ct, sd, cd = sin(traverse), cos(traverse), sin(dip), cos(dip)
+	local cast, back, gunX = PlateCaster(hull), pivot.z - turret.zc, s.gunX or 0
+	return function(bearing, dip)
+		local traverse, down = math.rad(bearing), math.rad(dip)
+		local st, ct, sd, cd = sin(traverse), cos(traverse), sin(down), cos(down)
 		local dir = V(st * cd, -sd, ct * cd)
-		local from = V(s.gunX * ct + back * st, pivot.y - BARREL_CLEARANCE, -s.gunX * st + back * ct + turret.zc)
+		local from = V(gunX * ct + back * st, pivot.y - BARREL_CLEARANCE, -gunX * st + back * ct + turret.zc)
 		local hit = cast(from, dir)
 		return not hit or hit > s.barrel + BARREL_ROOT
 	end
+end
+
+--- The gun's depression limit in degrees, negative: the deepest the barrel dips on every bearing within `arc` either side
+--- (180: all round) without meeting the hull (a low turret over a long glacis or a high engine deck dips less, as on the
+--- eastern tanks). ACF's drive has one limit for every bearing, so the worst sets it. Positive: it cannot even lie level.
+function Kit.Depression(s, plates, arc)
+	local clear = BarrelTest(s, plates)
 	local worst = DEPRESSION_MAX
-	for step = -DEPRESSION_ARC, DEPRESSION_ARC, DEPRESSION_STEP do
-		local traverse, low, high = math.rad(step), 0, worst
-		if Clear(traverse, math.rad(high)) then low = high end
-		for _ = 1, 8 do
-			local mid = (low + high) / 2
-			if Clear(traverse, math.rad(mid)) then low = mid else high = mid end
+	arc = arc or 180
+	for bearing = -arc, arc, DEPRESSION_STEP do
+		if TW.Yield and bearing % 30 == 0 then TW.Yield() end -- inside a build job: slices stay short
+		-- only a bearing that is worse than the worst so far needs its own limit
+		if not clear(bearing, worst) then
+			local low, high = RAISE_MOST, worst
+			for _ = 1, 9 do
+				local mid = (low + high) / 2
+				if clear(bearing, mid) then low = mid else high = mid end
+			end
+			worst = low
 		end
-		worst = min(worst, low)
 	end
 	return -floor(worst * 2) / 2
+end
+
+--- The widest traverse either side of the front, in degrees, over which the gun still dips `dip` degrees clear of the
+--- hull: what a ring is limited to when something tall stands behind the gun (a supply carrier's cargo box). 180: all round.
+function Kit.Traverse(s, plates, dip)
+	local clear = BarrelTest(s, plates)
+	if not clear(0, dip) then return 0 end
+	for bearing = DEPRESSION_STEP, 180, DEPRESSION_STEP do
+		if not (clear(bearing, dip) and clear(-bearing, dip)) then return bearing - DEPRESSION_STEP end
+	end
+	return 180
 end
 
 function Kit.Bodies(g, s, tier, plates)
@@ -1060,11 +1093,12 @@ function Kit.Bodies(g, s, tier, plates)
 	if g.class == "tank" and g.kit == "east" and tier == 3 then ArenaProtection(kit, s) end
 	if g.class == "tank" and g.kit == "east" and tier >= 1 then DozerBlade(kit, s) end
 	if g.class == "tank" and g.kit == "east" then SnorkelTube(kit, s) end
+	if g.class == "tank" and g.bustle then BlowOffPanels(kit, s) end -- before the ventilator: the magazine owns the roof over it
 	if g.class == "tank" and not g.unmanned then Ventilator(kit, s) end
 	if g.class == "ifv" or g.class == "apc" then TrimVane(kit, s) end
 	if g.class == "ifv" then FiringPorts(kit, s) end
 	if g.class == "aa" then AirSight(kit, s) end
-	if g.class == "ifv" and tier >= 2 then MissileLauncher(kit, s, g.kit ~= "east") end
+
 	if (g.class == "ifv" or g.class == "apc") and g.deckFront then TroopHatches(kit, s) end
 	if g.class == "spg" and tier == 1 then AmmoDoor(kit, s) end
 	if g.class == "spg" then TurretSideDoors(kit, s) end

@@ -1,0 +1,410 @@
+--- a/lua/tw/sv_pack.lua
++++ b/lua/tw/sv_pack.lua
+@@ -529,6 +529,8 @@
+ 	return {
+ 		hull = { front = need.ke, rear = 0.6 * need.side, side = need.side, top = need.roof, belly = belly, arc = HULL_ARC, sideArc = HULL_SIDE_ARC, rearArc = HULL_SIDE_ARC },
+ 		turret = { front = need.ke, rear = 0.6 * need.side, side = max(need.side, 0.45 * need.ke), top = need.roof, belly = belly, arc = TURRET_ARC },
++		-- the bustle: side and rear strength, no frontal arc; its front is the turret's rear plate (the blast door), so it has none
++		bustle = { front = 0, rear = 0.6 * need.side, side = need.side, top = need.roof, belly = belly, sideArc = HULL_SIDE_ARC, rearArc = HULL_SIDE_ARC },
+ 	}
+ end
+ 
+@@ -848,16 +850,20 @@
+ 		loader.sweep = Pack.Sweep(loader.box, pivot, sheet.arc.down, sheet.arc.up, sheet.sweep)
+ 		parts[#parts + 1] = loader
+ 		local size = option.size
+-		local cassetteSpec = Spec("cassette", "ammo", "gun", { -size[1] / 2, -size[2] / 2, -size[3] / 2 }, size, option.rounds * kit.ammo.roundMass,
++		-- a cassette behind the autoloader is a bustle magazine, fixed in the turret as real ones are: the rammer rides the gun and
++		-- feeds from it best with the gun level (ACF grades the autoloader by the crate's offset and angle in its own frame,
++		-- entities/acf_autoloader/init.lua GetReloadEffAuto: about 11% slower at 10 degrees of elevation); any other place rides the gun
++		local bustle = place == "behind"
++		local cassetteSpec = Spec("cassette", "ammo", bustle and "turret" or "gun", { -size[1] / 2, -size[2] / 2, -size[3] / 2 }, size, option.rounds * kit.ammo.roundMass,
+ 			{ shape = "Cassette", x = option.stacks, y = option.width, z = option.height, rounds = kit.ammo.ready, roundLength = round.length, stage = 1 })
+ 		local lb = loader.box
+ 		local cx, cy, cz = 0, 0, (lb.min.z + lb.max.z) / 2
+ 		if place == "above" then cy = lb.max.y + gap + size[3] / 2
+ 		elseif place == "below" then cy = lb.min.y - gap - size[3] / 2
+ 		elseif place == "beside" then cx = lb.min.x - gap - size[2] / 2
+-		elseif place == "behind" then cz = lb.min.z - gap - size[1] / 2 end
++		elseif place == "behind" then cz = Bounds(loader.sweep).min.z - gap - size[1] / 2 end
+ 		local cassette = PlacedCentre(cassetteSpec, "front", cx, cy, cz)
+-		cassette.sweep = Pack.Sweep(cassette.box, pivot, sheet.arc.down, sheet.arc.up, sheet.sweep)
++		cassette.sweep = bustle and { cassette.box } or Pack.Sweep(cassette.box, pivot, sheet.arc.down, sheet.arc.up, sheet.sweep)
+ 		parts[#parts + 1] = cassette
+ 		for _, box in ipairs(loader.sweep) do armour[#armour + 1] = box end
+ 		for _, box in ipairs(cassette.sweep) do armour[#armour + 1] = box end
+@@ -1061,6 +1067,29 @@
+ 	return nil
+ end
+ 
++local function Clipped(box, deck)
++	if box.max.y <= deck + EPS then return nil end
++	if box.min.y >= deck then return box end
++	return NewBox(box.min.x, deck, box.min.z, box.max.x, box.max.y, box.max.z)
++end
++
++-- A real turret rates its frontal arc over the crew and the gun; the ammunition behind them sits in a bustle behind a blast
++-- door, armoured to side and rear strength under blow-off panels. The ammunition boxes (above the deck) that lie wholly
++-- behind everything else the turret holds above the deck are that bustle: SplitBustle(main, ammo, rearIn) -> the bustle's boxes,
++-- each reaching forward to the outside of the main body's rear plate (rearIn thick), or nil when the ammunition is not wholly
++-- behind (it is then part of the main body).
++local function SplitBustle(main, ammo, deck, rearIn)
++	if #ammo == 0 or #main == 0 then return nil end
++	local front = huge
++	for _, box in ipairs(main) do front = min(front, box.min.z) end
++	for _, box in ipairs(ammo) do
++		if box.max.z > front + EPS or box.min.y < deck - EPS then return nil end
++	end
++	local reach, bustle = front - rearIn, {}
++	for _, box in ipairs(ammo) do bustle[#bustle + 1] = NewBox(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, max(box.max.z, reach)) end
++	return bustle
++end
++
+ -- The shape of one turret variant: everything but the small parts and the drives. A variant is { group, crew (an option or nil),
+ -- crate (an option) or crates (options: the cheapest feasible is taken), ring }; riseMin raises the bore (the depression repair).
+ -- Returns the shape, or nil and why the variant is not feasible.
+@@ -1077,6 +1106,10 @@
+ 	-- the covered extent above the deck, and the basket's numbers below it
+ 	local x1, y0, y1, z0, z1 = 0, huge, -huge, huge, -huge
+ 	local radius, floorY = 0, huge
++	local ammoBoxes, isAmmo, mainBoxes = {}, {}, {}
++	for _, part in ipairs(group.parts) do
++		if part.kind == "ammo" then for _, box in ipairs(part.sweep) do isAmmo[box] = true end end
++	end
+ 	local function Take(box, lift)
+ 		local bottom, top = box.min.y + lift, box.max.y + lift
+ 		if top > deck + EPS then
+@@ -1089,8 +1122,10 @@
+ 			radius, floorY = max(radius, sqrt(dx * dx + dz * dz)), min(floorY, bottom)
+ 		end
+ 	end
+-	for _, box in ipairs(group.armour) do Take(box, boreY) end
+-	for _, part in ipairs(crew) do Take(part.box, 0) end
++	for _, box in ipairs(group.armour) do
++		if isAmmo[box] then ammoBoxes[#ammoBoxes + 1] = Shifted(box, 0, boreY, 0) else Take(box, boreY) mainBoxes[#mainBoxes + 1] = Shifted(box, 0, boreY, 0) end
++	end
++	for _, part in ipairs(crew) do Take(part.box, 0) mainBoxes[#mainBoxes + 1] = part.box end
+ 	if y1 < y0 then return nil, "nothing above the deck" end
+ 	local crate
+ 	if kit.manual then
+@@ -1122,11 +1157,17 @@
+ 			end
+ 		end
+ 		if not crate then return nil, why or "no crate" end
+-		Take(crate.box, 0)
++		ammoBoxes[#ammoBoxes + 1] = crate.box
+ 	end
++	local above = {}
++	for _, box in ipairs(mainBoxes) do above[#above + 1] = Clipped(box, deck) end
++	local bustle = SplitBustle(above, ammoBoxes, deck, ctx.needs.turret.rear / MM_PER_INCH)
++	if not bustle then for _, box in ipairs(ammoBoxes) do Take(box, 0) end end
+ 	local inner = NewBox(-x1, y0, z0, x1, y1, z1)
++	local cost = BoxCost(inner, ctx.needs.turret) + (bustle and BoxCost(Bounds(bustle), ctx.needs.bustle) or 0)
++	local top = bustle and max(y1, Bounds(bustle).max.y) or y1 -- the turret's inner top, its bustle's included
+ 	return { variant = variant, ctx = ctx, ringZ = ringZ, rise = rise, boreY = boreY, crew = crew, ranges = ranges, crate = crate, breech = breech, inner = inner,
+-		cost = BoxCost(inner, ctx.needs.turret), radius = radius, floorY = floorY < huge and floorY or nil, basketDepth = floorY < huge and (ctx.H - floorY) or 0,
++		cost = cost, top = top, radius = radius, floorY = floorY < huge and floorY or nil, basketDepth = floorY < huge and (ctx.H - floorY) or 0,
+ 		pivotAhead = group.pivot.z - ringZ }
+ end
+ --- The shape of one turret variant (everything but the small parts and the drives): Pack.TurretShape(ctx, variant, riseMin) -> shape | nil, why.
+@@ -1212,11 +1253,6 @@
+ 	return ArmourKg(outer - width * height * length)
+ end
+ 
+-local function Clipped(box, deck)
+-	if box.max.y <= deck + EPS then return nil end
+-	if box.min.y >= deck then return box end
+-	return NewBox(box.min.x, deck, box.min.z, box.max.x, box.max.y, box.max.z)
+-end
+ 
+ -- The extents of a set of covered boxes: the inner box above the deck (x symmetric), and the basket's radius and floor: the
+ -- largest plan distance from the ring's axis of any corner of a box that reaches below the deck, and the lowest floor.
+@@ -1315,15 +1351,16 @@
+ 	local parts, voids, cover, obstacles = {}, {}, {}, {}
+ 	for _, part in ipairs(group.parts) do parts[#parts + 1] = ShiftPart(part, 0, boreY, 0) end
+ 	for _, void in ipairs(group.voids) do voids[#voids + 1] = ShiftVoid(void, 0, boreY, 0) end
++	local isAmmo = {}
+ 	for _, part in ipairs(parts) do
+-		for _, box in ipairs(part.cover or part.sweep) do cover[#cover + 1] = box end
++		for _, box in ipairs(part.cover or part.sweep) do cover[#cover + 1] = box isAmmo[box] = part.kind == "ammo" or nil end
+ 		for _, box in ipairs(part.sweep) do obstacles[#obstacles + 1] = box end
+ 	end
+ 	for _, void in ipairs(voids) do
+ 		for _, box in ipairs(void.sweep) do cover[#cover + 1], obstacles[#obstacles + 1] = box, box end
+ 	end
+ 	for _, part in ipairs(shape.crew) do parts[#parts + 1] = part cover[#cover + 1], obstacles[#obstacles + 1] = part.box, part.box end
+-	if shape.crate then parts[#parts + 1] = shape.crate cover[#cover + 1], obstacles[#obstacles + 1] = shape.crate.box, shape.crate.box end
++	if shape.crate then parts[#parts + 1] = shape.crate cover[#cover + 1], obstacles[#obstacles + 1] = shape.crate.box, shape.crate.box isAmmo[shape.crate.box] = true end
+ 	local lines = {}
+ 	if kit.manual then
+ 		for _, part in ipairs(shape.crew) do lines[#lines + 1] = { WorldPoint(part, part.scan), shape.breech } end
+@@ -1368,12 +1405,24 @@
+ 		ringLoad = ringLoad + part.mass
+ 	end
+ 	local clipped, inner, radius, floorY = CoverExtents(everything, deck, ringZ)
++	local mainAbove, ammo = {}, {}
++	for _, box in ipairs(everything) do
++		if isAmmo[box] then ammo[#ammo + 1] = box else mainAbove[#mainAbove + 1] = Clipped(box, deck) end
++	end
++	local bustle = SplitBustle(mainAbove, ammo, deck, ctx.needs.turret.rear / MM_PER_INCH)
++	if bustle then
++		local main = {}
++		for _, box in ipairs(everything) do if not isAmmo[box] then main[#main + 1] = box end end
++		clipped, inner = CoverExtents(main, deck, ringZ)
++		bustle = { boxes = bustle, inner = Bounds(bustle) }
++	end
+ 	local basket
+ 	-- a part wholly between the hull's roof and the deck lies in the plates, not in the hull: it needs no basket
+ 	if floorY and floorY < ctx.H - EPS then basket = NewBox(-radius, floorY, ringZ - radius, radius, ctx.H, ringZ + radius) end
+ 	return {
+ 		variant = variant, deck = deck, rise = shape.rise, boreY = boreY, ringZ = ringZ, parts = parts, voids = voids, breech = shape.breech,
+-		boxes = clipped, inner = inner, basket = basket, radius = radius, need = ctx.needs.turret, cost = BoxCost(inner, ctx.needs.turret),
++		boxes = clipped, inner = inner, basket = basket, radius = radius, need = ctx.needs.turret, bustle = bustle,
++		cost = BoxCost(inner, ctx.needs.turret) + (bustle and BoxCost(bustle.inner, ctx.needs.bustle) or 0),
+ 		pivot = { x = 0, y = boreY, z = group.pivot.z },
+ 		ring = { pos = { x = 0, y = (ctx.H + deck) / 2, z = ringZ }, size = ringSize, basket = basket, mass = Pack.DriveMass(ringDrive, ringSize) },
+ 		trunnion = { pos = { x = 0, y = boreY, z = group.pivot.z }, size = trunnionSize, mass = trunnionKg },
+@@ -1949,10 +1998,49 @@
+ 	return PlacedCentre(kit.screenSpec, sheet.screen.facing, centre.x, centre.y, centre.z)
+ end
+ 
+---- The hull's inner height for a kit and a front-station variant: the taller of the front station and the powerpack.
++--- The hull's inner height for a kit and a front-station variant: the taller of the front station and the powerpack, and of
++--- the depth Pack.Best set on the variant (front.deep) so the turret stands no prouder than TURRET_RISE of the hull.
+ function Pack.HullHeight(kit, front)
+ 	local nose = TW.Designer.SCHOOLS[kit.choice.school].engine == "front"
+-	return max(FrontStation(kit, front, 0).height, not nose and Powerpack(kit).height or 0)
++	return max(FrontStation(kit, front, 0).height, not nose and Powerpack(kit).height or 0, front.deep or 0)
++end
++
++-- A real turret stands 0.55-0.65 of the hull's body height above the hull roof. The crew who stand on the basket floor fix the
++-- turret's inner top above the hull floor, so the hull is made deep enough for that share: the turret's top plate over the hull's
++-- roof plate at most TURRET_RISE of the hull from belly plate to roof plate.
++local TURRET_RISE = 0.6
++local DEEP_STEPS, DEEP_BISECT = 4, 6
++local TALL_MAX = 2.66 / 0.0254 -- inches to the turret roof: the tallest real MBT (dev/tools/realism/bands.lua heightM)
++
++-- The hull height for a variant that keeps the cheapest turret shape at that height within TURRET_RISE (set on front.deep),
++-- never so deep that the vehicle stands taller than TALL_MAX to the turret roof: when the gun and what rides with it set the
++-- turret's top, a deeper hull lifts them too. shapesAt(h) gives the turret shapes for a hull height.
++local function DeepHull(kit, front, shapesAt)
++	if front.deep then return front.deep end
++	local h = Pack.HullHeight(kit, front)
++	local hullTop, hullBelly = kit.needs.hull.top / MM_PER_INCH, kit.needs.hull.belly / MM_PER_INCH
++	local turretTop = kit.needs.turret.top / MM_PER_INCH
++	local function Tall(shape) return kit.sheet.clearance + hullBelly + shape.top + turretTop end
++	for _ = 1, DEEP_STEPS do
++		local shape = shapesAt(h)[1]
++		if not shape then break end
++		local want = (shape.top + turretTop - hullTop - TURRET_RISE * (hullTop + hullBelly)) / (1 + TURRET_RISE)
++		if want <= h + 0.25 then break end
++		local deeper = shapesAt(want)[1]
++		if not deeper or Tall(deeper) > TALL_MAX then
++			local low, high = h, want -- the deepest hull under TALL_MAX between the two
++			for _ = 1, DEEP_BISECT do
++				local mid = (low + high) / 2
++				local shape = shapesAt(mid)[1]
++				if shape and Tall(shape) <= TALL_MAX then low = mid else high = mid end
++			end
++			h = low
++			break
++		end
++		h = want
++	end
++	front.deep = h
++	return h
+ end
+ 
+ --- One hull layout for an engine kit and a front-station variant: Pack.Layout(kit, front, opts) -> hull | nil, reason. opts =
+@@ -2085,6 +2173,7 @@
+ 	copy.voids = Mapped(turret.voids, function(void) return ShiftVoid(void, 0, 0, dz) end)
+ 	copy.boxes = Mapped(turret.boxes, function(box) return Shifted(box, 0, 0, dz) end)
+ 	copy.inner = Shifted(turret.inner, 0, 0, dz)
++	copy.bustle = turret.bustle and { boxes = Mapped(turret.bustle.boxes, function(box) return Shifted(box, 0, 0, dz) end), inner = Shifted(turret.bustle.inner, 0, 0, dz) } or nil
+ 	copy.basket = turret.basket and Shifted(turret.basket, 0, 0, dz) or nil
+ 	copy.breech = { x = turret.breech.x, y = turret.breech.y, z = turret.breech.z + dz }
+ 	copy.pivot = { x = turret.pivot.x, y = turret.pivot.y, z = turret.pivot.z + dz }
+@@ -2238,7 +2327,14 @@
+ 	Breathe()
+ 	local turret, turretInfo = TW.Form.Wrap("turret", arrangement.turret.boxes, { need = needs.turret, budget = wrap.budget, gain = wrap.gain, yield = DesignYield })
+ 	if not turret then return nil, turretInfo end
+-	return { hull = hull, hullInfo = hullInfo, turret = turret, turretInfo = turretInfo, cost = hullInfo.cost + turretInfo.cost }
++	local result = { hull = hull, hullInfo = hullInfo, turret = turret, turretInfo = turretInfo, cost = hullInfo.cost + turretInfo.cost }
++	if arrangement.turret.bustle then
++		Breathe()
++		local bustle, bustleInfo = TW.Form.Wrap("bustle", arrangement.turret.bustle.boxes, { need = needs.bustle, budget = wrap.budget, gain = wrap.gain, yield = DesignYield })
++		if not bustle then return nil, bustleInfo end
++		result.bustle, result.bustleInfo, result.cost = bustle, bustleInfo, result.cost + bustleInfo.cost
++	end
++	return result
+ end
+ 
+ --- The best arrangement over engine kits: Pack.Best(kits, opts) -> arrangement, stats | nil, reason. kits are Pack.Parts results
+@@ -2265,8 +2361,7 @@
+ 	local candidates = {}
+ 	for kitIndex, kit in ipairs(kits) do
+ 		local lists = shared.shapeLists
+-		for frontIndex, front in ipairs(FrontVariants(kit)) do
+-			local height = Pack.HullHeight(kit, front)
++		local function ShapesAt(height)
+ 			local key = string.format("%.4f", height)
+ 			if not lists[key] then
+ 				local shapes, shapeStats = Pack.TurretShapes(kit, height, 0)
+@@ -2274,6 +2369,12 @@
+ 				if shared.yield then shared.yield() end
+ 				for why, count in pairs(shapeStats.reasons) do stats.reasons["turret: " .. why] = (stats.reasons["turret: " .. why] or 0) + count end
+ 			end
++			return lists[key]
++		end
++		for frontIndex, front in ipairs(FrontVariants(kit)) do
++			local height = DeepHull(kit, front, ShapesAt)
++			local key = string.format("%.4f", height)
++			ShapesAt(height)
+ 			for _, widen in ipairs({ false, true }) do
+ 				for _, shape in ipairs(lists[key]) do
+ 					local basket = shape.floorY and { radius = shape.radius, floorY = shape.floorY } or nil
+@@ -2470,6 +2571,8 @@
+ 	-- armour where its slabs are (thick front plates forward), not at the middle of the volume it wraps
+ 	Add(design.mass.hull, (Pack.ArmourCentroid(design.hull.shell, "hull") or BodyCentroid(design.hull.wrap)).z)
+ 	Add(design.mass.turretArmour, (Pack.ArmourCentroid(design.turret.shell, "turret") or BodyCentroid(design.turret.wrap)).z)
++	local bustle = design.turret.bustle
++	if bustle then Add(design.mass.bustle, (bustle.shell and Pack.ArmourCentroid(bustle.shell, "bustle") or BodyCentroid(bustle.wrap)).z) end
+ 	Add(design.turret.ring.mass, design.turret.ring.pos.z)
+ 	Add(design.turret.trunnion.mass, design.turret.trunnion.pos.z)
+ 	for _, wheel in ipairs(design.wheels) do Add(WHEEL_MASS, wheel.z) end
+@@ -2501,6 +2604,7 @@
+ 	Breathe()
+ 	local turretShell = TW.Form.Shell(wrapped.turret, needs.turret)
+ 	Breathe()
++	local bustleShell = wrapped.bustle and TW.Form.Shell(wrapped.bustle, needs.bustle) or nil
+ 	local parts, byName = {}, {}
+ 	for _, list in ipairs({ hull.parts, turret.parts }) do
+ 		for _, part in ipairs(list) do
+@@ -2513,7 +2617,8 @@
+ 		pad = hull.pad, H = hull.H, W = hull.W, basket = hull.basket, ringZ = hull.ringZ, running = hull.running }
+ 	design.turret = { inner = turret.inner, boxes = turret.boxes, wrap = wrapped.turret, shell = turretShell, need = needs.turret, deck = turret.deck, ring = turret.ring,
+ 		trunnion = turret.trunnion, arc = { up = sheet.arc.up, down = arrangement.depression }, basket = turret.basket, pivot = turret.pivot, breech = turret.breech,
+-		rise = turret.rise, load = turret.load }
++		rise = turret.rise, load = turret.load,
++		bustle = wrapped.bustle and { boxes = turret.bustle.boxes, wrap = wrapped.bustle, shell = bustleShell, need = needs.bustle } or nil }
+ 	local variant = arrangement.shape.variant
+ 	design.arrangement = { engine = kit.entry.id, front = arrangement.front.kind, place = arrangement.front.place, pattern = arrangement.front.pattern, widen = arrangement.widen,
+ 		pivot = variant.group.pivotShare, ring = variant.ring, cassette = variant.group.option, cassettePlace = variant.group.place, crew = variant.crew and variant.crew.patternIndex or nil }
+@@ -2523,19 +2628,20 @@
+ 	-- kilograms), the two turret drives, wheels and the baseplate
+ 	local hullArmour = hullShell and Pack.SlabKg(hullShell, "hull") or ArmourKg(wrapped.hullInfo.cost)
+ 	local turretArmour = turretShell and Pack.SlabKg(turretShell, "turret") or ArmourKg(wrapped.turretInfo.cost)
++	local bustleArmour = wrapped.bustle and (bustleShell and Pack.SlabKg(bustleShell, "bustle") or ArmourKg(wrapped.bustleInfo.cost)) or 0
+ 	local _, fuelKg = TW.Designer.Fuel(pick)
+ 	local partMass = 0
+ 	for _, part in ipairs(parts) do if part.kind ~= "fuel" then partMass = partMass + part.mass end end
+ 	partMass = partMass + fuelKg
+ 	local drives = turret.ring.mass + turret.trunnion.mass
+ 	local bayArmour, bay = BayArmour(byName.engine, byName.gearbox, choice.power * tonnes / Toolkit().globals.KwToHp)
+-	local rest = hullArmour + turretArmour + partMass + drives + TW.Chassis.PLATE_MASS_MAX + bay
++	local rest = hullArmour + turretArmour + bustleArmour + partMass + drives + TW.Chassis.PLATE_MASS_MAX + bay
+ 	local wheels = WheelPoints(kit, hull)
+ 	local trackArmour, track = TrackArmour(hull, wheels[1].y - TW.Chassis.WHEEL_RADIUS, max(0, RUNNING_GEAR_SHARE * rest / (1 - RUNNING_GEAR_SHARE) - 4 * WHEEL_MASS))
+ 	local total = rest + 4 * WHEEL_MASS + track
+ 	design.trackArmour, design.bayArmour = trackArmour, bayArmour
+-	design.mass = { hull = hullArmour, turretArmour = turretArmour, parts = partMass, drives = drives, track = track, bay = bay, total = total,
+-		turret = turret.load.ring - turret.load.armour + turretArmour, gun = turret.load.gun }
++	design.mass = { hull = hullArmour, turretArmour = turretArmour, bustle = bustleArmour, parts = partMass, drives = drives, track = track, bay = bay, total = total,
++		turret = turret.load.ring - turret.load.armour + turretArmour + bustleArmour, gun = turret.load.gun }
+ 	design.fill = { hull = FillShare(wrapped.hull, (function()
+ 		local boxes = {}
+ 		for _, part in ipairs(hull.parts) do boxes[#boxes + 1] = part.box end
+@@ -2742,11 +2848,12 @@
+ 			if turret.basket and Overlaps(part.box, turret.basket) then Problem("hull", part.name, "basket") end
+ 		end
+ 	end
+-	-- the turret: what it covers lies inside its wrap
++	-- the turret: what it covers lies inside its wrap, or its bustle's (the ammunition behind it)
++	local bustleWrap = turret.bustle and turret.bustle.wrap
+ 	local function Covered(name, box)
+ 		if box.max.y <= turret.deck + EPS then return end
+ 		local clipped = NewBox(box.min.x, max(box.min.y, turret.deck), box.min.z, box.max.x, box.max.y, box.max.z)
+-		if not BoxInBody(turret.wrap, clipped) then Problem("turret", name, "wrap") end
++		if not BoxInBody(turret.wrap, clipped) and not (bustleWrap and BoxInBody(bustleWrap, clipped)) then Problem("turret", name, "wrap") end
+ 	end
+ 	for _, part in ipairs(parts) do
+ 		if part.mount ~= "hull" then
+@@ -2757,11 +2864,11 @@
+ 		for _, box in ipairs(void.sweep) do Covered(void.name, box) end
+ 	end
+ 	-- the clipped test above passes a box that ends between the hull's roof and the deck; every corner of a part other than the gun
+-	-- must lie inside one of the two wraps
++	-- must lie inside one of the wraps
+ 	for _, part in ipairs(parts) do
+ 		if part.mount ~= "hull" and part.kind ~= "gun" then
+ 			for _, corner in ipairs(CornersOfBox(part.box)) do
+-				if not InBody(turret.wrap, corner) and not InBody(hull.wrap, corner) then
++				if not InBody(turret.wrap, corner) and not InBody(hull.wrap, corner) and not (bustleWrap and InBody(bustleWrap, corner)) then
+ 					Problem("turret", part.name, "outside both wraps")
+ 					break
+ 				end
+@@ -2843,10 +2950,12 @@
+ 			end
+ 		end
+ 	end
+-	-- the gun mount
++	-- the gun mount: the autoloader rides the gun; its cassette does too, except a bustle magazine behind it (fixed in the turret)
+ 	if kit.auto then
++		local bustle = design.arrangement.cassettePlace == "behind"
+ 		for _, name in ipairs({ "autoloader", "cassette" }) do
+-			if not design.byName[name] or design.byName[name].mount ~= "gun" then Problem("mount", name) end
++			local want = (name == "cassette" and bustle) and "turret" or "gun"
++			if not design.byName[name] or design.byName[name].mount ~= want then Problem("mount", name) end
+ 		end
+ 	end
+ 	if turret.arc.down < sheet.arc.least - EPS then Problem("depression", nil, nil, turret.arc.down) end
+--- a/dev/tests/pack_test.lua
++++ b/dev/tests/pack_test.lua
+@@ -249,7 +249,7 @@
+ 					for _, y in ipairs({ box.min.y, box.max.y }) do
+ 						for _, z in ipairs({ box.min.z, box.max.z }) do
+ 							local inside = false
+-							for _, body in ipairs({ design.hull.wrap, design.turret.wrap }) do
++							for _, body in ipairs({ design.hull.wrap, design.turret.wrap, design.turret.bustle and design.turret.bustle.wrap or nil }) do
+ 								local ok = true
+ 								for _, face in ipairs(body.faces) do
+ 									local c, n = face.corners[1], face.normal
+@@ -504,6 +504,7 @@
+ 			for _, part in ipairs(design.parts) do Add(part.mass, (part.box.min.z + part.box.max.z) / 2) end
+ 			Add(design.mass.hull, hullAt.z)
+ 			Add(design.mass.turretArmour, turretAt.z)
++			if design.turret.bustle then Add(design.mass.bustle, pack.ArmourCentroid(design.turret.bustle.shell, "bustle").z) end
+ 			Add(design.turret.ring.mass, design.turret.ring.pos.z)
+ 			Add(design.turret.trunnion.mass, design.turret.trunnion.pos.z)
+ 			local first, last = math.huge, -math.huge
+--- a/dev/tools/realism/vehicle.lua
++++ b/dev/tools/realism/vehicle.lua
+@@ -26,12 +26,15 @@
+ 
+ local function BoxCentre(box) return { x = (box.min.x + box.max.x) / 2, y = (box.min.y + box.max.y) / 2, z = (box.min.z + box.max.z) / 2 } end
+ 
+--- Every armour face of both shells: { normal, area (in2), mm, at, body }.
++-- Every armour face of the shells: { normal, area (in2), mm, at, body } (body "hull", "turret" or "bustle": the turret's
++-- ammunition behind it, armoured to side and rear strength, outside the frontal arc a real turret is rated over).
+ local function Faces(design)
+ 	local list = {}
+-	for _, body in ipairs({ "hull", "turret" }) do
+-		for _, face in ipairs(design[body].shell.faces) do
+-			list[#list + 1] = { normal = face.normal, area = face.area, mm = (face.thickness or face.need) * MM_PER_IN, at = Centroid(face.corners), body = body }
++	local bustle = design.turret.bustle
++	local shells = { { "hull", design.hull.shell }, { "turret", design.turret.shell }, { "bustle", bustle and bustle.shell } }
++	for _, entry in ipairs(shells) do
++		for _, face in ipairs(entry[2] and entry[2].faces or {}) do
++			list[#list + 1] = { normal = face.normal, area = face.area, mm = (face.thickness or face.need) * MM_PER_IN, at = Centroid(face.corners), body = entry[1] }
+ 		end
+ 	end
+ 	return list
+@@ -126,7 +129,7 @@
+ 	Judge("sideMm", "protection", need.side, "hull side")
+ 	Judge("roofMm", "protection", min(need.top, design.turret.need.top), "thinnest roof")
+ 	Judge("bellyMm", "protection", need.belly, "hull floor")
+-	local both, turretOnly, hullOnly = { hull = true, turret = true }, { turret = true }, { hull = true }
++	local both, turretOnly, hullOnly = { hull = true, turret = true, bustle = true }, { turret = true }, { hull = true }
+ 	local ke = design.choice and design.choice.need and design.choice.need.ke or need.front
+ 	local share, thin = Sweep(faces, turretOnly, Range(-30, 30, 5), 0, ke)
+ 	Threat("turretFrontArc", "protection", share > SHARE_TOLERANCE and share or 0,

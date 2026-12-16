@@ -1,4 +1,4 @@
--- The general: one faction's strategy layer (dev/docs/GENERAL.md). Pure Lua, no engine calls, so two generals can fight
+-- The general: one faction's strategy layer (dev/docs/GENERAL.md). Pure Lua, no engine calls (Gen.Wish reaches TW.Know and TW.Place only when they exist), so two generals can fight
 -- headless in dev/tests/run_tests.lua. Each Think reads a world picture in cost units (built by sv_intel.lua) and returns
 -- orders for its units, what to buy next and a plan label. Every choice is scored as expected value per cost risked.
 
@@ -268,6 +268,17 @@ function G:Order(out, u, typeValue, zone, center, spread, task, tol)
 	local real = u.Ref or u -- the general's unit is an intel view; its Ref is the vehicle or soldier that holds the order
 	-- Units on an errand or in a wing are not ordered by the commander (sv_commander.lua): nothing to send them, no slot.
 	if not TW.Units.Commandable(real) then return end
+	-- Empty or broken and on its way to be fixed (Unit:SlowRetreat): a new order would turn it round again.
+	if real.Order and real.Order.Type == "retreat" then return end
+	-- Artillery never takes ground: told to, it holds SupportD short of the place on the home side and fires onto it.
+	if u.Class == "SPG" and zone and (typeValue == "capture" or typeValue == "attack") then
+		local from = self.Rear or u.Pos
+		local dx, dy = from.x - zone.Pos.x, from.y - zone.Pos.y
+		local len = max(sqrt(dx * dx + dy * dy), 1)
+		local scale = min(self.Cfg.SupportD, len) / len
+		center = { x = zone.Pos.x + dx * scale, y = zone.Pos.y + dy * scale, z = zone.Pos.z }
+		typeValue, spread, task = "hold", 300, "support"
+	end
 	if not self.Slot[u.Id] then self.NextSlot = self.NextSlot + 1 self.Slot[u.Id] = self.NextSlot end
 	local slot = self.Slot[u.Id]
 	local angle = slot * 2.39996 -- golden angle on a slot that never changes: members spread instead of stacking
@@ -307,9 +318,73 @@ local function RankByCost(members, keep, rank)
 	return #RankIds
 end
 
+--- What holding ground Z is worth to a side in cost units (requisition points): its worth, scaled up on the front and by
+--- who holds it (Owner -1 enemy, 1 ours). The enemy cost standing on it is not in this number: killing it is the hurt
+--- term every body already weighs, and it grows with what the enemy fields (armoured vehicles cost thousands), which would
+--- push the place value to its clamp. The general's utility and the place value heaven writes (Gen.Wish) both read it. Pure.
+function Gen.Stake(cfg, z)
+	return cfg.ZoneWorth * (z.Value or 1) * (z.Front and 1 + cfg.FrontierBonus or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1)
+end
+
+-- Heaven's wishes (dev/docs/BUILD_PLAN.md section 4, "Heaven and earth"): what the generals and the war plan want, written
+-- as place value by time (sv_place.lua) beside the orders they already give. Each writer (a general, a war plan) hands
+-- over ALL its rows each time it thinks; a side's rows are cleared and rewritten from every writer's current list, so
+-- one writer's rewrite never erases another's and nothing old lingers. Rows that ended are dropped and pruned here.
+-- Nothing in this block moves a body, and every call is safe with TW.Place or TW.Know missing or not ready (they are
+-- engine-side files, and a timer that throws is removed for good).
+Gen.Wish = Gen.Wish or {}
+local Wish = Gen.Wish
+Wish.Of = Wish.Of or {} -- [side] = { [writer] = { { Cell, V, From, To }, ... } }
+
+local function Num(v) return type(v) == "number" and v == v and v ~= huge and v ~= -huge end
+
+--- The map cell under Pos ({x, y, z} or a Vector), or nil (no Know, no map yet, or no cell there).
+function Wish.Cell(pos)
+	local know = TW.Know
+	if not (pos and know and know.CellAt) then return nil end
+	local x, y, z = pos.x, pos.y, pos.z or 0
+	if not (Num(x) and Num(y) and Num(z)) then return nil end
+	return know.CellAt(x, y, z)
+end
+
+--- Appends a row "Value points at Pos over [From, To)" to Rows when the place has a cell and the numbers are sound.
+function Wish.Row(rows, pos, value, from, to)
+	if not (Num(value) and value > 0 and Num(from) and Num(to) and to > from) then return end
+	local cell = Wish.Cell(pos)
+	if cell then rows[#rows + 1] = { Cell = cell, V = value, From = from, To = to } end
+end
+
+--- Replaces everything Writer wrote for Side with Rows (nil or empty: it wants nothing now), rewrites the side from
+--- every writer's rows that have not ended at Now, and prunes the rows that have.
+function Wish.Set(side, writer, rows, now)
+	local place = TW.Place
+	if not (place and type(side) == "string" and side ~= "" and writer ~= nil and Num(now)) then return end
+	local mine = Wish.Of[side]
+	if not mine then
+		if not (rows and #rows > 0) then return end
+		mine = {}
+		Wish.Of[side] = mine
+	end
+	mine[writer] = rows and #rows > 0 and rows or nil
+	place.Clear(side)
+	for who, list in pairs(mine) do
+		local keep = {}
+		for _, r in ipairs(list) do
+			if r.To > now then
+				keep[#keep + 1] = r
+				place.Write(side, r.Cell, r.V, r.From, r.To)
+			end
+		end
+		mine[who] = #keep > 0 and keep or nil
+	end
+	if next(mine) == nil then Wish.Of[side] = nil end
+	place.Prune(now)
+end
+
 -- Expected net value (gain minus expected losses, in cost units) of the main body taking (or, for our own zone,
 -- holding) Z with up to F of offensive force, discounted by the wait to gather enough and by travel. Absolute, not per
 -- cost: the whole main body moves, so small grabs are left to pressure units and big trades are judged by what they net.
+Gen.AIM = 1.5
 function G:Utility(z, force, w, mz)
 	local cfg = self.Cfg
 	local enemyCost = z.Enemy / max(mz, 0.1) -- enemy strength in our cost units, after how well our mix answers its mix
@@ -318,7 +393,9 @@ function G:Utility(z, force, w, mz)
 	local ratio = commit / max(enemyCost, 1)
 	local winChance = ratio * ratio / (1 + ratio * ratio)
 	local lossWin = ratio > 1 and commit * (1 - sqrt(1 - 1 / (ratio * ratio))) or commit -- Lanchester square: winner's losses
-	local gain = winChance * (cfg.ZoneWorth * (z.Value or 1) * (z.Front and 1 + cfg.FrontierBonus or 1) * (z.Owner == -1 and 1.6 or z.Owner == 1 and 1.3 or 1) + z.Enemy * (z.KillWorth or cfg.KillWorth))
+	local gain = winChance * (Gen.Stake(cfg, z) + z.Enemy * (z.KillWorth or cfg.KillWorth))
+	local aim = self.WarAim or self.PactAim -- a declared offensive (sv_nemesis_tactics.lua, else sv_warplan.lua): ground toward it is worth more
+	if aim then gain = gain * (1 + Gen.AIM / (1 + sqrt(D2(aim, z.Pos)) / cfg.DistScale)) end
 	local loss = winChance * lossWin + (1 - winChance) * 0.5 * commit
 	local field, zx, zy = TW.Field, z.Pos.x, z.Pos.y
 	-- What this ground already cost the side (its loss field, in cost units) is expected again.

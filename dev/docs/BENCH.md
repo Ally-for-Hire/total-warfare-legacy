@@ -152,3 +152,49 @@ hour every vehicle held (hold / hull-down, half dormant) and neither general att
 
 Not modelled: VPhysics, NextBot locomotion, ACF bullets in flight, pastes, the client. Engine call costs are counts
 here; `--calib` with a calibration file from the owner's game converts them (not run in the game yet).
+
+## Ways A* (`dev/tools/bench/ways_astar.lua`)
+
+Plain LuaJIT over a cached graph (`data/tw_bases/ways/<map>.txt`), the real `sv_ways.lua` and `sv_ways_path.lua`:
+`luajit dev/tools/bench/ways_astar.lua <graph.txt> [pairs=400] [seed=1] [weights=1,1.25]`. Random floor pairs, each
+searched at every weight; it prints routes found, time per search and route length against weight 1.
+
+gm_bigcity_improved_lite (30000 floors, the cap, at 112 u), 200 pairs, seed 1:
+
+| `W.HEURISTIC_W` | Found | ms a search | Length vs 1.0 (mean / worst) |
+| --- | --- | --- | --- |
+| 1.00 | 124 | 3.5 | 1.000 / 1.000 |
+| 1.25 (default) | 123 | 2.8 | 1.005 / 1.051 |
+| 1.50 | 121 | 2.4 | 1.013 / 1.080 |
+
+With no expansion cap, weight 1 still finds 124: every miss is a pair no route joins (72 of the 77 lie on different
+pieces of the graph, `W.Pieces`), which `W.Request` now refuses or re-aims before searching.
+
+## Whole war on a server (`dev/tools/warprof.py`)
+
+`swarm.py` with a profiler added to each clone (`warprof.lua`); every swarm option works, and each run folder gets
+`prof.json` beside `result.json`.
+
+```
+python dev/tools/warprof.py --slot 9 --maps gm_construct,gm_grandurbanjungle --war-start --war-sides 4 \
+    --duration 250 --warm 90 --window 150 --ways-cache
+```
+
+- `prof.json`: tick avg/p50/p95/p99/max, war activity (shots, deaths, moved distance, zones), a per-second series
+  (alive, moving, engaged, far, heap) and `spikes`, each tick over 40 ms with the bucket that owned most of it.
+- `--prof-mode full` also times timers, hooks, SENT methods, traces, net messages and the route finders. It adds its
+  own cost: compare sources, not totals.
+- `--ways-cache` copies the game's cached route graphs into the clone. A clone starts with an empty data folder, so on
+  a big map without it the graph builds for the whole run and soldiers use the engine's `path:Compute` (up to about
+  100 ms a search on gm_grandurbanjungle). That is a player's first visit to a map, not the usual one.
+- `--late name=value` sets a convar after the Performance preset has re-applied (3 s after load), `--repo DIR` tests
+  a copy of the addon, for before/after pairs.
+- With no human every soldier is far (no animation). `--watch-all` animates them all, the server cost of an army seen
+  up close. `TW.TickTime.AvgMs` and report.json's tick average are the gap between server ticks, not TW's own cost.
+- Full mode also writes `searches` (each engine path search; a failed one says whether it could have arrived: one-way
+  links, jump and drop heights, blocked goal area, whether Ways had floor at either end) and `waits` (seconds each Ways
+  route took to come back; a backlog shows here before it shows as a quiet war). `--prof-mode find` times 100 Ways
+  searches on the map's graph.
+- Jungle boots slower than the harness's 200 s default: set `TW_BOOT_S=600`. One seed swings 2x in shots between
+  runs, so judge war activity over several. One run per seed showed a 40% drop in engaged soldiers that repeats erased.
+  Full mode's `aims` records how far each engine search was aimed from its goal (across, up).

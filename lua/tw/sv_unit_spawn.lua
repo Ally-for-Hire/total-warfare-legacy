@@ -64,7 +64,10 @@ function Units.Create(base, entry, entList, controllers)
 	}, Unit)
 	Units.SeedHull(unit)
 
-	for _, ent in ipairs(entList) do ent.TW_Unit = unit end
+	for _, ent in ipairs(entList) do
+		ent.TW_Unit = unit
+		if IsValid(ent) and ent:GetClass() == "acf_baseplate" then ent:SetNW2Entity("TW_FlagBase", base) end -- the flag's colour (sh_bare.lua)
+	end
 	if Units.GuardCrew then Units.GuardCrew(entList) end -- from the paste on: the spawn drop and every TW move
 	Units.List[#Units.List + 1] = unit
 	return unit
@@ -117,7 +120,7 @@ function Unit:Activate(now)
 		self.SpawnBlockedSince = self.SpawnBlockedSince or now
 		self.Why = "spawn_blocked"
 		if now - self.SpawnBlockedSince >= SPAWN_BLOCK_MAX then
-			MsgN(string.format("[TW-stall] DESPAWN unit %d %s why=spawn_blocked by unit %s for %d s (refunded, never unfrozen)",
+			TW.MsgN(string.format("[TW-stall] DESPAWN unit %d %s why=spawn_blocked by unit %s for %d s (refunded, never unfrozen)",
 				self.Id or 0, self.Entry and self.Entry.Name or "?", tostring(intruder.Id), SPAWN_BLOCK_MAX))
 			if IsValid(self.Base) and self.Base.SetPoints then self.Base:SetPoints(self.Base:GetPoints() + (self.Price or 0)) end
 			return self:Despawn(0)
@@ -139,14 +142,14 @@ function Unit:Activate(now)
 			for _, controller in ipairs(self.Controllers) do
 				if IsValid(controller) and IsValid(plate) and controller.Link then
 					local ok, linked, why = pcall(controller.Link, controller, plate)
-					MsgN(string.format("[TW-stall] RELINK %s controller to its baseplate: %s", self.Entry.Name or "?", ok and tostring(linked) .. " " .. tostring(why) or "error " .. tostring(linked)))
+					TW.MsgN(string.format("[TW-stall] RELINK %s controller to its baseplate: %s", self.Entry.Name or "?", ok and tostring(linked) .. " " .. tostring(why) or "error " .. tostring(linked)))
 				end
 			end
-			if not IsValid(plate) then MsgN("[TW-stall] RELINK " .. tostring(self.Entry.Name) .. ": the dupe has no valid baseplate (" .. #self.Ents .. " parts)") end
+			if not IsValid(plate) then TW.MsgN("[TW-stall] RELINK " .. tostring(self.Entry.Name) .. ": the dupe has no valid baseplate (" .. #self.Ents .. " parts)") end
 		end
 		if CurTime() - self.Spawned > 4 then
 			self.Entry.Error = "AIO controller has no baseplate linked"
-			MsgN("[TW-stall] DESPAWN " .. tostring(self.Entry.Name) .. " why=no_baseplate (AIO controller has none linked, even after a relink)")
+			TW.MsgN("[TW-stall] DESPAWN " .. tostring(self.Entry.Name) .. " why=no_baseplate (AIO controller has none linked, even after a relink)")
 			return self:Despawn(0)
 		end
 		return
@@ -238,9 +241,14 @@ function Unit:AIO(name, now, ...)
 	self.AIOFails = self.AIOFails or {}
 	self.AIOFails[name] = fails + 1
 	off[name] = now + math_min(2 ^ (fails + 1), 30)
-	if fails == 0 then MsgN("[TW-outside] unit " .. tostring(self.Id) .. " " .. name .. " error, backing off: " .. tostring(err)) end
+	if fails == 0 then TW.MsgN("[TW-outside] unit " .. tostring(self.Id) .. " " .. name .. " error, backing off: " .. tostring(err)) end
 	return false
 end
+
+-- ACF's All-In-One lays the main gun at its ReloadAngle while the gun reloads, then back on the aim point (acf_controller/
+-- modules/fire_control.lua ProcessTurrets). 0 turns that off, so "level on the turret" is a hair above it. An autoloader on the
+-- turret loads only with the gun near level (acf_autoloader GetReloadEffAuto, ACF.AutoloaderMaxAngleDiff).
+local LOADING_ANGLE = 0.01
 
 function Unit:RefreshWeapons()
 	local controller = self.Ctrl
@@ -248,6 +256,9 @@ function Unit:RefreshWeapons()
 	local gun = self.Gun1
 	local mv = IsValid(gun) and gun.BulletData and gun.BulletData.MuzzleVel or 0
 	self.MuzzleVel = (mv > 0 and mv or 800) * 39.3701
+	if IsValid(gun) and IsValid(gun.Autoloader) and controller.SetReloadAngle and controller:GetReloadAngle() == 0 then
+		controller:SetReloadAngle(LOADING_ANGLE)
+	end
 end
 
 --- Weak-spot candidates on this vehicle, for enemies with the Weakspot skill: its crew first (ACF knocks a vehicle out
@@ -266,4 +277,5 @@ function Unit:RefreshParts()
 	end
 	self.KeyParts = parts
 	self.Contraption = contraption
+	if TW.Occupant then TW.Occupant.Ensure(contraption) end -- the seated crew are ACF's tracked occupants (sv_acf_occupant.lua)
 end

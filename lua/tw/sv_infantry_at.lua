@@ -63,7 +63,11 @@ local function Fire(npc, squad, target, now, cool)
 	local far = target.P:Distance(npc:GetPos()) > Aim.LaunchRange(TW.CV.ATRange:GetFloat(), target.Role, RangeF[squad.ATRangeKey] or 0.8)
 	local weapon = hasSwep and not far and Select:Choose("w:" .. ctx .. (fast and ":fast" or ""), fast and WEAPONS_FAST or WEAPONS[ctx]) or "guided"
 	local missile
-	if weapon == "swep" then
+	local tube = ctx ~= "air" and Inf.TubeFor and Inf.TubeFor(npc, target) -- ACF vehicles: the SMAW (sv_infantry_tube.lua)
+	if tube then
+		missile = Inf.FireTube(npc, tube, target, ctx, squad.ATRangeKey)
+		if not missile then Inf.SeekShot(npc, squad, target.P, now) return end -- too far, or cover in front of him
+	elseif weapon == "swep" then
 		local spd = Aim.SpeedCtx(target.V)
 		missile = Inf.FireSwep(npc, target, target.P, target.V or vector_origin, ctx, squad.ATRangeKey, ChooseLauncher(npc, spd))
 		if missile then missile.SpeedCtx = spd end

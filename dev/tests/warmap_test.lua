@@ -20,12 +20,13 @@ return function(check, root)
 	local fx = { { X = 0, Y = 0, R = 600, Until = 10, Kind = 1 }, { X = 5, Y = 5, R = 700, Until = 50, Kind = 2 } }
 	check(TW.WarMap.Live(fx, 20) == 1 and fx[1].Until == 50, "warmap: strikes show until they end")
 	local fh = io.open(root .. "lua/tw/cl_warmap.lua", "rb") local src = fh:read("*a") fh:close()
-	fh = io.open(root .. "lua/tw/cl_menu.lua", "rb") local menu = fh:read("*a") fh:close()
+	local menu = dofile(root .. "dev/tests/menu_source.lua")(root)
 	check(src:find("MOUSE_RIGHT", 1, true) and src:find('"tw_strike", "he"', 1, true) and src:find('"tw_strike", "smoke"', 1, true),
 		"commander: right-click on the war map buys a barrage or smoke there")
 	check(menu:find('"tw_ping", tostring(map.Sel), "ignore"', 1, true) and menu:find('"Push here"', 1, true), "commander: the zone card pushes or writes off a zone")
 	fh = io.open(root .. "lua/tw/sv_fort.lua", "rb") local fort = fh:read("*a") fh:close()
-	check(fort:find('SetNW2Bool("TW_Fort", true)', 1, true) and src:find('GetNW2Bool("TW_Fort"', 1, true), "war map: fortifications show where they stand")
+	fh = io.open(root .. "lua/tw/sv_works.lua", "rb") local works = fh:read("*a") fh:close() -- the works own the flag
+	check(works:find('SetNW2Bool("TW_Fort", on)', 1, true) and src:find('GetNW2Bool("TW_Fort"', 1, true), "war map: fortifications show where they stand")
 	check(src:find('"tw_request_escort"', 1, true), "war map: right-click asks for (or dismisses) an infantry escort")
 	-- Minefields and wrecks: mines tinted by the side that laid them, wrecks worth salvaging as crosses.
 	dofile(root .. "lua/tw/sv_drop.lua")

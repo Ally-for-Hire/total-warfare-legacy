@@ -31,7 +31,9 @@ return function(check, root)
 	a.TWState.FreeSlots, b.TWState.FreeSlots = 2, 2
 	TW.ActiveBases = function() return { a, b } end
 	TW.Gov = { MaxNPCs = function() return 12 end, Scale = 1 }
-	check(inf.NPCCap() == 36, "inf war: the soldier cap grows by the extra squads of every base")
+	check(inf.NPCCap() == 12, "inf war: war squads fill the soldier cap but never pass tw_max_npcs")
+	TW.Gov = { MaxNPCs = function() return 40 end, Scale = 1 }
+	check(inf.NPCCap() == 40, "inf war: under a higher cap the war squads add to the body cap, up to it")
 
 	-- Unfillable slots: the base's fair share (or its own lower cap) minus what it fields; none while it can buy one.
 	check(inf.WarSlots(false, 0, 4, 2, 8) == 0, "inf war: a base with a usable roster gets no war slots")
@@ -47,6 +49,41 @@ return function(check, root)
 	local squads = { { Role = "rifle" }, { Role = "rifle" } }
 	inf.Produce(base, squads, 10)
 	check(#squads == 3, "inf war: production buys past tw_squads_per_base into the war slots")
+
+	-- Saving for the first vehicle never leaves a side with nobody on the field (seen as no soldiers for 80 to
+	-- 140 s of a war, the first shot at 200 s).
+	local savedQuota = TW.Quota
+	TW.Quota = { Held = function() return 90 end }
+	local poor, field = { TWState = { VehicleReserve = 90 }, GetPoints = function() return 60 end, SetPoints = function() end }, {}
+	inf.Produce(poor, field, 10)
+	check(#field == 1, "inf war: the first squad is bought while the first vehicle is saved for")
+	poor.TWState.NextSquad = nil
+	inf.Produce(poor, field, 30)
+	check(#field == 1, "inf war: further squads wait for the first vehicle")
+	TW.Quota = savedQuota
+
+	-- The opening army: a side that has never stood up its standing army deploys it without paying, unless a player
+	-- would see it arrive; once it has had it, every squad is bought.
+	local humans, watched, purse = player, TW.SoldierWatched, 0
+	player = { GetHumans = function() return { {} } end }
+	TW.SoldierWatched = function() return false end
+	local newBase = { TWState = {}, GetPoints = function() return purse end, SetPoints = function(_, p) purse = p end,
+		GetPos = function() return Vector(0, 0, 0) end, GetForward = function() return Vector(1, 0, 0) end }
+	local marched = {}
+	inf.Produce(newBase, marched, 10)
+	inf.Produce(newBase, marched, 10 + inf.DEPLOY_S)
+	check(#marched == 2 and purse == 0, "opening: the standing army deploys with an empty purse (" .. #marched .. ")")
+	inf.Produce(newBase, marched, 100)
+	check(#marched == 2, "opening: past the standing army a squad costs points")
+	table.remove(marched)
+	inf.Produce(newBase, marched, 200)
+	check(#marched == 1, "opening: a squad lost afterwards is bought, not given")
+	local seenBase = { TWState = {}, GetPoints = newBase.GetPoints, SetPoints = newBase.SetPoints, GetPos = newBase.GetPos, GetForward = newBase.GetForward }
+	TW.SoldierWatched = function() return true end
+	local unseen = {}
+	inf.Produce(seenBase, unseen, 10)
+	check(#unseen == 0, "opening: nothing arrives for free where a player can see it")
+	player, TW.SoldierWatched = humans, watched
 
 	local cmd = io.open(root .. "lua/tw/sv_commander.lua"):read("*a")
 	check(cmd:find("FreeSlots", 1, true) ~= nil, "inf war: the commander sets each base's war slots")

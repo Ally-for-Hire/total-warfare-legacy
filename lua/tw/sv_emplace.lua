@@ -22,20 +22,17 @@ TW = TW or {}
 local Em = TW.Emplace or {}
 TW.Emplace = Em
 
--- Out: distance from the post toward the enemy (negative: behind it); Pitch: the gun's tilt (a mortar tube points up);
--- Models: the first one installed is used; Bases: the mount it sits on (a crate for a gun, a plate for a mortar), the
--- first installed, resting on the ground with the gun seated on its top (Em.Bottom), never a gun in the air.
+-- Out: distance from the post toward the enemy (negative: behind it). A prop kind is built from its parts
+-- (sv_emplace_parts.lua) in STAGES stages, one each build pass while a crew stands at the post: cover, the weapon on its
+-- stand (now it can be manned), then its kit. Every part rests on the ground or on the part under it (Em.Bottom).
 Em.KINDS = {
-	mg = { Label = "machine-gun nest", Cost = 60, Out = 170, Pitch = 0, Weapon = "tw_hmg",
-		Models = { "models/airboatgun.mdl", "models/props_combine/bunker_gun01.mdl" }, Bases = { "models/props_junk/wood_crate001a.mdl" } },
-	mortar = { Label = "mortar pit", Cost = 90, Out = -150, Pitch = -60,
-		Models = { "models/props_c17/canister01a.mdl", "models/props_junk/propane_tank001a.mdl" }, Bases = { "models/props_junk/wood_pallet001a.mdl" } },
-	dupe = { Label = "gun emplacement", Cost = 150, Out = 320, Dupe = true }, -- Cost: the least it asks; the dupe's price is paid
-	aa = { Label = "SAM site", Cost = 120, Out = -90, Pitch = -50, Air = true,
-		Models = { "models/props_phx/amraam.mdl", "models/props_phx/misc/flakshell_big.mdl", "models/props_c17/canister02a.mdl" },
-		Bases = { "models/props_junk/wood_crate002a.mdl", "models/props_junk/wood_crate001a.mdl" } },
+	mg = { Label = "machine-gun nest", Cost = 15, Out = 170, Weapon = "tw_hmg" },
+	mortar = { Label = "mortar pit", Cost = 22, Out = -150 },
+	dupe = { Label = "gun emplacement", Cost = 30, Out = 320, Dupe = true }, -- Cost: the least it asks; the dupe's price is paid
+	aa = { Label = "SAM site", Cost = 30, Out = -90, Air = true },
 }
-Em.AA_RANGE, Em.AA_GAP, Em.AA_SHOT = 9000, 8, 10
+Em.STAGES = 3
+Em.AA_RANGE, Em.AA_GAP, Em.AA_SHOT = 9000, 8, 5
 Em.AIR_SPOT, Em.AIR_MEMORY = 9000, 600
 Em.AirSeen = Em.AirSeen or {} -- [side] = when a hostile aircraft was last near its HQ or a post
 Em.DUPES_PER_SIDE = 1
@@ -45,6 +42,20 @@ Em.MORTAR_FILLER = 0.8 -- kg: an 81 mm bomb
 Em.SHELL_SPEED, Em.SCATTER, Em.SCATTER_MIN, Em.SAFE_R = 1400, 0.03, 50, 450
 Em.WRECK_R = 140 -- a blast this close destroys an emplacement
 Em.BUILD_EVERY = 5
+Em.SETTLE = 3 -- s a pasted emplacement settles on the ground before every part is frozen where it lies
+
+--- Freezes every part of a pasted emplacement (Items: its entities): it never drives, and a loose part would roll away.
+function Em.Freeze(items)
+	local frozen = 0
+	for _, ent in pairs(items or {}) do
+		local ph = IsValid(ent) and ent:GetPhysicsObject()
+		if ph and IsValid(ph) then
+			ph:EnableMotion(false)
+			frozen = frozen + 1
+		end
+	end
+	return frozen
+end
 Em.List = Em.List or {} -- { Post, Kind, Ent, Seat, Gunner, NextFire }
 
 --- The emplacement kind a post builds next: the first of Kinds (its doctrine's list, repeats allowed) it lacks, once its
@@ -65,7 +76,8 @@ end
 --- at another emplacement (Taken). Nil: none.
 function Em.PickGunner(members, taken)
 	for _, member in ipairs(members or {}) do
-		if IsValid(member) and member:Health() > 0 and member.Man and not member.Arch and not member.TW_AT and not member.TW_Cargo and not taken[member] then
+		if IsValid(member) and member:Health() > 0 and member.Man and not member.Arch and not member.TW_AT and not member.TW_Cargo and not member.TW_Seat
+			and not taken[member] then -- a seated member has a job already
 			return member
 		end
 	end
@@ -92,10 +104,6 @@ end
 --- How far a mortar shell may land from its aim at Dist: a share of the range, never less than SCATTER_MIN.
 function Em.Scatter(dist) return math.max(Em.SCATTER_MIN, dist * Em.SCATTER) end
 
-local function ModelOf(models)
-	for _, model in ipairs(models or {}) do if util.IsValidModel(model) then return model end end
-end
-
 --- How far below its origin a prop with bounds Mins, Maxs reaches when tilted to Pitch (degrees, Source: negative
 --- raises the nose): set its origin that high over a surface and it rests on it.
 function Em.Bottom(mins, maxs, pitch)
@@ -112,6 +120,15 @@ local function Release(rec)
 	local gunner = rec.Gunner
 	rec.Gunner = nil
 	if IsValid(gunner) and gunner.Man then gunner:Man(nil) gunner:Seat(nil) end
+end
+
+-- Takes a prop emplacement down: its gunner stands up and every part goes (a gun emplacement, a dupe, has none).
+local function Clear(rec)
+	Release(rec)
+	for _, part in ipairs(rec.Parts or {}) do if IsValid(part) then part:Remove() end end
+	local mount = IsValid(rec.Ent) and rec.Ent.TW_Mount -- one built before the parts
+	if IsValid(mount) then mount:Remove() end
+	if IsValid(rec.Ent) then rec.Ent:Remove() end
 end
 
 --- The vehicle-library emplacement Side builds next, or nil: one installed, a vehicle slot free on the map (Count and
@@ -176,7 +193,7 @@ local function BuildDupe(post, yaw)
 	local cap = TW.Gov and TW.Gov.MaxUnits and TW.Gov.MaxUnits() or TW.CV.MaxUnits:GetInt()
 	local choices = OwnDupes(owner)
 	if #choices == 0 then choices = vehicles.Emplacements() end -- none named: the installed emplacements
-	local entry = Em.DupePick(choices, units.Count() + #vehicles.Queue, cap, own, owner:GetPoints(), vehicles.Price)
+	local entry = Em.DupePick(choices, units.Count() + #vehicles.Queue, cap, own, (TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()), vehicles.Price)
 	if not entry then return end
 	local price = vehicles.Price(entry)
 	local radians = math.rad(yaw)
@@ -190,7 +207,8 @@ local function BuildDupe(post, yaw)
 			local unit = units.Create(owner, entry, items, controllers)
 			if not unit then return end
 			unit.Static, rec.Unit = true, unit
-			TW.Notify(string.format("%s emplaces a %s at a forward post.", owner:GetFactionName(), tostring(entry.Name)))
+			timer.Simple(Em.SETTLE, function() Em.Freeze(items) end)
+			if TW.Tell then TW.Tell("gun_emplaced", { Side = owner, What = tostring(entry.Name), Pos = at }) end
 		end,
 		OnFail = function()
 			rec.Failed = true
@@ -198,51 +216,89 @@ local function BuildDupe(post, yaw)
 		end })
 end
 
+-- The same post always gets the same layout; a side builds in its faction's materials.
+local function SeedOf(post) return math.floor(math.abs(post.Pos.x) / 64) + math.floor(math.abs(post.Pos.y) / 64) end
+local function LookOf(side)
+	local factions = TW.FactionData
+	local faction = factions and factions.ByName and factions.ByName(side:GetFactionName())
+	return faction and faction.Look
+end
+
+--- Raises the next stage of a prop emplacement: each part of that stage comes up out of the ground (TW.Fort.Rise) where
+--- the layout puts it, or onto the part it stands on. The weapon arms it (rec.Ent, the gunner's) and makes it a work a
+--- blast can wreck; a weapon that cannot be placed takes the emplacement down.
+function Em.Raise(rec)
+	rec.Stage = rec.Stage + 1
+	local c, s = math.cos(math.rad(rec.Yaw)), math.sin(math.rad(rec.Yaw))
+	local placed, units, fort = rec.Placed, TW.Units, TW.Fort
+	for i, part in ipairs(rec.Plan) do
+		local below = part.On and placed[part.On]
+		if part.Stage == rec.Stage and (not part.On or below) then
+			local x, y = rec.X + c * part.F - s * part.S, rec.Y + s * part.F + c * part.S
+			if below then x, y = below.X, below.Y end
+			local base = below and below.Top or units.GroundAt(x, y, rec.Z + 40)
+			local ent = base and (below or not units.Wet(x, y, base, true)) and ents.Create("prop_physics")
+			if IsValid(ent) then
+				ent:SetModel(part.Model)
+				local z = base + Em.Bottom(ent:OBBMins(), ent:OBBMaxs(), part.Pitch)
+				ent:SetPos(Vector(x, y, z))
+				ent:SetAngles(Angle(part.Pitch, rec.Yaw + part.Yaw, 0))
+				ent:Spawn()
+				local ph = ent:GetPhysicsObject()
+				if IsValid(ph) then ph:EnableMotion(false) end
+				ent.PhysgunDisabled, ent.DoNotDuplicate = true, true
+				placed[i] = { X = x, Y = y, Top = z + ent:OBBMaxs().z }
+				rec.Parts[#rec.Parts + 1] = ent
+				ent.TW_Nest = rec -- every part is the nest's: none breaks alone, and one removed takes the nest down
+				if part.Weapon then rec.Ent, rec.Pitch = ent, part.Pitch end
+				if fort and fort.Rise then fort.Rise(ent, x, y, z) end
+			end
+		end
+	end
+	if rec.Stage ~= 2 then return end
+	local post = rec.Post
+	if not IsValid(rec.Ent) then
+		for k = #Em.List, 1, -1 do if Em.List[k] == rec then table.remove(Em.List, k) end end
+		Clear(rec)
+		return
+	end
+	if TW.Works then TW.Works.Add("nest", rec.Ent, post, post.Owner, rec.Parts) end -- flagged for the war map with its parts
+	if TW.Tell then TW.Tell("nest_built", { Side = post.Owner, What = Em.KINDS[rec.Kind].Label, Pos = rec.Ent:GetPos() }) end
+end
+
+-- A model's bounds as plain tables, measured once on a prop that is removed at once.
+local Measured = {}
+local function ModelBounds(model)
+	local known = Measured[model]
+	if known ~= nil then return known or nil end
+	local probe = ents.Create("prop_physics")
+	local out = false
+	if IsValid(probe) then
+		probe:SetModel(model)
+		local mins, maxs = probe:OBBMins(), probe:OBBMaxs()
+		out = { mins = { x = mins.x, y = mins.y, z = mins.z }, maxs = { x = maxs.x, y = maxs.y, z = maxs.z } }
+		probe:Remove()
+	end
+	Measured[model] = out
+	return out or nil
+end
+Em.ModelBounds = ModelBounds
+
 local function Build(post, kind, yaw)
 	if kind == "dupe" then return BuildDupe(post, yaw) end
-	local def = Em.KINDS[kind]
-	local model = ModelOf(def.Models)
-	if not model then return end
+	local def, layout = Em.KINDS[kind], TW.EmplaceParts
+	local parts = layout and layout.Layout(kind, LookOf(post.Owner), SeedOf(post), util.IsValidModel, ModelBounds) or {}
+	if #parts == 0 then return end
 	local radians = math.rad(yaw)
 	local dirX, dirY = math.cos(radians), math.sin(radians)
 	local x, y = post.Pos.x + dirX * def.Out, post.Pos.y + dirY * def.Out
 	local ground = TW.Units.GroundAt(x, y, post.Pos.z)
 	if not ground or TW.Units.Wet(x, y, ground, true) then return end
-	local ent = ents.Create("prop_physics")
-	if not IsValid(ent) then return end
-	ent:SetModel(model)
-	local seat = ground -- the surface the gun sits on: its mount's top, else the ground
-	local baseModel = ModelOf(def.Bases)
-	if baseModel then
-		local base = ents.Create("prop_physics")
-		if IsValid(base) then
-			base:SetModel(baseModel)
-			local mins, maxs = base:OBBMins(), base:OBBMaxs()
-			base:SetPos(Vector(x, y, ground - mins.z))
-			base:SetAngles(Angle(0, yaw, 0))
-			base:Spawn()
-			local basePh = base:GetPhysicsObject()
-			if IsValid(basePh) then basePh:EnableMotion(false) end
-			base:SetNW2Bool("TW_Fort", true)
-			ent:DeleteOnRemove(base) -- the mount goes with its gun (a wreck, the post falling, the war's end)
-			ent.TW_Mount = base
-			seat = ground + maxs.z - mins.z
-		end
-	end
-	ent:SetPos(Vector(x, y, seat + Em.Bottom(ent:OBBMins(), ent:OBBMaxs(), def.Pitch)))
-	ent:SetAngles(Angle(def.Pitch, yaw, 0))
-	ent:Spawn()
-	local ph = ent:GetPhysicsObject()
-	if IsValid(ph) then ph:EnableMotion(false) end
-	ent:SetNW2Bool("TW_Fort", true) -- the war map draws it with the forts (cl_warmap.lua)
-	local owner = post.Owner
-	local tint = TW.FactionData and TW.FactionData.Tint(owner) -- none for a faction in its own colours (sh_factions.lua)
-	if tint then ent:SetColor(tint) end
-	local rec = { Post = post, Kind = kind, Ent = ent, Seat = Vector(x - dirX * Em.SEAT_BACK, y - dirY * Em.SEAT_BACK, ground + 4), NextFire = 0 }
-	ent.TW_Nest = rec
+	local rec = { Post = post, Kind = kind, Plan = parts, Parts = {}, Placed = {}, Stage = 0, X = x, Y = y, Z = ground, Yaw = yaw,
+		Seat = Vector(x - dirX * Em.SEAT_BACK, y - dirY * Em.SEAT_BACK, ground + 4), NextFire = 0 }
 	Em.List[#Em.List + 1] = rec
-	owner:SetPoints(owner:GetPoints() - def.Cost)
-	TW.Notify(string.format("%s digs in a %s at a forward post.", owner:GetFactionName(), def.Label))
+	post.Owner:SetPoints(post.Owner:GetPoints() - def.Cost)
+	Em.Raise(rec)
 end
 
 --- Each forward post builds the next emplacement its doctrine wants once its cover is complete.
@@ -271,6 +327,7 @@ function Em.CrewAt(post, fort, expand)
 	return crew and not (kindDef and kindDef.Swarm)
 end
 
+-- post.NestWhy: why the last pass built nothing at a post (nil after it started one), for the tools that read the war.
 function Em.BuildPass()
 	local expand, fort, sectors = TW.Expand, TW.Fort, TW.Sectors
 	if not (expand and fort and sectors) then return end
@@ -280,14 +337,28 @@ function Em.BuildPass()
 		local owner = post.Owner
 		local profile = IsValid(owner) and TW.Doctrine and TW.Doctrine.Of(owner)
 		local nests = profile and profile.Nests and Em.NestsFor(profile.Nests, OwnDupes(owner), Em.AirThreat(owner, now)) or {}
+		post.NestWhy = #nests == 0 and "its doctrine builds no emplacements" or "no work crew at the post"
 		if #nests > 0 and Em.CrewAt(post, fort, expand) then
-			local built = {}
-			for _, rec in ipairs(Em.List) do if rec.Post == post then built[rec.Kind] = (built[rec.Kind] or 0) + 1 end end
+			local built, rising = {}, nil
+			for _, rec in ipairs(Em.List) do
+				if rec.Post == post then
+					built[rec.Kind] = (built[rec.Kind] or 0) + 1
+					if rec.Stage and rec.Stage < Em.STAGES then rising = rec end
+				end
+			end
+			if rising then Em.Raise(rising) post.NestWhy = nil goto nextPost end -- the crew finishes one before it starts the next
 			local pieces = fort.Pieces[post]
-			local kind = Em.Next(nests, built, pieces and #pieces or 0, expand.PER_POST, owner:GetPoints())
-			local yaw = kind and sectors.OutwardYaw(post.Cell, owner)
-			if yaw then Build(post, kind, yaw) end
+			local have, cap, points = pieces and #pieces or 0, fort.Cap(post, expand.PER_POST), TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()
+			-- complete = as long as the post's open ground lets its wall be; faces the ground its side does not hold, else the nearest enemy
+			local kind = Em.Next(nests, built, have, cap, points)
+			local yaw = kind and (sectors.OutwardYaw(post.Cell, owner) or fort.EnemyYaw(owner, post.Pos))
+			if yaw then post.NestWhy = nil Build(post, kind, yaw)
+			else
+				post.NestWhy = have < cap and string.format("cover %d of %d", have, cap) or kind and "no enemy to face"
+					or string.format("nothing to build or pay for with %d free", points)
+			end
 		end
+		::nextPost::
 	end
 end
 
@@ -350,7 +421,7 @@ function Em.Think(now)
 	local taken = {}
 	for _, rec in ipairs(Em.List) do if IsValid(rec.Gunner) and rec.Gunner:Health() > 0 then taken[rec.Gunner] = true end end
 	for _, rec in ipairs(Em.List) do
-		if rec.Kind == "dupe" then goto nextRec end -- its own crew fights it (not "continue": a GMod keyword)
+		if rec.Kind == "dupe" or not IsValid(rec.Ent) then goto nextRec end -- a dupe's own crew fights it; a nest going up has no weapon yet (not "continue": a GMod keyword)
 		local keeper = rec.Post.Keeper
 		local gunner = rec.Gunner
 		local members = keeper and keeper.Members
@@ -366,7 +437,7 @@ function Em.Think(now)
 			local enemy = manned and gunner.Enemy
 			if def.Weapon and IsValid(enemy) then -- the gun turns with its gunner's aim
 				local to = enemy:GetPos() - rec.Ent:GetPos()
-				rec.Ent:SetAngles(Angle(def.Pitch, to:Angle().y, 0))
+				rec.Ent:SetAngles(Angle(rec.Pitch or 0, to:Angle().y, 0))
 			elseif rec.Kind == "mortar" and manned and now >= rec.NextFire then
 				local spotted, friends = Gather(rec.Post.Owner)
 				local target, dist = Em.MortarTarget(rec.Ent:GetPos(), spotted, friends)
@@ -385,21 +456,25 @@ function Em.PostGone(post)
 		local rec = Em.List[i]
 		if rec.Post == post then
 			table.remove(Em.List, i)
-			Release(rec)
-			if IsValid(rec.Ent) then rec.Ent:Remove() end -- a gun emplacement (dupe) stays and fights on as a unit of its side
+			if TW.Works then TW.Works.Lose(rec.Ent, "retired") end
+			Clear(rec) -- a gun emplacement (dupe) has no parts: it stays and fights on as a unit of its side
 		end
 	end
 end
 
---- A blast within WRECK_R of an emplacement destroys it (TW.Blast, sv_strike.lua).
-function Em.Wreck(pos)
+-- A nest is a work a blast destroys within WRECK_R (sv_works.lua); nests standing when this file loads again join the works.
+local function Destroy(ent)
 	for i = #Em.List, 1, -1 do
 		local rec = Em.List[i]
-		if IsValid(rec.Ent) and rec.Ent:GetPos():DistToSqr(pos) < Em.WRECK_R * Em.WRECK_R then
-			table.remove(Em.List, i)
-			Release(rec)
-			rec.Ent:Remove()
-		end
+		if rec.Ent == ent then table.remove(Em.List, i) Clear(rec) end
+	end
+	if IsValid(ent) then ent:Remove() end
+end
+if TW.Works then
+	TW.Works.Kind("nest", { Radius = Em.WRECK_R, Wreck = function(work) Destroy(work.Ent) end })
+	for _, rec in ipairs(Em.List) do
+		local mount = IsValid(rec.Ent) and rec.Ent.TW_Mount
+		TW.Works.Add("nest", rec.Ent, rec.Post, rec.Post and rec.Post.Owner, rec.Parts or (IsValid(mount) and { mount } or nil))
 	end
 end
 
@@ -412,10 +487,17 @@ if timer and timer.Create then
 		if #Em.List > 0 then Em.Think(now) end
 	end)
 end
+--- True for a part of a prop nest: no shot breaks a crate out from under its gun; a blast wrecks the whole nest
+--- through the works (TW.Works.Wreck) instead.
+function Em.Shield(ent)
+	if ent.TW_Nest then return true end
+end
+
 if hook and hook.Add then
+	hook.Add("EntityTakeDamage", "TW_Emplace", Em.Shield)
 	hook.Add("EntityRemoved", "TW_Emplace", function(ent)
 		local rec = ent.TW_Nest
 		if not rec then return end
-		for i, other in ipairs(Em.List) do if other == rec then table.remove(Em.List, i) Release(rec) return end end
+		for i, other in ipairs(Em.List) do if other == rec then table.remove(Em.List, i) Clear(rec) return end end
 	end)
 end

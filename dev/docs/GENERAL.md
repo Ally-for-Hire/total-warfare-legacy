@@ -119,6 +119,10 @@ as `[PB] general <faction>: ...` (objective, ASSAULT, fall back, let go, took). 
 plan, army, reserve, assaults, fallbacks, let-go count, switches, groups, orders, evades, killed/lost cost and the
 exchange per faction; the self-test probe stores it in every row as `gen`.
 
+Beside the orders, each think ends its `PhasePlan` with `G:WishPlace`, which writes what the general just chose as place
+value by time (`Gen.Wish.Set`, valued with `Gen.Stake`, the holding worth in `G:Utility`'s gain; the enemy kill worth stays out of it, since bodies weigh that as hurt): the BUILD_PLAN "heaven" output
+that bodies will weigh in one value sum (dev/docs/ARCHITECTURE.md, "Heaven and earth"). Nothing reads it yet.
+
 ## Banter (`sv_banter.lua`)
 
 The two generals trash-talk each other on a HUD radio feed (bottom centre, up to 3 lines that fade after 7 s, also
@@ -240,3 +244,22 @@ A unit rearming at a zone its side holds (sv_resupply.lua `R.Rearmed`) is seen b
 its intel (seen within `DEPOT_SEEN_S` 15 s): that side marks the zone and its general values it `DEPOT_VALUE` 1.8 times
 for `DEPOT_FOR` 120 s (`Intel.DepotValue`, multiplied with a ping). The rearm is said on the radio (banter `rearm`); the
 rival answers only if it saw it, so its "on the target list" reply is true. dev/tests/depot_intel_test.lua.
+
+## Infantry army
+
+In a war without vehicles (`tw_max_units 0`, ACF absent, or a map too small to drive on) the same general commands the
+rifle squads (`sv_army.lua`, `tw_infantry_command`, default 1). `tw_army` prints each side's plan.
+
+| What he does | How |
+| --- | --- |
+| Stages and masses | the army thinks as for vehicles; a squad's price is scaled to one unit (100) by the men still standing |
+| Scouts | one squad is sent short of the objective; a zone nobody has looked at in 45 s is unknown, not empty |
+| Strikes or refuses | the assault is launched when the gathered squads cover what was seen there, otherwise the side waits or picks another zone |
+| Falls back | a beaten wave retreats; a swarm never does |
+| Raiders | a share of squads set by the doctrine (`sh_doctrine.lua` `Raiders`) stay on the guerrilla rules; anti-tank teams, escorts and keepers are never marched |
+
+An order reaches a squad as one rung of `Inf.AssignSpare`: below holding a post or building and the side's defensive
+alarms, above the frontier and a pact's attack. Sides without ACF also stop saving supply for a vehicle that can never
+be built (`Quota.NoVehicles`).
+
+Limits: sight is a radius (no line of sight), and with any vehicle in the field the squads follow the old rules.

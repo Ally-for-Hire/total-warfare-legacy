@@ -94,7 +94,8 @@ function ENT:Initialize()
 	if self:GetMaxUnits() == 0 and fresh then self:SetMaxUnits(6) end
 	if self:GetExclusion() <= 0 then self:SetExclusion(TW.CV.Exclusion:GetFloat()) end
 	if self:GetIncomeMult() <= 0 and fresh then self:SetIncomeMult(1) end
-	if self:GetPoints() <= 0 then self:SetPoints(300) end
+	if TW.Quota and TW.Quota.Watch then TW.Quota.Watch(self) end
+	if self:GetPoints() <= 0 then self:SetPoints(TW.Doctrine and TW.Doctrine.StartOf and TW.Doctrine.StartOf(self) or 60) end -- its doctrine's or faction's start
 
 	TW.RegisterBase(self)
 	timer.Simple(0, function()
@@ -122,20 +123,26 @@ function ENT:GetConfig()
 		Alliance = self:GetAlliance(), Difficulty = self:GetDifficulty(), MaxUnits = self:GetMaxUnits(),
 		Exclusion = self:GetExclusion(), Income = self:GetIncomeMult(), Active = self:GetBaseActive(),
 		Persistent = self:GetPersistent(), Roster = roster, Infantry = self:GetInfantryKind(),
-		AutoDiff = self.TWState.AutoDiff ~= false,
 	}
 end
 
 --- Takes the next free faction (TW.FactionData.Next): its name, its roster when the base has none, and its colour when
 --- Recolour (a base saved under an old auto colour name, whose colour was that name's) or the base has none.
-function ENT:TakeFaction(recolour)
+-- Chosen (a faction Id, optional): the faction a player picked; this base's own name never counts as taken.
+function ENT:TakeFaction(recolour, chosen)
 	local faction, factionName
-	if TW.FactionData then faction, factionName = TW.FactionData.Next(TW.ActiveBases()) end
+	if TW.FactionData and chosen then
+		local others = {}
+		for _, base in ipairs(TW.ActiveBases()) do if base ~= self then others[#others + 1] = base end end
+		faction, factionName = TW.FactionData.Pick(others, chosen)
+	end
+	if TW.FactionData and not faction then faction, factionName = TW.FactionData.Next(TW.ActiveBases()) end
 	if not faction then return end
 	self:SetFactionName(factionName)
 	if recolour or self:GetFactionColor() == vector_origin then self:SetFactionColor(TW.FactionData.ColorVector(faction)) end
 	local vehicles = TW.Providers and TW.Providers.Roster(faction) -- the faction's own vehicles, when its roster names any
-	if vehicles and next(self.TWState.Roster) == nil then self.TWState.Roster, self.TWState.RosterFromFaction = vehicles, true end
+	if vehicles and (next(self.TWState.Roster) == nil or self.TWState.RosterFromFaction) then self.TWState.Roster, self.TWState.RosterFromFaction = vehicles, true end
+	if not vehicles and chosen and self.TWState.RosterFromFaction then self.TWState.Roster, self.TWState.RosterFromFaction = {}, false end
 end
 
 -- Cfg may come from a dupe file (TW_BaseConfig below), which a player wrote: every field is typed and bounded here.
@@ -158,7 +165,6 @@ function ENT:ApplyConfig(cfg)
 	if isnumber(cfg.Income) then self:SetIncomeMult(math.Clamp(cfg.Income, 0, 10)) end
 	if isbool(cfg.Active) then self:SetBaseActive(cfg.Active) end
 	if isbool(cfg.Persistent) then self:SetPersistent(cfg.Persistent) end
-	if isbool(cfg.AutoDiff) then self.TWState = self.TWState or NewState() self.TWState.AutoDiff = cfg.AutoDiff end
 	if isstring(cfg.Infantry) and (cfg.Infantry == "" or (TW.Infantry and TW.Infantry.Kinds[cfg.Infantry])) then self:SetInfantryKind(cfg.Infantry) end
 	if istable(cfg.Roster) then
 		local roster = {}

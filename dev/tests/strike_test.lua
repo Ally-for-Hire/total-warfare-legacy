@@ -1,15 +1,18 @@
--- Strikes (sv_strike.lua): off-map fire a side buys with supply when its general launches an assault. Smoke screens
--- block TW sight lines while they stand; a barrage is bought only when the enemy there is worth it and no friend is in
+-- Strikes (sv_strike.lua): off-map fire a side buys with supply when its general launches an assault. Placed cover
+-- blocks TW sight lines while it stands (smoke is the vehicle mod's own); a barrage is bought only when the enemy there is worth it and no friend is in
 -- the impact area. Every blast goes through one helper (TW.Blast), the infantry missile's too.
 return function(check, root)
 	dofile(root .. "lua/tw/sv_strike.lua")
 	local sValue = TW.Strike
 	sValue.Screens = {}
-	sValue.Screen(Vector(0, 0, 0), 500, 30, 100)
-	check(sValue.Blocks(Vector(-1000, 0, 0), Vector(1000, 0, 0), 110), "strike: a sight line through a smoke screen is blocked")
-	check(not sValue.Blocks(Vector(-1000, 800, 0), Vector(1000, 800, 0), 110), "strike: a line past the screen is clear")
-	check(not sValue.Blocks(Vector(-1000, 0, 0), Vector(-600, 0, 0), 110), "strike: a line that stops short of the screen is clear")
-	check(not sValue.Blocks(Vector(-1000, 0, 0), Vector(1000, 0, 0), 131) and #sValue.Screens == 0, "strike: a screen lifts after its life and is forgotten")
+	local cover = { Valid = true }
+	sValue.Block(0, 0, 0, 500, cover)
+	check(sValue.Blocks(Vector(-1000, 0, 0), Vector(1000, 0, 0), 110), "strike: a sight line through placed cover is blocked")
+	check(not sValue.Blocks(Vector(-1000, 800, 0), Vector(1000, 800, 0), 110), "strike: a line past the cover is clear")
+	check(not sValue.Blocks(Vector(-1000, 0, 0), Vector(-600, 0, 0), 110), "strike: a line that stops short of the cover is clear")
+	cover.Valid = false
+	check(not sValue.Blocks(Vector(-1000, 0, 0), Vector(1000, 0, 0), 131) and #sValue.Screens == 0, "strike: lost cover stops blocking and is forgotten")
+	check(sValue.Screen == nil and sValue.Smoke == nil, "strike: TW has no smoke or phantom screen of its own")
 
 	local points = 1000
 	local base = { Valid = true, GetPoints = function() return points end, SetPoints = function(_, v) points = v end, GetFactionName = function() return "A" end }
@@ -93,23 +96,18 @@ return function(check, root)
 	local hSrc = io.open(root .. "lua/tw/cl_hud.lua", "rb") local hud = hSrc:read("*a") hSrc:close()
 	check(hud:find('GetNW2Float("TW_Alarm"', 1, true), "base alarm: the side's players see it on the HUD")
 	TW.BasesHostile = savedHostile
-	-- A vehicle's own smoke launchers lay a real screen in front of it toward the threat; one without launchers only
-	-- gets the cooldown.
+	-- A vehicle's own smoke launchers are triggered; TW adds no screen of its own.
 	sValue.Screens = {}
 	local meta = TW.Units.Meta
 	local gun = { Valid = true }
-	local car = setmetatable({ Pos = Vector(0, 0, 0), NextSmoke = 0, SmokeUntil = 0, ThreatDir = Vector(1, 0, 0), Ctrl = { GunsSmoke = { [gun] = true } } }, { __index = meta })
+	local car = setmetatable({ Pos = Vector(0, 0, 0), NextSmoke = 0, SmokeUntil = 0, Ctrl = { GunsSmoke = { [gun] = true } } }, { __index = meta })
 	car:PopSmoke(10)
-	check(car.SmokeUntil > 10 and #sValue.Screens == 1 and sValue.Screens[1].X > 0, "smoke: a vehicle's launchers lay a screen toward the threat")
-	check(sValue.Blocks(Vector(-200, 0, 60), Vector(3000, 0, 60), 11), "smoke: the enemy cannot see the vehicle through it")
+	check(car.SmokeUntil > 10 and #sValue.Screens == 0, "smoke: a vehicle's launchers fire and the cloud is theirs alone")
+	local volley = car.SmokeUntil
 	car:PopSmoke(12)
-	check(#sValue.Screens == 1, "smoke: one volley per cooldown")
-	local bare = setmetatable({ Pos = Vector(0, 0, 0), NextSmoke = 0, SmokeUntil = 0, Ctrl = {} }, { __index = meta })
-	bare:PopSmoke(10)
-	check(#sValue.Screens == 1 and bare.NextSmoke > 10, "smoke: no launchers, no screen")
-	sValue.Screens = {}
+	check(car.SmokeUntil == volley, "smoke: one volley per cooldown")
 	local function Src(f) return io.open(root .. "lua/tw/" .. f, "rb"):read("*a") end
-	check(Src("sv_strike.lua"):find("if sq.Base == base and not sq.Bailed and sq.Pos", 1, true) ~= nil, "strike: prisoners and crews running home throw no smoke for a mission")
+
 	check(Src("sv_infantry_missile.lua"):find("TW.Blast(", 1, true) ~= nil, "strike: the missile's blast is the shared TW.Blast")
 	check(Src("sv_unit_sense.lua"):find("TW.Strike.Blocks", 1, true) ~= nil, "strike: vehicle sight respects smoke screens")
 	check(Src("sv_general_think.lua"):find("t.Strike", 1, true) ~= nil and Src("sv_commander.lua"):find("TW.Strike.Decide", 1, true) ~= nil,
@@ -117,8 +115,8 @@ return function(check, root)
 	-- Forward observers: a squad calls its side's guns on the most valuable hostile vehicle it can see within OBS_R.
 	local blueS, redS = {}, {}
 	local function HostileS(a, b) return a ~= b end
-	local cheap = { Alive = true, Base = redS, Price = 80, Pos = Vector(1000, 0, 0) }
-	local big = { Alive = true, Base = redS, Price = 300, Pos = Vector(1500, 0, 0) }
+	local cheap = { Alive = true, Base = redS, Price = 30, Pos = Vector(1000, 0, 0) }
+	local big = { Alive = true, Base = redS, Price = 200, Pos = Vector(1500, 0, 0) }
 	local hidden = { Alive = true, Base = redS, Price = 900, Pos = Vector(0, 1200, 0) }
 	local far = { Alive = true, Base = redS, Price = 900, Pos = Vector(9000, 0, 0) }
 	local ours = { Alive = true, Base = blueS, Price = 900, Pos = Vector(500, 0, 0) }

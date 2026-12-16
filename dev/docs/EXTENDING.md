@@ -258,7 +258,8 @@ and hostile engine NPCs are told to hate TW soldiers. Friendly citizens stay fri
 base on a survival map and its squads clear the horde around it. Dev check: `tw_arena rebels 8 npc_zombie 12`.
 
 ## Where the rules live
-The engine and core files name no mod (`python dev/tools/layers.py`, part of the gate). Mod code goes in a provider file;
+The core, engine, terrain and story files name no mod (`python dev/tools/layers.py`, part of the gate; a new file must
+be added to one layer's list there). Mod code goes in a provider file;
 the engine asks providers (`Providers.Sum`, `First`, `Any`, `Collect`, `Merge`). Prices come from the ledger
 (`sv_ledger.lua`); never hand-balance a unit.
 

@@ -11,14 +11,14 @@ local REACH2 = 8000 * 8000
 
 --- The squad escorting Ply, if any.
 function Escort.Of(ply)
-	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do if squad.EscortPly == ply then return squad end end
+	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do if squad.EscortPly == ply and not squad.Volunteer then return squad end end -- asked for, not self-appointed (sv_infantry_support.lua)
 end
 
 --- Ends an escort; the commander gives the squad a job again on its next pass.
 function Escort.Release(squad, why)
 	if not squad then return end
 	local ply = squad.EscortPly
-	squad.EscortPly, squad.HoldPos = nil, nil
+	squad.EscortPly, squad.HoldPos, squad.Volunteer = nil, nil, nil
 	squad.Order = nil
 	if IsValid(ply) and TW.NotifyPlayer and why then TW.NotifyPlayer(ply, "Your escort is leaving (" .. why .. ").") end
 end
@@ -32,7 +32,7 @@ function Escort.Request(ply)
 	if not IsValid(mine) then return false, "Join a side first (hold C, TW Command), then call for an escort." end
 	local here, best, bestScore = ply:GetPos(), nil, math.huge
 	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do -- the best squad in reach: each veterancy tier counts as half the way
-		if not (squad.EscortPly or squad.Bailed) and IsValid(squad.Base) and not TW.BasesHostile(squad.Base, mine) and squad.Pos and #squad.Members > 0 then
+		if not (squad.EscortPly and not squad.Volunteer or squad.Bailed) and IsValid(squad.Base) and not TW.BasesHostile(squad.Base, mine) and squad.Pos and #squad.Members > 0 then
 			local distSqr = squad.Pos:DistToSqr(here)
 			local score = distSqr / (1 + (squad.Vet or 0)) ^ 2
 			if distSqr < REACH2 and score < bestScore then best, bestScore = squad, score end
@@ -40,7 +40,7 @@ function Escort.Request(ply)
 	end
 	if not best then return false, "No friendly squad is near enough to come." end
 	if TW.Infantry.Attach then TW.Infantry.Attach(best, nil) end
-	best.EscortPly, best.HuntAnchor = ply, nil
+	best.EscortPly, best.Volunteer, best.HuntAnchor = ply, nil, nil
 	TW.Infantry.SetOrder(best, { Type = "escort_player", Pos = here })
 	return true, best
 end
@@ -51,20 +51,19 @@ function Escort.Think(s)
 	if not ply then return false end
 	if not (IsValid(ply) and ply:Alive()) then Escort.Release(s, "you fell") return false end
 	local mine = TW.PlayerBase and TW.PlayerBase(ply)
-	if not IsValid(mine) or TW.BasesHostile(s.Base, mine) then Escort.Release(s, "you left the side") return false end
+	if not s.Volunteer and (not IsValid(mine) or TW.BasesHostile(s.Base, mine)) then Escort.Release(s, "you left the side") return false end
 	if not (s.Order and s.Order.Type == "escort_player") then s.Order = { Type = "escort_player" } end
 	s.Order.Pos = Escort.AttackGoal(s, CurTime()) or s.HoldPos or ply:GetPos() -- a target its player spotted, a spot it holds, else the player
+	if s.Volunteer and not (s.SpotTarget or s.HoldPos) and TW.Infantry.SupportGoal then s.Order.Pos = TW.Infantry.SupportGoal(ply, s.Volunteer) end -- beside them
 	Escort.Ride(s, ply)
 	return true
 end
 
--- Riding with the player: the escort climbs onto the player's vehicle (the tank riders of sv_infantry_ride.lua, through
--- a stand-in unit for the vehicle's root entity) once it drives off faster than RIDE_ON, and gets down when it slows
--- under RIDE_OFF, the player gets out, the squad holds a spot, or a soldier fights.
-Escort.RIDE_ON, Escort.RIDE_OFF = 150, 20
-function Escort.RideWant(inVehicle, speed, fighting, riding)
-	if not inVehicle or fighting then return false end
-	return speed > (riding and Escort.RIDE_OFF or Escort.RIDE_ON)
+-- Riding with the player: the escort mounts the player's vehicle (sv_infantry_board.lua, through a stand-in unit for
+-- the vehicle's root entity) while the player sits in it, climbing on whenever it stands, and gets down when the player
+-- gets out, the squad holds a spot, or a soldier fights.
+function Escort.RideWant(inVehicle, fighting)
+	return inVehicle and not fighting or false
 end
 
 function Escort.Ride(s, ply)
@@ -76,9 +75,9 @@ function Escort.Ride(s, ply)
 	local fighting = false
 	for _, member in ipairs(s.Members) do if IsValid(member) and member.GetEnemy and IsValid(member:GetEnemy()) then fighting = true break end end
 	local carrier = s.Carrier
-	if rootEnt and Escort.RideWant(true, rootEnt:GetVelocity():Length(), fighting or s.HoldPos ~= nil, s.Riding) then
+	if rootEnt and Escort.RideWant(true, fighting or s.HoldPos ~= nil) then
 		if not (carrier and carrier.Baseplate == rootEnt) then carrier = { Alive = true, Baseplate = rootEnt } s.Carrier = carrier end
-		carrier.Pos = rootEnt:GetPos()
+		carrier.Pos, carrier.Vel = rootEnt:GetPos(), rootEnt:GetVelocity()
 		inf.Mount(s, carrier)
 	elseif s.Riding then
 		if carrier then carrier.Pos, carrier.Alive = IsValid(carrier.Baseplate) and carrier.Baseplate:GetPos() or carrier.Pos, IsValid(carrier.Baseplate) end

@@ -69,7 +69,7 @@ end
 ErrorNoHalt, ErrorNoHaltWithStack = Reported, Reported
 navmesh = nil
 file = { Exists = function() return false end }
-game = { GetMap = function() return "test" end, SinglePlayer = function() return false end }
+game = { GetMap = function() return "test" end, SinglePlayer = function() return false end, GetTimeScale = function() return 1 end }
 util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
 local function OpenTrace(t) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
 	if TestTrace then return TestTrace(t, t.output or {}) end
@@ -94,6 +94,24 @@ TW = { CV = { Enabled = CV(1) } }
 TW.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "dev/tests/run_tests.lua"):gsub("dev[/\\]tests[/\\]run_tests%.lua$", "")
+do -- Which *_test.lua files run. Default: the core list (dev/tests/core.txt). TW_TEST_ONLY=a,b adds feature tests to it;
+	-- TW_TEST_ALL=1 runs every test; TW_TEST_SKIP=a,b leaves tests out (check.py runs the slow ones in their own processes).
+	local Run, Skip, All = {}, {}, os.getenv("TW_TEST_ALL") == "1"
+	for name in (os.getenv("TW_TEST_SKIP") or ""):gmatch("[^,]+") do Skip[name] = true end
+	for name in (os.getenv("TW_TEST_ONLY") or ""):gmatch("[^,]+") do Run[name] = true end
+	if not All then
+		local fh = assert(io.open(Root .. "dev/tests/core.txt", "rb"), "dev/tests/core.txt is missing")
+		for line in fh:lines() do local name = line:match("^([%w_]+_test)%s*$") if name then Run[name] = true end end
+		fh:close()
+	end
+	local Load = dofile
+	dofile = function(path, ...)
+		local name = type(path) == "string" and path:match("dev/tests/([%w_]+_test)%.lua$")
+		if name and (Skip[name] or not (All or Run[name])) then return function() end end
+		return Load(path, ...)
+	end
+	print(All and "tests: all" or "tests: core" .. ((os.getenv("TW_TEST_ONLY") or "") ~= "" and " + " .. os.getenv("TW_TEST_ONLY") or ""))
+end
 dofile(Root .. "lua/tw/sv_patches.lua") -- the patch registry every guard and swap goes through
 dofile(Root .. "lua/tw/sv_providers.lua") -- the provider registry, then the ACF provider
 dofile(Root .. "lua/tw/sv_acf_compat.lua") -- ACF link accessors (dev and master formats)
@@ -120,8 +138,9 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	dofile(Root .. "lua/tw/sh_doctrine.lua") -- doctrine profiles, as the loader does before the factions
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = TW.Types, TW.TypeOrder, TW.NormalizeType, TW.TypeTraits
 	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = TW.Tactics, TW.TacticIdx, TW.L, TW.LSlug, TW.LT
-	SavedPB.DiffOf, SavedPB.Difficulty = TW.DiffOf, SavedPB.Difficulty or TW.Difficulty
+	SavedPB.DiffOf, SavedPB.Skill = TW.DiffOf, SavedPB.Skill or TW.Skill
 	SavedPB.Doctrine = TW.Doctrine
+	SavedPB.Print, SavedPB.MsgN, SavedPB.Msg, SavedPB.MsgC = TW.Print, TW.MsgN, TW.Msg, TW.MsgC
 	-- A setting a test does not mock reads as its registry default (sh_config.lua), as on a fresh server.
 	SavedPB.CVInfo, SavedPB.InfantryKinds, SavedPB.BaseLimits = TW.CVInfo, TW.InfantryKinds, TW.BaseLimits
 	setmetatable(SavedPB.CV, { __index = TW.CV })
@@ -624,17 +643,40 @@ dofile(Root .. "lua/tw/sv_general.lua")
 dofile(Root .. "lua/tw/sv_general_think.lua")
 dofile(Root .. "dev/tests/general_phases_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/doctrine_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/teamwork_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/frontier_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/nav_stale_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/smooth_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/live_world_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/sectors_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/regions_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/migrate_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/warmap_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/structure_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/contact_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/placer_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/reading_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/kits_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/ladder_built_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/colony_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/platoon_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/strike_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ride_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/horde_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/wounded_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/armor_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/idle_test.lua")(Check, Root)dofile(Root .. "dev/tests/brush_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/support_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/snap_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/posts_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/works_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fort_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/haul_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/fort_why_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/extract_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/campaign_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/warplan_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/newday_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/contract_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/veteran_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/drop_test.lua")(Check, Root)
@@ -642,17 +684,16 @@ dofile(Root .. "dev/tests/officer_test.lua")(Check, Root)
 Check(TW.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(2000, 0, 0)) == true
 	and TW.General.InFoeBase({ Foes = { Vector(0, 0, 0) }, FoeR = { 2500 } }, Vector(3000, 0, 0)) == false
 	and TW.General.InFoeBase({}, Vector(0, 0, 0)) == false, "general: a hunt target inside an enemy base is recognised (no spawn camping)")
-do -- one income formula; a difficulty out of range is clamped instead of indexing nil
-	local SavedD = TW.Difficulty
-	TW.Difficulty = { { Income = 0.5 }, { Income = 1 }, { Income = 1.5 }, { Income = 2 } }
+do -- one income formula, the same at every saved difficulty
 	local function B(d, m) return { GetDifficulty = function() return d end, GetIncomeMult = function() return m end } end
 	local SavedS = TW.Sectors
 	TW.Sectors = nil
-	Check(TW.BaseIncome(B(2, 1)) == 5 and TW.BaseIncome(B(9, 1)) == 10 and TW.BaseIncome(B(0, 2)) == 5,
-		"income: 5 x difficulty x multiplier before there is territory, difficulty clamped to 1..4")
+	local function Near(a, b) return math.abs(a - b) < 1e-6 end -- 25 requisition points a minute (ACF AAS), paid by the second
+	Check(Near(TW.BaseIncome(B(2, 1)), 25 / 60) and Near(TW.BaseIncome(B(4, 1)), 25 / 60) and Near(TW.BaseIncome(B(1, 2)), 50 / 60),
+		"income: 25 a minute x multiplier before there is territory")
 	TW.Sectors = { Total = 100, Share = function() return 0.5 end }
-	Check(TW.BaseIncome(B(2, 1)) == 12.5, "income: with territory, 5 + 15 x its share of the map's worth")
-	TW.Difficulty, TW.Sectors = SavedD, SavedS
+	Check(Near(TW.BaseIncome(B(2, 1)), 37.5 / 60), "income: with territory, 25 + 25 x its share of the map's worth a minute (rigs pay the rest)")
+	TW.Sectors = SavedS
 end
 do
 	local Gen, Intel = TW.General, TW.Intel
@@ -681,6 +722,19 @@ do
 	-- Masses before assaulting: two tanks do not attack a zone held by 400; six do, together, keeping a reserve.
 	local G = Gen.New()
 	local function Z1(e) return { Zn(1, 4000, 0, 1), Zn(2, 12000, 0, -1, e or 400) } end
+	-- A side with one vehicle at its cap (a small map's share) has nothing to mass with: it goes looking, it does not wait.
+	do
+		local Lone, Tank = Gen.New(), Army(1, 150, "MBT", 3100, 0)
+		local Went
+		for K = 1, 40 do
+			local W = World(K * 4, Z1(), Tank)
+			W.AtCap = true
+			local Out = Lone:Think(W)
+			for _, O in ipairs(Out.Orders) do if O.Pos then Tank[1].Pos = Pt(O.Pos.x, O.Pos.y) end end
+			if Lone.Stats.Assaults > 0 then Went = K * 4 break end
+		end
+		Check(Went and Went <= 120, "general: a lone vehicle at the cap sets out within 120 s (" .. tostring(Went) .. ")")
+	end
 	local Few = Army(2, 150, "MBT", 3100, 0)
 	local R
 	for K = 1, 5 do R = G:Think(World(K * 4, Z1(), Few)) end
@@ -765,6 +819,7 @@ do
 	end
 
 	-- Territory presence: only players who can be fought there count (no noclip, spectator or god-mode holding).
+	if not (TW.Sectors and TW.Sectors.Fightable) then dofile(Root .. "lua/tw/sv_sectors.lua") end -- sectors_test loads it in a full run
 	do
 		MOVETYPE_NOCLIP, OBS_MODE_NONE = MOVETYPE_NOCLIP or 8, OBS_MODE_NONE or 0
 		local function P(f) return setmetatable({ Valid = true }, { __index = {
@@ -975,17 +1030,20 @@ do
 		Alliance = 1e9, Active = "yes", AutoDiff = false, ID = "evil", Infantry = "nope", Roster = { "a", 5, string.rep("z", 300), "b" } }, function(k) return k == "combine" end)
 	Check(Cfg.Name == "Foo" and Cfg.Color.x == 1 and Cfg.Color.y == 0 and Cfg.Color.z == 1, "net: CleanConfig name and colour clamped (NaN colour channel falls back)")
 	Check(Cfg.Difficulty == 4 and Cfg.MaxUnits == 0 and Cfg.Exclusion == 500 and Cfg.Income == nil and Cfg.Alliance == 99, "net: CleanConfig numbers clamped, inf dropped")
-	Check(Cfg.Active == nil and Cfg.AutoDiff == false and Cfg.ID == nil and Cfg.Infantry == nil, "net: CleanConfig drops wrong types, unknown keys and unknown infantry kinds")
+	Check(Cfg.Active == nil and Cfg.AutoDiff == nil and Cfg.ID == nil and Cfg.Infantry == nil, "net: CleanConfig drops wrong types, unknown keys and unknown infantry kinds")
 	Check(#Cfg.Roster == 2 and Cfg.Roster[1] == "a" and Cfg.Roster[2] == "b", "net: CleanConfig roster keeps only short strings")
 	local BigRoster = {} for I = 1, 500 do BigRoster[I] = "v" .. I end
 	Check(#NC.CleanConfig({ Roster = BigRoster }).Roster == 64, "net: CleanConfig roster is capped")
 	Check(NC.CleanConfig({ Infantry = "combine" }, function(k) return k == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
+	-- base_supply: an admin's grant moves a side's supply within [0, cap]; junk amounts change nothing
+	Check(NC.Grant and NC.Grant(1000, 500, 2500) == 1500 and NC.Grant(2400, 500, 2500) == 2500 and NC.Grant(300, -500, 2500) == 0, "net: Grant adds, takes and stays inside the treasury")
+	Check(NC.Grant and NC.Grant(1000, nan, 2500) == 1000 and NC.Grant(1000, inf, 2500) == 1000 and NC.Grant(1000, "9", 2500) == 1000, "net: Grant ignores NaN, inf and strings")
 	do -- the base form's sliders and the server clamp read one table, so Apply never silently cuts a saved value
 		local L = TW.BaseLimits or {}
 		local Hi = NC.CleanConfig({ Alliance = 1e9, Difficulty = 99, MaxUnits = 1e9, Exclusion = 1e9, Income = 1e9 })
 		local ok = L.Exclusion ~= nil
 		for K, R in pairs(L) do ok = ok and Hi[K] == R[2] end
-		local H = io.open(Root .. "lua/tw/cl_menu.lua", "rb") local Src = H:read("*a") H:close()
+		local Src = dofile(Root .. "dev/tests/menu_source.lua")(Root)
 		Check(ok and Src:find("TW.BaseLimits", 1, true) and not Src:find("Slider(500, 12000)", 1, true),
 			"net: base form sliders and CleanConfig share TW.BaseLimits")
 	end
@@ -995,6 +1053,10 @@ do
 	Check(NC.CvarValue("max_units", Fake, 50) == "10" and NC.CvarValue("max_units", Fake, -3) == "1" and NC.CvarValue("max_units", Fake, true) == "1", "net: CvarValue clamps to the convar's own bounds")
 	Check(NC.CvarValue("max_units", Fake, nan) == nil and NC.CvarValue("max_units", Fake, "x") == nil and NC.CvarValue("max_units", Fake, {}) == nil and NC.CvarValue("max_units", nil, 1) == nil, "net: CvarValue rejects junk")
 	Check(NC.CvarValue("nav_source", Fake, "grid") == "grid" and NC.CvarValue("nav_source", Fake, "rm -rf") == nil and NC.CvarValue("nav_source", Fake, 3) == nil, "net: string convars are whitelisted")
+	Check(NC.CvarValue("factions", Fake, "zombies,antlions") == "zombies,antlions" and NC.CvarValue("factions", Fake, "") == ""
+		and NC.CvarValue("factions", Fake, "rebels; quit") == nil and NC.CvarValue("factions", Fake, "a,,b") == nil
+		and NC.CvarValue("factions", Fake, string.rep("a", 201)) == nil and NC.CvarValue("factions", Fake, 3) == nil,
+		"net: tw_factions takes faction ids, comma separated, and nothing else")
 
 	-- every command in sv_net.lua has a spec row and the other way round
 	local F = io.open(Root .. "lua/tw/sv_net.lua", "rb")
@@ -1140,20 +1202,7 @@ do
 	Check(#P5 == 2 and R5 == true, "war: on a tiny map the spacing relaxes instead of failing")
 	Check(#NC.PickSpots({}, { { x = 0, y = 0 } }, {}) == 0, "war: no candidates, no crash")
 
-	-- auto difficulty never leaves 3..4, needs two readings, has a cooldown
-	local St, Dif = {}, 4
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 0) Check(Dif == 4, "diff: one strong reading changes nothing")
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 30) Check(Dif == 3, "diff: two strong readings ease a winner by one")
-	Dif = NC.AdaptDifficulty(St, Dif, 0.9, 60) Dif = NC.AdaptDifficulty(St, Dif, 0.9, 90) Check(Dif == 3, "diff: cooldown and the floor hold")
-	for T = 120, 600, 30 do Dif = NC.AdaptDifficulty(St, Dif, 0.9, T) end Check(Dif == 3, "diff: never below Veteran")
-	local S2, D2 = {}, 3
-	for T = 0, 3000, 30 do D2 = NC.AdaptDifficulty(S2, D2, -0.9, T) end Check(D2 == 4, "diff: a loser is sharpened up to Ace and no further")
-	local S3, D3 = {}, 3
-	for T = 0, 600, 30 do D3 = NC.AdaptDifficulty(S3, D3, (math.floor(T / 30) % 2 == 0) and 0.9 or -0.9, T) end Check(D3 == 3, "diff: an alternating signal does not move it")
-	Check(NC.Lead(0, 0, 0, 0, 2) == 0 and NC.Lead(50, 0, 5, 5, 2) > 0.35 and NC.Lead(0, 50, 0, 5, 2) < -0.35, "diff: lead is 0 for nothing, positive for a winner, negative for a loser")
-	Check(NC.Lead(1e9, 0, 99, 1, 1) <= 1 and NC.Lead(0, 1e9, 0, 1, 1) >= -1, "diff: lead stays within -1..1")
-
-	-- plain-language text
+-- plain-language text
 	Check(NC.Humanize(nil) == "" and NC.Humanize("spawn: no controller in the dupe"):find("All-In-One", 1, true) ~= nil, "text: known errors become instructions")
 	Check(NC.Humanize("weird engine thing"):find("Something went wrong") ~= nil and #NC.Humanize(string.rep("x", 900)) < 200, "text: unknown errors are passed through, shortened")
 	Check(NC.Humanize({}) ~= nil, "text: a table error does not throw")
@@ -1190,7 +1239,7 @@ do
 		Check(not Src("README.md"):find("falls back to AdvDupe2", 1, true) and Src("README.md"):find("tw_enlist", 1, true) ~= nil
 			and not Src("lua/tw/sv_vehicles.lua"):find("function V.PasteAD2", 1, true), "docs: the README promises no AdvDupe2 fallback (the shipped mod has none)")
 		Check(Src("lua/tw/sv_net.lua"):find("HasAD2 = AdvDupe2 ~= nil,", 1, true) ~= nil, "status: AdvDupe2 is reported as installed only when it is")
-		Check(Src("lua/tw/cl_menu.lua"):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
+		Check(dofile(Root .. "dev/tests/menu_source.lua")(Root):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
 	end
 	P = Find(With("NavReady", false), "nav_missing")
 	Check(P and P.Fix == "nav_rebuild" and P.FixLabel, "problems: no navigation offers Build it now")
@@ -1495,6 +1544,7 @@ do
 	TW.Units.List = {}
 	TW.CV.SafeZone = CV(1)
 	TW.CV.DebugRecord = CreateConVar("tw_debug_record", "0") -- the recorder switch, settable below (CVs.tw_debug_record)
+	if not (TW.Regions and TW.Regions.All) then dofile(Root .. "lua/tw/sv_regions.lua") end -- the dump's snapshot reads it; a test loads it in a full run
 	dofile(Root .. "lua/tw/sv_debug.lua")
 	local Dbg = TW.Debug
 	Dbg.Apply()
@@ -1619,6 +1669,7 @@ dofile(Root .. "dev/tests/vnav_test.lua")(Check, Root)
 -- Brains: predict -> attempt -> record (dev/docs/BRAIN.md)
 dofile(Root .. "dev/tests/brain_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ambience_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/air_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/grid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hulldown_test.lua")(Check, Root)
@@ -1634,9 +1685,20 @@ dofile(Root .. "dev/tests/sense_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/water_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/share_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/base_removed_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/veh_queue_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/standing_army_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/diff_follow_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/quota_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/fleet_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/saving_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/requisition_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/cv_registry_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/menu_spec_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/broad_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/quiet_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/holo_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/task_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/cami_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/menu_ranges_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/infantry_kinds_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/factions_test.lua")(Check, Root)
@@ -1649,11 +1711,16 @@ dofile(Root .. "dev/tests/arsenal_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/medic_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/farfight_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/watch_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/battlecam_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/speed_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/expand_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/voice_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/events_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/emplace_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/emplace_parts_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/plate_debris_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/supply_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/purse_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/depot_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ledger_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/trials_test.lua")(Check, Root)
@@ -1672,6 +1739,7 @@ dofile(Root .. "dev/tests/live_anim_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/soldier_vis_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/render_lod_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/resupply_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/service_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/depot_intel_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/at_comp_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/soldier_build_test.lua")(Check, Root)
@@ -1680,16 +1748,23 @@ dofile(Root .. "dev/tests/plan_split_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/graph_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/route_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/vnav_build_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/vnav_ramp_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/lifts_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/adapt_registry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/crew_guard_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/stuck_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/wall_stare_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/sight_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/world_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/pieces_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/commander_turn_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/nerve_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/tube_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/wiggle_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/presses_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/spawn_escape_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/overshoot_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/gunnery_feedback_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/wall_ram_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/player_hunt_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/war_scale_test.lua")(Check, Root)
@@ -1713,6 +1788,10 @@ dofile(Root .. "dev/tests/wet_mark_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/dry_edge_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/reverse_hold_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/missile_warm_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/specialist_warm_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/vnav_pack_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/sound_warm_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/loader_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/upgrade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hull_learn_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/engine_gear_test.lua")(Check, Root)
@@ -1727,12 +1806,25 @@ dofile(Root .. "dev/tests/avoid_water_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/reverse_face_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/pivot_back_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/doctrine_adapt_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/probe_contact_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/palette_contrast_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/ways_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/ways_block_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/ways_door_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/colony_road_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/ribbon_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/director_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/job_budget_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/hulk_break_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/director_myth_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/pen_score_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/inf_war_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/cap_share_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/recover_dir_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/combined_arms_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/brain_why_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/general_brain_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/army_test.lua")(Check, Root)
 -- The general holds its last order per unit (hold until change), but only while the unit still holds it: a unit whose
 -- order was cleared elsewhere (a rearm, an errand's end, a sidestep) gets the general's next order again.
 do
@@ -1754,6 +1846,7 @@ do
 	u.Errand = true
 	g:Order(out, u, "retreat", zone, p, 0, nil)
 	Check(#out == 2, "general order: a unit on an errand is not sent orders (the commander does not take them)")
+	dofile(Root .. "dev/tests/orders_test.lua")(Check, Root)
 	Check(TW.Units.Commandable({}) and not TW.Units.Commandable({ WingPly = true }) and not TW.Units.Commandable({ Errand = {} }), "units: one rule for who the commander orders")
 	u.Errand = nil
 end
@@ -1765,6 +1858,12 @@ dofile(Root .. "dev/tests/inf_trade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/field_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/loss_field_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/target_toll_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/engage_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/reverse_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/brace_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/anti_infantry_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/avoid_scorer_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/scenery_avoid_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/damage_toll_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/attribution_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/threat_fade_test.lua")(Check, Root)
@@ -1953,6 +2052,16 @@ do
 	local R1, R2, AT = NPC(false), NPC(false), NPC(true)
 	Inf.TakeCover(Sq2, { R1, AT, R2 }, Vector(0, 0, 0), Threat, 16)
 	Check(Moves[R1] and Moves[R1].x < -250 and Moves[R2] and Moves[R2].x < -250 and not Moves[AT], "cover: riflemen hide behind the wall, the AT soldier is not moved")
+	-- Open ground and no launcher: they pull back from it; they used to string out toward it.
+	util.TraceLine = function(t)
+		local o, a, b = t.output, t.start, t.endpos
+		o.StartSolid, o.HitNormal, o.Hit = false, Vector(0, 0, 1), a.x == b.x and a.y == b.y
+		o.HitPos = Vector(a.x, a.y, 0)
+		return o
+	end
+	Moves = {}
+	Inf.TakeCover({ NextNade = 1e9 }, { R1, R2 }, Vector(0, 0, 0), Threat, 40)
+	Check(Moves[R1] and Moves[R1].x < -400 and Moves[R2] and Moves[R2].x < -400, "cover: with no launcher and no cover they pull back")
 
 	Angle, GetConVar, MASK_SOLID_BRUSHONLY = OldAngle, OldGCV, OldMask
 	VMeta.Angle, VMeta.Cross, VMeta.Normalize, VMeta.__unm = nil, nil, nil, nil
@@ -1962,6 +2071,11 @@ dofile(Root .. "dev/tests/cover_cause_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/nade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/design_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/bail_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/running_gear_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/acf_driver_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/acf_occupant_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/counter_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/mantlet_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/merge_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/tips_test.lua")(Check, Root)
 
@@ -2576,6 +2690,8 @@ do
 end
 
 -- Chassis (VEHICLE_GEN.md G8, step 3b): baseplate, four Axis wheels and a fitted track around the armour.
+dofile(Root .. "lua/tw/sv_rounds_table.lua")
+dofile(Root .. "lua/tw/sv_rounds.lua")
 dofile(Root .. "lua/tw/sv_chassis.lua")
 Check(TW.Chassis.GROUND == TW.Style.GROUND, "chassis: the style's ground (tank clearance) is where the chassis stands the vehicle")
 do
@@ -2771,7 +2887,7 @@ do
 		end
 	end
 	Check(crewInRack == 0, "chassis: every seated crewman clear of the ammunition racks (" .. crewInRack .. " of " .. seats .. " in one)")
-	-- a belt-fed gun's box sits on the gun's body: ACF disables a crate that overlaps its gun
+	-- a belt-fed gun's box is clear of the gun's body (over, beside or under it): ACF disables a crate that overlaps its gun
 	local boxInGun = 0
 	for _, class in ipairs({ "aa", "apc" }) do
 		local gun = Chassis.GUNS[class]
@@ -2781,11 +2897,15 @@ do
 				local shape = Style.Shape(design, tier)
 				local arms = Chassis.Armament(Layout.Parts(design, shape), shape, class, tier)
 				local crate, width = arms.crate, arms.caliber / 25.4 * gun.case * 1.02
-				if crate.pos.z - crate.high * width / 2 < arms.pos.z + gun.top * arms.caliber / gun.base then boxInGun = boxInGun + 1 end
+				local scale = arms.caliber / gun.base
+				local over = crate.pos.z - crate.high * width / 2 >= arms.pos.z + gun.top * scale
+				local under = crate.pos.z + crate.high * width / 2 <= arms.pos.z - gun.below * scale
+				local beside = math.abs(crate.pos.x - arms.pos.x) - crate.across * width / 2 >= gun.side * scale
+				if not (over or under or beside) then boxInGun = boxInGun + 1 end
 			end
 		end
 	end
-	Check(boxInGun == 0, "chassis: a belt-fed gun's box sits clear above the gun's body (" .. boxInGun .. " inside)")
+	Check(boxInGun == 0, "chassis: a belt-fed gun's box is clear of the gun's body (" .. boxInGun .. " inside)")
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
@@ -2812,13 +2932,14 @@ do -- the gun's depression: the shallower of the breech under the roof and the h
 			local design = Layout.Fit(Style.Vehicle(seed, { class = "tank" }), 2)
 			local shape = Style.Shape(design, tier)
 			local plates = TW.Plates.Mesh(shape)
-			local dip = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape), "tank", plates).trunnion.depression
+			local spec = Chassis.Spec(shape, design.wheels, tier, Layout.Parts(design, shape), "tank", plates)
+			local dip = spec.trunnion.depression
 			if dip > -3 or dip < -10 then depthless = depthless + 1 end
-			if TW.Kit.Depression(shape, plates) > dip then blocked = blocked + 1 end
+			if TW.Kit.Depression(shape, plates, spec.ring.arc) > dip then blocked = blocked + 1 end
 		end
 	end
 	Check(depthless == 0, "chassis: every tank gun dips between 3 and 10 degrees (" .. depthless .. " outside)")
-	Check(blocked == 0, "chassis: the hull never meets the barrel inside its depression over the front arc (" .. blocked .. " blocked)")
+	Check(blocked == 0, "chassis: the hull never meets the barrel inside its depression on any bearing its ring reaches (" .. blocked .. " blocked)")
 end
 do
 	local Style, Layout, Plates, Look, Kit = TW.Style, TW.Layout, TW.Plates, TW.Look, TW.Kit
@@ -2895,7 +3016,7 @@ end
 -- Livery (FACTIONS.md F7): every plate takes a palette paint; the finish follows the research tier.
 do
 	local Style, Layout, Plates, Look = TW.Style, TW.Layout, TW.Plates, TW.Look
-	local unpainted, notPrimer, camoAtOne, noCamoAtTwo, lowAbove, moved = 0, 0, 0, 0, 0, 0
+	local unpainted, notPrimer, patterned, lowAbove, moved = 0, 0, 0, 0, 0
 	local function Same(a, b) return a.r == b.r and a.g == b.g and a.b == b.b end
 	local primer, bare = Look.Paints("woodland", 0).paint.colour, Look.Paints("woodland", 0).low.colour
 	for _, class in ipairs(Style.CLASS_ORDER) do
@@ -2906,13 +3027,17 @@ do
 				local shape = Style.Shape(design, tier)
 				local plates = Look.PaintPlates(Plates.Mesh(shape), shape, tier, seed)
 				for name in pairs(Look.LIVERIES) do
-					local paints, camo = Look.Paints(name, tier), 0
+					local paints = Look.Paints(name, tier)
+					local base = paints.paint.colour
+					for _, group in ipairs({ "camo2", "camo3", "roof", "era" }) do
+						if not Same(paints[group].colour, base) then patterned = patterned + 1 end
+					end
+					if paints.low.colour.r < 0.8 * base.r and tier > 0 then patterned = patterned + 1 end -- the lower hull is only weathered
 					for _, body in ipairs(plates) do
 						for _, face in ipairs(body.faces) do
 							local paint = paints[face.paint]
 							if not paint then unpainted = unpainted + 1 else
 								if tier == 0 and not (Same(paint.colour, primer) or Same(paint.colour, bare)) then notPrimer = notPrimer + 1 end
-								if face.paint == "camo2" or face.paint == "camo3" then camo = camo + 1 end
 							end
 							if face.paint == "low" then
 								local top = -math.huge
@@ -2921,8 +3046,6 @@ do
 							end
 						end
 					end
-					if tier == 1 and camo > 0 then camoAtOne = camoAtOne + 1 end
-					if tier == 2 and camo == 0 then noCamoAtTwo = noCamoAtTwo + 1 end
 				end
 				-- a plate keeps its paint name from tier 2 to tier 3 where the plate is the same
 				for _, body in ipairs(plates) do
@@ -2939,13 +3062,25 @@ do
 	end
 	Check(unpainted == 0, "livery: every plate takes a paint of the livery (" .. unpainted .. " not)")
 	Check(notPrimer == 0, "livery: tier 0 is primer and bare steel only (" .. notPrimer .. " other)")
-	Check(camoAtOne == 0 and noCamoAtTwo == 0, "livery: one colour at tier 1, camo from tier 2 (" .. camoAtOne .. ", " .. noCamoAtTwo .. ")")
+	Check(patterned == 0, "livery: one flat colour per vehicle at every tier, no camouflage (" .. patterned .. " groups differ)")
 	Check(lowAbove == 0, "livery: the dark lower paint stays below the hull roof (" .. lowAbove .. " above)")
+	local face = { corners = { { x = 0, y = 0, z = 0 }, { x = 1, y = 0, z = 0 }, { x = 0, y = 1, z = 0 } }, normal = { x = 0, y = 0, z = 1 } }
+	local faces = {}
+	for _, group in ipairs({ "paint", "camo2", "camo3", "roof", "era", "low" }) do
+		faces[#faces + 1] = { corners = face.corners, normal = face.normal, paint = group }
+	end
+	local merged = Look.Parts({ { name = "hull", part = "hull", faces = faces } })
+	Check(#merged[1].meshes == 2, "livery: plate groups of the hull colour share one mesh (" .. #merged[1].meshes .. " meshes)")
 	Check(moved == 0, "livery: a plate keeps its camo colour from tier to tier (" .. moved .. " changed)")
 end
 
 -- Markings (FACTIONS.md F8): anchors found on the plates, sent as one short string per look entity.
 dofile(Root .. "lua/tw/sh_marks.lua")
+do -- a marking never pops: full while it is a few pixels tall, fading, gone only once under a pixel
+	local fade = TW.Marks.Fade
+	Check(fade ~= nil and math.abs(fade(12, 2999, 720) - fade(12, 3001, 720)) < 0.01, "marks: no step at the old 3000 u cutoff")
+	Check(fade ~= nil and fade(12, 100, 720) == 1 and fade(12, 100000, 720) == 0 and fade(12, 3000, 4000) == 1, "marks: near and zoomed are full, sub-pixel is gone")
+end
 do
 	local Style, Layout, Plates, Marks = TW.Style, TW.Layout, TW.Plates, TW.Marks
 	local designs, noSides, noGlacis, noRear, badTier0, noInsignia, badRoundTrip, tooLong = 0, 0, 0, 0, 0, 0, 0, 0
@@ -2992,7 +3127,57 @@ do
 end
 
 dofile(Root .. "dev/tests/foundry_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/toolkit_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/form_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/realism_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/stage_level_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/stage_body_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/tales_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/stage_watch_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/flow_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/cascade_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/predict_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/concept_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/concept_vehicle_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/rounds_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/fit_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/designer_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/chassis_pin_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/foundry_v2_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/foundry_switch_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/overlap_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/shell_fit_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/track_clip_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/pack_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/foreign_kin_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/faction_no_vehicles_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/live_reload_test.lua")(Check, Root)
+
+dofile(Root .. "dev/tests/nemesis_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/atlas_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/memory_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/memory_marks_test.lua")(Check, Root)
 
 Check(JobErrors == 0, "no TW job, task or tick error was reported (" .. JobErrors .. ")")
+dofile(Root .. "dev/tests/he_rounds_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/ammo_stowage_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/alarm_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/reload_angle_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/gene_order_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/rival_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/bare_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/stock_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/guide_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/contain_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/reason_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/arrive_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/place_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/abstract_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/heaven_write_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/choose_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/share_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/belief_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/mind_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/matter_test.lua")(Check, Root)
 print(string.format("%d passed, %d failed", Passed, Failures))
 os.exit(Failures == 0 and 0 or 1)

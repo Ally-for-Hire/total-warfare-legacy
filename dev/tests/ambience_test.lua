@@ -27,10 +27,9 @@ return function(check, root)
 	n = a.Pick(Vector(0, 0, 0), out)
 	check(n == 6 and out[1].K == 1 and out[2].S == 3, "ambience: over six, deaths and the biggest guns go first")
 	a.Flush()
-	-- Capture stingers: what a region changing hands means to each player.
 	local sent = {}
 	local savedNet, savedHumans, savedPB, savedHostile, savedNames = net, player.GetHumans, TW.PlayerBase, TW.BasesHostile, TW.Net
-	TW.Net = TW.Net or { Zone = "tw_zone" }
+	TW.Net = TW.Net or { Bark = "tw_bark" }
 	local cur
 	net = { Start = function() cur = {} end, WriteUInt = function(v) cur.K = v end, Send = function(p) sent[p] = cur.K end }
 	local function Ply(base, x) return { Base = base, GetInfoNum = function(_, _, d) return d end, GetPos = function() return Vector(x, 0, 0) end } end
@@ -39,13 +38,6 @@ return function(check, root)
 	player.GetHumans = function() return { mine, theirs, nearN, farN } end
 	TW.PlayerBase = function(p) return p.Base end
 	TW.BasesHostile = function(x, y) return x ~= y end
-	local zn = { Valid = true, GetPos = function() return Vector(0, 0, 0) end }
-	a.Sting(zn, ba, false)
-	check(sent[mine] == 1 and sent[theirs] == nil and sent[nearN] == 3 and sent[farN] == nil,
-		"stinger: own side's capture is a gain, the other side hears nothing, a nearby neutral a soft blip, a far one nothing")
-	sent = {}
-	a.Sting(zn, ba, true)
-	check(sent[mine] == 2 and sent[theirs] == nil and sent[nearN] == nil, "stinger: losing a region is a loss stinger for that side only")
 	-- Radio barks: only the side's own players, at most one per side and kind every 20 s.
 	TW.Net.Bark = TW.Net.Bark or "tw_bark"
 	sent = {}
@@ -53,12 +45,34 @@ return function(check, root)
 	sent = {}
 	check(a.Bark(ba, 1) == false and sent[mine] == nil, "radio: the same bark is not repeated within 20 s")
 	check(a.Bark(ba, 2) == true and sent[mine] == 2, "radio: a different kind still goes out")
-	-- Battle cam: the war's action is the most valuable vehicle hit lately (fading over ACTION_LIFE s), else none.
-	local cheap, dear, old = { Alive = true, LastHit = 99, Price = 60 }, { Alive = true, LastHit = 97, Price = 300 }, { Alive = true, LastHit = 50, Price = 900 }
-	check(a.Action({ cheap, dear, old }, 100) == dear, "battle cam: the dearest vehicle under fire now is the action")
-	check(a.Action({ old, { Alive = false, LastHit = 100, Price = 999 } }, 100) == nil, "battle cam: old hits and wrecks are not")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/tw/sv_ambience.lua"):find('SetGlobal2Entity("TW_Action"', 1, true) and Src("lua/tw/cl_ambience.lua"):find('hook.Add("CalcView"', 1, true)
-		and Src("lua/tw/cl_ambience.lua"):find('"tw_battlecam"', 1, true), "battle cam: clients orbit the action on tw_battlecam (and while dead)")
+	local cl = Src("lua/tw/cl_ambience.lua")
+	check(not cl:find("render.", 1, true) and not cl:find("ParticleEmitter", 1, true) and cl:find("sound.Play", 1, true),
+		"distant war: heard only, nothing is drawn that is not there")
+	-- Up close, soldiers' bullets draw the same spark streak the distant war does: the tracer name is the registered effect.
+	check(Src("lua/entities/tw_soldier.lua"):find('TracerName = "tw_tracer"', 1, true) and Src("lua/tw/cl_tracer.lua"):find('effects.Register(EFFECT, "tw_tracer")', 1, true)
+		and Src("lua/autorun/tw_total_warfare.lua"):find('Client("cl_tracer.lua")', 1, true), "tracer: soldiers' bullets use TW's own tracer, registered and loaded")
+	-- A shot whose start and end are one point (point-blank) ends at once, without error.
+	local fx
+	local vValue = { __sub = function(p, q) return setmetatable({ x = p.x - q.x, y = p.y - q.y, z = p.z - q.z }, getmetatable(p)) end }
+	vValue.__index = { Length = function(v) return math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z) end }
+	local env = setmetatable({ Material = function() return {} end, Color = function() return {} end, CurTime = function() return 5 end,
+		Vector = function() return setmetatable({ x = 0, y = 0, z = 0 }, vValue) end, effects = { Register = function(t) fx = t end } }, { __index = _G })
+	local chunk = loadfile(root .. "lua/tw/cl_tracer.lua")
+	setfenv(chunk, env)
+	chunk()
+	local point = setmetatable({ x = 1, y = 2, z = 3 }, vValue)
+	local self = setmetatable({}, { __index = fx })
+	local ok, alive = pcall(function()
+		fx.Init(self, { GetStart = function() return point end, GetOrigin = function() return point end })
+		return fx.Think(self)
+	end)
+	check(ok and alive == false, "tracer: a zero-length shot ends at once without error (" .. tostring(alive) .. ")")
+	-- A shot at the viewer ends on his body, a hand from the eye: drawn there, its beam and glow fill the screen (a flash).
+	local function P(x, y, z) return { x = x, y = y, z = z } end
+	local eye = P(0, 0, 64)
+	check(fx.NearEye and fx.NearEye(eye, P(-2000, 0, 64), P(-6, 0, 60)) and fx.NearEye(eye, P(-500, 0, 64), P(500, 0, 64))
+		and not fx.NearEye(eye, P(-500, 500, 64), P(500, 500, 64)) and not fx.NearEye(eye, P(-2000, 0, 64), P(-600, 0, 64)),
+		"tracer: a bolt ending at or passing through the eye is not drawn there; one 500 u off is")
 	net, player.GetHumans, TW.PlayerBase, TW.BasesHostile, TW.Net = savedNet, savedHumans, savedPB, savedHostile, savedNames
 end

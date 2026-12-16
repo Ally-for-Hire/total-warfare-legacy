@@ -23,7 +23,7 @@ function F.Save(id)
 	file.CreateDir("tw_bases")
 	file.CreateDir(F.DIR)
 	local col = faction.Color or { r = 255, g = 255, b = 255 }
-	file.Write(path, util.TableToJSON({ Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine, Troops = faction.Troops, Works = faction.Works,
+	file.Write(path, util.TableToJSON({ Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine, Troops = faction.Troops, Works = faction.Works, StartSupply = faction.StartSupply,
 		Color = { r = col.r, g = col.g, b = col.b }, Roster = faction.Roster }))
 	return true
 end
@@ -42,7 +42,7 @@ function F.LoadText(text)
 	local aliases = shipped and shipped.Aliases
 	for _, alias in ipairs(aliases or {}) do if alias == name then name = shipped.Name end end
 	return F.Register({ Id = Safe(data.Id), Name = name, Aliases = aliases, Look = data.Look, Voice = data.Voice,
-		Doctrine = data.Doctrine, Roster = data.Roster, Troops = data.Troops, Works = data.Works, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
+		Doctrine = data.Doctrine, Roster = data.Roster, Troops = data.Troops, Works = data.Works, StartSupply = data.StartSupply, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
 end
 
 --- Loads every faction file. Returns how many were loaded.
@@ -60,11 +60,11 @@ end
 --- are added by editing the faction file (EXTENDING.md). The file is saved, and tw_factions <id> fields it.
 local function MakeFromWords(ply, _, args)
 	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
-	if not args[3] then print("[TW] usage: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]") return end
+	if not args[3] then TW.Print("[TW] usage: tw_faction_make <id> <name_with_underscores> <look> [doctrine] [r g b]") return end
 	local color = args[5] and Color(Byte(args[5]), Byte(args[6]), Byte(args[7])) or nil
 	local faction, why = F.Make(args[1], (tostring(args[2] or ""):gsub("_", " ")), args[3], args[4], color)
-	if not faction then print("[TW] faction not made: " .. tostring(why)) return end
-	print("[TW] faction " .. faction.Id .. " made and saved: " .. faction.Name .. " (" .. faction.Look .. ", " .. faction.Doctrine .. ")")
+	if not faction then TW.Print("[TW] faction not made: " .. tostring(why)) return end
+	TW.Print("[TW] faction " .. faction.Id .. " made and saved: " .. faction.Name .. " (" .. faction.Look .. ", " .. faction.Doctrine .. ")")
 end
 -- A faction's definition to change and register again: its fields, and a roster list of its own.
 local function Copy(faction)
@@ -164,46 +164,46 @@ end
 local function AddFromWords(ply, _, args)
 	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
 	local faction, provider, entry = F.Get(Safe(args[1])), tostring(args[2] or ""), tostring(args[3] or "")
-	if not faction or provider == "" or entry == "" then print("[TW] usage: tw_faction_add <id> <provider> <entry> [role]") return end
+	if not faction or provider == "" or entry == "" then TW.Print("[TW] usage: tw_faction_add <id> <provider> <entry> [role]") return end
 	local made, why = F.AddRow(faction, provider, entry, args[4])
-	if not made then print("[TW] row not added: " .. tostring(why)) return end
-	print(string.format("[TW] faction %s: added %s %s (%d rows)", made.Id, provider, entry, #made.Roster))
+	if not made then TW.Print("[TW] row not added: " .. tostring(why)) return end
+	TW.Print(string.format("[TW] faction %s: added %s %s (%d rows)", made.Id, provider, entry, #made.Roster))
 end
-concommand.Add("tw_faction_add", AddFromWords, nil, "Add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role]")
+concommand.Add("tw_faction_add", AddFromWords, nil, "Dev: add a roster row to a faction: tw_faction_add <id> <provider> <entry> [role]")
 
 concommand.Add("tw_faction_remove", function(ply, _, args)
 	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
 	local faction, provider, entry = F.Get(Safe(args[1])), tostring(args[2] or ""), tostring(args[3] or "")
-	if not (faction and F.HasRow(faction, provider, entry)) then print("[TW] usage: tw_faction_remove <id> <provider> <entry> (a row tw_faction_show lists)") return end
+	if not (faction and F.HasRow(faction, provider, entry)) then TW.Print("[TW] usage: tw_faction_remove <id> <provider> <entry> (a row tw_faction_show lists)") return end
 	local made, result = F.ToggleRow(faction, provider, entry)
-	if not made then print("[TW] row not removed: " .. tostring(result)) return end
+	if not made then TW.Print("[TW] row not removed: " .. tostring(result)) return end
 	F.Save(made.Id)
-	print(string.format("[TW] faction %s: removed %s %s (%d rows)", made.Id, provider, entry, #made.Roster))
-end, nil, "Take a roster row out of a faction: tw_faction_remove <id> <provider> <entry>")
+	TW.Print(string.format("[TW] faction %s: removed %s %s (%d rows)", made.Id, provider, entry, #made.Roster))
+end, nil, "Dev: take a roster row out of a faction: tw_faction_remove <id> <provider> <entry>")
 
 concommand.Add("tw_faction_set", function(ply, _, args)
 	if IsValid(ply) and not TW.Allowed(ply, "edit") then return end
 	local faction = F.Get(Safe(args[1]))
-	if not faction then print("[TW] usage: tw_faction_set <id> <name|look|doctrine|color> <value> (color: r g b)") return end
+	if not faction then TW.Print("[TW] usage: tw_faction_set <id> <name|look|doctrine|color> <value> (color: r g b)") return end
 	local made, why = F.SetField(faction, tostring(args[2] or ""), { args[3], args[4], args[5] })
-	if not made then print("[TW] not changed: " .. tostring(why)) return end
+	if not made then TW.Print("[TW] not changed: " .. tostring(why)) return end
 	F.Save(made.Id)
-	print(string.format("[TW] faction %s: %s (%s, %s)", made.Id, made.Name, tostring(made.Look), tostring(made.Doctrine)))
-end, nil, "Change a faction: tw_faction_set <id> <name|look|doctrine|color> <value> (name with underscores; color r g b)")
+	TW.Print(string.format("[TW] faction %s: %s (%s, %s)", made.Id, made.Name, tostring(made.Look), tostring(made.Doctrine)))
+end, nil, "Dev: change a faction: tw_faction_set <id> <name|look|doctrine|color> <value> (name with underscores; color r g b)")
 
 concommand.Add("tw_faction_show", function(_, _, args)
 	local faction = F.Get(Safe(args[1]))
-	if not faction then print("[TW] usage: tw_faction_show <id> (tw_faction_list names them)") return end
-	print(string.format("[TW] faction %s: %s (%s, %s), %d rows", faction.Id, faction.Name, tostring(faction.Look), tostring(faction.Doctrine), #faction.Roster))
+	if not faction then TW.Print("[TW] usage: tw_faction_show <id> (tw_faction_list names them)") return end
+	TW.Print(string.format("[TW] faction %s: %s (%s, %s), %d rows", faction.Id, faction.Name, tostring(faction.Look), tostring(faction.Doctrine), #faction.Roster))
 	for _, row in ipairs(faction.Roster) do
 		local provider = TW.Providers and TW.Providers.Get(row.Provider)
 		local matches = provider and provider.Roster and provider.Roster({ row })
 		local found = matches and (" -> " .. #matches .. " entr" .. (#matches == 1 and "y" or "ies")) or ""
-		print(string.format("[TW]   %s %s (%s)%s", row.Provider, row.Entry, tostring(row.Role), found))
+		TW.Print(string.format("[TW]   %s %s (%s)%s", row.Provider, row.Entry, tostring(row.Role), found))
 	end
-end, nil, "Show a faction's roster: tw_faction_show <id>")
+end, nil, "Dev: show a faction's roster: tw_faction_show <id>")
 concommand.Add("tw_faction_list", function()
-	for _, faction in ipairs(F.List) do print(string.format("[TW] faction %s: %s (%s, %s)", faction.Id, faction.Name, tostring(faction.Look), tostring(faction.Doctrine))) end
-end, nil, "List the registered factions.")
+	for _, faction in ipairs(F.List) do TW.Print(string.format("[TW] faction %s: %s (%s, %s)", faction.Id, faction.Name, tostring(faction.Look), tostring(faction.Doctrine))) end
+end, nil, "Dev: list the registered factions.")
 
 if file and file.Find then F.LoadAll() end

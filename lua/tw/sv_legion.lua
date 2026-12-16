@@ -6,7 +6,7 @@
 TW = TW or {}
 TW.Legion = TW.Legion or { Units = {} }
 local L = TW.Legion
-L.PRICE, L.ORDER_EVERY, L.SPAWN_EVERY, L.RING = 40, 6, 8, 170
+L.PRICE, L.ORDER_EVERY, L.SPAWN_EVERY, L.RING = 20, 6, 8, 170
 local OWN = { soldier = true, acf = true } -- fielded by their own engines
 
 local function Faction(base) return TW.FactionData and TW.FactionData.ByName(base:GetFactionName()) end
@@ -55,7 +55,7 @@ function L.Plan(base, focus, huntAt)
 	local price = TW.Ledger and TW.Ledger.Price(key, L.PRICE) or L.PRICE -- results move the price (sv_ledger.lua)
 	local carrier = TW.Carrier
 	local waiting = carrier and #(state.CarrierLoad or {}) or 0
-	if #list + waiting + (TW.FarFight and TW.FarFight.Count(base) or 0) < TW.CV.LegionCap:GetInt() and base:GetPoints() >= price * 2 and now >= (state.NextLegion or 0) then
+	if #list + waiting + (TW.FarFight and TW.FarFight.Count(base) or 0) < TW.CV.LegionCap:GetInt() and (TW.Quota and TW.Quota.Free and TW.Quota.Free(base) or base:GetPoints()) >= price * 2 and now >= (state.NextLegion or 0) then
 		state.NextLegion = now + L.SPAWN_EVERY
 		if carrier and carrier.Immobile(key) then
 			-- known not to move: it waits for a carrier instead of standing at the base (sv_carrier.lua)
@@ -76,7 +76,7 @@ function L.Plan(base, focus, huntAt)
 					L.Provoke(unit, base)
 					hook.Run("TW_LegionFielded", unit)
 				end
-				if not state.LegionLogged then state.LegionLogged = true print(string.format("[TW] legion: %s fields %s (%s), cap %d", base:GetFactionName(), row.Entry, row.Provider, TW.CV.LegionCap:GetInt())) end
+				if not state.LegionLogged then state.LegionLogged = true TW.Print(string.format("[TW] legion: %s fields %s (%s), cap %d", base:GetFactionName(), row.Entry, row.Provider, TW.CV.LegionCap:GetInt())) end
 			end
 		end
 	end

@@ -52,7 +52,7 @@ function A.Tick()
 	for _, mark in ipairs(d.Marks) do
 		if not A.Stamped[mark.Key] and n < A.SCARS_PER_TICK then
 			A.Stamped[mark.Key], n = true, n + 1
-			mem.Scar(Vector(mark.X, mark.Y, mark.Z))
+			mem.Scar(Vector(mark.X, mark.Y, mark.Z), "blood", mark.N)
 			A.Scarred = A.Scarred + 1
 		end
 	end

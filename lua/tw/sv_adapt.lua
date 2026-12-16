@@ -59,7 +59,7 @@ function Adapt.ImportAll(data)
 	for name, learner in pairs(Adapt.Persisted) do
 		if data[name] ~= nil then
 			local ok, err = pcall(learner.Import, data[name])
-			if not ok then print("[TW] learned data " .. name .. " not read: " .. tostring(err)) end
+			if not ok then TW.Print("[TW] learned data " .. name .. " not read: " .. tostring(err)) end
 		end
 	end
 end

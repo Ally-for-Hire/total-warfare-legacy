@@ -138,7 +138,7 @@ function Chips.Attach(bindings, created, ctrls)
 	for _, ctrl in ipairs(ctrls or {}) do
 		if IsValid(ctrl) and IsValid(gearbox) and not IsValid(TW.ACFLink(ctrl, "Gearbox")) and ctrl.Link then
 			local ok, linked, reason = pcall(ctrl.Link, ctrl, gearbox)
-			if not (ok and linked) then print("[TW] chips: AIO could not take the gearbox: " .. tostring(ok and reason or linked)) end
+			if not (ok and linked) then TW.Print("[TW] chips: AIO could not take the gearbox: " .. tostring(ok and reason or linked)) end
 		end
 	end
 	if not live[1] then return nil end

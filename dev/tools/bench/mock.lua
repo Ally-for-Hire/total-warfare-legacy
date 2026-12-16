@@ -175,7 +175,7 @@ net = {}
 for _, F in ipairs({ "Start", "WriteUInt", "WriteInt", "WriteString", "WriteBool", "WriteFloat", "WriteVector", "WriteEntity", "Send", "Broadcast" }) do
 	net[F] = function() Call("net." .. F) end
 end
-game = { GetMap = function() return "bench" end, SinglePlayer = function() return true end, GetWorld = function() return NULL end }
+game = { GetMap = function() return "bench" end, SinglePlayer = function() return true end, GetWorld = function() return NULL end, GetTimeScale = function() return 1 end }
 file = nil -- brains do not save
 navmesh = { IsLoaded = function() return false end }
 
@@ -269,7 +269,8 @@ Def("NextThink", function(e, t) e.NextThinkAt = t end)
 Def("EmitSound", function() end)
 Def("FireBullets", function() end)
 Def("RestartGesture", function() end)
-Def("StartActivity", function() end)
+Def("StartActivity", function(e) e.MockSeq = 1 end)
+Def("GetSequence", function(e) return e.MockSeq or 0 end) -- soldiers re-apply an activity when the engine swaps the sequence
 Def("BodyMoveXY", function() end)
 Def("FrameAdvance", function() end)
 Def("SelectWeightedSequence", function() return 1 end)

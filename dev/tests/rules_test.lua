@@ -71,6 +71,15 @@ check(R.BodyCap({ TickMs = 15, WorstGapMs = 120, EdictRoom = 5000 }, 24) == 12, 
 check(R.BodyCap({ TickMs = 15, HeapGrowKBs = 8192, EdictRoom = 5000 }, 24) == 6, "cost: heap growth of 8 MB/s quarters it")
 check(R.BodyCap({ TickMs = 15, EdictRoom = 1034 }, 24) == 10, "cost: the last 1024 edicts are kept")
 check(R.BodyCap({ TickMs = 15, WorstGapMs = 10000 }, 24) == 4, "cost: never under 4")
+-- A collected heap swings by megabytes a second without growing; only a rising floor is growth.
+local saw, leak = {}, {}
+for t = 1, 120 do
+	saw[t] = { t = t, x = 100000 + (t % 8) * 20000 }
+	leak[t] = { t = t, x = 100000 + (t % 8) * 20000 + t * 4096 }
+end
+check(R.HeapGrowth and R.HeapGrowth(saw) == 0, "cost: a sawtooth heap is not growing")
+check(R.HeapGrowth and math.abs(R.HeapGrowth(leak) - 4096) < 800, "cost: a leak under the sawtooth still shows")
+check(R.HeapGrowth and R.HeapGrowth({ saw[1], saw[2], saw[3] }) == nil, "cost: a few seconds say nothing")
 
 -- Level 4 reads: what a spare squad is sent to, where a use is nearest, Body now, fielded now
 local home, near, far = { X = 0, Y = 0, Z = 0 }, { X = 1500, Y = 0, Z = 0 }, { X = 9000, Y = 0, Z = 0 }

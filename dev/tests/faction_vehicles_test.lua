@@ -41,12 +41,15 @@ return function(check, root)
 	check(Count(p.Roster(reader)) == 3, "clans: a dupe added to a bound pack joins the faction's arsenal")
 	dofile(root .. "lua/tw/sv_acf_clans.lua")
 	local opfor, blufor = f.Get("opfor"), f.Get("blufor")
-	local function Packs(faction) local out = {} for _, row in ipairs(faction.Roster) do if row.Provider == "acf" then out[row.Entry] = true end end return out end
-	local red, blue = Packs(opfor), Packs(blufor)
-	local shared = false
-	for pk in pairs(red) do if blue[pk] then shared = true end end
-	check(opfor.Doctrine == "arsenal" and blufor.Doctrine == "arsenal" and red.norinco_ground and blue.bathroom_pass and blue["pack-a-punch"] and blue["y-2_series"] and not shared,
-		"clans: OPFOR and BLUFOR are armed from opposite packs, bound by pack name")
+	local function Packs(faction) local n = 0 for _, row in ipairs(faction.Roster) do if row.Provider == "acf" then n = n + 1 end end return n end
+	local red, blue = opfor.Works, blufor.Works
+	check(opfor.Doctrine == "arsenal" and Packs(opfor) == 0 and Packs(blufor) == 0 and red and blue and red.Livery ~= blue.Livery and red.Schools[1] ~= blue.Schools[1],
+		"clans: OPFOR and BLUFOR field their own generated vehicles in different styles, no bundled dupes")
+	local stale = TW.ACFClans.Stale
+	check(stale ~= nil and stale(opfor, { ["acf:norinco_ground/lt85"] = true, ["acf:norinco_ground/aa15#raider#26"] = true }) == true
+		and stale(opfor, { ["acf:norinco_ground/lt85"] = true, ["tw_vehicles/mine.txt"] = true }) == false and stale(opfor, {}) == false
+		and stale(f.Get("clan_x") or none, { ["acf:norinco_ground/lt85"] = true }) == false,
+		"clans: a saved base still listing only the old pack is stale; a player's own pick is kept")
 	check(f.Ready(opfor) and f.Ready(none), "clans: with the vehicle mod installed the clans can be fielded")
 	local terrorist, counter = opfor.Troops.Models, blufor.Troops.Models
 	check(#terrorist == 4 and #counter == 4 and terrorist[1]:find("^models/player/") and counter[1]:find("^models/player/") and terrorist[1] ~= counter[1],
@@ -55,7 +58,7 @@ return function(check, root)
 	check(body:find("ACT_HL2MP_RUN_AR2", 1, true) and body:find("table.insert(list, math.max(#list, 1), act)", 1, true),
 		"clans: a soldier in a player model plays the player animation set (before the generic fallback)")
 	local commander = io.open(root .. "lua/tw/sv_commander.lua"):read("*a")
-	check(commander:find("if next(allowed) == nil then allowed = FactionRoster(base) or allowed end", 1, true),
+	check(commander:find("if next(allowed) == nil then", 1, true) and commander:find("allowed = FactionRoster(base) or allowed", 1, true),
 		"faction vehicles: a base with no roster of its own buys its faction's vehicles (read live), never every vehicle")
 	ACF = nil
 	check(p.Roster(pack) == nil, "faction vehicles: without the mod its rows are skipped")

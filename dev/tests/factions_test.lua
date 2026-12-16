@@ -9,6 +9,8 @@ return function(check, root)
 	check(#f.List >= 3, "factions: Combine, Resistance and Civil Protection ship")
 
 	check(f.Register({ Name = "x" }) == nil and f.Register({ Id = "x" }) == nil, "factions: an Id and a Name are required")
+	check(f.Register({ Id = "b1", Name = "B1", Build = "blufor" }).Build == "blufor" and f.Register({ Id = "b2", Name = "B2", Build = 5 }).Build == nil
+		and f.Register({ Id = "b3", Name = "B3", Build = string.rep("x", 17) }).Build == nil, "factions: a build style is a short name or nothing")
 	local bad, why = f.Register({ Id = "bad", Name = "Bad", Roster = { { Provider = "soldier" } } })
 	check(bad == nil and why:find("Provider and Entry", 1, true) ~= nil, "factions: a roster row needs a provider and an entry (" .. tostring(why) .. ")")
 	check(f.Register({ Id = "bad", Name = "Bad", Roster = { { Provider = "soldier", Entry = "combine", Role = "wizard" } } }) == nil, "factions: an unknown role is refused")
@@ -100,6 +102,11 @@ return function(check, root)
 	local again, againName = fd.Next(all)
 	check(first == fd.Get("combine") and firstName == "Combine" and again and againName == again.Name .. " 2",
 		"identity: a new base takes an unused faction, then a numbered second base of one, never an invented colour name")
+	local picked, pickedName = fd.Pick(all, "combine")
+	local fresh, freshName = fd.Pick({}, "resistance")
+	check(picked == fd.Get("combine") and pickedName == "Combine 2" and fresh == fd.Get("resistance") and freshName == "Rebels"
+		and fd.Pick(all, "no_such_faction") == nil and fd.Pick(all, 7) == nil,
+		"identity: a base placed for a chosen faction takes it, numbered when that name is taken; an unknown faction is refused")
 	check(fd.Tint(Base("Combine")) == nil and fd.Tint(Base("My Team")) == "tint", "identity: a faction in its own uniforms is not tinted")
 	local d = TW.Doctrine
 	check(d.ForceOf({}) == "Light Infantry" and d.ForceOf({ IFV = 2, Transport = 1, MBT = 1, Logistics = 3 }) == "Mechanized Infantry"

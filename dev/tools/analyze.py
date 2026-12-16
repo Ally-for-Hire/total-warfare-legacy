@@ -1,5 +1,6 @@
 """Summarize a selftest run: python dev/tools/analyze.py <tag> [--units]"""
 import json, pathlib, re, sys
+import analyze_colony  # dev/tools/analyze_colony.py: the --colony job's section and gates
 
 run = pathlib.Path(__file__).resolve().parent / "runs" / sys.argv[1]
 r = json.loads((run / "result.json").read_text())
@@ -15,6 +16,9 @@ bad = [l for l in r["library"] if l.get("err")]
 print("library entries with errors:", len(bad))
 for l in bad:
     print("  ", l["name"], "->", l["err"])
+COLONY = bool(r["job"].get("colony"))
+if COLONY and "--json" not in sys.argv:
+    analyze_colony.report(rows)
 # Causes that are a decision, not a fault (Unit:Classify in lua/tw/sv_unit_stall.lua names every cause).
 DELIBERATE = {"hold", "hulldown", "halt", "arrived", "yield", "recover", "noorder", "idle", "spawn", "moving", "selftest"}
 HELD = DELIBERATE - {"moving", "recover"}  # deliberately not travelling: these seconds do not count toward the travel gates
@@ -206,7 +210,7 @@ if rows:
 
 
 # ---- verdict: python dev/tools/analyze.py <tag> --json [--gates a,b,c] -------------------------------
-ORIGINAL_LINKS = {"ACE-ACF-Profiling", "ACE-Weapons-Plus", "ACF-Extra-ClockEFFX", "ACF-Extras", "ArmoredCombatExtended"}
+ORIGINAL_LINKS = {"ACE-Weapons-Plus", "ACF-Extra-ClockEFFX", "ACF-Extras", "ArmoredCombatExtended"} # ACE-ACF-Profiling was a dangling link, gone since archive row 698
 DS_ADDONS = pathlib.Path(r"C:\Users\owner\Dev\gmodds\server\garrysmod\addons")
 GATES = ["no_pb_errors", "all_spawned", "moved", "fired", "hit", "killed", "captured", "restored"]  # "completed" is informational
 
@@ -267,18 +271,20 @@ def verdict(r):
                     "base_errors": [b.get("err") for b in last_bases if b.get("err")], "outside_errors": r.get("outside", {}), "units_tracked": len(far),
                     "units_over_1500u": traveled, "under_way_units": len(uw), "under_way_went": went,
                     "under_way_stuck": sorted((i, o[0], round(o[1])) for i, o in uw.items() if not (o[1] > 1500 or o[2])), "selftest_benched": benched, "unexplained_stalls": faults, "stall_recycles": recycled_stall, "counters": c, "ds_addons_now": sorted(now), "reason": r["reason"]}
+    if COLONY: v.update(analyze_colony.gates(rows))
     return v
 
 
 if "--json" in sys.argv:
     v = verdict(r)
     (run / "verdict.json").write_text(json.dumps(v, indent=1))
-    wanted = GATES
+    wanted = analyze_colony.GATES if COLONY else GATES
     if "--gates" in sys.argv:
         wanted = sys.argv[sys.argv.index("--gates") + 1].split(",")
     failed = [g for g in wanted if not v[g]]
     n = v["numbers"]
-    print("verdict:", {g: v[g] for g in GATES}, "| mobility:", {g: v[g] for g in ("moved_old", "moved_1500", "no_unexplained_stall")}, "| stall recycles:", n["stall_recycles"], "| self-test benched:", n["selftest_benched"])
+    if COLONY: print("colony:", v["colony_numbers"])
+    print("verdict:", {g: v[g] for g in (analyze_colony.GATES if COLONY else GATES)}, "| mobility:", {g: v[g] for g in ("moved_old", "moved_1500", "no_unexplained_stall")}, "| stall recycles:", n["stall_recycles"], "| self-test benched:", n["selftest_benched"])
     print(f"travel: under way {n['under_way_went']}/{n['under_way_units']} went (gate 80 %, deliberate holds excluded; stuck: {n['under_way_stuck']}) | old: {n['units_over_1500u']}/{n['units_tracked']} over 1500 u")
     print("FAILED gates:" if failed else "all requested gates pass", failed or wanted)
     sys.exit(1 if failed else 0)

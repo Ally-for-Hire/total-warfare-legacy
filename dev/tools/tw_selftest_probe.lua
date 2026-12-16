@@ -203,6 +203,38 @@ hook.Add("TW_UnitDied", "TWTest", function(U, K)
 	end
 	Log("  engine damage by type (DMG_CRUSH=1 BULLET=2 FALL=32 BLAST=64): %s; entities removed while alive: %s first at %s", util.TableToJSON(U.EngineDmg or {}), util.TableToJSON(U.RemovedLog or {}), tostring(U.RemovedAt)) end)
 hook.Add("TW_UnitRecycled", "TWTest", function(U) C.recycled = C.recycled + 1 Log("recycled %s hp=%.2f", U.Entry.Name, U.Health) end)
+-- Battle log of a watched war (job.spectate; read by dev/tools/staleness.py): every death with the men of its side and of
+-- the other sides standing within FIGHT_R of it, every region that changed hands, every base lost.
+local War, FIGHT_R = {}, 1200
+local function Near(Pos, Side)
+	local Mine, Theirs = 0, 0
+	for _, S in ipairs(TW.Infantry and TW.Infantry.All() or {}) do
+		if IsValid(S.Base) then
+			for _, N in ipairs(S.Members) do
+				if IsValid(N) and N:Health() > 0 and N:GetPos():DistToSqr(Pos) < FIGHT_R * FIGHT_R then
+					if S.Base:GetFactionName() == Side then Mine = Mine + 1 else Theirs = Theirs + 1 end
+				end
+			end
+		end
+	end
+	return Mine, Theirs
+end
+local function WarLog(Kind, Row)
+	if not Job.spectate or not Start then return end
+	Row.k, Row.t = Kind, math.Round(CurTime() - Start, 1)
+	War[#War + 1] = Row
+end
+hook.Add("TW_NPCKilled", "TWTest_War", function(N, Att)
+	local S = IsValid(N) and N.TW_Squad
+	if not (Job.spectate and S and IsValid(S.Base)) then return end
+	local P, Side = N:GetPos(), S.Base:GetFactionName()
+	local K = IsValid(Att) and Att.TW_Squad
+	local Mine, Theirs = Near(P, Side)
+	WarLog("d", { side = Side, by = K and IsValid(K.Base) and K.Base:GetFactionName() or nil, x = math.Round(P.x), y = math.Round(P.y), mine = Mine, theirs = Theirs })
+end)
+hook.Add("TW_RegionTaken", "TWTest_War", function(Z, B) WarLog("z", { zone = Z:GetName(), side = IsValid(B) and B:GetFactionName() or nil }) end)
+hook.Add("TW_BaseRemoved", "TWTest_War", function(B) WarLog("b", { side = B.GetFactionName and B:GetFactionName() or "?" }) end)
+
 -- Regions changing hands (sv_regions.lua); the counters keep their old names (caps, lost) for analyze.py and map_report.py.
 hook.Add("TW_RegionTaken", "TWTest", function(Z, B) C.caps = C.caps + 1 Log("took %s: %s", Z:GetName(), B:GetFactionName()) end)
 hook.Add("TW_RegionLost", "TWTest", function(Z) C.lost = C.lost + 1 end)
@@ -286,7 +318,7 @@ local function Sample()
 	end
 	local Bases = {}
 	for _, B in ipairs(TW.ActiveBases()) do
-		Bases[#Bases + 1] = { n = B:GetFactionName(), pts = math.floor(B:GetPoints()), units = B:GetUnitCount(), zones = B:GetRegionsHeld(), err = B.TWState.LastError }
+		Bases[#Bases + 1] = { n = B:GetFactionName(), pts = math.floor(B:GetPoints()), units = B:GetUnitCount(), zones = B:GetRegionsHeld(), err = B.TWState.LastError, why = B.TWState.ProduceWhy }
 	end
 	-- Nearest hostile TW soldier to a squad's first live member (u, rounded): whether squads ever meet.
 	local function FoeD(S)
@@ -345,7 +377,7 @@ local function Sample()
 	Rows[#Rows + 1] = {
 		t = math.Round(T, 1), units = Units, zones = Zones, bases = Bases, squads = Squads, sectors = Held, bot_hostile = Aggro,
 		server_tick_avg = TW.TickTime.AvgMs, server_tick_peak = TW.TickTime.PeakMs,
-		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), tick_max = TickPeak, ents = #ents.GetAll(), npcs = TW.Infantry and TW.Infantry.NPCCount() or 0, paste = TW.Vehicles.PasteStats, queue = #TW.Vehicles.Queue,
+		tick_avg = TickAvg, lua_kb = math.floor(collectgarbage("count")), tick_max = TickPeak, ents = #ents.GetAll(), npcs = TW.Infantry and TW.Infantry.NPCCount() or 0, structures = #ents.FindByClass("tw_structure"), colony = Job.colony and TW.Colony and TW.Colony.Stats() or nil, paste = TW.Vehicles.PasteStats, queue = #TW.Vehicles.Queue,
 		nav = TW.Nav.Source, nav_n = TW.Nav.Count, counters = table.Copy(C), leak = LeakCounters(),
 		gen = TW.Commander.GeneralStats and TW.Commander.GeneralStats() or nil,
 		anim = TW.LiveAnim and TW.LiveAnim.Census(true) or nil, -- every member judged: unseen TW soldiers are frozen by design
@@ -434,6 +466,15 @@ end)
 hook.Add("TW_SquadWiped", "TWTest_Duel", function(S) if S == Duel.Squad then Duel.Wiped = CurTime() - Duel.T0 Log("duel squad wiped after %.1f s", Duel.Wiped) end end)
 
 local function Finish(Reason)
+	if Job.ladder then
+		C.ladder_planned = 0 -- whether the layer under test ever planned an attack in this match
+		for Key, Memo in pairs(TW.Warplan and TW.Warplan.Memo or {}) do
+			if Memo.RestUntil or TW.Warplan.Plans[Key] then C.ladder_planned = 1 end
+		end
+		for Key, B in pairs(Duel.Bases) do
+			C[Key == Job.ladder and "ladder_prev_share" or "ladder_new_share"] = IsValid(B) and TW.Sectors and TW.Sectors.Share(B) or 0
+		end
+	end
 	Notes[#Notes + 1] = string.format("schedule constants on this server: SCHED_FAIL=%s SCHED_FORCED_GO=%s SCHED_FORCED_GO_RUN=%s",
 		tostring(SCHED_FAIL), tostring(SCHED_FORCED_GO), tostring(SCHED_FORCED_GO_RUN))
 
@@ -499,7 +540,7 @@ local function Finish(Reason)
 	for ID, E in pairs(TW.Vehicles.Library) do
 		Lib[#Lib + 1] = { id = ID, name = E.Name, type = TW.Vehicles.Role(E), enabled = E.Enabled, err = E.Error, unsup = E.Unsupported, price = TW.Vehicles.Price(E), profile = E.Profile }
 	end
-	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = TW.Paste and TW.Paste.Spikes, paste_gc = TW.Paste and TW.Paste.Gc, cap = TW.CV.MaxUnits:GetInt(), phys_ab = PhysAB, engine_restarts = TW.Units.EngineRestarts, inf_warm = TW.Infantry and TW.Infantry.WarmStats, veh_warm = TW.Vehicles.WarmStats, veh_warm_done = TW.Vehicles.WarmDoneAt, nav_stats = TW.Nav.Stats, route = TW.Units.Route and TW.Units.Route:Export() or nil, spot = TW.Vehicles.Spot and TW.Vehicles.Spot:Export() or nil, bad_nodes = TW.Nav.BadCount }))
+	file.Write(DIR .. "/result.txt", util.TableToJSON({ reason = Reason, war = War, seed = Seed, census_first = CensusFirst, census_last = Census(), job = Job, rows = Rows, notes = Notes, errors = Errors, counters = C, library = Lib, outside = Outside, start = Start, paste_bench = Bench, npc_bench = NPCBench, part_spikes = TW.Paste and TW.Paste.Spikes, paste_gc = TW.Paste and TW.Paste.Gc, cap = TW.CV.MaxUnits:GetInt(), phys_ab = PhysAB, engine_restarts = TW.Units.EngineRestarts, inf_warm = TW.Infantry and TW.Infantry.WarmStats, veh_warm = TW.Vehicles.WarmStats, veh_warm_done = TW.Vehicles.WarmDoneAt, nav_stats = TW.Nav.Stats, route = TW.Units.Route and TW.Units.Route:Export() or nil, spot = TW.Vehicles.Spot and TW.Vehicles.Spot:Export() or nil, bad_nodes = TW.Nav.BadCount, colony = TW.Colony and TW.Colony.Stats() or nil, ways = TW.Ways and TW.Ways.Stats, ways_floors = TW.Ways and TW.Ways.Count }))
 	file.Write(DIR .. "/done.txt", Reason)
 	print("[TWTEST] DONE " .. Reason)
 end
@@ -519,7 +560,7 @@ local function CheckFatal()
 			BadSince[B.n] = nil
 		end
 	end
-	if C.ready == 0 and Job.vehicles ~= false and TW.MapVehicles ~= false and not Job.paste_bench and not Job.npc_bench and not Job.swep_bench and not Job.arena and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
+	if C.ready == 0 and Job.vehicles ~= false and TW.MapVehicles ~= false and not Job.paste_bench and not Job.bare_bench and not Job.contain_bench and not Job.npc_bench and not Job.swep_bench and not Job.arena and not Job.colony and not Job.ladder and T >= (Job.ready_by or 90) then MarkFatal("no vehicle ready after " .. math.floor(T) .. " s") end
 	if SysTime() - LastBeat >= 5 then
 		LastBeat = SysTime()
 		file.Write(DIR .. "/progress.txt", string.format("%.0f,%d,%s", T, #(Last and Last.units or {}), Fatal or ""))
@@ -552,6 +593,43 @@ local function PickSpots()
 end
 
 hook.Add("TW_SectorsBuilt", "TWTest", function() Log("territory laid: %d cells (t=%.0f)", TW.Sectors.N, CurTime() - (Start or CurTime())) end)
+-- The guest (sv_arrive.lua): the bot stands at a random walkable spot and the probe only watches, once a second, for the
+-- first man it could see, the first within earshot, and when it dies.
+local function Arrive(Tries)
+	local Ply = player.GetBots()[1]
+	if not IsValid(Ply) then -- the bot added at boot is punted while the server hibernates: add one and wait for it
+		if not Tries then RunConsoleCommand("bot") end
+		if (Tries or 0) < 40 then return timer.Simple(0.5, function() Arrive((Tries or 0) + 1) end) end
+		Log("arrive: no bot player") return Finish("arrive")
+	end
+	Start = CurTime()
+	Ply:SetPos(TW.Nav.Pos[math.random(TW.Nav.Count)] + Vector(0, 0, 16))
+	local From, Seen, Near, Dead = CurTime(), nil, nil, nil
+	-- A server bot walks off on its own; the guest of this test stands where he was put.
+	local Pushed
+	hook.Add("StartCommand", "TWArriveStill", function(P, Cmd)
+		if P ~= Ply then return end
+		if not Pushed and (Cmd:GetForwardMove() ~= 0 or Cmd:GetSideMove() ~= 0) then Pushed = true Log("arrive: the engine's bot was walking itself (forward %.0f, side %.0f): held still", Cmd:GetForwardMove(), Cmd:GetSideMove()) end
+		Cmd:ClearMovement()
+		Cmd:ClearButtons()
+	end)
+	Log("arrive: guest placed at t=%.0f %s", From, tostring(Ply:GetPos()))
+	timer.Create("TWArrive", 1, 0, function()
+		if not IsValid(Ply) then return end
+		local T = CurTime() - From
+		file.Write(DIR .. "/progress.txt", "arrive " .. math.floor(T)) -- the harness's heartbeat
+		if not Ply:Alive() and not Dead then Dead = T Log("arrive: guest died %.0f s in", T) end
+		for _, Man in ipairs(ents.FindByClass("tw_soldier")) do
+			local D = Man:GetPos():Distance(Ply:GetPos())
+			if Man:Health() > 0 and D < 2600 and not util.TraceLine({ start = Ply:EyePos(), endpos = Man:GetPos() + Vector(0, 0, 60), mask = MASK_VISIBLE, filter = { Ply, Man } }).Hit then
+				if not Seen then Seen = T Log("arrive: first man in sight %.0f s in, %.0f u", T, D) end
+				if D < 600 and not Near then Near = T Log("arrive: first man within 600 u %.0f s in: %s", T, (string.gsub(Man:GetNW2String("TW_Tag", ""), "\n", " / "))) end
+			end
+		end
+	end)
+	timer.Simple(Duration, function() Finish("arrive") end)
+end
+
 local function Setup()
 	if Job.infantry_engine and TW and TW.CV and TW.CV.InfantryEngine then TW.CV.InfantryEngine:SetInt(Job.infantry_engine) Log("infantry engine %d", Job.infantry_engine) end
 	if Job.alloc and TW and TW.Debug then
@@ -594,6 +672,7 @@ local function Setup()
 	end
 	if Job.paste_sample and TW and TW.Paste then TW.Paste.SampleEvery = 500 Log("paste line sampler on") end
 	if not TW or not TW.Nav.Ready then return timer.Simple(1, Setup) end
+	if Job.arrive then return Arrive() end
 	WrapFire("acf_gun", "shots")
 	WrapFire("acf_rack", "rack_shots")
 
@@ -627,11 +706,20 @@ local function Setup()
 			Tries = Tries + 1
 			if not IsValid(Ply) then if Tries < 20 then return timer.Simple(0.5, Press) end Log("war_start: no bot player appeared") return end
 			Ply:SetPos(A + Vector(0, 0, 16))
-			local Made = TW.War.Start(Ply, { sides = 2, battle = Job.battle and true or nil })
+			local Made = TW.War.Start(Ply, { sides = Job.sides or 2, battle = Job.battle and true or nil })
 			local Info = {}
 			for _, Base in ipairs(Made or {}) do Info[#Info + 1] = string.format("%s at %.0f,%.0f,%.0f", Base:GetFactionName(), Base:GetPos().x, Base:GetPos().y, Base:GetPos().z) end
 			Log("war_start: %s (%s); %d active bases", Made and "placed" or "FAILED", table.concat(Info, "; "), #TW.ActiveBases())
 			C.war_bases = Made and #Made or 0
+			if Job.spectate then -- nobody joins, nobody is provoked, nothing is pasted: the sides alone
+				Ply:SetNoTarget(true)
+				Ply:Spectate(OBS_MODE_ROAMING)
+				timer.Simple(30, function()
+					if not IsValid(Ply) then return end
+					for _, B in ipairs(TW.ActiveBases()) do Log("spectate: %s hostile to the watcher=%s", B:GetFactionName(), tostring(TW.PlayerHostileTo(Ply, B))) end
+				end)
+				return
+			end
 			-- "Fight for the side that needs help": the bot joins the weakest side; check hostility and enemy intel.
 			timer.Simple(20, function()
 				if not IsValid(Ply) then return end
@@ -779,8 +867,9 @@ local function Setup()
 				Finish("duration")
 			end
 		end)
-	elseif not (Job.paste_bench or Job.npc_bench or Job.swep_bench) then
+	elseif not (Job.paste_bench or Job.bare_bench or Job.contain_bench or Job.npc_bench or Job.swep_bench) then
 		local Specs = { { A, "Red", Vector(0.9, 0.2, 0.2) }, { B, "Blue", Vector(0.2, 0.4, 0.95) } }
+		if Job.colony then Specs[2] = nil end
 		for _, S in ipairs(Specs) do
 			local Base = ents.Create("tw_base")
 			Base:SetPos(S[1] + Vector(0, 0, 4))
@@ -788,9 +877,15 @@ local function Setup()
 			Base:Spawn()
 			Base:Activate()
 			Duel.Bases[S[2]] = Base
-			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.duel and (S[2] == "Red" and 0 or 1) or Job.units or 3,
+			Base:ApplyConfig({ Name = S[2], Color = S[3], Difficulty = Job.difficulty or 3, MaxUnits = Job.colony and 0 or Job.duel and (S[2] == "Red" and 0 or 1) or Job.units or 3,
 				Exclusion = Job.exclusion or math.min(1500, Sep * 0.2), Income = Job.income or 3, Persistent = false })
 			Base:SetPoints(Job.points or 1500)
+			if Job.colony then TW.Doctrine.Live[Base] = { Name = "settler", Killed = 0, Lost = 0 } end -- no posts, forts or nests (sh_doctrine.lua)
+			if Job.ladder then -- dev/tools/ladder.py: one faction on both sides, one of them playing the previous AI
+				Base.TW_Previous = S[2] == Job.ladder
+				local First = TW.FactionData and TW.FactionData.OfBase(Duel.Bases.Red)
+				if S[2] == "Blue" and First then Base:TakeFaction(true, First.Id) end
+			end
 		end
 	end
 	Start = CurTime()
@@ -909,6 +1004,212 @@ local function Setup()
 			end)
 		end)
 	end
+	if Job.bare_bench then -- one generated tank, IFV, APC and Rival hunter, fixed seeds: build, paste, parts, faces (bare vehicles)
+		local Style = TW.Foundry.STYLES.civil_protection
+		local function Recipe(Class, Seed, Threat)
+			return { Class = Class, Seed = Seed, Tier = Style.Tier, Livery = Style.Livery, Schools = Style.Schools, Bias = Style.Bias,
+				Form = Style.Form, Version = 1, Threat = Threat }
+		end
+		local Plan = { { "tank", Recipe("tank", 40961) }, { "ifv", Recipe("ifv", 40961) }, { "apc", Recipe("apc", 40961) },
+			{ "rival", Recipe("tank", 40961, 300) } } -- the hunter: a tank whose rounds are chosen against 300 mm (sv_rival.lua Entry)
+		-- sv_rival.lua FaceArmour's rays: 13 across, 9 high, from outside each face, median of those that reach crew or ammo
+		local function Faces(List, Plate)
+			local Own = {}
+			for _, En in ipairs(List) do Own[En] = true end
+			local Lo, Hi = Vector(math.huge, math.huge, math.huge), Vector(-math.huge, -math.huge, -math.huge)
+			for En in pairs(Own) do
+				if IsValid(En) then local P = En:GetPos() Lo = Vector(math.min(Lo.x, P.x), math.min(Lo.y, P.y), math.min(Lo.z, P.z)) Hi = Vector(math.max(Hi.x, P.x), math.max(Hi.y, P.y), math.max(Hi.z, P.z)) end
+			end
+			local Centre, Half = (Lo + Hi) / 2, (Hi - Lo) / 2
+			local Fwd = Plate:GetForward() Fwd.z = 0 Fwd:Normalize()
+			local Out = {}
+			for Face, Deg in pairs({ front = 0, side = 90, rear = 180 }) do
+				local A = math.rad(math.deg(math.atan2(Fwd.y, Fwd.x)) + Deg)
+				local Dir = Vector(math.cos(A), math.sin(A), 0)
+				local Across = Vector(-Dir.y, Dir.x, 0)
+				local Along, Wide = math.abs(Fwd.x) * Half.x + math.abs(Fwd.y) * Half.y, math.abs(Fwd.y) * Half.x + math.abs(Fwd.x) * Half.y
+				local Span, Reach = Face == "side" and Along or Wide, math.max(Along, Wide) + 60
+				local Vital = {}
+				for Up = -4, 4 do
+					for Over = -6, 6 do
+						local Start = Centre + Dir * Reach + Across * (Span * Over / 6.5) + Vector(0, 0, Half.z * 2 * Up / 9)
+						local Ok, Mm, _, Reaches = pcall(TW.Matchup.Through, function(En) return Own[En] ~= nil end, Start, -Dir, Reach * 2)
+						if Ok and Mm and Reaches then Vital[#Vital + 1] = math.floor(Mm + 0.5) end
+					end
+				end
+				table.sort(Vital)
+				Out[Face] = Vital[math.ceil(#Vital / 2)] or -1
+			end
+			return Out
+		end
+		local N = 0
+		local function Next()
+			N = N + 1
+			local P = Plan[N]
+			if not P then return Finish("duration") end
+			local E = { ID = "bare:" .. P[1], Name = "bare " .. P[1], Type = TW.Foundry.TYPES[P[2].Class], Mobility = "Tracked", Enabled = true, Generated = P[2] }
+			local T0 = SysTime()
+			local Built, Why = TW.Vehicles.Decode(E)
+			local Row = { name = P[1], build_ms = (SysTime() - T0) * 1000, err = not Built and tostring(Why) or nil }
+			Bench[#Bench + 1] = Row
+			if not Built then return timer.Simple(1, Next) end
+			T0 = SysTime()
+			local Ok, PErr = TW.Vehicles.SpawnAsync(E, A + Vector(0, 0, 4), 0, function() return true end, function(L, _, Err2, PJob)
+				Row.paste_wall_ms, Row.paste_worst_tick_ms, Row.err = (SysTime() - T0) * 1000, PJob and PJob.MaxMs, Err2
+				local By, Plate = {}, nil
+				for _, En in ipairs(L or {}) do
+					local Cls = En:GetClass()
+					By[Cls] = (By[Cls] or 0) + 1
+					if Cls == "acf_baseplate" then Plate = En end
+				end
+				Row.ents, Row.by_class, Row.looks = L and #L or 0, By, By.sent_prop2mesh or 0
+				local Hidden, Shown = 0, 0
+				for _, En in ipairs(L or {}) do
+					if En:GetClass() == "starfall_prop" then if En:GetColor().a == 0 or En:GetRenderMode() == RENDERMODE_TRANSCOLOR then Hidden = Hidden + 1 else Shown = Shown + 1 end end
+				end
+				Row.armour_shown, Row.armour_hidden = Shown, Hidden
+				Row.flag = IsValid(Plate) and Plate:GetNW2Bool("TW_Flag", false) or false
+				timer.Simple(1, function() -- after ACF's next-tick armour setup
+					if IsValid(Plate) then Row.faces = Faces(L, Plate) end
+					Notes[#Notes + 1] = "bare_bench " .. util.TableToJSON(Row)
+					if L then TW.Vehicles.RemoveEnts(L) end
+					timer.Simple(1, Next)
+				end)
+			end)
+			if not Ok then Row.err = PErr timer.Simple(1, Next) end
+		end
+		timer.Simple(5, Next)
+	end
+	if Job.contain_bench then -- every generated vehicle the war fields, pasted one at a time: is each vital part inside armour?
+		-- A ray from outside toward a point inside a vital part is walked through the vehicle's own entities: exposed when it
+		-- meets that part before any armour (starfall_prop), covered when armour comes first, unread when it never meets it.
+		-- 7 points a part (centre and 80% out along each axis; a gun's breech: the rear of its box) x 48 directions.
+		local VITAL = { acf_crew = true, acf_ammo = true, acf_engine = true, acf_gearbox = true, acf_fueltank = true, acf_gun = true }
+		local Dirs = {}
+		for I = 0, 47 do -- even directions on the sphere (Fibonacci)
+			local Z = 1 - (I + 0.5) / 24
+			local R, Phi = math.sqrt(math.max(0, 1 - Z * Z)), I * math.pi * (3 - math.sqrt(5))
+			Dirs[#Dirs + 1] = Vector(R * math.cos(Phi), R * math.sin(Phi), Z)
+		end
+		-- A gun's breech: the rear of its box, never past its origin (local x); ahead of that is its barrel, which may leave
+		-- the turret, so a ray that meets the barrel first passes it and is judged at the breech.
+		local function BreechEnd(En)
+			local Lo, Hi = En:OBBMins(), En:OBBMaxs()
+			return Lo.x <= 0 and math.min(0, Lo.x + (Hi.x - Lo.x) * 0.3) or Lo.x + (Hi.x - Lo.x) * 0.2
+		end
+		local function Points(En)
+			local Lo, Hi = En:OBBMins(), En:OBBMaxs()
+			if En:GetClass() == "acf_gun" then Hi = Vector(BreechEnd(En), Hi.y, Hi.z) end
+			local C, H = (Lo + Hi) / 2, (Hi - Lo) / 2 * 0.8
+			local Out = { C }
+			for _, Off in ipairs({ Vector(H.x, 0, 0), Vector(-H.x, 0, 0), Vector(0, H.y, 0), Vector(0, -H.y, 0), Vector(0, 0, H.z), Vector(0, 0, -H.z) }) do Out[#Out + 1] = C + Off end
+			for I, P in ipairs(Out) do Out[I] = En:LocalToWorld(P) end
+			return Out
+		end
+		local function Read(Own, Part)
+			local Res = { exposed = 0, covered = 0, unread = 0, exposed_below = 0, rays_below = 0, from = Vector() }
+			local Breech = Part:GetClass() == "acf_gun" and BreechEnd(Part)
+			for _, P in ipairs(Points(Part)) do
+				for _, D in ipairs(Dirs) do
+					local Start, Passed, Armour, Verdict, Barrel = P + D * 600, {}, false, "unread", false
+					for _ = 1, 40 do
+						local Tr = util.TraceLine({ start = Start, endpos = P - D, ignoreworld = true, filter = function(En) return Own[En] and not Passed[En] end })
+						local En = Tr.Hit and Tr.Entity
+						if not (En and IsValid(En)) then break end
+						if En == Part and not (Breech and Part:WorldToLocal(Tr.HitPos).x > Breech + 0.5) then Verdict = Armour and "covered" or "exposed" break end
+						if En == Part then Barrel = true end
+						if En:GetClass() == "starfall_prop" then Armour = true end
+						Passed[En] = true
+					end
+					if Barrel and Verdict == "unread" then Verdict = Armour and "covered" or "exposed" end -- past the barrel, nothing else in the way
+					Res[Verdict] = Res[Verdict] + 1
+					if Verdict == "exposed" then Res.from = Res.from + D end
+					if D.z < -0.3 and Verdict ~= "unread" then -- the shot comes up from below the hull (mines, a crest)
+						Res.rays_below = Res.rays_below + 1
+						if Verdict == "exposed" then Res.exposed_below = Res.exposed_below + 1 end
+					end
+				end
+			end
+			return Res
+		end
+		local Plan = {}
+		local function Queue()
+			for Id, E in SortedPairs(TW.Vehicles.Library) do
+				if istable(E) and E.Generated then Plan[#Plan + 1] = { Id, E } end
+			end
+			local Style = TW.Foundry.STYLES.civil_protection
+			local function Hunter(Name, Gen)
+				Plan[#Plan + 1] = { Name, { ID = "contain:" .. Name, Name = Name, Type = TW.Foundry.TYPES[Gen.Class], Mobility = "Tracked", Enabled = true, Generated = Gen } }
+			end
+			Hunter("rival:gun", { Class = "tank", Seed = 40961, Tier = Style.Tier, Livery = Style.Livery, Schools = Style.Schools, Bias = Style.Bias, Form = Style.Form, Version = 1, Threat = 300 })
+			Hunter("rival:missile", { Class = "ifv", Seed = 40961, Tier = 2, Livery = Style.Livery, Schools = Style.Schools, Bias = Style.Bias, Form = Style.Form, Version = 1, Missile = "hellfire" })
+		end
+		local N = 0
+		local function Next()
+			N = N + 1
+			local P = Plan[N]
+			if not P then return Finish("duration") end
+			local Row = { name = P[1], class = P[2].Generated.Class, version = P[2].Generated.Version or GetConVar("tw_vehicle_gen"):GetInt(), parts = {} }
+			local Built, Why = TW.Vehicles.Decode(P[2])
+			if not Built then Row.err = tostring(Why) Notes[#Notes + 1] = "contain " .. util.TableToJSON(Row) return timer.Simple(0.5, Next) end
+			local Ok, PErr = TW.Vehicles.SpawnAsync(P[2], A + Vector(0, 0, 4), 0, function() return true end, function(L, _, Err2)
+				Row.err = Err2
+				local Own, Parts = {}, {}
+				for _, En in ipairs(L or {}) do
+					Own[En] = true
+					if VITAL[En:GetClass()] then Parts[#Parts + 1] = En end
+				end
+				local I = 0
+				local function Step() -- one part a tick
+					I = I + 1
+					local Part = Parts[I]
+					if not Part then
+						Notes[#Notes + 1] = "contain " .. util.TableToJSON(Row)
+						if L then TW.Vehicles.RemoveEnts(L) end
+						return timer.Simple(0.5, Next)
+					end
+					if IsValid(Part) then
+						local Res = Read(Own, Part)
+						Res.class = Part:GetClass()
+						if Res.exposed > 0 then -- where it is: its carrier, its place on the baseplate, its size
+							local Root = L[1]
+							local Parent = Part:GetParent()
+							local At = IsValid(Root) and Root:WorldToLocal(Part:WorldSpaceCenter()) or Vector()
+							local Size = Part:OBBMaxs() - Part:OBBMins()
+							Res.parent = IsValid(Parent) and Parent:GetClass() or "none"
+							Res.at = { math.Round(At.x), math.Round(At.y), math.Round(At.z) }
+							Res.size = { math.Round(Size.x), math.Round(Size.y), math.Round(Size.z) }
+							Res.stage = Part.AmmoStage
+							if IsValid(Parent) and IsValid(Root) then -- the carrier's tilt against the baseplate (a raised gun lifts its box)
+								local Tilt = Root:WorldToLocalAngles(Parent:GetAngles())
+								Res.tilt = { math.Round(Tilt.p), math.Round(Tilt.y), math.Round(Tilt.r) }
+							end
+							local From = IsValid(Root) and Root:WorldToLocalAngles(Res.from:Angle()):Forward() or Res.from:GetNormalized()
+							Res.from = { math.Round(From.x, 2), math.Round(From.y, 2), math.Round(From.z, 2) } -- where its exposed shots come from, on the baseplate
+						else
+							Res.from = nil
+						end
+						Row.parts[#Row.parts + 1] = Res
+					end
+					timer.Simple(0, Step)
+				end
+				timer.Simple(1, Step) -- after ACF's next-tick setup
+			end)
+			if not Ok then Row.err = PErr Notes[#Notes + 1] = "contain " .. util.TableToJSON(Row) timer.Simple(0.5, Next) end
+		end
+		local Waited = 0
+		local function Wait() -- the v2 tanks are built in the background first; the war fields those
+			if GetConVar("tw_vehicle_gen"):GetInt() == 2 and TW.JobRunning("foundry_v2") and Waited < 900 then
+				Waited = Waited + 10
+				if Waited % 60 == 0 then Log("contain: waiting for the v2 prebuild, %d s", Waited) end
+				return timer.Simple(10, Wait)
+			end
+			Queue()
+			Log("contain: %d vehicles to read (prebuild %s after %d s)", #Plan, TW.JobRunning("foundry_v2") and "still running" or "done", Waited)
+			Next()
+		end
+		timer.Simple(5, Wait)
+	end
 	if Job.inject == "nav_inf" then -- dev/docs/HANG.md: a path request to a non-finite goal (a hunt on a flung contact)
 		timer.Simple(30, function()
 			Log("inject: nav request to an inf goal")
@@ -952,11 +1253,289 @@ local function Setup()
 			end
 		end)
 	end
+	if Job.inject == "ground" then -- Nav.GridGround step by step at a few columns: what each trace met and which branch it took
+		timer.Simple(5, function()
+			local Nav = TW.Nav
+			local Wmin, Wmax = Nav.WorldBox()
+			Log("inject: ground world %s..%s cached cam %s now %s", tostring(Wmin), tostring(Wmax), tostring(Nav.SkyCamPos), tostring(Nav.SkyCam()))
+			local Cam0 = ents.FindByClass("sky_camera")[1]
+			if IsValid(Cam0) then
+				for _, Sp in ipairs(ents.FindByClass("info_player_*")) do
+					local T = util.TraceLine({ start = Cam0:GetPos(), endpos = Sp:GetPos() + Vector(0, 0, 32), mask = MASK_SOLID_BRUSHONLY })
+					Log("inject: ground spawn %s %s: hit %s z %.0f frac %.3f solid0 %s", Sp:GetClass(), tostring(Sp:GetPos()), tostring(T.Hit), T.HitPos.z, T.Fraction, tostring(T.StartSolid))
+				end
+				local Map = game.GetMap()
+				local Qs = Map == "gm_construct" and { { -5204, 9660, 11424 }, { 5716, -9240, 11811 }, { -2000, 50, -140 }, { 1400, 4480, -140 } }
+					or Map == "gm_genesis" and { { 10850, 2950, 14430 }, { -10975, -2788, 14790 }, { 5460, 10037, -8190 }, { -5460, -10123, -8318 } }
+					or { { 0, 0, -12798 }, { 5460, 9660, -12798 }, { -7980, 7980, -12798 } }
+				local Cp = Cam0:GetPos()
+				local function Leg(A, B)
+					local T = util.TraceLine({ start = A, endpos = B, mask = MASK_SOLID_BRUSHONLY })
+					return string.format("%s at %.0f,%.0f,%.0f f%.3f s0 %s", tostring(T.Hit), T.HitPos.x, T.HitPos.y, T.HitPos.z, T.Fraction, tostring(T.StartSolid)), T
+				end
+				for _, Q in ipairs(Qs) do
+					local At = Vector(Q[1], Q[2], Q[3] + 16)
+					local Direct = Leg(Cp, At)
+					local UpS, Up = Leg(At, Vector(Q[1], Q[2], Q[3] + 65536))
+					local Roof = Up.HitPos.z - 8
+					local Over = Vector(Cp.x, Cp.y, Roof)
+					Log("inject: ground sightline %d,%d,%d in room %s | direct %s | up %s | across %s | down %s", Q[1], Q[2], Q[3], tostring(Nav.InSkyRoom(Q[1], Q[2], Q[3])),
+						Direct, UpS, (Leg(Vector(Q[1], Q[2], Roof), Over)), (Leg(Over, Cp)))
+				end
+			end
+			if not Wmin then return end
+			for _, B in ipairs({ { 10850, 2950, 14430 }, { -10975, -2788, 14790 } }) do
+				local At = Vector(B[1], B[2], B[3] + 40)
+				local Down = util.TraceLine({ start = At, endpos = At - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+				local Up = util.TraceLine({ start = At, endpos = At + Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
+				Log("inject: ground base %d,%d,%d: contents %d; down z %.0f solid0 %s left %.2f; up z %.0f sky %s solid0 %s", B[1], B[2], B[3], util.PointContents(At),
+					Down.HitPos.z, tostring(Down.StartSolid), Down.FractionLeftSolid or 0, Up.HitPos.z, tostring(Up.HitSky), tostring(Up.StartSolid))
+			end
+			local Cam = ents.FindByClass("sky_camera")[1]
+			Log("inject: ground sky_camera %s scale %s", IsValid(Cam) and tostring(Cam:GetPos()) or "none", IsValid(Cam) and tostring(Cam:GetInternalVariable("scale")) or "-")
+			local Points = game.GetMap() == "gm_construct" and { { 11176, 2520 }, { -10244, -3360 }, { -2000, 50 }, { 1400, 4480 } }
+				or { { 10850, 2950 }, { -10975, -2788 }, { 0, 0 }, { 420, 11297 }, { 0, -11383 } }
+			for _, P in ipairs(Points) do
+				local Steps = {}
+				local function Trace(Data)
+					util.TraceLine(Data)
+					local O = Data.output
+					local Up = util.PointContents(Vector(Data.start.x, Data.start.y, (O.HitPos and O.HitPos.z or 0) + 8))
+					Steps[#Steps + 1] = string.format("from %.0f hit %s z %.0f solid0 %s left %.2f sky %s nz %.2f above %d", Data.start.z, tostring(O.Hit),
+						O.HitPos and O.HitPos.z or 0, tostring(O.StartSolid), O.FractionLeftSolid or 0, tostring(O.HitSky), O.HitNormal and O.HitNormal.z or 0, Up)
+				end
+				local Got, Why = Nav.GridGround(P[1], P[2], Wmax.z - 1, Wmin.z + 1, Trace)
+				Log("inject: ground %d,%d -> %s %s", P[1], P[2], Got and string.format("%.0f", Got.z) or "nil", tostring(Why or ""))
+				for I, Line in ipairs(Steps) do Log("inject: ground   %d %s", I, Line) end
+				for _, M in ipairs({ { "MASK_SOLID", MASK_SOLID }, { "MASK_PLAYERSOLID", MASK_PLAYERSOLID }, { "MASK_SOLID_BRUSHONLY", MASK_SOLID_BRUSHONLY } }) do
+					local O = util.TraceLine({ start = Vector(P[1], P[2], 14000 + 1400), endpos = Vector(P[1], P[2], Wmin.z + 1), mask = M[2] })
+					Log("inject: ground   from 15400 %s: z %.0f world %s ent %s static %s solid0 %s", M[1], O.HitPos.z, tostring(O.HitWorld), tostring(O.Entity),
+						tostring(O.HitNonWorld), tostring(O.StartSolid))
+				end
+			end
+		end)
+	end
+	if Job.inject == "forts" then -- every fort piece (sv_fort.lua) twice: lean, frozen, wrecked, nearest piece of its own wall
+		local function Dump(tag)
+			local Fort, Pieces = TW.Fort, 0
+			for Site, List in pairs(Fort and Fort.Pieces or {}) do
+				for _, Ent in ipairs(List) do
+					if IsValid(Ent) then
+						Pieces = Pieces + 1
+						local Near = math.huge
+						for _, Other in ipairs(List) do if Other ~= Ent and IsValid(Other) then Near = math.min(Near, Ent:GetPos():Distance(Other:GetPos())) end end
+						local Ph, Ang, Pos = Ent:GetPhysicsObject(), Ent:GetAngles(), Ent:GetPos()
+						local Ground = util.TraceLine({ start = Pos + Vector(0, 0, 40), endpos = Pos - Vector(0, 0, 200), mask = MASK_SOLID_BRUSHONLY })
+						Log("inject: forts %s piece %s slot %s at %.0f,%.0f,%.0f pitch %.1f roll %.1f moves %s wrecked %s ground %.0f wall %d nearest %.0f", tag,
+							string.GetFileFromFilename(Ent:GetModel() or "?"), tostring(Ent.TW_Slot), Pos.x, Pos.y, Pos.z, Ang.p, Ang.r,
+							tostring(IsValid(Ph) and Ph:IsMotionEnabled()), tostring(Ent.TW_Wrecked or false), Ground.HitPos.z, #List, Near)
+					end
+				end
+			end
+			for Site, List in pairs(Fort and Fort.Pieces or {}) do
+				local Alive = 0
+				for _, Ent in ipairs(List) do if IsValid(Ent) then Alive = Alive + 1 end end
+				local Plan = Fort.Plans[Site]
+				if Alive == 1 and Plan then
+					local Busy = {}
+					for K, P in ipairs(Plan.Pieces) do
+						if Fort.Occupied(P.X, P.Y, TW.Units.GroundAt(P.X, P.Y, P.Z + 30) or P.Z) then
+							local What = "?"
+							for _, E in ipairs(ents.FindInSphere(Vector(P.X, P.Y, P.Z + 40), Fort.LEN * 0.7)) do
+								if IsValid(E) and not E.TW_Fort and (E:IsPlayer() or E:IsNPC() or E:IsNextBot() or IsValid(E:GetPhysicsObject())) then What = E:GetClass() .. ":" .. string.GetFileFromFilename(E:GetModel() or "") break end
+							end
+							Busy[#Busy + 1] = K .. "=" .. What
+						end
+					end
+					local Kind = isentity(Site) and "base" or Site.Cell and ("cell " .. Site.Cell) or "post"
+					Log("inject: forts %s lone %s plan %d next in %.0f s occupied {%s}", tag, Kind, #Plan.Pieces, (Fort.Next[Site] or 0) - CurTime(), table.concat(Busy, " "))
+				end
+			end
+			Log("inject: forts %s total %d", tag, Pieces)
+		end
+		timer.Simple(100, function() Dump("t100") end)
+		timer.Simple(170, function() Dump("t170") end)
+	end
+	if Job.inject == "works" then -- the works registry (sv_works.lua) in the engine: every fort piece registered and flagged, then a real blast at one
+		local function Census(tag)
+			local Works, Kinds = TW.Works, {}
+			for _, Work in ipairs(Works and Works.List or {}) do Kinds[Work.Kind] = (Kinds[Work.Kind] or 0) + 1 end
+			local Pieces, Unregistered, Unflagged = 0, 0, 0
+			for _, List in pairs(TW.Fort and TW.Fort.Pieces or {}) do
+				for _, Ent in ipairs(List) do
+					if IsValid(Ent) and not Ent.TW_Wrecked then
+						Pieces = Pieces + 1
+						if not (Works and Works.ByEnt[Ent]) then Unregistered = Unregistered + 1 end
+						if not Ent:GetNW2Bool("TW_Fort", false) then Unflagged = Unflagged + 1 end
+					end
+				end
+			end
+			Log("inject: works %s post %d cover %d mine %d nest %d; fort pieces %d unregistered %d unflagged %d; ruins %d", tag, Kinds.post or 0, Kinds.cover or 0,
+				Kinds.mine or 0, Kinds.nest or 0, Pieces, Unregistered, Unflagged, #(TW.Memory and TW.Memory.Ruins or {}))
+		end
+		timer.Simple(100, function()
+			Census("t100")
+			local Target
+			for _, Work in ipairs(TW.Works and TW.Works.List or {}) do if Work.Kind == "cover" and IsValid(Work.Ent) then Target = Work break end end
+			if not Target then Log("inject: works blast none: no cover standing") return end
+			local Ent, Pos, Ruins = Target.Ent, Target.Ent:GetPos(), #(TW.Memory and TW.Memory.Ruins or {})
+			TW.Blast(Pos, 5, game.GetWorld())
+			Log("inject: works blast at %.0f,%.0f,%.0f registered %s flag %s wrecked %s", Pos.x, Pos.y, Pos.z, tostring(TW.Works.ByEnt[Ent] ~= nil),
+				tostring(IsValid(Ent) and Ent:GetNW2Bool("TW_Fort", false)), tostring(IsValid(Ent) and Ent.TW_Wrecked or "gone"))
+			timer.Simple(5, function()
+				local List = TW.Memory and TW.Memory.Ruins or {}
+				local Last = List[#List]
+				Log("inject: works t105 ruins %d -> %d newest %s at %.0f,%.0f,%.0f frozen %s piece gone %s", Ruins, #List, Last and IsValid(Last.Ent) and Last.Ent:GetModel() or "none",
+					Last and Last.Rec.X or 0, Last and Last.Rec.Y or 0, Last and Last.Rec.Z or 0,
+					tostring(Last and IsValid(Last.Ent) and IsValid(Last.Ent:GetPhysicsObject()) and not Last.Ent:GetPhysicsObject():IsMotionEnabled()), tostring(not IsValid(Ent)))
+				Census("t105")
+			end)
+		end)
+	end
+	if Job.inject == "garrison" then -- living in the map (sv_garrison.lua): ladders joined, places, men up them, one forced climb
+		local function Report(tag)
+			local W, G = TW.Ways, TW.Garrison
+			local Joined, Kinds, Up, There, Held = 0, {}, 0, 0, 0
+			for _, R in ipairs(W.Rails or {}) do if R.FootNode then Joined = Joined + 1 end end
+			for _, P in ipairs(G.Places or {}) do
+				Kinds[P.Kind] = (Kinds[P.Kind] or 0) + 1
+				if P.By then Held = Held + 1 end
+				for _, M in ipairs(P.By and P.By.Members or {}) do
+					if IsValid(M) and M.TW_Post and M.TW_Post.Perch == P then Up = Up + 1 if M:GetPos():DistToSqr(M.TW_Post.Pos) < 100 * 100 then There = There + 1 end end
+				end
+			end
+			Log("inject: garrison %s floors %d rails %d joined %d places high %d inside %d held %d men %d there %d climbs %d fortsites %d", tag, W.Count or 0, #(W.Rails or {}), Joined,
+				Kinds.high or 0, Kinds.inside or 0, Held, Up, There, W.Stats.Ladders or 0, #G.Sites())
+			local Men, Heads = 0, 0
+			for _, S in ipairs(TW.Infantry.Squads or {}) do for _, M in ipairs(S.Members) do if IsValid(M) and M.LookupPoseParameter then Men = Men + 1 if M:LookupPoseParameter("head_yaw") >= 0 then Heads = Heads + 1 end end end end
+			Log("inject: garrison %s soldiers %d with head turn %d", tag, Men, Heads)
+		end
+		timer.Simple(90, function()
+			Report("t90")
+			for I, R in ipairs(TW.Ways.Rails or {}) do
+				Log("inject: garrison rail %d foot %.0f,%.0f,%.0f head %.0f,%.0f,%.0f joined %s", I, R.Foot.x, R.Foot.y, R.Foot.z, R.Head.x, R.Head.y, R.Head.z, tostring(R.FootNode ~= nil))
+			end
+			for I, L in ipairs(TW.Ways.ParseLadders(TW.Lifts.EntityText())) do
+				local Lo, Hi = L.Min or L.P0, L.Max or L.P1
+				if not TW.Ways.LadderRail(L, TW.Nav.GridGround) or Lo[1] < -6000 and Lo[2] > 6000 then
+					local Cx, Cy, Probe = (Lo[1] + Hi[1]) / 2, (Lo[2] + Hi[2]) / 2, {}
+					for _, O in ipairs({ { 60, 0 }, { -60, 0 }, { 0, 60 }, { 0, -60 } }) do
+						local Down, Up = TW.Nav.GridGround(Cx + O[1], Cy + O[2], Lo[3] + 48, Lo[3] - 400), TW.Nav.GridGround(Cx + O[1], Cy + O[2], Hi[3] + 48, Hi[3] - 48)
+						Probe[#Probe + 1] = string.format("%d,%d low %s high %s", O[1], O[2], Down and math.floor(Down.z) or "-", Up and math.floor(Up.z) or "-")
+					end
+					Log("inject: garrison ladder %d box %.0f,%.0f,%.0f..%.0f,%.0f,%.0f rail %s probes %s", I, Lo[1], Lo[2], Lo[3], Hi[1], Hi[2], Hi[3], tostring(TW.Ways.LadderRail(L, TW.Nav.GridGround) ~= nil), table.concat(Probe, " | "))
+				end
+			end
+			for I, P in ipairs(TW.Garrison.Places or {}) do
+				if I <= 12 then Log("inject: garrison place %d %s at %.0f,%.0f,%.0f floors %d spots %d", I, P.Kind, P.Pos.x, P.Pos.y, P.Pos.z, P.Size, #P.Spots) end
+			end
+			local Rail
+			for _, R in ipairs(TW.Ways.Rails or {}) do if R.FootNode and R.Head.z - R.Foot.z > 200 and R.Foot:DistToSqr(Vector(5776, 936, -128)) < 90000 then Rail = R break end end
+			if not Rail then return Log("inject: garrison climb not possible: no bunker rail") end
+			local Man = ents.Create("tw_soldier") -- a man of no squad: only the test orders him
+			Man:SetPos(Rail.FootNode)
+			Man:Spawn()
+			Man:Activate()
+			Man:SetPos(Rail.FootNode)
+			local N = 0
+			timer.Create("TWT_Climb", 1, 20, function()
+				if not IsValid(Man) then return end
+				N = N + 1
+				Man:SetLastPosition(Rail.HeadNode) Man:SetSchedule(SCHED_FORCED_GO_RUN)
+				local At = Man:GetPos()
+				if N % 2 == 0 then Log("inject: garrison climb %ds at %.0f,%.0f,%.0f goal z %.0f", N, At.x, At.y, At.z, Rail.HeadNode.z) end
+				local St, Seq = Man.TW_Way, {}
+				for I, Step in ipairs(St and St.Steps or {}) do if I <= 8 then Seq[#Seq + 1] = string.format("%d:%.0f,%.0f,%.0f/%d", I, Step.x, Step.y, Step.z, Step.kind) end end
+				if N <= 6 or N % 4 == 0 then
+					Log("inject: garrison way %ds ready %s routes %s i %s pending %s climb %s rest %s goal %s rail %s | %s", N, tostring(TW.Ways.Ready), tostring(TW.Ways.Routes(Man, CurTime())),
+						tostring(St and St.I), tostring(St and St.Pending), tostring(St and St.Climb ~= nil), tostring(Man.TW_WayRest and math.floor(Man.TW_WayRest - CurTime())), tostring(Man.Goal),
+						tostring(St and St.Steps and St.Steps[St.I] and TW.Ways.RailFor(St.Steps[St.I], At) ~= nil), table.concat(Seq, " "))
+				end
+			end)
+		end)
+		for _, T in ipairs({ 45, 120, 148 }) do
+			timer.Simple(T, function()
+				Report("t" .. T)
+				for Key, Site in pairs(TW.Garrison.FortSites) do
+					local Plan = TW.Fort.Plans[Site]
+					Log("inject: garrison t%d wall %s planned %d standing %d", T, Key, Plan and #Plan.Pieces or 0, #(TW.Fort.Pieces[Site] or {}))
+				end
+				for _, P in ipairs(TW.Garrison.Places or {}) do
+					for _, M in ipairs(P.By and P.By.Members or {}) do
+						if IsValid(M) and M.TW_Post and M.TW_Post.Perch == P then
+							local At, To = M:GetPos(), M.TW_Post.Pos
+							Log("inject: garrison %s man %d at %.0f,%.0f,%.0f post %.0f,%.0f,%.0f goal %s", "t" .. T, M:EntIndex(), At.x, At.y, At.z, To.x, To.y, To.z, tostring(M.Goal))
+						end
+					end
+				end
+			end)
+		end
+	end
+	if Job.inject == "director" then -- the director's entries forced in turn (sv_director.lua D.Force), balance ones with a 10 s omen
+		local function Sides()
+			local Out = {}
+			for _, B in ipairs(TW.ActiveBases()) do
+				local Squads = 0
+				for _, Sq in ipairs(TW.Infantry and TW.Infantry.All and TW.Infantry.All() or {}) do if Sq.Base == B then Squads = Squads + 1 end end
+				Out[#Out + 1] = string.format("%s supply %d squads %d", B:GetFactionName(), B:GetPoints(), Squads)
+			end
+			return table.concat(Out, "; ")
+		end
+		local function Events()
+			local N, Chron = 0, TW.Memory and TW.Memory.Chronicle or {}
+			for _, E in ipairs(Chron) do if E.Kind == "event" then N = N + 1 end end
+			return N
+		end
+		local Hulk
+		timer.Simple(92, function() -- the minor entries need a fresh hulk and a chronicle entry at a named region
+			local M, Bases = TW.Memory, TW.ActiveBases()
+			if not (M and M.Hulk and TW.Regions and TW.Regions.All) then return Log("inject: director: memory or regions missing") end
+			local Spot
+			for _, R in ipairs(TW.Regions.All()) do
+				local Clear = true
+				for _, B in ipairs(Bases) do if R:GetPos():Distance(B:GetPos()) < B:GetExclusion() + 300 then Clear = false end end
+				if Clear then Spot = R:GetPos() break end
+			end
+			if not Spot then return Log("inject: director: no region clear of the bases") end
+			local Tr = util.TraceLine({ start = Spot + Vector(0, 0, 300), endpos = Spot - Vector(0, 0, 600), mask = MASK_SOLID_BRUSHONLY })
+			local At = Tr.Hit and Tr.HitPos or Spot
+			Hulk = M.Hulk("models/props_vehicles/apc001.mdl", At + Vector(0, 0, 4), Angle(0, 30, 0), { Kind = "wreck", Side = "", Unit = "test" })
+			M.Record("wreck", At, { Side = Bases[1] and Bases[1]:GetFactionName() or "", Unit = "test" })
+			Log("inject: director: hulk %s at %.0f,%.0f,%.0f; hulks %d", tostring(IsValid(Hulk)), At.x, At.y, At.z, #(M.Hulks or {}))
+		end)
+		timer.Simple(105, function()
+			local D = TW.Director
+			Log("inject: director minor after: flock %d, hulk burning %s", D and D.Flocks and #D.Flocks or -1, tostring(IsValid(Hulk) and Hulk:IsOnFire()))
+		end)
+		timer.Simple(110, function()
+			local M = TW.Memory
+			if not (IsValid(Hulk) and M and M.DamageHulk) then return Log("inject: hulk break: no hulk") end
+			local Hp = Hulk.TW_HulkHP
+			local Broke = M.DamageHulk(Hulk, 999999)
+			local Second = M.DamageHulk(Hulk, 999999)
+			local Last = M.Chronicle and M.Chronicle[#M.Chronicle]
+			timer.Simple(0.5, function()
+				Log("inject: hulk break: hp %s, broke %s, second call %s, gone %s, last chronicle %s/%s", tostring(Hp), tostring(Broke), tostring(Second),
+					tostring(not IsValid(Hulk)), Last and Last.Kind or "?", Last and Last.Unit or "?")
+			end)
+		end)
+		for _, P in ipairs({ { 20, "windfall" }, { 45, "reckoning" }, { 70, "deserters" }, { 95, "radio" } }) do
+			timer.Simple(P[1], function()
+				local D = TW.Director
+				if not (D and D.Force) then return Log("inject: director missing") end
+				Log("inject: director %s before: %s; chronicle events %d", P[2], Sides(), Events())
+				local Ok, Why = D.Force(P[2], 10)
+				Log("inject: director %s %s", P[2], Ok and "started" or tostring(Why))
+				if Ok and P[1] < 90 then timer.Simple(18, function() Log("inject: director %s after: %s; chronicle events %d", P[2], Sides(), Events()) end) end
+			end)
+		end
+	end
 	if Job.inject == "tw_error" then -- test of the fail-fast path: a TW timer that throws
 		timer.Simple(10, function() timer.Create("TW_InjectedFault", 1, 0, function() error("injected test fault") end) end)
 	end
 	-- Aggro check: the bot "kills" one Red soldier at t=40 -> Red (only) hostile to it for one minute.
 	timer.Simple(Job.aggro_at or 40, function()
+		if Job.spectate then return end
 		local Bot = player.GetBots()[1]
 		local Red = TW.ActiveBases()[1]
 		if IsValid(Bot) and IsValid(Red) then
@@ -1034,6 +1613,9 @@ hook.Add("InitPostEntity", "TWTest", function()
 	if Job.nav then RunConsoleCommand("tw_nav_source", Job.nav) end
 	if Job.debug then RunConsoleCommand("tw_debug_draw", "1") end
 	if Job.watchdog then RunConsoleCommand("tw_debug_record", "1") StartWatchdog() end
+	if Job.colony then -- one settler base and no army: only the colony moves (dev/docs/COLONY.md); --cvar still overrides
+		for name, value in pairs({ tw_colony = 1, tw_squads_per_base = 0, tw_legion_cap = 0, tw_director = 0 }) do RunConsoleCommand(name, tostring(value)) end
+	end
 	for name, value in pairs(Job.cvars or {}) do
 		if string.match(name, "^tw_[%w_]+$") then RunConsoleCommand(name, tostring(value)) Log("cvar %s %s", name, tostring(value)) end
 	end

@@ -71,5 +71,45 @@ return function(check, root)
 	check(n == 1 and inf.Pinning(base, npc, 211), "pin: marking again drops stale entries (bounded table)")
 	inf.MarkPinner(base, nil, 212)
 	check(not inf.Pinning(base, nil, 212), "pin: nothing engaged, nothing marked")
+	-- Men who route themselves go straight for the order: a flank point moving with the squad walked it in circles for
+	-- minutes (no contact for 260 to 400 s).
+	local savedBrain, savedWays, savedNav = TW.Brain, TW.Ways, TW.Nav
+	TW.Nav = nil -- the suite may leave a ready one behind
+	TW.Brain = { New = function() return { Begin = function() return { Key = "flank_left", Step = function() return "running" end, Abort = function() end, Hold = function() end } end } end }
+	local goal = Vector(4000, 0, 0)
+	local squad = { Pos = Vector(0, 0, 0), Members = { { loco = {} } } }
+	TW.Ways = { Routes = function() return true end }
+	local reach, run = inf.SquadReach(squad, goal, 1, false)
+	check(reach == goal and run == true, "reach: routed men run straight for the order")
+	TW.Ways = nil
+	local other = inf.SquadReach({ Pos = Vector(0, 0, 0), Members = { {} } }, goal, 1, false)
+	check(other ~= goal, "reach: without routes the squad still tries another way round")
+	TW.Nav = { Ready = true, Source = "grid" } -- the squad follows its own path round walls (Waypoint)
+	check(inf.SquadReach({ Pos = Vector(0, 0, 0), Members = { {} } }, goal, 1, false) == goal, "reach: a squad with its own path marches it")
+	TW.Nav = savedNav
+	TW.Brain, TW.Ways = savedBrain, savedWays
+
+	-- A squad told to clear a friendly launcher's blast walks out, in contact or not; an ordinary retreat stays a fight.
+	local saved = { timer.Create, inf.Squads, TW.CV, TW.Ripple, inf.Dry, IsValid }
+	local think
+	timer.Create = function(name, _, _, fn) if name == "TW_InfantryThink" then think = fn end end
+	dofile(root .. "lua/tw/sv_infantry_brain.lua")
+	timer.Create = saved[1]
+	TW.CV, TW.Ripple, inf.Dry = { Enabled = { GetBool = function() return true end } }, nil, nil
+	IsValid = function(e) return e ~= nil and e.Valid == true end
+	local function Fighter(at)
+		local enemy = { Valid = true, GetPos = function() return at end }
+		return { Valid = true, GetPos = function() return at end, GetEnemy = function() return enemy end, IsNPC = function() return false end,
+			IsCurrentSchedule = function() return false end, SetSchedule = function() end, SetLastPosition = function(self, p) self.Sent = p end }
+	end
+	local out, now = Vector(2000, 0, 0), CurTime()
+	local man = Fighter(Vector(0, 0, 0))
+	inf.Squads = { { Id = 1, NextThink = 0, Members = { man }, Order = { Type = "retreat", Pos = out, Clear = now + 30 } } }
+	if think then think() end
+	check(man.Sent ~= nil and man.Sent.x == 2000, "clear: a squad in contact still walks out of a friendly launcher's blast")
+	inf.Squads[1].NextThink, inf.Squads[1].Order.Clear, man.Sent = 0, now - 1, nil
+	if think then pcall(think) end
+	check(man.Sent == nil, "clear: once it runs out, the squad fights again")
+	inf.Squads, TW.CV, TW.Ripple, inf.Dry, IsValid = saved[2], saved[3], saved[4], saved[5], saved[6]
 	util.TraceLine, inf.SlotSpacing = savedTL, savedSpacing
 end

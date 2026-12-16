@@ -15,4 +15,14 @@ return function(check)
 	avoid = {}
 	f.CoverAvoid(many, Vector(0, 0, 0), 150, avoid)
 	check(#avoid == f.COVER_AVOID_MAX and avoid[#avoid][1].x == f.COVER_AVOID_MAX * 100, "cover avoid: at most the nearest few, so a route solve stays cheap")
+	-- gm_genesis: a howitzer stood nose-first in its own camp's shelter. Camp buildings are walls to a route too.
+	local function House(x, z, solid) return { Valid = true, IsSolid = function() return solid end, BoundingRadius = function() return 120 end,
+		WorldSpaceCenter = function() return Vector(x, 0, z) end } end
+	local saved = ents.FindByClass
+	ents.FindByClass = function(class) return class == "tw_structure" and { House(300, 0, true), House(500, 0, false), House(700, 6000, true), House(90000, 0, true) } or {} end
+	avoid = {}
+	TW.Units.BuildingAvoid(Vector(0, 0, 0), 200, avoid)
+	ents.FindByClass = saved
+	check(#avoid == 1 and avoid[1][1].x == 300 and avoid[1][2] == 240 * 240 and avoid[1][4] == true and avoid[1][3] >= 40,
+		"building avoid: a solid building near and on this floor is a wall; a frame, another floor or far away is not (" .. #avoid .. ")")
 end

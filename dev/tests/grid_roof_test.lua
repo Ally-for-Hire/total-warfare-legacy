@@ -7,6 +7,9 @@ return function(check, root)
 	check(type(nav.GridGround) == "function", "grid roof: Nav.GridGround exists")
 	if type(nav.GridGround) ~= "function" then return end
 	local spc, scs, scw = util.PointContents, CONTENTS_SOLID, CONTENTS_WATER
+	local fbc0 = ents.FindByClass
+	ents.FindByClass = function() return {} end -- no sky camera unless a case places one
+	nav.SkyCamPos = nil
 	CONTENTS_SOLID, CONTENTS_WATER = 1, 32
 	-- World: void above z 2320, a roof brush 2304..2320, open sky down to the ground at z 0.
 	util.PointContents = function(p) return (p.z > 2304) and 1 or 0 end
@@ -23,18 +26,90 @@ return function(check, root)
 	util.PointContents = function() return 0 end
 	local q = nav.GridGround(10, 20, 2000, -4000, World)
 	check(q ~= nil and math.abs(q.z) < 1, "grid roof: an ordinary trace is unchanged")
-	-- A 3D skybox room over the map (Nav.SkyBox): its floor at z 1500 is no ground; the column goes on to the ground.
+	-- A 3D skybox room over the map: its camera at z 1700 sees the room's floor at 1500 (|x| < 100) and nothing
+	-- outside its walls. That floor is no ground; the column goes on to the ground. Ground at 1500 outside the room is.
 	local function Sky(t)
 		local o, sz = t.output, t.start.z
 		o.StartSolid, o.HitSky, o.Hit, o.HitNormal = false, false, true, Vector(0, 0, 1)
 		o.HitPos = Vector(t.start.x, t.start.y, sz > 1500 and 1500 or 0)
 	end
-	nav.SkyBox = { MinX = -100, MaxX = 100, MinY = -100, MaxY = 100, MinZ = 1400, MaxZ = 1800 }
+	local fbc, stl = ents.FindByClass, util.TraceLine
+	local spawnX, spawnZ = 0, 0
+	ents.FindByClass = function(class)
+		if class == "sky_camera" then return { { IsValid = function() return true end, GetPos = function() return Vector(0, 0, 1700) end } } end
+		if class == "info_player_*" then return { { IsValid = function() return true end, GetPos = function() return Vector(spawnX, 0, spawnZ) end } } end
+		return {}
+	end
+	_G.IsValid = _G.IsValid or function(e) return e ~= nil end
+	-- Brush lines: the room is |x| < 100, z 1400..1800 under its ceiling; outside it the map's sky is at 1600. A
+	-- miniature hill hides the room's floor beyond x 50 from the camera.
+	local function InRoom(p) return math.abs(p.x) < 100 and p.z > 1400 and p.z < 1800 end
+	util.TraceLine = function(t)
+		local a, b = t.start, t.endpos
+		if a.x == b.x and a.y == b.y and b.z > a.z then
+			local top = InRoom(a) and 1800 or 1600
+			return { Hit = true, StartSolid = false, HitPos = Vector(a.x, a.y, top) }
+		end
+		local hill = a.z == 1700 and a.x == 0 and b.x > 50
+		return { Hit = hill or not (InRoom(a) and InRoom(b)), StartSolid = false, HitPos = b }
+	end
+	nav.SkyCamPos = nil
 	local under = nav.GridGround(10, 20, 2000, -4000, Sky)
+	local hidden = nav.GridGround(80, 20, 2000, -4000, Sky)
 	local beside = nav.GridGround(500, 20, 2000, -4000, Sky)
-	nav.SkyBox = nil
+	-- A player spawn the camera reaches only under the ceiling, past the hill (gm_genesis: the camera stands in the play
+	-- area among the hills): no skybox.
+	nav.SkyCamPos, spawnX, spawnZ = nil, 80, 1484
+	local misplaced = nav.GridGround(10, 20, 2000, -4000, Sky)
+	-- No spawn reaches the camera (a closed spawn room), but the navmesh covers ground the camera reaches: no skybox.
+	spawnX, spawnZ = 0, 0
+	local realNavmesh = navmesh
+	navmesh = { IsLoaded = function() return true end, GetAllNavAreas = function()
+		return { { GetCenter = function() return Vector(500, 0, 0) end }, { GetCenter = function() return Vector(80, 20, 1484) end } }
+	end }
+	nav.SkyCamPos = nil
+	local byNavmesh = nav.GridGround(10, 20, 2000, -4000, Sky)
+	navmesh = realNavmesh
+	-- No spawn reaches it and there is no navmesh, but a physics prop stands where it reaches (a camera in the open on a
+	-- map whose spawn room is closed): moving props are never placed in a 3D skybox, so no skybox.
+	local camFind = ents.FindByClass
+	ents.FindByClass = function(class)
+		if class == "prop_physics*" then return { { IsValid = function() return true end, GetPos = function() return Vector(80, 20, 1484) end } } end
+		return camFind(class)
+	end
+	nav.SkyCamPos = nil
+	local byProp = nav.GridGround(10, 20, 2000, -4000, Sky)
+	ents.FindByClass = function() return {} end
+	nav.SkyCamPos = nil
+	local noCam = nav.GridGround(10, 20, 2000, -4000, Sky)
+	ents.FindByClass, util.TraceLine, nav.SkyCamPos = fbc, stl, nil
 	check(under ~= nil and math.abs(under.z) < 1, "grid roof: the 3D skybox's floor is no ground; the ground under it is")
-	check(beside ~= nil and math.abs(beside.z - 1500) < 1, "grid roof: ground outside the skybox box is unchanged")
+	check(hidden ~= nil and math.abs(hidden.z) < 1, "grid roof: skybox floor hidden from the camera by a miniature is found under its ceiling")
+	check(beside ~= nil and math.abs(beside.z - 1500) < 1, "grid roof: ground outside the skybox room is unchanged")
+	check(misplaced ~= nil and math.abs(misplaced.z - 1500) < 1, "grid roof: a camera a player spawn reaches marks no skybox")
+	check(byNavmesh ~= nil and math.abs(byNavmesh.z - 1500) < 1, "grid roof: a camera the navmesh reaches marks no skybox")
+	check(byProp ~= nil and math.abs(byProp.z - 1500) < 1, "grid roof: a camera a physics prop reaches marks no skybox (closed spawn room, no navmesh)")
+	check(noCam ~= nil and math.abs(noCam.z - 1500) < 1, "grid roof: a map with no sky camera has no skybox")
+	-- A sealed sky room (no spawn in the camera's visibility set) is what that set holds, even where its navmesh would
+	-- read as play area (gm_genesis: 10 066 navmesh areas and half the war were inside the 3D skybox).
+	local wasFind, wasSealed = ents.FindByClass, nav.Sealed
+	local function SkyWorld(seesSpawn)
+		ents.FindByClass = function(class)
+			if class == "sky_camera" then
+				return { { IsValid = function() return true end, GetPos = function() return Vector(0, 0, 14016) end,
+					TestPVS = function(_, p) return p.z > 12288 or seesSpawn end } }
+			end
+			if class == "info_player_*" then return { { IsValid = function() return true end, GetPos = function() return Vector(0, 0, -8830) end } } end
+			return {}
+		end
+		nav.SkyCamPos, nav.Sealed = nil, nil
+	end
+	SkyWorld(false)
+	check(nav.InSkyRoom(1224, 1613, 13312) == true and nav.InSkyRoom(1224, 1613, -14975) == false, "sky room: a sealed one is told by the camera's visibility set")
+	SkyWorld(true)
+	nav.SkyCamPos = false
+	check(nav.InSkyRoom(1224, 1613, 13312) == false, "sky room: a camera that sees a spawn seals nothing")
+	ents.FindByClass, nav.SkyCamPos, nav.Sealed = wasFind, nil, wasSealed
 	local steep = function(t) local o = t.output o.StartSolid, o.HitSky, o.Hit = false, false, true o.HitPos, o.HitNormal = Vector(0, 0, 0), Vector(0.7, 0, 0.7) end
 	check(nav.GridGround(0, 0, 100, -100, steep) == nil, "grid roof: steep ground is still no node")
 	util.PointContents = function(p) return 32 end
@@ -68,6 +143,19 @@ return function(check, root)
 	end
 	local thick, whyThick = nav.GridGround(10, 20, 3437, -4481, ThickSky)
 	check(thick ~= nil and math.abs(thick.z + 528) < 1, "grid roof: a trace that starts inside a thick sky brush lands on the ground under it (" .. tostring(whyThick) .. ")")
+	-- A ray that starts inside solid (the shell above a sky ceiling) and leaves it does not meet a map's displacement
+	-- ground afterwards (gm_genesis: from the world's top every column reported a flat floor 1100 u under the terrain,
+	-- so every grid node and base was inside the world). The column is traced again from just under where it left.
+	util.PointContents = function(p) return p.z > 15360 and 1 or 0 end
+	local function ShellOverDisp(t)
+		local o, sz = t.output, t.start.z
+		o.StartSolid, o.HitSky, o.Hit, o.FractionLeftSolid = false, false, true, 0
+		o.HitNormal = Vector(0, 0, 1)
+		if sz > 15360 then o.StartSolid, o.FractionLeftSolid, o.HitPos = true, (sz - 15360) / (sz - t.endpos.z), Vector(t.start.x, t.start.y, 13312)
+		else o.HitPos = Vector(t.start.x, t.start.y, 14428) end
+	end
+	local disp, whyDisp = nav.GridGround(10, 20, 15488, -15488, ShellOverDisp)
+	check(disp ~= nil and math.abs(disp.z - 14428) < 1, "grid roof: a column traced from inside the shell finds the ground the ray passed (" .. tostring(disp and disp.z or whyDisp) .. ")")
 	-- Stacked spaces (md_ironsky_a6): a water body lies above the play area, whose roof and floor are further down the
 	-- column. Water is no node, but dry ground under its bed is; a lake with nothing under it stays "wet".
 	util.PointContents = function(p) return p.z > -12288 and 32 or p.z > -13738 and 1 or 0 end
@@ -172,6 +260,7 @@ return function(check, root)
 	local s2src = io.open(root .. "lua/tw/sv_nav.lua", "rb"):read("*a")
 	check(s2src:find("FOOT_MINS", 1, true) ~= nil and s2src:find("Nav.GridFootOnly(", 1, true) ~= nil and s2src:find("Nav.FootOnly = ", 1, true) ~= nil, "grid refine: the build uses it")
 	util.PointContents, CONTENTS_SOLID, CONTENTS_WATER = spc, scs, scw
+	ents.FindByClass, nav.SkyCamPos = fbc0, nil
 	-- A map with no player spawns centers the grid on gameplay anchors (emp_fuel_a3_2013: ground at z -8500, the origin
 	-- fallback traced 2500..-4000 and hit only sky, 0 nodes).
 	check(type(nav.AnchorClass) == "function", "grid anchors: Nav.AnchorClass exists")

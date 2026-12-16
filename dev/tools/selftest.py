@@ -25,6 +25,70 @@ ASIDE = GM / "addons_set_aside"
 STALE_DIRS = [ADDONS / "GLuaTest"]
 OUT = GM / "data" / "tw_selftest"
 
+# S1 (smooth): a server tick over this many ms that TW's own code caused fails the verdict gate `smooth`. One place:
+# the probe (lua/tw/dev/sv_smooth.lua) reads it from the file s1_install writes.
+SMOOTH_TICK_MS = 50
+SMOOTH_PROBE = REPO / "lua" / "tw" / "dev" / "sv_smooth.lua"
+
+
+def s1_install(gm):
+    """Puts the smoothness probe in a server's lua/autorun (loads before TW) and its limit in data/tw_selftest. Returns the probe path."""
+    dst = pathlib.Path(gm) / "lua" / "autorun" / "0_tw_smooth.lua"
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(SMOOTH_PROBE, dst)
+    out = pathlib.Path(gm) / "data" / "tw_selftest"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "smooth.txt").write_text(json.dumps({"limit_ms": SMOOTH_TICK_MS}))
+    (out / "smooth.json").unlink(missing_ok=True)
+    return dst
+
+
+def s1_numbers(s1):
+    """The S1 measures and the `smooth` gate from the probe's report (None or empty: not measured, so the gate fails)."""
+    if not s1 or not s1.get("ticks"):
+        return {"smooth": False, "measured": False}
+    tw = [e for e in s1.get("events", []) if e.get("Class") == "tw"]
+    spawn = [e for e in s1.get("events", []) if e.get("VehicleSpawn") is not None]
+    causes = s1.get("causes") or []  # one row per (class, cause) for the whole run; the events are only the worst stalls
+    return {"smooth": s1.get("tw_over", 0) == 0, "measured": True, "limit_ms": s1.get("limit_ms"),
+            "worst_tick_ms": s1.get("worst_ms"), "ticks": s1.get("ticks"), "ticks_over": s1.get("over_total", 0),
+            "tw_caused": s1.get("tw_over", 0), "outside_caused": s1.get("outside_over", 0), "harness_caused": s1.get("harness_over", 0),
+            "vehicle_spawn_stalls": s1.get("spawn_over", 0), "vehicle_spawn_stalls_tw": s1.get("spawn_tw_over", 0),
+            "tw_causes": sorted({c["cause"] for c in causes if c.get("class") == "tw"} or {e.get("Cause") for e in tw if e.get("Cause")}),
+            "causes": causes,
+            "vehicle_spawn_at": [e.get("T") for e in spawn][:10]}
+
+
+def s1_archive(out, run):
+    """Adds the probe's report to the archived result.json as "s1" (and keeps smooth.json beside it). Returns the S1 numbers."""
+    out, run = pathlib.Path(out), pathlib.Path(run)
+    raw = out / "smooth.json"
+    s1 = json.loads(raw.read_text()) if raw.exists() else None
+    if raw.exists():
+        shutil.copyfile(raw, run / "smooth.json")
+    nums = s1_numbers(s1)
+    res = run / "result.json"
+    if res.exists():
+        data = json.loads(res.read_text())
+        data["s1"] = dict(s1 or {}, **nums)
+        res.write_text(json.dumps(data))
+    return nums
+
+
+def s1_verdict(run, nums):
+    """Adds the `smooth` gate and the S1 numbers to the run's verdict.json (analyze.py writes it). Returns the printed line."""
+    path = pathlib.Path(run) / "verdict.json"
+    if path.exists():
+        v = json.loads(path.read_text())
+        v["smooth"] = nums["smooth"]
+        v.setdefault("numbers", {})["s1"] = nums
+        path.write_text(json.dumps(v, indent=1))
+    if not nums["measured"]:
+        return "smooth: False (not measured: no tick report from the probe)"
+    return (f"smooth: {nums['smooth']} | worst tick {nums['worst_tick_ms']} ms, {nums['ticks_over']} over {nums['limit_ms']} ms "
+            f"(TW {nums['tw_caused']}, outside {nums['outside_caused']}, harness {nums['harness_caused']}), vehicle-spawn stalls "
+            f"{nums['vehicle_spawn_stalls']} | TW causes: {nums['tw_causes'] or 'none'}")
+
 
 def junction_target(p):
     try:
@@ -44,7 +108,21 @@ def remove_junction(link):
     subprocess.run(["cmd", "/c", "rmdir", os.path.normpath(str(link))], check=True, capture_output=True)
 
 
-MANIFEST = REPO / "dev" / "tools" / "runs" / ".staging.json"
+RUNS = REPO / "dev" / "tools" / "runs"
+MANIFEST = RUNS / ".staging.json"
+
+
+def prune_runs(days=3):
+    """Deletes run folders with nothing newer than `days`. Keeps predecoded/, folders holding a KEEP file, and links."""
+    cutoff = time.time() - days * 86400
+    for run in list(RUNS.iterdir()) if RUNS.is_dir() else []:
+        try:
+            if run.name == "predecoded" or not run.is_dir() or junction_target(run) is not None or (run / "KEEP").exists():
+                continue
+            if max(p.stat().st_mtime for p in [run, *run.rglob("*")]) < cutoff:
+                shutil.rmtree(run)
+        except OSError:
+            pass  # another harness is writing or removing it: leave it for a later run
 
 
 def save_manifest(m):
@@ -57,6 +135,8 @@ def restore(m):
     """Undo everything the manifest lists. Idempotent: safe to run twice or after a partial run."""
     errs = []
     steps = [(lambda: pathlib.Path(m["probe"]).unlink(missing_ok=True), "probe")]
+    for extra in m.get("extras", []):
+        steps.append((lambda extra=extra: pathlib.Path(extra).unlink(missing_ok=True), "extra " + extra))
     for d, s in m["moved"]:
         steps.append((lambda d=d, s=s: pathlib.Path(d).rename(s) if os.path.exists(d) and not os.path.exists(s) else None, "rename " + s))
     for p in m["added"]:
@@ -111,6 +191,9 @@ class Staging:
                 s.rename(d)
         (PROBE_DST.parent / "pb_selftest.lua").unlink(missing_ok=True)  # the probe under its PB NPC Bases name
         shutil.copyfile(REPO / "dev" / "tools" / "tw_selftest_probe.lua", PROBE_DST)
+        self.m["extras"] = [str(GM / "lua" / "autorun" / "0_tw_smooth.lua")]
+        save_manifest(self.m)
+        s1_install(GM)
         return self
 
     def __exit__(self, *exc):
@@ -156,6 +239,30 @@ def preflight():
     return checks
 
 
+def silent_servers(now, quiet_s=120):
+    """Running srcds whose console.log has not been written for quiet_s seconds, as "pid clone (silent N s)".
+    One wedged server holds network start-up of every new srcds on the machine, so a boot hang names them."""
+    try:
+        rows = subprocess.run(["powershell", "-NoProfile", "-Command",
+                               "Get-CimInstance Win32_Process -Filter \"Name='srcds.exe'\" | ForEach-Object { \"$($_.ProcessId)`t$($_.ExecutablePath)\" }"],
+                              capture_output=True, text=True, timeout=30).stdout.splitlines()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    found = []
+    for row in rows:
+        pid, _, exe = row.partition("\t")
+        if not exe.strip():
+            continue
+        log = pathlib.Path(exe.strip()).parent / "garrysmod" / "console.log"
+        try:
+            quiet = now - log.stat().st_mtime
+        except OSError:
+            continue
+        if quiet > quiet_s:
+            found.append(f"{pid.strip()} {log.parent.parent.name} (silent {int(quiet)} s)")
+    return ", ".join(found)
+
+
 def stalled(out, t0, now):
     """Why a run must be killed although the probe reported nothing, or None."""
     prog = out / "progress.txt"
@@ -166,15 +273,20 @@ def stalled(out, t0, now):
                 return "map load failed (wrong map name, or the map is not installed)"
         except OSError:
             pass
-        return "no heartbeat 200 s after launch (boot hang)" if now - t0 > 200 else None
-    return "heartbeat stopped for 45 s (server hang)" if now - prog.stat().st_mtime > 45 else None
+        limit = int(os.environ.get("TW_BOOT_S", "200"))  # a heavy Workshop RP map can load for longer than the default
+        if now - t0 <= limit:
+            return None
+        silent = silent_servers(now)
+        return f"no heartbeat {limit} s after launch (boot hang)" + (f"; silent servers (a stuck one blocks new boots; a slow war is only quiet): {silent}" if silent else "")
+    limit = int(os.environ.get("TW_HANG_S", "45"))  # a long synchronous load (first spawn of every model) can pass 45 s
+    return f"heartbeat stopped for {limit} s (server hang)" if now - prog.stat().st_mtime > limit else None
 
 
 def job_from_args(args):
     """The probe's job file. Flags that only matter for failing runs are included only when set."""
     job = {"duration": args.duration, "difficulty": args.difficulty, "units": args.units, "nav": args.nav}
     for key, val in (("only", args.only), ("keep_going", args.keep_going or None), ("grace", args.grace),
-                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("arena", getattr(args, "arena", None)), ("arena_n", getattr(args, "arena_n", None)), ("arena_gap", getattr(args, "arena_gap", None)), ("arena_time", getattr(args, "arena_time", None)), ("watchdog", getattr(args, "watchdog", False) or None), ("battle", getattr(args, "battle", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("gc_ms", getattr(args, "gc_ms", None)), ("infantry_engine", getattr(args, "infantry_engine", None)), ("paste_sample", getattr(args, "paste_sample", False) or None), ("watch_all", getattr(args, "watch_all", False) or None), ("alloc", getattr(args, "alloc", False) or None), ("phys_ab", getattr(args, "phys_ab", False) or None), ("cvars", dict(c.split("=", 1) for c in (getattr(args, "cvar", None) or [])) or None)):
+                     ("ready_by", args.ready_by), ("inject", args.inject), ("paste_bench", args.paste_bench or None), ("bare_bench", getattr(args, "bare_bench", False) or None), ("contain_bench", getattr(args, "contain_bench", False) or None), ("seed", args.seed), ("npc_bench", args.npc_bench or None), ("swep_bench", args.swep_bench or None), ("swep_shim", args.swep_shim or None), ("duel", args.duel), ("ladder", getattr(args, "ladder", None)), ("arena", getattr(args, "arena", None)), ("arena_n", getattr(args, "arena_n", None)), ("arena_gap", getattr(args, "arena_gap", None)), ("arena_time", getattr(args, "arena_time", None)), ("watchdog", getattr(args, "watchdog", False) or None), ("colony", getattr(args, "colony", False) or None), ("battle", getattr(args, "battle", False) or None), ("war_start", getattr(args, "war_start", False) or None), ("arrive", getattr(args, "arrive", False) or None), ("spectate", getattr(args, "spectate", False) or None), ("sides", getattr(args, "sides", None)), ("gc_ms", getattr(args, "gc_ms", None)), ("infantry_engine", getattr(args, "infantry_engine", None)), ("paste_sample", getattr(args, "paste_sample", False) or None), ("watch_all", getattr(args, "watch_all", False) or None), ("alloc", getattr(args, "alloc", False) or None), ("phys_ab", getattr(args, "phys_ab", False) or None), ("cvars", dict(c.split("=", 1) for c in (getattr(args, "cvar", None) or [])) or None)):
         if val or (key == "gc_ms" and val == 0):
             job[key] = val
     return job
@@ -190,12 +302,15 @@ def add_job_args(ap):
     ap.add_argument("--grace", type=int, help="seconds to keep running after the first fatal (default 6)")
     ap.add_argument("--ready-by", type=int, help="fatal if no vehicle is ready by this many seconds (default 90)")
     ap.add_argument("--paste-bench", action="store_true", help="no bases: time decode and paste of every library dupe")
+    ap.add_argument("--contain-bench", action="store_true", help="no bases: paste every generated vehicle in the library and both Rival hunters; per vital part, the share of rays from 48 directions that reach it before any armour")
+    ap.add_argument("--bare-bench", action="store_true", help="no bases: build and paste one generated tank, IFV, APC and Rival hunter (fixed seeds): parts, looks, flag, face armour")
     ap.add_argument("--npc-bench", action="store_true", help="no bases: time NPC spawns per infantry kind, cold and warm")
     ap.add_argument("--duel", choices=["LT", "IFV", "MBT", "SPG", "AA"], help="one Red infantry squad (1 AT) hunts one lone Blue vehicle of this role (dev/docs/MATCHUPS.md)")
+    ap.add_argument("--ladder", choices=["Red", "Blue"], help="same faction both sides; this one plays the previous AI (dev/tools/ladder.py)")
     ap.add_argument("--swep-bench", action="store_true", help="probe whether an NPC can hold and fire the ACF SWEPs")
     ap.add_argument("--swep-shim", action="store_true", help="swep bench: give the NPC a Nick() method before the weapon")
     ap.add_argument("--seed", type=int, help="seed math.random in the probe (the seed used is always recorded in result.json)")
-    ap.add_argument("--inject", help="test-only: tw_error = make a TW task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md); flip = roll a vehicle onto its roof every 30 s from t=60, 4 in all (flip recovery)")
+    ap.add_argument("--inject", help="test-only: tw_error = make a TW task throw at t=10; nav_inf = a path request to an inf goal at t=30 (dev/docs/HANG.md); flip = roll a vehicle onto its roof every 30 s from t=60, 4 in all (flip recovery); director = force each director entry in turn from t=20 (needs --duration 130); ground = at t=5 log the sky camera checks (Nav.SkyCam, Nav.InSkyRoom) and Nav.GridGround trace by trace at fixed columns (gm_construct, gm_genesis, else gm_flatgrass points); forts = at t=100 and t=170 log every fort piece (lean, frozen, wrecked, nearest piece of its wall) and why each one-piece wall stalls (needs --duration 180); works = at t=100 count the works registry by kind, check every fort piece is registered and flagged, set off TW.Blast at one cover piece and at t=105 log the ruin it left (needs --duration 120); garrison = log ladders joined, map places and men up them, and force one soldier up the gm_marsh bunker ladder at t=45 (needs --duration 150)")
     ap.add_argument("--cvar", action="append", metavar="tw_name=value", help="set a TW convar after the probe's defaults (repeatable; tw_* only)")
     ap.add_argument("--cpu", action="store_true", help="sample srcds CPU every second into runs/<tag>/cpu.json (no A/B)")
     ap.add_argument("--phys-ab", action="store_true", help="from 120 s, 10 s windows of live / frozen TW vehicle parts; srcds CPU per second in runs/<tag>/cpu.json")
@@ -204,12 +319,16 @@ def add_job_args(ap):
     ap.add_argument("--paste-sample", action="store_true", help="sample every factory call by source line (slow parts list their top lines in part_spikes)")
     ap.add_argument("--infantry-engine", type=int, choices=[0, 1], help="0 = HL2 engine NPCs, 1 = TW NextBot soldiers (tw_infantry_engine)")
     ap.add_argument("--gc-ms", type=float, help="TW idle-GC budget per tick in ms (0 = off; default 1)")
+    ap.add_argument("--arrive", action="store_true", help="a bot joins, stands at a random spot and does nothing; the probe places and presses nothing (sv_arrive.lua; add --cvar tw_arrive=2 tw_reason=2 tw_debug_print=1)")
     ap.add_argument("--war-start", action="store_true", help="no probe bases: a bot player presses 'Start a war here' (TW.War.Start)")
     ap.add_argument("--arena", help="two infantry kinds fight each other in a small arena, e.g. zombies,combine (no bases elsewhere)")
     ap.add_argument("--arena-n", type=int, help="arena: members per squad (default 6)")
     ap.add_argument("--arena-gap", type=int, help="arena: units between the two bases (default 900)")
     ap.add_argument("--arena-time", type=int, help="arena: longest fight in seconds (default 40)")
+    ap.add_argument("--spectate", action="store_true", help="with --war-start: the bot only watches (no side joined, none provoked) and every death and region change is logged (dev/tools/staleness.py)")
+    ap.add_argument("--sides", type=int, choices=[2, 3, 4], help="with --war-start: how many sides (default 2; which ones: --cvar tw_factions=a,b)")
     ap.add_argument("--battle", action="store_true", help="with --war-start: an event battle (tw_war_start battle)")
+    ap.add_argument("--colony", action="store_true", help="one base, no army: tw_colony 1, MaxUnits 0, tw_squads_per_base 0, settler doctrine (dev/docs/COLONY.md)")
     ap.add_argument("--watchdog", action="store_true", help="hang hunt: recorder on, JIT off, 1 s beat file + Lua-loop watchdog (data/tw_selftest/beat.txt, hang_lua.txt)")
 
 
@@ -249,10 +368,12 @@ def main():
             sys.exit("preflight failed: " + ", ".join(c[0] for c in bad))
         return 0
 
+    prune_runs()
     shutil.rmtree(GM / "data" / "tw_bases", ignore_errors=True)  # no persisted bases from older runs
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     (OUT / "job.txt").write_text(json.dumps(job_from_args(args)))
+    (OUT / "smooth.txt").write_text(json.dumps({"limit_ms": SMOOTH_TICK_MS}))
     log = GM / "console.log"
     try:
         log.unlink()
@@ -296,6 +417,7 @@ def main():
     res_path = OUT / "result.txt"
     if res_path.exists():
         shutil.copyfile(res_path, archive / "result.json")
+    print(s1_verdict(archive, s1_archive(OUT, archive)))
     if args.phys_ab or getattr(args, "cpu", False):
         (archive / "cpu.json").write_text(json.dumps(cpu))
     con = log.read_text(errors="replace") if log.exists() else ""

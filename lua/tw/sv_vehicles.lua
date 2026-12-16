@@ -44,7 +44,7 @@ function V.PublishDesigns()
 	end
 	table.sort(chassis)
 	if arsenal.Fill(arsenal.Book, chassis, math.random) then arsenal.Save() end
-	print(string.format("[TW] arsenal: %d designs published", arsenal.Publish(V.Library, arsenal.Book)))
+	TW.Print(string.format("[TW] arsenal: %d designs published", arsenal.Publish(V.Library, arsenal.Book)))
 	for id in pairs(V.Cache) do if id:find("#", 1, true) and not V.Library[id] then V.Cache[id] = nil end end -- evolved-away designs (fielded ones keep theirs)
 end
 
@@ -87,12 +87,15 @@ function V.SeedBundled()
 		if entry.Bundled and not seen[id] then V.Library[id] = nil end
 	end
 	V.Save()
-	print(string.format("[TW] Vehicle library: %d bundled ACF public dupes", #found))
+	V.Seeded = true
+	TW.Print(string.format("[TW] Vehicle library: %d bundled ACF public dupes", #found))
 	if TW.Foundry then TW.Foundry.Publish(V.Library) end -- each faction's generated vehicles (sv_foundry.lua)
+	-- a publish draws new seeds for the same ids: a cached build would field the old design and paint
+	for id in pairs(V.Cache) do if id:sub(1, 4) == "gen:" then V.Cache[id] = nil end end
 	V.PublishDesigns()
 end
 hook.Add("InitPostEntity", "TW_SeedBundled", V.SeedBundled)
-if game.GetWorld and IsValid(game.GetWorld()) then V.SeedBundled() end -- Lua refresh
+if V.Seeded then V.SeedBundled() end -- a Lua refresh reloaded the save above: publish again (the world is never IsValid)
 
 local function SafeName(path)
 	return string.StripExtension(string.GetFileFromFilename(path))
@@ -140,18 +143,14 @@ function V.Role(entry)
 	return entry.Profile and entry.Profile.AutoType or "MBT"
 end
 
---- Supply price. The cheapest profiled enabled vehicle costs 100; others scale by ACF cost.
+--- Requisition price: the vehicle's ACF cost in points (ACF.Contraption.CostSystem, as ACF AAS charges it), rounded,
+--- at least 5 and never above the bank's cap so every vehicle can be saved for. Unknown cost: 100.
 function V.Price(entry)
 	if entry.CostOverride and entry.CostOverride > 0 then return entry.CostOverride end
-	local function CostOf(vehicle) return (vehicle.Profile and vehicle.Profile.Cost and vehicle.Profile.Cost > 0 and vehicle.Profile.Cost) or vehicle.MetaCost end
-	local cost = CostOf(entry)
-	if not cost or cost <= 0 then return 150 end
-	local cheapest = math.huge
-	for _, vehicle in pairs(V.Library) do
-		local candCost = vehicle.Enabled and CostOf(vehicle)
-		if candCost and candCost > 0 and candCost < cheapest then cheapest = candCost end
-	end
-	return math.Clamp(math.Round(100 * cost / cheapest), 60, 600)
+	local cost = (entry.Profile and entry.Profile.Cost and entry.Profile.Cost > 0 and entry.Profile.Cost) or entry.MetaCost
+	if not cost or cost <= 0 then return 100 end
+	local cap = TW.CV and TW.CV.SupplyCap and TW.CV.SupplyCap:GetFloat() or 500
+	return math.Clamp(math.Round(cost), 5, cap)
 end
 
 --- Combat power estimate used for force ratios (1 = cheapest vehicle).
@@ -191,7 +190,7 @@ function V.Decode(entry)
 		local chassis, err = V.Decode(entry.Chassis)
 		if not chassis then return nil, err end
 		cache = TW.Arsenal.Design(chassis, entry.Genome)
-		if cache.Fallback then print("[TW] design " .. tostring(entry.ID) .. " fields its chassis unedited: " .. cache.Fallback) end
+		if cache.Fallback then TW.Print("[TW] design " .. tostring(entry.ID) .. " fields its chassis unedited: " .. cache.Fallback) end
 		V.Cache[entry.ID] = cache
 		return cache
 	end
@@ -219,12 +218,12 @@ function V.Decode(entry)
 	-- TW never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua, dev/docs/CHIPS.md).
 	local chipBindings, chipReport = TW.Chips.Strip(dupe)
 	if chipReport.Removed > 0 or (chipReport.Kept and chipReport.Kept[1]) then
-		print(string.format("[TW] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or TW driven%s", tostring(entry.Name or entry.ID),
+		TW.Print(string.format("[TW] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or TW driven%s", tostring(entry.Name or entry.ID),
 			chipReport.Removed, table.concat(chipReport.Names, ", "), table.concat(chipReport.Kept or {}, ", "), chipReport.Bound,
 			#chipReport.Dropped > 0 and ("; dropped " .. table.concat(chipReport.Dropped, ", ")) or ""))
 	end
 	if (chipReport.Dangling or 0) > 0 then
-		print(string.format("[TW] %s: dropped %d Wire link(s) from a part the dupe does not contain", tostring(entry.Name or entry.ID), chipReport.Dangling))
+		TW.Print(string.format("[TW] %s: dropped %d Wire link(s) from a part the dupe does not contain", tostring(entry.Name or entry.ID), chipReport.Dangling))
 	end
 	local footprint, baseYaw, halfW = Analyze(dupe)
 	-- Amphibious: the dupe carries ACF waterjets (only those vehicles are routed through water).
@@ -245,7 +244,7 @@ function V.Decode(entry)
 		end
 		if props > 0 and armoured == 0 then
 			entry.Paper = true
-			print("[TW] " .. tostring(entry.Name) .. ": no armour data for this ACF's volumetric armour (" .. props .. " plates on Default); not bought while armoured vehicles exist")
+			TW.Print("[TW] " .. tostring(entry.Name) .. ": no armour data for this ACF's volumetric armour (" .. props .. " plates on Default); not bought while armoured vehicles exist")
 		end
 	end
 	-- Its parts decide whether it is a ground vehicle (warmup decodes every enabled entry, so this lands before most buys).
@@ -254,7 +253,7 @@ function V.Decode(entry)
 		entry.Unsupported = "aircraft by its parts (airfoils, no wheels or tracks) - TW drives ground vehicles only"
 		if entry.Role == "auto" then entry.Enabled = false end
 		V.Save()
-		print("[TW] " .. tostring(entry.Name) .. ": typed by its parts as an aircraft, not bought for ground war")
+		TW.Print("[TW] " .. tostring(entry.Name) .. ": typed by its parts as an aircraft, not bought for ground war")
 	end
 	return cache
 end
@@ -374,7 +373,7 @@ V.SpotTop = SpotTop -- the debug overlay draws the same rays
 --- goes out to further rings for spots that work; shunned ones are kept only as a last resort when nothing else is clear.
 local SPOT_SHUN, RINGS = 0.5, 6
 V.SpotRings, V.SpotShun = RINGS, SPOT_SHUN -- the debug overlay draws the same rings
-local function RaySpots(center, footprint, facing, filter, onNav, nav)
+local function RaySpots(center, footprint, facing, filter, onNav, nav, accept)
 	local step = 360 / 12
 	local cands, seen, shunned = {}, {}, {}
 	local spotCtx = V.SpotCtx(center)
@@ -392,7 +391,7 @@ local function RaySpots(center, footprint, facing, filter, onNav, nav)
 				local hit = down.HitPos
 				local ok, node = onNav(hit)
 				local key = V.SpotKey(hit)
-				if ok and not seen[key] and HullClear(hit, footprint, filter) then
+				if ok and not seen[key] and HullClear(hit, footprint, filter) and (not accept or accept(hit)) then
 					seen[key] = true
 					local prior = 0.9 - 0.1 * #cands
 					local wid = node and nav.Wid and nav.Wid[node]
@@ -439,7 +438,8 @@ local function AnyGround() return true, nil end
 --- Ladder: rays around the preferred facing on the base's own nav component (several clear candidates, then the
 --- learned choice among them); then known-drivable nodes nearest the base (city streets, tight yards); then the rays
 --- again on any clear ground, since open ground beats no vehicle. The caller reports failure only when all find nothing.
-function V.FindSpawnSpot(center, footprint, facing, filter)
+-- accept: a rule the caller's spot must also pass (a build no player may see appear); spots failing it are passed over.
+function V.FindSpawnSpot(center, footprint, facing, filter, accept)
 	-- On the base's component a spot must lie within 250 u (3D) of a node: that rules out rooftops, overhangs and
 	-- fenced-off islands that a straight-down trace happily accepts on a city map.
 	local nav = TW.Nav
@@ -453,7 +453,7 @@ function V.FindSpawnSpot(center, footprint, facing, filter)
 			return node ~= nil and dist2 < 250 * 250, node
 		end
 	end
-	local cands = RaySpots(center, footprint, facing, filter, onNav, nav)
+	local cands = RaySpots(center, footprint, facing, filter, onNav, nav, accept)
 	if #cands > 0 then return Pick(center, cands) end
 	if not comp then return end -- the rays above already took any clear ground
 
@@ -465,10 +465,10 @@ function V.FindSpawnSpot(center, footprint, facing, filter)
 	table.sort(near, function(first, second) return first.D2 < second.D2 end)
 	for i = 1, math.min(#near, 40) do
 		local nodePos = nav.Pos[near[i].N]
-		if HullClear(nodePos, footprint, filter) then return nodePos end
+		if HullClear(nodePos, footprint, filter) and (not accept or accept(nodePos)) then return nodePos end
 	end
 
-	cands = RaySpots(center, footprint, facing, filter, AnyGround, nav)
+	cands = RaySpots(center, footprint, facing, filter, AnyGround, nav, accept)
 	if #cands > 0 then return Pick(center, cands) end
 end
 
@@ -564,6 +564,26 @@ function V.Profile(entry, ctrl)
 	end
 	if profile.Cost <= 0 then profile.Cost = profile.Mass / 100 + profile.Caliber * 3 end
 
+	-- What Designer.Counter needs of a hull: the face to armour (m2, the contraption's bounds across its shorter horizontal
+	-- side), and the points without the engines (ACF prices an engine at 5 + kW / EngineKwPerPoint)
+	local kwPerPoint = TW.AcfDriver and TW.AcfDriver.Global("EngineKwPerPoint")
+	if kwPerPoint then
+		local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
+		for ent in pairs(contraption.ents or {}) do
+			if IsValid(ent) then
+				local a, b = ent:OBBMins(), ent:OBBMaxs()
+				for i = 0, 7 do
+					local p = ctrl:WorldToLocal(ent:LocalToWorld(Vector(i % 2 == 0 and a.x or b.x, math.floor(i / 2) % 2 == 0 and a.y or b.y, i < 4 and a.z or b.z)))
+					for axis, value in ipairs({ p.x, p.y, p.z }) do lo[axis], hi[axis] = math.min(lo[axis], value), math.max(hi[axis], value) end
+				end
+			end
+		end
+		local ex, ey, ez = hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3]
+		if ex > 0 and ey > 0 and ez > 0 then profile.FrontM2 = math.min(ex, ey) * ez * 0.0254 ^ 2 end
+		local engines = 0
+		for engineEnt in pairs(ctrl.Engines or {}) do if IsValid(engineEnt) then engines = engines + 5 + (engineEnt.PeakPower or 0) / kwPerPoint end end
+		profile.PointsNoEngine = math.max(0, profile.Cost - engines)
+	end
 	profile.PW = profile.Mass > 0 and profile.Power / (profile.Mass / 1000) or 0 -- kW per tonne
 	profile.AutoType = AutoType(profile)
 	profile.When = os.time()
@@ -617,6 +637,7 @@ local function WarmParts(caches)
 				if key and not warmed[key] and (pass == 2 or not warmed[entClass]) then
 					warmed[key], warmed[entClass] = true, true
 					local startTime = SysTime()
+					TW.JobNote("part " .. key)
 					local ok, why = TW.Paste.WarmPart(ent, warmPos, Angle(0, 0, 0))
 					local ms, oldStat = (SysTime() - startTime) * 1000, V.WarmStats[entClass] -- per class: the worst model, or a failure
 					if not oldStat or ms > oldStat.Ms or not ok then
@@ -632,15 +653,32 @@ local function WarmParts(caches)
 	V.WarmDoneAt = CurTime()
 end
 
-function V.Warmup()
-	coroutine.yield() -- let every InitPostEntity hook (library seeding) finish first
-	local ids, caches = {}, {}
+--- The enabled library ids Factions can field (nil or none given: all of them). A faction whose roster names no vehicle
+--- uses the whole library, so then every id counts.
+function V.FieldedIds(factions)
+	local named, ids = factions and factions[1] and {} or nil, {}
+	for _, faction in ipairs(factions or {}) do
+		if faction.Vehicles ~= false then
+			local roster = TW.Providers and TW.Providers.Roster(faction)
+			if not roster then named = nil break end
+			if named then for id in pairs(roster) do named[id] = true end end
+		end
+	end
 	for id, entry in pairs(V.Library) do
-		if entry.Enabled and not entry.Unsupported then ids[#ids + 1] = id end
+		if (entry.Enabled or named and named[id]) and not entry.Unsupported and (not named or named[id] or named[entry.Chassis or ""]) then ids[#ids + 1] = id end
 	end
 	table.sort(ids)
+	return ids
+end
+
+function V.Warmup()
+	coroutine.yield() -- let every InitPostEntity hook (library seeding) finish first
+	local factions
+	if TW.Infantry and TW.Infantry.InPlay then factions = select(2, TW.Infantry.InPlay()) end
+	local ids, caches = V.FieldedIds(factions), {}
 	V.WarmStats = {}
 	for _, id in ipairs(ids) do
+		TW.JobNote("decode " .. tostring(id))
 		local cache = V.Decode(V.Library[id])
 		if cache then -- model precache loads from disk: yield between models once the tick budget is spent
 			caches[#caches + 1] = cache
@@ -649,6 +687,7 @@ function V.Warmup()
 				local model = ent.Model
 				if isstring(model) and not seen[model] then
 					seen[model] = true
+					TW.JobNote("precache " .. model)
 					if util.IsValidModel(model) then util.PrecacheModel(model) end
 					TW.Yield()
 				end
@@ -659,7 +698,25 @@ function V.Warmup()
 	WarmParts(caches)
 end
 
-hook.Add("InitPostEntity", "TW_VehicleWarmup", function() TW.Job("veh_warmup", V.Warmup) end)
+-- The models of every vehicle Factions can field, loaded in one go (sv_infantry_warmup.lua says when and why).
+-- Step (optional): called after each load, so a job can yield between them.
+function V.PrecacheModels(factions, step)
+	local seen = {}
+	for _, id in ipairs(V.FieldedIds(factions)) do
+		local cache = V.Decode(V.Library[id])
+		if step then step() end
+		for _, ent in pairs(cache and cache.Dupe.Entities or {}) do
+			local model = ent.Model
+			if isstring(model) and not seen[model] then
+				seen[model] = true
+				if util.IsValidModel(model) then
+					util.PrecacheModel(model)
+					if step then step() end
+				end
+			end
+		end
+	end
+end
 
 -- Paste statistics (probe field `paste`): MaxMs is the worst single server tick spent pasting, the hitch a player feels.
 local function Record(ms, job, mode)
@@ -690,7 +747,8 @@ timer.Create("TW_VehiclePaste", 0.25, 0, function()
 	if not TW.CV.Enabled:GetBool() then return end
 	local now = CurTime()
 	if #V.Queue == 0 or TW.Paste.Active or now < V.PasterPausedUntil then return end
-	if TW.JobRunning("veh_warmup") then return end -- ends or fails on its own; never blocks forever
+	-- A paid vehicle never waits for veh_warmup (it only saves lag): loading cold, it ran past a whole 15-minute war.
+	if TW.JobRunning("veh_prep") then return end -- one vehicle being built (below); ends on its own
 	if now - V.LastPaste < (TW.Gov and TW.Gov.SpawnInterval() or TW.CV.SpawnInterval:GetFloat()) then return end
 
 	-- Fairness: the base that pasted least recently goes first.
@@ -705,6 +763,13 @@ timer.Create("TW_VehiclePaste", 0.25, 0, function()
 		end
 	end
 	if not pick then return end
+	-- A generated vehicle not built yet (a new war, a reloaded foundry): built in a job first (a build is 50-270 ms on the
+	-- main thread); the request waits in the queue meanwhile.
+	local waiting = V.Queue[pick].Entry
+	if waiting.Generated and not V.Cache[waiting.ID] and not waiting.PrepFailed then -- a failed build goes on below and is reported
+		if not TW.JobRunning("veh_prep") then TW.Job("veh_prep", function() if not V.Decode(waiting) then waiting.PrepFailed = true end end) end
+		return
+	end
 
 	local req = table.remove(V.Queue, pick)
 	V.LastPaste = now
@@ -716,13 +781,12 @@ timer.Create("TW_VehiclePaste", 0.25, 0, function()
 		return
 	end
 	local yaw = req.Yaw or req.Base:GetAngles().y
-	local spot, exitYaw = V.FindSpawnSpot(req.At or req.Base:GetPos(), (decoded or {}).Footprint or 150, yaw, {}) -- At: a post's emplacement
+	local spot, exitYaw = V.FindSpawnSpot(req.At or req.Base:GetPos(), (decoded or {}).Footprint or 150, yaw, {}, req.SpotOK) -- At: a post's emplacement
 	yaw = exitYaw or yaw
 	if not spot then
-		if req.OnFail then req.OnFail("no clear spawn spot near base") end
+		if req.OnFail then req.OnFail(req.SpotOK and "no clear spawn spot out of sight" or "no clear spawn spot near base") end
 		return
 	end
-
 	local base = req.Base
 	local started, err = V.SpawnAsync(req.Entry, spot, yaw, function() return IsValid(base) end, function(items, controllers, pErr, job)
 		if items then
@@ -734,10 +798,10 @@ timer.Create("TW_VehiclePaste", 0.25, 0, function()
 		V.PasterFails = V.PasterFails + 1
 		if V.PasterFails >= PASTER_FAILS then
 			V.PasterFails, V.PasterPausedUntil = 0, CurTime() + PASTER_PAUSE
-			print("[TW] paste: " .. PASTER_FAILS .. " failures in a row; pausing vehicle spawns for " .. PASTER_PAUSE .. " s")
+			TW.Print("[TW] paste: " .. PASTER_FAILS .. " failures in a row; pausing vehicle spawns for " .. PASTER_PAUSE .. " s")
 		end
 		if V.AllowAD2Fallback and V.AD2Fallback then return V.AD2Fallback(req, spot, yaw, pErr) end
-		print("[TW] paste failed: " .. tostring(pErr))
+		TW.Print("[TW] paste failed: " .. tostring(pErr))
 		if req.OnFail then req.OnFail(pErr) end
 	end)
 	if not started then

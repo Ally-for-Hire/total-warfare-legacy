@@ -27,8 +27,8 @@ return function(check, root)
 	end
 	check(d.Spread(2000) <= d.CLAIM_R * 0.7 and d.Spread(300) <= 120, "drop: the crate lands where a unit taking the zone reaches it")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/tw/sv_drop.lua"):find('hook.Add("TW_AssaultLaunched"', 1, true) and Src("lua/tw/cl_hud.lua"):find('GetGlobal2Vector("TW_Drop"', 1, true)
-		and Src("lua/tw/cl_warmap.lua"):find('GetGlobal2Vector("TW_Drop"', 1, true), "drop: every assault drops one, marked on the HUD and the war map")
+	check(Src("lua/tw/sv_drop.lua"):find('hook.Add("TW_AssaultLaunched"', 1, true) and not Src("lua/tw/cl_hud.lua"):find('GetGlobal2Vector("TW_Drop"', 1, true)
+		and Src("lua/tw/cl_warmap.lua"):find('GetGlobal2Vector("TW_Drop"', 1, true), "drop: every assault drops one, marked on the war map only (the HUD carries none: its smoke column marks it)")
 	-- BF12 follow-up: each side sends its nearest free vehicle for the crate, a cache on the ground (nothing off-map).
 	if not (TW.Escort and TW.Escort.WingPick) then dofile(root .. "lua/tw/sv_escort.lua") end
 	local near, far = { Alive = true, Activated = true, Pos = Vector(100, 0, 0), Base = a, Errand = true }, { Alive = true, Activated = true, Pos = Vector(2000, 0, 0), Base = a }
@@ -46,6 +46,10 @@ return function(check, root)
 	check(TW.Drop.NearWreck(wrecks, Vector(4000, 0, 0), 1500) == wrecks[1] and TW.Drop.NearWreck(wrecks, Vector(0, 0, 0), 1500) == nil, "salvage: a spare squad finds a wreck close by, not a far one")
 	local inf = Src("lua/tw/sv_infantry.lua")
 	check(inf:find("NearWreck", 1, true) and inf:find("elseif s.Bailed then", 1, true), "salvage: spare squads walk to a near wreck; a bailed crew keeps running home")
+	-- Every crate and salvage is told through the one voice (sv_voice.lua); the words live there.
+	local dropSrc = Src("lua/tw/sv_drop.lua")
+	check(dropSrc:find('Tell("drop_landed"', 1, true) and dropSrc:find('Tell("drop_claimed"', 1, true) and dropSrc:find('Tell("salvaged"', 1, true)
+		and not dropSrc:find("TW.Notify(", 1, true) and not dropSrc:find("TW.NotifySide(", 1, true), "drop: crates and salvage are told through TW.Tell, none through TW.Notify")
 	-- A war that ends with a crate unclaimed takes the crate (and its HUD mark) with it.
 	do
 		local sAB, removed = TW.ActiveBases, 0

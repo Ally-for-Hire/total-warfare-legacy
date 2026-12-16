@@ -8,8 +8,14 @@
 TW.Memory = TW.Memory or {}
 local M = TW.Memory
 
-M.VERSION, M.NET_VERSION, M.WORLD = 1, 3, 65536 -- save file layout, snapshot layout
-M.MAX_CHRON, M.MAX_REGIONS, M.MAX_HULKS, M.MAX_SCARS, M.SEND_LINES = 64, 64, 32, 512, 20 -- scars: drawn by TW (cl_memory.lua)
+-- Save file layout (2: a hulk is only ever a vehicle's own wreck and never saved, so the stock stand-in hulks of a version 1
+-- file are dropped when it is read), snapshot layout.
+M.VERSION, M.NET_VERSION, M.WORLD = 2, 3, 65536
+M.MAX_CHRON, M.MAX_REGIONS, M.MAX_HULKS, M.MAX_SCARS, M.SEND_LINES = 64, 64, 32, 512, 20 -- scars: drawn by TW (cl_scars.lua)
+-- What left a scar (k) and how heavy it was (n, 1..7: deaths in the place, the blast's weight); 0 = a plain scorch.
+M.SCAR_KIND = { scorch = 0, blood = 1, crater = 2, burn = 3 }
+local function ScarKind(k) return type(k) == "number" and k >= 0 and k <= 3 and k == math.floor(k) and k or 0 end
+local function ScarWeight(n) return type(n) == "number" and n == n and math.max(1, math.min(7, math.floor(n))) or 1 end
 M.HEAT_NAME = 8 -- weighted heat at which a region is named
 M.Kinds = { "wreck", "cookoff", "region", "post", "assault", "repulse", "day", "place", "event", "stand" } -- wire order: 4 bits
 -- An "event" entry is a world happening (sv_director.lua); its Unit field names which one.
@@ -362,8 +368,11 @@ function M.Clean(data)
 		seen[clean.R] = true
 		return clean
 	end, out.Regions)
-	Each(data.Hulks, M.MAX_HULKS, CleanHulk, out.Hulks)
-	Each(data.Scars, M.MAX_SCARS, function(s) return type(s) == "table" and InWorld(s.x, s.y, s.z) and { x = s.x, y = s.y, z = s.z } or nil end, out.Scars)
+	local old = type(data.Version) == "number" and data.Version < 2 -- a file always says; a table without it is a fresh one
+	if not old then Each(data.Hulks, M.MAX_HULKS, CleanHulk, out.Hulks) end
+	Each(data.Scars, M.MAX_SCARS, function(s)
+		return type(s) == "table" and InWorld(s.x, s.y, s.z) and { x = s.x, y = s.y, z = s.z, k = ScarKind(s.k), n = ScarWeight(s.n) } or nil
+	end, out.Scars)
 	local markSeen = {}
 	Each(data.Marks, M.MARKERS_MAX, function(m)
 		local clean = CleanMark(m)
@@ -410,6 +419,7 @@ function M.WriteSnapshot(net, snap)
 	for i = first, #scars do
 		local sc = scars[i]
 		net.WriteInt(math.floor(sc.x), 18) net.WriteInt(math.floor(sc.y), 18) net.WriteInt(math.floor(sc.z), 18)
+		net.WriteUInt(ScarKind(sc.k), 2) net.WriteUInt(ScarWeight(sc.n) - 1, 3)
 	end
 end
 
@@ -446,6 +456,6 @@ function M.ReadSnapshot(net)
 	local scars = {}
 	count = net.ReadUInt(10)
 	if count > M.MAX_SCARS then return nil end
-	for i = 1, count do scars[i] = { x = net.ReadInt(18), y = net.ReadInt(18), z = net.ReadInt(18) } end
+	for i = 1, count do scars[i] = { x = net.ReadInt(18), y = net.ReadInt(18), z = net.ReadInt(18), k = net.ReadUInt(2), n = net.ReadUInt(3) + 1 } end
 	return { Places = places, Lines = lines, Scars = scars }
 end

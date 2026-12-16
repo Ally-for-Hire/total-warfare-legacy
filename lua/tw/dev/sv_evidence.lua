@@ -1,6 +1,8 @@
 -- Dev tool: the glance mailbox (dev/docs/LIVE.md "Seeing"). A one-line request file in data/tw_evidence/req/ is read
 -- once a second while tw_live is 1 on a listen server, deleted, and answered in data/tw_evidence/out/:
 --   c_<id>.txt  shot | cam x y z pitch yaw | burst n seconds   the host's machine films (cl_live_sees.lua)
+--   c_<id>.txt  menu [area [button]]                            opens TW Command at that area, presses the first button
+--                                                               with that one-word label, films it, closes it
 --   s_<id>.txt  state                                           out/<id>.json: map, players, every NPC, TW's view
 -- Request files are hostile text: the id, the words and every number are checked and bounded before anything runs.
 AddCSLuaFile("tw/dev/cl_live_sees.lua")
@@ -18,6 +20,12 @@ function Ev.Parse(fileName, line)
 	for w in line:gmatch("%S+") do words[#words + 1] = w end
 	local verb = words[1]
 	if kind == "s" then return verb == "state" and { Kind = "s", Id = id } or nil, "s_ takes only state" end
+	if verb == "menu" and #words <= 3 then
+		local area, press = words[2], words[3]
+		local function Word(w) return w == nil or (w:find("^%l+$") and #w <= 16) end
+		if Word(area) and Word(press) and not (press and not area) then return { Kind = "c", Id = id, Args = { "menu", area, press } } end
+		return nil, "menu takes an area name and a button to press"
+	end
 	if verb == "shot" and #words == 1 then return { Kind = "c", Id = id, Args = { "shot" } } end
 	local nums = {}
 	for k = 2, #words do nums[#nums + 1] = tonumber(words[k]) end
@@ -69,8 +77,16 @@ end
 
 local liveCvar = GetConVar("tw_live")
 local sent = {} -- hosts whose machine already has the capture commands
+-- A camera sees only what the engine networks to the host: its spot joins their PVS while the picture is taken.
+Ev.Eyes = Ev.Eyes or {}
+hook.Add("SetupPlayerVisibility", "TW_Evidence", function()
+	for k = #Ev.Eyes, 1, -1 do
+		if Ev.Eyes[k].Until < CurTime() then table.remove(Ev.Eyes, k) else AddOriginToPVS(Ev.Eyes[k].Pos) end
+	end
+end)
 timer.Create("TW_Evidence", 1, 0, function()
-	if not (liveCvar and liveCvar:GetBool()) or game.IsDedicated() then return end
+	-- A dedicated server films only on a LAN test server: a public one would be driving a stranger's screen.
+	if not (liveCvar and liveCvar:GetBool()) or (game.IsDedicated() and not GetConVar("sv_lan"):GetBool()) then return end
 	local names = file.Find("tw_evidence/req/*.txt", "DATA")
 	if not names or #names == 0 then return end
 	file.CreateDir("tw_evidence/out")
@@ -88,7 +104,9 @@ timer.Create("TW_Evidence", 1, 0, function()
 			if not sent[host] then host:SendLua('include("tw/dev/cl_live_sees.lua")') sent[host] = true end
 			local parts = { "tw_live_cl_evidence", req.Id }
 			for _, a in ipairs(req.Args) do parts[#parts + 1] = tostring(a) end
-			timer.Simple(0.5, function() if IsValid(host) then host:ConCommand(table.concat(parts, " ")) end end)
+			local a = req.Args
+			if a[1] == "cam" then Ev.Eyes[#Ev.Eyes + 1] = { Pos = Vector(a[2], a[3], a[4]), Until = CurTime() + 8 } end
+			timer.Simple(2.5, function() if IsValid(host) then host:ConCommand(table.concat(parts, " ")) end end)
 		end
 	end
 end)

@@ -58,5 +58,5 @@ if concommand and concommand.Add then
 		local pos = IsValid(ply) and (ply:GetPos() + ply:GetForward() * 120) or Vector(0, 0, 64)
 		local caps, text = provider.Probe(entry, pos)
 		say(entry .. ": " .. (text or "does not spawn") .. (caps and ("; fields as " .. TW.Caps.Rung(caps)) or ""))
-	end, nil, "Probe a spawn-menu NPC: what a war can ask of it.")
+	end, nil, "Dev: probe a spawn-menu NPC: what a war can ask of it.")
 end

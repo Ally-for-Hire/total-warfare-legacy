@@ -1,6 +1,6 @@
 # Total Warfare contracts
 
-The war engine (core + engine layers, `dev/tools/layers.py`) names no mod. It talks to two contracts. Everything a mod
+The war engine (core, engine, terrain and story layers, `dev/tools/layers.py`) names no mod. It talks to two contracts. Everything a mod
 adds sits behind them. Plan and reasons: `TOTAL_WARFARE.md`.
 
 ## Provider (`TW.Providers`, `sv_providers.lua`)
@@ -36,4 +36,5 @@ malformed faction and says why; `Available` filters a roster to what the install
 name is a faction's takes that faction's `Look` (`Inf.KindFor`).
 
 ## Layers (`dev/tools/layers.py`)
-core, engine, acf, soldier, ui. Core and engine files hold no ACF/CFW word (gate step `layers`, baseline 0).
+core, engine, terrain, story, acf, soldier, ui; every `lua/tw` file is listed in exactly one. Core, engine, terrain and
+story files hold no ACF/CFW word beyond `dev/tools/layers_baseline.json`, which may only fall (gate step `layers`).

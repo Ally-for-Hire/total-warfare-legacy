@@ -38,10 +38,8 @@ function Ev.Decide(current, share, enemy, running, now, restUntil, profile)
 	return nil
 end
 
-local function Say(side, text)
-	if TW.Notify then TW.Notify(text, side.GetColorObj and side:GetColorObj() or nil) end
-end
-local function Name(side) return side:GetFactionName() end
+-- Every start and end is told through the one voice (sv_voice.lua: the words live there as kind and kind_end).
+local function Tell(kind, side, pos) if TW.Tell then TW.Tell(kind, { Side = side, Pos = pos }) end end
 
 -- The enemy post nearest the side's HQ, else the nearest hostile HQ.
 local function OffensiveTarget(side)
@@ -62,13 +60,12 @@ local function OffensiveTarget(side)
 	return best
 end
 
-local ENDS = { counter = "%s calls off the counter-attack.", offensive = "%s ends its offensive.", last_stand = "%s holds: the last stand is over." }
-local function Set(side, kind, pos, untilTime, text)
+local function Set(side, kind, pos, untilTime)
 	local current = Ev.Live[side]
 	if current and current.Kind == kind then return end
-	if current and ENDS[current.Kind] then Say(side, ENDS[current.Kind]:format(Name(side))) end
+	if current then Tell(current.Kind .. "_end", side, current.Pos) end
 	Ev.Live[side] = kind and { Kind = kind, Pos = pos, Until = untilTime } or nil
-	if text then Say(side, text) end
+	if kind then Tell(kind, side, pos) end
 end
 Ev.Set = Set
 
@@ -87,10 +84,10 @@ function Ev.Think(now)
 		local kind = Ev.Decide(current, share, enemy, memo.Running, now, memo.RestUntil, TW.Doctrine and TW.Doctrine.Of(side))
 		memo.Running = memo.Running + (share - memo.Running) * Ev.TREND
 		if kind == "last_stand" then
-			Set(side, kind, side:GetPos(), math.huge, string.format("%s falls back to its HQ for a last stand.", Name(side)))
+			Set(side, kind, side:GetPos(), math.huge)
 		elseif kind == "offensive" and not (current and current.Kind == "offensive") then
 			local target = OffensiveTarget(side)
-			if target then Set(side, kind, target, now + Ev.PUSH_FOR, string.format("%s launches a general offensive.", Name(side))) end
+			if target then Set(side, kind, target, now + Ev.PUSH_FOR) end
 		elseif kind == nil and current then
 			if current.Kind == "offensive" then memo.RestUntil = now + Ev.PUSH_REST end
 			Set(side, nil)
@@ -99,8 +96,13 @@ function Ev.Think(now)
 end
 
 --- Where the side's spare squads go now and the order type, or nil.
-function Ev.Directive(side)
+function Ev.Directive(side, squad)
 	local event = side and Ev.Live[side]
+	-- Holding on or taking a post back comes first; otherwise the pact's attack (sv_warplan.lua) is the squad's job.
+	if not (event and event.Kind ~= "offensive") and TW.Warplan and squad then
+		local pos, kind = TW.Warplan.Directive(side, squad, CurTime())
+		if pos then return pos, kind end
+	end
 	if not event then return nil end
 	return event.Pos, event.Kind
 end
@@ -112,7 +114,7 @@ if hook and hook.Add then
 		local current = Ev.Live[side]
 		if current and current.Kind == "last_stand" then return end
 		local profile = TW.Doctrine and TW.Doctrine.Of(side)
-		Set(side, "counter", post.Pos, CurTime() + (profile and profile.CounterFor or Ev.COUNTER_FOR), string.format("%s counter-attacks to retake its post.", Name(side)))
+		Set(side, "counter", post.Pos, CurTime() + (profile and profile.CounterFor or Ev.COUNTER_FOR))
 	end)
 	hook.Add("TW_BaseRemoved", "TW_Events", function(side) Ev.Live[side], Ev.Memo[side] = nil, nil end)
 end

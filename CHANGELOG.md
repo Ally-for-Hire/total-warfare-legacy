@@ -2,8 +2,262 @@
 
 ## Unreleased (after 0.1.0)
 
+- War speed: `tw_speed 1-5` (admin) and a War speed row in the menu run the war up to 5x and keep it the same war
+  (twin wars on three maps); it lowers itself if the machine cannot keep up. The battle cam no longer drops its feed above 3x.
+- A side now comes to find you: join a map with no war and one starts, a patrol walks up, and its leader greets you by
+  name before anyone may shoot. Sides remember meeting you across maps (`tw_arrive 0` turns it off).
+- Generated vehicles are pure function: what you see is the armour itself, plain, with no shell, camouflage, paint or
+  markings over it. The only colour is a flag in the side's colours flying above each vehicle; it has no collision and
+  no armour. Each vehicle has three fewer entities and is designed 3 to 14 times faster.
+- Ammunition no longer sticks out of generated vehicles: every crate and the coaxial machine gun sit inside the turret's
+  armour, the Rival missile carrier's reloads in an armoured bin (shots that reached a vital part unarmoured: 2.4%
+  before, 0.3% now; ammunition: up to 40% before, none now).
+- Main guns no longer stand out of their turrets: on raked turret fronts the gun's breech sat under a roof too low for
+  it, and now sits further back inside the turret, the barrel and mantlet where they were (main-gun breeches hit
+  unarmoured: up to 20% on anti-aircraft vehicles before, none now; no gun lost elevation or depression).
+- Battles field over twice the soldiers. Gunshots no longer stall the server (a sound played by its script name cost
+  about 20 ms a call on a dedicated server; its wave is now played with the script's level, pitch and volume), each side
+  marches its standing army out free at the start of a war (never in a player's sight), the Performance levels allow
+  more men and squads, and soldiers keep using their own routes while the route map is rebuilt.
+- Big maps hitch less. A soldier's engine path search is now aimed at walkable ground: a goal just off it, or in a
+  blocked area, made the engine search the whole map and fail, about a tenth of a second each time. The soldiers' own
+  route searches are also about 4 times cheaper.
+- Wars without vehicles now have a commander: each side's general scouts before he commits, masses, strikes what is
+  weak, refuses what is strong and falls back when beaten, while some squads raid on their own (`tw_army` prints the
+  plans, `tw_infantry_command 0` for the old behaviour). Sides without ACF no longer hoard supply for vehicles.
+- The battle cam (`tw_battlecam`) now films from street level: it follows one fighter close behind (under the trees, inside rooms), whoever near the fight is shooting or being hit, and names who they are, what they are doing and why.
+- Every squad leader is someone with a reason: a name over him, what he is doing and why (from his real order and the
+  map's past), and he greets you by name, differently if you have killed his side's men (`tw_reason`, `tw_reason_tags`).
+- The Atlas (`tw_atlas`, or the Map page): every map now has a past. Its places are read from the ground itself, and
+  sixteen years of war are written over them: who arrived and why, sieges, commanders who fell and came back
+  remembering nothing, pacts and betrayals, places renamed for what happened there. Play the years on a survey sheet of
+  the map. The war you then start inherits it: its commanders, their grudges and the names of the ground. Walk into a place and its
+  name, and what it is remembered for, is projected into the world ahead of you (`tw_atlas_banner 0` hides it).
+- The Rival: the side fighting your war vehicle studies it, builds what beats its weakest armour, hunts you with it and builds better if you win (`tw_rival`).
+- The Rival's armour figures count every part on the way to your crew and ammunition (they stopped after three, and added the far wall in), with HEAT protection figured apart. In the driver's seat its readout no longer covers your view (`tw_rival_readout`).
+- Tracks no longer cut through the hull, fenders, skirts or fittings on tracked vehicles.
+- Vehicle guns now carry a round chosen to get through what they are built to fight (tanks load sabot against tank armour instead of plain AP).
+- Tanks, carriers and howitzers have a real coaxial machine gun the crew fires. The drawn roof guns and missile boxes that did nothing are gone.
+- Gun barrels no longer dip through their own hull; where a turret has no room to dip, its traverse is limited instead.
+- Crew, turret motors and other parts are placed clear of each other, so ACF no longer switches them off on newly built vehicles.
+- Faction tanks (all three marks) come from the new generator by default: one packed design each, turret motors sized to
+  their weight so the turret really turns. Designs build in the background at map start (about three minutes for all of
+  them); until then the previous generator's tank stands in, and the one a side asks for is built first.
+- Every side fights at full skill: no difficulty settings, no automatic difficulty and no comeback income.
+- Nothing helps the losing side: no event moves supplies, shells or soldiers between sides.
+- The world no longer invents signs: no crows, no hulk smoke, no scavenger civilians and no storm or fog weather (`tw_weather` is gone). The director only
+  has radio talk about places the war has changed; what you see on the field is what the forces actually did.
+- Requisition points replace supply, on the scale of ACF's Advance and Secure mode: a side banks at most 500 (tw_req_cap),
+  earns 25 a minute before the ground it holds and up to 50 with the whole map (tw_req_income), and a vehicle costs its ACF
+  cost in points. Soldiers, anti-tank teams, repairs, forts, mines, emplacements and strikes are priced on the same scale,
+  there is no upkeep, and every side starts on a small purse (30 to 90) so wars open on the cheapest vehicles and a side
+  saves up to four minutes ahead for a better one. The settings tw_supply_cap, tw_base_income and tw_supply_drop are
+  replaced by tw_req_cap, tw_req_income and tw_req_drop. With only Half-Life 2 and TW the same numbers apply.
+- Armies attack on a rhythm. Allied bases hit one target together, from different sides, timed to arrive at once, and
+  commanders drop the ways of attacking that keep failing. Only a rush marches past ground nobody holds.
+- Artillery is no longer sent to take ground: it stays back and fires onto it.
+- An empty vehicle driving off to rearm is no longer called back by its general.
+- Repairing and rearming a vehicle costs its side supply, always less than a new one. A damaged vehicle is fixed and
+  sent back instead of scrapped, and working vehicles are only swapped out when supply would otherwise be lost.
+- Wars with hand-placed bases can be won; the new day puts those bases back where they stood, fresh.
+- A side with supply to spare buys vehicles even while its general favours infantry.
+- Two sides of the same kind no longer fly the same emblem.
+
+- Vehicles can no longer drive through each other: hulls shove one another by weight, and an off-centre hit turns them.
+
+### Movement and contact
+
+- Soldiers cross small gaps in a broken navmesh, so a cut-off base can attack, and nobody is moved or removed in view.
+- Melee packs attack together: they gather out of sight, flank, pick off whoever stands alone, and allied packs charge at once.
+- The AR2 draws Half-Life 2's pulse tracer and impact, and a crossbow bolt draws no bullet tracer.
+- Anti-armour soldiers carry the ACF weapon pack's SMAW and fire its ACF missile at ACF vehicles.
+- Soldiers keep away from ground where their side just lost men: they go round, get down, or cross in bounds.
+- Hunter and fast zombie attack animations stop after one swing instead of looping.
+- Soldiers a little way inside terrain or a floor are lifted back onto it (or, wedged under something, moved to clear ground beside them once nobody is watching), men riding a vehicle are no longer moved by the under-map guard, and a man getting down is set on the ground under where the vehicle now is.
+- Soldiers no longer stand in a T-pose: player-model factions crouch properly in cover, and a Combine soldier with a pistol runs and walks with it.
+- Bodies are no longer removed while anyone, the battle cam included, can see them.
+- A soldier shot while riding a vehicle is no longer flung across the map.
+- Machine-gun nest gunners are no longer empty handed.
+- Soldiers with nothing to do watch their own sectors, kneel or sit, talk, check their weapons and stroll, each on his own
+  clock, instead of standing in a row staring one way.
+- Soldiers get out of the way of moving vehicles, and squads with no anti-tank weapon take cover or pull back from armour.
+- Wounded soldiers keep hold of their gun, crouch or sit with their back to cover when there is some, and no longer
+  sit bolt upright in the open.
+- Men and creatures are no longer set to a new spot while someone can see them; burrowers surface without sliding.
+- Squads take position on any order once there, or after a march that goes nowhere: spread out, not on each other's
+  spots, two in three kneeling where there is nothing to hide behind, and holding longer before shifting.
+- Soldiers no longer stay stuck in a jump pose, and flick between standing and running far less.
+- A side with nobody fighting marches on the nearest enemy base it can walk to.
+- Maps whose navmesh has no visibility data are traced instead, so sides are no longer blind there.
+
+### Brush, fog and hit and run
+
+- Bushes, reeds and trees on the map hide men and players on foot from sight, not from bullets. Firing gives you away.
+- Soldiers no longer see through fog thick enough to hide the map.
+- Guerrilla squads (and standard raiders on brushy maps) shoot, break off into cover to one side, lie quiet, then strike again.
+- Soldiers know the ground: marksmen take long high views, gunners the flanks, riflemen cover they can shoot over,
+  shotguns the brush. Holding squads split their arcs (one watches behind), keep weapons up, crouch between shots and
+  turn on whoever fires at them. Veteran and officer-led squads choose better and hold longer.
+- Players are friends by default (tw_player_friend): no side targets or hurts you, and two nearby squads take your flanks,
+  shoot back for you and push where you push. "You in the war": fair game or hunted turns it off.
+- Creatures and soldiers are no longer flung into the sky, and coming back into view no longer drags them across the map.
+
+### Hordes fight like hordes
+- Soldiers vault low walls and fences, walk round tall ones, and free themselves when stuck.
+- Zombies and antlions charge whoever shoots them, even from far beyond their sight, and the packs nearby join in.
+  They come from several sides, move between cover under fire, rush, leap and claw up walls (higher when bunched).
+- Stuck creatures get out: through their own pack, out of deep water, over walls, antlions under the ground.
+- Claw swings and vortigaunt zaps land when the animation does, not as it starts.
+
+### What soldiers know and do (foundations)
+- A soldier is animated where a player can see him or could soon (from where the player stands or one step away),
+  whichever way the player looks; out of every player's sight he is not. This replaces the old distance and view
+  cone guess.
+- A creature (zombies, antlions, hunters...) is fielded only if every connected player has its models, so nobody sees
+  error models. A squad the war gives nothing to do goes where its side last heard the enemy, or holds a watch post
+  or a covered spot near its base, as its side's purpose says. Shots are heard 3000 units away in the open, 1000
+  through walls.
+- Where soldiers die, the ground keeps a mark (a scorch, kept with the battlefield memory). The soldier cap shrinks
+  on its own while the server's tick gaps or memory growth run high.
+
 ### Total Warfare
 - The mod is now **Total Warfare**. Everything named `pb_` is `tw_` (console commands, settings, entities, saved data). Settings return to their defaults; saved bases, the vehicle library, the campaign and learned data are copied over once on first start, and old dupes with `pb_base` entities still paste.
+
+### Buildings (groundwork, not yet built by any side)
+- Buildings are coming: a building is one solid object made of pieces that rise in stages (plan, foundation, frame,
+  walls, done). Shots and shells break the piece they hit; losing a piece drops the building a stage, and losing its
+  foundation leaves rubble. Soldiers route around a building that went up after they mapped the ground, and through
+  again once it falls. Sites are chosen by one score (dry, flat enough, clear, a vehicle's width from other buildings,
+  near the road, high ground where wanted).
+- New setting `tw_colony` (default off, early): each base founds a settlement and builds it up, an HQ first, then
+  houses, a depot and a workshop, paid from its supply while keeping a reserve. A removed base takes its settlement
+  with it. A new `settler` doctrine keeps no forward posts, forts or nests.
+- Buildings are now visible in game: each stage shows (a faint outline of the plan, then the slab, posts, walls and
+  roof).
+- Buildings take the map's light: one in a shaded street or indoors is drawn dim instead of glowing.
+
+### Dangerous and varied
+- New setting `tw_hunt_players` (default on): a player who has not joined a side is fair game, and every side shoots
+  and hunts them on sight. GMod's own Ignore Players (`ai_ignoreplayers 1`) still makes every side ignore players.
+- Soldiers now see and shoot a player through the vehicle they are riding in.
+- Vehicle gunners aim at a soldier's or player's hips and their misses scatter both ways, instead of always falling
+  short at the feet.
+- Squads of one faction are no longer identical: each draws its kind's roster in a random order, so specialists such
+  as the Combine hunter show up in ordinary squads. New soldier weapons: a marksman's crossbow rifle (Rebels) and the
+  .357 (Civil Protection); Rebels also carry shotguns and the Combine more pulse rifles.
+- Each generated vehicle class now comes in three marks, and every map load designs them anew.
+- The zombie horde and the antlion hive field no vehicles at all; their vehicle slots become more squads. A faction file can say the same with `Vehicles = false`.
+- Soldiers no longer shoot a friend standing just past their target or right beside the line of fire, and they allow
+  for their weapon's spread: a friend a little off the line far downrange holds the shot too.
+- Vehicle guns hold fire while a friend stands anywhere a round can pass, not only on the exact line to the target
+  (a cannon burst no longer cuts down its own riflemen in front of it).
+- Fewer hitches in large wars: a squad hemmed in by walls no longer makes the route planner test every spot on the
+  map in one go.
+- Soldiers no longer see or shoot through a thin wall next to their target.
+- A knocked-out vehicle's crew climb out only if they are still alive.
+- Text boxes in the TW menu show what is typed in them again.
+- The war's news no longer fills the chat: it goes to the console. The new client setting `tw_chat_news 1` ("War news in chat") brings it back for debugging.
+- Map NPCs of a side's own kind (a zombie horde's zombies, the Combine's metrocops) are its allies, not its foes.
+- The director's crows can no longer be killed by stray fire and no longer show in the kill feed.
+- The kill feed names a war vehicle by its side and design, and a soldier as that side's infantry, instead of a raw class name.
+- A base that is removed takes its fort pieces, mines and outposts with it.
+- A vehicle whose main gun is out of ammunition now pulls back to resupply instead of staring down its foe.
+- A vehicle gunner that misses the same vehicle three times in a row lays the gun again; after five it looks for
+  another target for a while instead of emptying its racks.
+- The director no longer starts storms or fog (`tw_director_force weather` still does, for testing).
+
+### One voice
+- The war's announcements (counter-attacks, offensives, last stands and their ends) now come from one place, are
+  translatable, and are said once: the same line for the same side is not repeated within 30 seconds.
+- Forward posts, assaults, a side rallying or stretched thin, supply crates and salvage, and a doctrine reworking its
+  vehicles after losses now speak through the same voice and are translatable. Posts now say where they stand
+  ("builds a forward post at B2"). Crates, salvage and doctrine changes are said every time they happen.
+- A side building a machine-gun nest or digging in a gun is now announced too.
+
+### Ruins
+- Everything a side builds (forward posts, cover, mines, nests) is now kept in one place, so an artillery or air
+  strike takes cover and nests down the same way everywhere and the war map shows exactly what stands.
+- Cover or a nest that a strike destroys leaves a pile of rubble where it stood: frozen, no collision for
+  vehicles or soldiers, one pile per spot, at most 12 per map (the oldest goes first). Rubble is remembered with the
+  map's battlefield memory and laid again after a restart or a cleanup; old memory files load as before.
+
+### TW Command menu
+- The menu now has eight areas: Command, Forces, Factions, Garage, Battlefield, World, Settings and Systems. Every
+  server and personal setting has a row, grouped into pages (War, Territory, Infantry, Anti-tank, World, Access,
+  Performance, Maintenance, Debug; HUD, Sound, Camera and view), and Settings has a search box that finds any of them.
+- World gathers the chronicle, forgetting a map's memory, and the world's own rules. Weather (`tw_weather`), faction
+  order (`tw_factions`) and fighting other mods' units (`tw_foreign`) are now ordinary settings with menu rows.
+- `tw_menu tuning` opens Settings, where the old Tuning page now lives. All menu text, including every setting's
+  name and hint, buttons and list columns, is in the English translation file.
+
+### Battlefield memory
+- The war leaves a trace on the map. A chronicle (`tw_chronicle`) records regions changing hands, posts overrun,
+  assaults, days won, wrecks and ammunition cook-offs; a region where enough happens earns a permanent name (shown
+  once as you enter it); some destroyed vehicles stay as frozen, darkened hulks you can take cover behind (aim at one
+  for its story) and cook-offs scorch the ground. All of it is kept per map. Settings: `tw_memory`, `tw_memory_hulks`;
+  `tw_memory_clear` (admin) wipes a map's memory.
+- Hulks are solid and can be destroyed: each has health from its weight, takes any damage (shells, blasts, gunfire),
+  and when it is blown apart it leaves a scorch mark, a line in the chronicle, and is gone for good. AI vehicles plan
+  their routes around standing hulks.
+- Between battles the world keeps moving: crows settle on fresh wrecks, a hulk smoulders and scorches the ground, and a
+  side's radio talks about what happened at a named place (Overwatch speaks like a machine). Each happening joins the
+  chronicle. Setting: `tw_director`.
+- Scavengers: civilians come out of hiding to strip old wrecks, linger a while and slip away again (whoever finds
+  them in the open may shoot them). A stripped hulk is weaker and the chronicle remembers it.
+- Convoys: a side near collapse may get supplies the hard way. A small detail sets off from its HQ for its front
+  line; if it gets through, the side's treasury fills; if it is cut down on the road, the enemy takes a share of the
+  spoils and the ambush earns a place in the chronicle.
+- A named place gets a marker you can find on the ground (a gravestone where vehicles died, a sign post where ground changed hands), and the places where many
+  died stay feared: armies route around old killing grounds for a long while after the fighting moved on.
+- Hulks always show a real piece of the wreck, never an error model or a hologram.
+- Weather: now and then a storm breaks over the battlefield (rolling thunder after a flash of lightning, gusting wind,
+  a grey haze) or a thick fog rolls in for a few minutes; the radio talks about the storm and the chronicle remembers
+  both. The war map stays clear. Setting: `tw_weather 0` turns it off for you.
+- A squad holding ground (a garrison or an ambush) that is killed to the last man is remembered as a last stand, and
+  counts toward the place earning its name; soldiers smashing their way through windows leave a line in the chronicle.
+- Soldiers run from danger: a frag that lands among them, or a vehicle whose ammunition starts cooking off. Half-Life 2
+  soldiers and citizens nearby take cover from it too.
+- Anti-tank soldiers cannot see or shoot through wreck hulks.
+
+### Soldiers go everywhere
+- Soldiers no longer depend on the map's navmesh. They build their own map of every floor, ledge, gap and ladder (kept
+  per map), climb onto crates and ledges, jump gaps between roofs, take ladders, open doors and break glass on the way.
+  Setting: `tw_ways` (0 returns to the navmesh); `tw_ways_show` draws it; `tw_ways_rebuild` (admin) maps it again.
+- On small maps a raiding side that has seen no enemy for a minute sends a squad to probe the nearest enemy base
+  instead of waiting forever.
+- Soldiers find a way to far more of their goals: a goal on top of something, or just past the mapped ground, is
+  reached through the nearest floor instead of being given up on, and a goal that shifts a little keeps its route.
+- Soldiers walk to where their squad is going instead of stopping to rethink at every short leg of the squad's path,
+  keep walking while they work out a new way, and always finish a climb before turning to a new goal.
+- Soldiers no longer pile up against walls: they only cut a corner when the way past it is clear, and a route that
+  arrives late is joined where they stand instead of sending them back to where they asked for it.
+- Maps with hills built over thick brushes (gm_genesis) get their ground mapped where it really is, so armies and
+  vehicles start on the hills instead of under them; the 3D skybox's miniature scenery is never taken for ground.
+- Soldiers' map of the world covers the whole map on maps whose spawn room is closed off (gm_genesis, gm_flatgrass),
+  instead of only the spawn room.
+- On maps whose 3D skybox sits right over the playable area, ground near players and loose props is never mistaken
+  for the skybox.
+- A soldier sent somewhere he cannot reach (a roof with no way up, a sealed room) goes to the nearest point he can
+  reach instead of standing still, and route searches are faster on big maps.
+- A soldier blocked by another soldier or a prop steps aside and carries on instead of giving up on his route.
+- A soldier blocked by a car, a crate stack or a wreck walks round it instead of pushing into it.
+- A soldier that stood still with somewhere to go no longer snaps a few steps sideways or forward: he shuffles there
+  on foot (being set in place is kept only for one truly wedged).
+
+### Looks like Half-Life 2
+- Cover walls go up as joined walls: the first pieces stand together instead of as lone gateposts, a gap too short
+  for two pieces gets none, a place something stands on is passed over instead of stalling the wall, and a wall
+  abandoned at one piece sinks away. Pieces lie level over kerbs and ledges instead of tipping. Every fortification
+  stays frozen: a blast sinks a piece into the ground in dust instead of throwing it loose, and a pasted gun
+  emplacement is frozen once it has settled.
+- Every TW screen uses the HEV amber palette and Trebuchet MS, with contrast checked for readability.
+
+### Smoother map start
+- Long background work (navigation builds, path searches, warm-ups) now shares one time budget per server tick instead
+  of each job taking its own, so several running at map start no longer add up into a stall.
+- No more multi-second freeze when the first squads spawn: specialists (vortigaunts, hunters, medics, elites) are
+  loaded at map start with the rest of the troops, so neither the war's first squad nor later ones hitch the server.
+- Admins can call a happening directly to see it: `tw_director_force <crows|smoulder|radio|scavengers|weather>`.
 
 ### Plays better
 - Simpler inside: PB runs on plain GMod timers and hooks. The time-budgeted scheduler, its task breaker and self-pause,

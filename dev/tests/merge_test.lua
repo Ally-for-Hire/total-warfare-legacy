@@ -19,6 +19,7 @@ return function(check, root)
 	check(#inf.MergePlan({ a, Sq(blue, 300, 2, 4, { EscortPly = true }) }) == 0 and #inf.MergePlan({ a, Sq(blue, 300, 2, 4, { Bailed = true }) }) == 0
 		and #inf.MergePlan({ a, Sq(blue, 300, 2, 4, { Riding = true }) }) == 0, "merge: not a player's escort, a crew going home or riders")
 	check(#inf.MergePlan({ a, b, Sq(blue, 100, 1, 4) }) == 1, "merge: each squad joins once per pass")
+	check(#inf.MergePlan({ a, Sq(blue, 300, 2, 4, { Errand = math.huge }) }) == 0, "merge: never a squad on an errand (a colony crew)")
 	local squads = { a, b }
 	local savedSquads = inf.Squads
 	inf.Squads = squads
@@ -50,6 +51,7 @@ return function(check, root)
 	check(inf.SurrenderTo(Sq(red, 0, 3, 4, { BrokenUntil = 150 }), { near }, 100, hostile) == nil, "surrender: not while it has men to fight")
 	check(inf.SurrenderTo(Sq(red, 0, 2, 4), { near }, 100, hostile) == nil, "surrender: not with its officer alive")
 	check(inf.SurrenderTo(Sq(blue, 0, 2, 4, { BrokenUntil = 150 }), { near }, 100, hostile) == nil, "surrender: never to a friend")
+	check(inf.SurrenderTo(Sq(red, 0, 2, 4, { BrokenUntil = 150, Errand = math.huge }), { near }, 100, hostile) == nil, "surrender: a squad on an errand (a colony crew) does not give up")
 	-- AI squads take prisoners too: a hostile squad of SquadCaptor's strength close by.
 	local hb = function(a, b) return a ~= b end
 	local strong, weak2, friendSq = Sq(blue, 300, 3, 4), Sq(blue, 100, 2, 4), Sq(red, 50, 4, 4)
@@ -74,4 +76,6 @@ return function(check, root)
 	local function Src(f) local h = io.open(root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close() return s end
 	check(Src("sv_infantry_ride.lua"):find("CapabilitiesRemove(CAP_USE_WEAPONS)", 1, true) and Src("sv_infantry_brain.lua"):find("if not squad.Captive then -- prisoners", 1, true),
 		"surrender: prisoners pick up no guns and do not fight on the way in")
+	check(Src("sv_colony_run.lua"):find("squad.Work, squad.Errand = s, math.huge", 1, true) and Src("sv_infantry.lua"):find("if squad.Captive or squad.Work then", 1, true),
+		"errand: a colony crew runs its own errand and fills no war slot")
 end

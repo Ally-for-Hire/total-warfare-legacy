@@ -1,0 +1,299 @@
+-- Ways (lua/tw/sv_ways.lua, sv_ways_path.lua): the soldiers' own map of every floor, built from the world's geometry,
+-- checked on a world made of boxes: ground, a crate to mantle, a tower reached by ladder, a roof across a gap, and a
+-- house whose upper storey floats over its ground floor.
+return function(check, root)
+	Color = Color or function(r, g, b, a) return { r = r, g = g, b = b, a = a or 255 } end
+	ents = ents or { FindByClass = function() return {} end }
+	game = game or { GetMap = function() return "test" end }
+	dofile(root .. "lua/tw/sv_ways.lua")
+	dofile(root .. "lua/tw/sv_ways_block.lua")
+	dofile(root .. "lua/tw/sv_ways_path.lua")
+	local wValue = TW.Ways
+
+	local function Box(x0, x1, z0, z1) return { x0 = x0, x1 = x1, y0 = -400, y1 = 400, z0 = z0, z1 = z1 } end
+	local function World(boxes, ladder)
+		local w = {}
+		local function Overlaps(x0, x1, y0, y1, z0, z1)
+			for _, b in ipairs(boxes) do
+				if x0 < b.x1 and x1 > b.x0 and y0 < b.y1 and y1 > b.y0 and z0 < b.z1 and z1 > b.z0 then return true end
+			end
+			return false
+		end
+		local function Free(a, b)
+			local d = math.sqrt((b.x - a.x) ^ 2 + (b.y - a.y) ^ 2 + (b.z - a.z) ^ 2)
+			for i = 0, math.max(1, math.ceil(d / 8)) do
+				local t = i / math.max(1, math.ceil(d / 8))
+				local x, y, z = a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t, a.z + (b.z - a.z) * t
+				if Overlaps(x - 12, x + 12, y - 12, y + 12, z, z + 40) then return false end
+			end
+			return true
+		end
+		function w.Ground(x, y, top, bottom)
+			local best
+			for _, b in ipairs(boxes) do
+				local inside = top > b.z0 and top < b.z1
+				if x >= b.x0 and x < b.x1 and y >= b.y0 and y < b.y1 and not inside and b.z1 <= top and b.z1 >= bottom then
+					if not best or b.z1 > best then best = b.z1 end
+				end
+			end
+			return best and Vector(x, y, best) or nil
+		end
+		function w.Stand(p) return not Overlaps(p.x - 13, p.x + 13, p.y - 13, p.y + 13, p.z + 2, p.z + 64) end
+		function w.Walk(a, b) return Free(a + Vector(0, 0, 22), b + Vector(0, 0, 22)) and w.Ground((a.x + b.x) / 2, (a.y + b.y) / 2, math.max(a.z, b.z) + 24, math.min(a.z, b.z) - 40) ~= nil end
+		function w.Clear(a, b) local top = Vector(a.x, a.y, b.z + 4) return Free(a + Vector(0, 0, 4), top) and Free(top, b + Vector(0, 0, 4)) end
+		function w.Ladder(a, b) return ladder and ladder(a, b) or false end
+		return w
+	end
+	local boxes = {
+		Box(-1000, 1200, -16, 0),   -- ground
+		Box(200, 320, 0, 64),       -- crate: mantled from the ground
+		Box(320, 520, 0, 200),      -- tower: climbed by ladder from the crate
+		Box(600, 800, 0, 200),      -- roof across an 80 u gap from the tower
+		Box(-800, -500, 120, 128),  -- a house's upper floor over its ground floor
+		Box(-500, -460, 0, 64),     -- a stoop beside it: up the stoop, then over onto the upper floor
+	}
+	local function Ladder(a, b) return a.x >= 270 and a.x < 320 and b.x >= 320 end
+	local world = World(boxes, Ladder)
+
+	local house = wValue.Floors(world, -640, 0, 1000, -100)
+	check(#house == 2 and house[1].z == 128 and house[2].z == 0, "ways: a column under a floor has both storeys (" .. #house .. ")")
+	local crate = wValue.Floors(world, 240, 0, 1000, -100)
+	check(#crate == 1 and crate[1].z == 64, "ways: a crate's column is its top only (nobody stands inside it)")
+
+	local m, back = wValue.Classify(world, Vector(160, 0, 0), Vector(200, 0, 64), 40)
+	check(m == wValue.MANTLE and back == wValue.DROP, "ways: a chest-high crate is mantled up and dropped off")
+	local l = wValue.Classify(world, Vector(280, 0, 64), Vector(320, 0, 200), 40)
+	check(l == wValue.LADDER, "ways: a wall with a ladder is climbed")
+	local none = wValue.Classify(World(boxes), Vector(280, 0, 64), Vector(320, 0, 200), 40)
+	check(none == nil, "ways: the same wall without a ladder is not")
+
+	local g = wValue.Flood(world, { Vector(-900, 0, 0) }, 40)
+	wValue.Adopt(g, "test")
+	local k = g.Kinds
+	check(g.Count > 50 and k[wValue.WALK] > 0 and k[wValue.DROP] > 0 and k[wValue.MANTLE] > 0 and k[wValue.GAP] > 0 and k[wValue.LADDER] > 0,
+		string.format("ways: the flood finds every move (nodes %d; walk %d drop %d mantle %d gap %d ladder %d)", g.Count, k[1], k[2], k[3], k[4], k[5]))
+	local up = wValue.Find(wValue.Nearest(Vector(-900, 0, 0)), wValue.Nearest(Vector(700, 0, 200)))
+	local seen = {}
+	for _, s in ipairs(up or {}) do seen[s.kind] = true end
+	check(up ~= nil and seen[wValue.MANTLE] and seen[wValue.LADDER] and seen[wValue.GAP] and up[#up].z == 200,
+		"ways: from the street to the far roof by crate, ladder and a jump")
+	local down = wValue.Find(wValue.Nearest(Vector(700, 0, 200)), wValue.Nearest(Vector(-900, 0, 0)))
+	check(down ~= nil and down[#down].z == 0, "ways: and back down")
+	local upstairs = wValue.Nearest(Vector(-640, 0, 128))
+	check(upstairs and wValue.Pos[upstairs].z == 128, "ways: the house's upper floor is on the map")
+
+	local flat = wValue.Flood(World(boxes), { Vector(-900, 0, 0) }, 40)
+	wValue.Adopt(flat, "test")
+	check(wValue.Find(wValue.Nearest(Vector(-900, 0, 0)), wValue.Nearest(Vector(700, 0, 200))) == nil, "ways: no ladder, no way onto the roofs")
+
+	local text = wValue.Encode(g, "123")
+	local back2 = wValue.Decode(text, "123")
+	check(back2 and back2.Count == g.Count and back2.Kinds[wValue.GAP] == g.Kinds[wValue.GAP], "ways: the disk copy round-trips")
+	check(wValue.Decode(text, "999") == nil, "ways: a changed map refuses the old copy")
+	check(wValue.Decode("TWWAYS 1 123 40 1\n0 0 0", "123") == nil, "ways: a copy made before ladders were read is built again")
+	check(wValue.Decode("TWWAYS " .. wValue.VERSION .. " 123 40 2\n0 0 0 9 1\n1 1 1", "123") == nil, "ways: a link to a node that is not there is refused")
+	check(wValue.Decode("TWWAYS " .. wValue.VERSION .. " 123 40 1\n0 0 99999999", "123") == nil, "ways: an absurd position is refused")
+	check(wValue.Decode("TWWAYS " .. wValue.VERSION .. " 123 40 999999", "123") == nil and wValue.Decode(42, "123") == nil, "ways: a bad header or a non-string is refused")
+	local stats, answers = { Misses = {} }, {}
+	wValue.Stats = stats
+	wValue.Request(Vector(50000, 0, 0), Vector(-900, 0, 0), function(steps) answers[1] = steps == nil end)
+	wValue.Request(Vector(-900, 0, 0), Vector(-900, 0, 5000), function(steps) answers[2] = steps == nil end)
+	check(stats.NoFrom == 1 and stats.Misses[1].why == "NoFrom" and stats.Misses[1].from[1] == 50000,
+		"ways: a request from off the map counts as NoFrom, with where it was")
+	check(stats.NoTo == 1 and stats.Misses[2].to[3] == 5000, "ways: a goal far above every floor counts as NoTo")
+	check(answers[1] and answers[2], "ways: a request with no route still answers nil")
+	local islands = wValue.Flood(World({ Box(-400, -200, -10, 0), Box(200, 400, -10, 0) }), { Vector(-300, 0, 0), Vector(300, 0, 0) }, 40)
+	wValue.Adopt(islands, "test")
+	local here, there = wValue.Nearest(Vector(-300, 0, 0)), wValue.Nearest(Vector(300, 0, 0))
+	check(here and there and wValue.Piece[here] ~= wValue.Piece[there], "ways: two slabs too far apart to jump are separate pieces")
+	local realRunning, realQueue = TW.JobRunning, wValue.Queue
+	local realReach = wValue.APART_REACH
+	TW.JobRunning, wValue.Queue, wValue.APART_REACH = function() return true end, {}, 12
+	wValue.Request(Vector(-300, 0, 0), Vector(220, 0, 0), function() end)
+	local asked = wValue.Queue[1]
+	check(stats.Nearer == 1 and asked and wValue.Piece[asked.B] == wValue.Piece[here] and wValue.Pos[asked.B].x < -150,
+		"ways: a goal on the other slab becomes the nearest floor he can reach")
+	wValue.APART_REACH = -1
+	wValue.Request(Vector(-300, 0, 0), Vector(380, 0, 0), function(steps) answers[3] = steps == nil end)
+	check(stats.Apart == 1 and answers[3] and #wValue.Queue == 1, "ways: with none of his floors near, it fails at once as Apart")
+	TW.JobRunning, wValue.Queue, wValue.APART_REACH = realRunning, realQueue, realReach
+	wValue.Adopt(flat, "test")
+	wValue.Stats = nil
+
+	check(wValue.Nearest(Vector(-950, 0, 230)) == nil and wValue.Nearest(Vector(-950, 0, 230), wValue.LOOSE_REACH, true) ~= nil,
+		"ways: a goal on something the map does not hold is tied to the floor under it")
+	check(wValue.Nearest(Vector(-950, 0, 5000), wValue.LOOSE_REACH, true) == nil, "ways: but not to a floor far below")
+
+	dofile(root .. "lua/tw/sv_ways_follow.lua")
+	local requests, realRequest = 0, wValue.Request
+	wValue.Request = function(_, _, cb)
+		requests = requests + 1
+		cb({ { x = -900, y = 0, z = 0, kind = wValue.WALK }, { x = -860, y = 0, z = 0, kind = wValue.WALK }, { x = -820, y = 0, z = 0, kind = wValue.WALK } })
+	end
+	util = util or {}
+	local realTrace = util.TraceLine
+	util.TraceLine = function(t) t.output.Hit = false end
+	local loco = { Approach = function() end, FaceTowards = function() end, IsStuck = function() return false end,
+		IsOnGround = function() return true end, SetVelocity = function() end, ClearStuck = function() end }
+	local me = { loco = loco }
+	function me:GetPos() return Vector(-900, 0, 0) end
+	function me:GetForward() return Vector(1, 0, 0) end
+	wValue.Follow(me, 0, Vector(-860, 0, 0), true)
+	wValue.Follow(me, 0.1, Vector(-760, 0, 0), false)
+	check(requests == 1 and me.TW_Way.Goal.x == -760, "ways: a goal that shifts near the route's end keeps the route")
+	wValue.Follow(me, 0.2, Vector(-400, 0, 0), false)
+	check(requests == 2 and wValue.Stats.Abandoned == 1, "ways: a goal that moves away routes again and counts the old route abandoned")
+
+	-- A far goal may drift in proportion to how far off the route's end still is; near the end it is routed afresh.
+	local long, pendingCb = {}, nil
+	for x = -900, 1500, 40 do long[#long + 1] = { x = x, y = 0, z = 0, kind = wValue.WALK } end
+	wValue.Request = function(_, _, cb) requests = requests + 1 cb(long) end
+	me.TW_Way, requests = nil, 0
+	wValue.Follow(me, 1, Vector(1500, 0, 0), true)
+	local kept = wValue.Stats.Kept
+	wValue.Follow(me, 1.1, Vector(1500, 400, 0), false)
+	check(requests == 1 and me.TW_Way.Goal.y == 400 and wValue.Stats.Kept == kept + 1,
+		"ways: a goal 2400 u off that shifts 400 u keeps the route (" .. requests .. " requests)")
+	wValue.Follow(me, 1.2, Vector(1500, 1100, 0), false)
+	check(requests == 2 and wValue.Stats.Abandoned == 2, "ways: a shift past a quarter of the way there routes again")
+	me.SetPos = function() end
+	me.TW_Way.Climb = { From = Vector(-900, 0, 0), To = Vector(-860, 0, 80), T0 = 1.2, Up = 10, Over = 0.35 }
+	wValue.Follow(me, 1.3, Vector(-3000, 0, 0), false)
+	check(requests == 2 and me.TW_Way.Climb and me.TW_Way.Goal.y == 1100, "ways: a climb under way finishes before a new goal is routed")
+	me.TW_Way.Climb = nil
+	local aimed
+	loco.Approach = function(_, at) aimed = at end
+	wValue.Request = function(_, _, cb) requests = requests + 1 pendingCb = cb end
+	me.TW_Way.I = 3
+	check(wValue.Follow(me, 1.4, Vector(-3000, 0, 0), false) == true and me.TW_Way.Pending and aimed and aimed.x == -820,
+		"ways: while the new route is found he keeps walking the old one")
+	pendingCb({ { x = -900, y = 0, z = 0, kind = wValue.WALK } })
+	check(not me.TW_Way.Pending and me.TW_Way.Old == nil, "ways: the new route replaces the old one")
+	me.TW_Way.Asked = Vector(-900, 0, 0)
+	me.TW_Way.Goal = Vector(-600, 0, 0)
+	local before, abandoned = requests, wValue.Stats.Abandoned
+	wValue.Follow(me, 1.5, Vector(-600, 0, 0), false)
+	check(requests == before + 1 and wValue.Stats.Abandoned == abandoned,
+		"ways: at the route's end a goal that drifted on is routed afresh, not counted abandoned")
+	pendingCb({ { x = -900, y = 0, z = 0, kind = wValue.WALK } })
+	me.TW_Way.Asked = Vector(-600, 0, 0)
+	before = requests
+	wValue.Follow(me, 1.6, Vector(-600, 0, 0), false)
+	check(requests == before, "ways: a route that ends short of a goal it was asked for is not asked again (off-map goals)")
+	loco.Approach = function() end
+	check(wValue.Routes(me, 2) and not wValue.Routes({}, 2), "ways: a NextBot soldier is routed by Ways, an engine NPC is not")
+	me.TW_WayRest = 5
+	check(not wValue.Routes(me, 2) and wValue.Routes(me, 6), "ways: a resting soldier is left to his own steering until the rest ends")
+	me.TW_WayRest = nil
+
+	-- A route answered late is joined where he stands, not at its start; steering cuts only past steps in clear sight.
+	local line = {}
+	for x = -900, -100, 100 do line[#line + 1] = { x = x, y = 0, z = 0, kind = wValue.WALK } end
+	check(wValue.Join(line, Vector(-480, 10, 0)) == 6, "ways: a late route is joined after the step nearest him (" .. wValue.Join(line, Vector(-480, 10, 0)) .. ")")
+	check(wValue.Join(line, Vector(-2000, 0, 0)) == 2, "ways: a route from where he stands starts at its second step")
+	local storeys = { { x = 0, y = 0, z = 0, kind = wValue.WALK }, { x = 100, y = 0, z = 0, kind = wValue.WALK },
+		{ x = 100, y = 0, z = 300, kind = wValue.LADDER }, { x = 0, y = 0, z = 300, kind = wValue.WALK } }
+	check(wValue.Join(storeys, Vector(10, 0, 0)) == 2, "ways: a step on the storey above does not count as near")
+	local seesFn, sweeps = wValue.Sees, 0
+	wValue.Sees = function(_, s) sweeps = sweeps + 1 return s.x < -700 end
+	wValue.Request = function(_, _, cb) cb(line) end
+	loco.Approach = function(_, at) aimed = at end
+	me.TW_Way = nil
+	wValue.Follow(me, 3, Vector(-100, 0, 0), true)
+	check(aimed and aimed.x == -800, "ways: steering stops short of a step a wall hides (aimed " .. tostring(aimed and aimed.x) .. ")")
+	local swept = sweeps
+	wValue.Follow(me, 3.1, Vector(-100, 0, 0), false)
+	check(sweeps == swept, "ways: the sight check is not repeated every tick")
+	wValue.Follow(me, 3.7, Vector(-100, 0, 0), false)
+	check(sweeps > swept, "ways: the sight check is redone after AIM_EVERY")
+	-- Held by a body in a clear way: he steps aside instead of counting a failed move; a wall still counts.
+	local clearAll = true
+	wValue.Sees = function() return clearAll end
+	local a = wValue.Sidestep(Vector(0, 0, 0), Vector(100, 0, 0), 0)
+	local b = wValue.Sidestep(Vector(0, 0, 0), Vector(100, 0, 0), 1)
+	check(a and b and a.y * b.y < 0 and math.abs(math.abs(a.y) - wValue.SIDESTEP_U) < 1 and a.x > 0,
+		"ways: a sidestep goes aside and a little ahead, alternating sides")
+	-- A prop of real size in the way is walked round by its shape (back out, then the nearer end toward the goal).
+	local realRound = TW.SoldierRoundPiece
+	TW.SoldierRoundPiece = TW.SoldierRoundPiece or function(pos, center, axis, half, depth, goal) return { Vector(pos.x, pos.y, pos.z), Vector(center.x + axis.x * (half + 50), center.y + axis.y * (half + 50), pos.z) } end
+	local function Prop(class, sx, sy) return { Valid = true, GetClass = function() return class end, OBBMins = function() return Vector(-sx / 2, -sy / 2, 0) end,
+		OBBMaxs = function() return Vector(sx / 2, sy / 2, 60) end, GetForward = function() return Vector(1, 0, 0) end, GetRight = function() return Vector(0, -1, 0) end,
+		WorldSpaceCenter = function() return Vector(100, 0, 30) end } end
+	local car = wValue.RoundPoints(Prop("prop_physics", 200, 80), Vector(0, 0, 0), Vector(400, 0, 0))
+	check(car and #car == 2 and math.abs(car[2].x - 100) > 100, "ways: a car-sized prop is walked round, past one of its ends")
+	check(wValue.RoundPoints(Prop("prop_physics", 20, 20), Vector(0, 0, 0), Vector(400, 0, 0)) == nil and wValue.RoundPoints(Prop("tw_soldier", 200, 200), Vector(0, 0, 0), Vector(400, 0, 0)) == nil,
+		"ways: a small prop or a soldier is not walked round")
+	TW.SoldierRoundPiece = realRound
+	me.TW_Way = nil
+	wValue.Follow(me, 4, Vector(-100, 0, 0), true)
+	local st = me.TW_Way
+	local fails, stuck = st.Fails or 0, wValue.Stats.Stuck
+	wValue.Stuck(me, st, 4)
+	check(st.Side and (st.Fails or 0) == fails and wValue.Stats.Sidesteps >= 1 and wValue.Stats.StuckBody >= 1 and wValue.Stats.Stuck == stuck + 1,
+		"ways: held in a clear way, he sidesteps and no failure is counted")
+	aimed = nil
+	wValue.Follow(me, 4.2, Vector(-100, 0, 0), false)
+	check(aimed and st.Side and aimed.y == st.Side.y, "ways: he walks the sidestep before the route")
+	clearAll = false
+	st.Side = nil
+	wValue.Stuck(me, st, 5)
+	check(not st.Side and (st.Fails or 0) == fails + 1 and wValue.Stats.StuckWall >= 1, "ways: held by a wall, the move counts as failed")
+	wValue.Sees, loco.Approach = seesFn, function() end
+	wValue.Request, util.TraceLine, wValue.Stats = realRequest, realTrace, nil
+	wValue.Ready = false
+
+	-- A build waits for the squads' nav (its nodes seed the flood) up to W.NAV_WAITS times, then floods without it.
+	local job, running, cv, fileLib, nav, seedsFn = TW.Job, TW.JobRunning, TW.CV, file, TW.Nav, wValue.Seeds
+	local seeded = 0
+	TW.Job, TW.JobRunning, TW.CV = function(_, fn) fn() end, function() return false end, nil
+	file = { Exists = function() return false end, Size = function() return 1 end }
+	wValue.Seeds = function() seeded = seeded + 1 return {} end
+	TW.Nav, wValue.NavWaits = { Ready = false }, nil
+	for _ = 1, wValue.NAV_WAITS do wValue.Build() end
+	check(seeded == 0, "ways: a build waits while the squads' nav is not ready")
+	wValue.Build()
+	check(seeded == 1, "ways: after its waits a build floods without the nav")
+	TW.Nav.Ready, wValue.NavWaits, seeded = true, nil, 0
+	wValue.Build()
+	check(seeded == 1, "ways: with the nav ready a build floods at once")
+	TW.Job, TW.JobRunning, TW.CV, file, TW.Nav, wValue.Seeds, wValue.NavWaits = job, running, cv, fileLib, nav, seedsFn, nil
+
+	-- A rebuild for a base off the graph leaves the soldiers routing on the old graph until the new one is adopted.
+	do
+		local running, cv, bases, build, nearest, yield = TW.JobRunning, TW.CV, TW.ActiveBases, wValue.Build, wValue.Nearest, TW.Yield
+		local forced
+		TW.JobRunning, TW.CV = function() return false end, { Ways = { GetBool = function() return true end } }
+		TW.ActiveBases = function() return { { GetPos = function() return Vector(9e4, 9e4, 0) end } } end
+		wValue.Build, wValue.Nearest, wValue.Ready = function(force) forced = force end, function() return nil end, true
+		TestTimers.TW_WaysCover.Fn()
+		check(forced == true and wValue.Ready, "ways: a rebuild for a base off the graph keeps routing meanwhile")
+		-- A search that was running when the new graph arrived is answered, but not filed in the new graph's cache.
+		local find, queue, gen, pos, cache, count = wValue.Find, wValue.Queue, wValue.Gen, wValue.Pos, wValue.Cache, wValue.CacheN
+		local answered = false
+		TW.Yield, wValue.Gen, wValue.Cache, wValue.CacheN = function() end, 1, {}, 0
+		wValue.Find = function() wValue.Gen, wValue.Pos = 2, {} return nil end
+		wValue.Queue = { { A = 1, B = 2, Key = 7, Gen = 1, Cb = function() answered = true end } }
+		local ok = pcall(wValue.Drain)
+		check(ok and answered and wValue.Cache[7] == nil, "ways: a search overtaken by a new graph is not cached")
+		TW.JobRunning, TW.CV, TW.ActiveBases, wValue.Build, wValue.Nearest, TW.Yield = running, cv, bases, build, nearest, yield
+		wValue.Find, wValue.Queue, wValue.Gen, wValue.Pos, wValue.Cache, wValue.CacheN, wValue.Ready = find, queue, gen, pos, cache, count, false
+	end
+
+	-- A search works from plain numbers: in the game every read of a node's Vector goes through the engine, and one search
+	-- makes hundreds of thousands (measured on a 73k-floor graph: 60 ms a search, 14 ms from numbers).
+	do
+		local plain = wValue.Flood(world, { Vector(-900, 0, 0) }, 40)
+		local reads = 0
+		for n = 1, plain.Count do
+			local p = plain.Pos[n]
+			plain.Pos[n] = setmetatable({}, { __index = function(_, k) reads = reads + 1 return p[k] end })
+		end
+		wValue.Adopt(plain, "test")
+		local a, b = 1, plain.Count
+		reads = 0
+		local steps = wValue.Find(a, b)
+		check(steps and reads == 0, "ways: a search reads no node Vector (" .. reads .. " reads)")
+		wValue.Ready = false
+	end
+
+end

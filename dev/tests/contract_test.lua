@@ -25,8 +25,9 @@ return function(check, root)
 	check(rec.CK == 1 and rec.Score == camp.VEHICLE_SCORE + camp.CONTRACT_SCORE, "contract: a contract kill counts on the career on top of the vehicle")
 	check(camp.Clean({ Players = { ["1"] = { Name = "A", CK = 2 } } }).Players["1"].Score == 2 * camp.CONTRACT_SCORE, "contract: contract kills survive the save")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/tw/cl_hud.lua"):find('GetNW2Vector("TW_Contract"', 1, true) and Src("lua/tw/cl_warmap.lua"):find('GetNW2Vector("TW_Contract"', 1, true),
-		"contract: the target is marked on the HUD and the war map")
+	-- The player is a powerful friendly, not the game's focus: no contract mark is drawn.
+	check(not Src("lua/tw/cl_hud.lua"):find('"TW_Contract"', 1, true) and not Src("lua/tw/cl_warmap.lua"):find('"TW_Contract"', 1, true),
+		"contract: no contract mark on the HUD or the war map")
 	-- No vehicle worth it: the officer of the enemy's biggest squad is the contract.
 	local function Officer() return { Valid = true, TW_Officer = true, GetPos = function() return Vector(1, 2, 3) end, Health = function() return 50 end } end
 	local small = { Base = foe, Members = { 1, 2 }, Officer = Officer() }

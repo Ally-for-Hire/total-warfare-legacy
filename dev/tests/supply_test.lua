@@ -40,6 +40,21 @@ return function(check, root)
 	check(sup.PickAmbush(green, { x = 4000, y = 0 }, posts, {}, 150, hostile) == nil, "supply: only the side that saw the runner knows the route")
 	check(sup.AmbushHolds(blue, near, posts, 150) and not sup.AmbushHolds(blue, near, { far }, 150) and not sup.AmbushHolds(green, near, posts, 150),
 		"supply: an ambush holds while the post stands and the route is remembered")
+	-- The scale (BUILD_PLAN W2, AAS 25 to 50 a minute): four built-up posts paid 324 a minute on top of the ground's.
+	do
+		local e, x, income, cv = TW.Expand, TW.Extract, TW.BaseIncome, TW.CV.BaseIncome
+		TW.Expand = nil
+		dofile(root .. "lua/tw/sv_expand.lua")
+		TW.Extract = { Rate = function() return 1.35 end }
+		TW.BaseIncome = function() return 37.5 / 60 end
+		TW.CV.BaseIncome = { GetFloat = function() return 25 end }
+		local side = { Valid = true, P = 0, GetPoints = function(self) return self.P end, SetPoints = function(self, v) self.P = v end }
+		for i = 1, 4 do TW.Expand.Posts[i] = { Owner = side, Pos = { x = i, y = 0, z = 0 }, Stock = 0, Keeper = { Members = { man({ Arch = {}, Valid = true }) } } } end
+		sup.Think(60)
+		check(math.abs(side.P - 12.5) < 0.01, "supply: posts fill only what the ground leaves of 50 a minute (" .. side.P .. ")")
+		for i = 4, 1, -1 do TW.Expand.Posts[i] = nil end
+		TW.Expand, TW.Extract, TW.BaseIncome, TW.CV.BaseIncome = e, x, income, cv
+	end
 	local function read(path) local f = io.open(root .. path, "r") local s = f:read("*a") f:close() return s end
 	check(read("lua/tw/sv_intel.lua"):find("TW.Expand.Income(base)", 1, true) == nil, "supply: posts no longer pay their side directly; their stock walks home")
 	check(read("lua/tw/sv_emplace.lua"):find("not member.TW_Cargo", 1, true) ~= nil, "supply: a runner is never taken as an emplacement gunner")

@@ -32,6 +32,9 @@ S.STEP_S = 2
 -- of enemies in or around it is a strong point raiders leave alone (two vehicles, or six soldiers). A raid on an enemy's
 -- cell scores RAID_ENEMY times a neutral one (it costs them too); distance halves a score every REACH u.
 S.STRONG, S.RAID_ENEMY, S.REACH = 6, 1.25, 6000
+-- A cell an enemy's finished fort holds (TW.Fort.Guarded) is worth 1 / (1 + GUARD_K) as much to a raider per fort: raids
+-- go round dug-in ground and take the soft cells beside it.
+S.GUARD_K = 2
 
 -- One layer of ground: the cells are laid over the navigation nodes of ONE level, by default the surface (a node with open sky
 -- over it) of ONE connected piece: the piece a base stands on, else the one with the most ground under open sky (as war
@@ -103,7 +106,7 @@ function S.Build(positions, features)
 	end
 	table.sort(keys)
 	S.Gx, S.Gy, S.Index, S.Value, S.Spot, S.Owner, S.Prog, S.Taker = {}, {}, {}, {}, {}, {}, {}, {}
-	S.ZLo, S.ZHi = {}, {}
+	S.ZLo, S.ZHi, S.Parts = {}, {}, {}
 	S.SeenSide, S.SeenW, S.SeenMixed = {}, {}, {}
 	S.Gen = S.Gen + 1
 	S.HeldBy, S.Homed = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
@@ -135,8 +138,10 @@ function S.Build(positions, features)
 			end
 		end
 		local value = 1 + S.OBJECTIVE_VALUE * min(S.OBJECTIVE_MAX, objectives[i] or 0) + (buildings[i] and S.BUILDING_VALUE or 0)
-		if around > 0 and groundZ[i] - sum / around >= S.HILL_DZ then value = value + S.HILL_VALUE end
+		local hill = around > 0 and groundZ[i] - sum / around >= S.HILL_DZ
+		if hill then value = value + S.HILL_VALUE end
 		S.Value[i] = min(S.VALUE_MAX, value)
+		S.Parts[i] = { Objective = objectives[i] or 0, Building = buildings[i] or false, Hill = hill } -- why it is worth that (sv_fort_why.lua)
 		total = total + S.Value[i]
 	end
 	S.Total = total
@@ -226,6 +231,14 @@ function S.Frontier(i, base)
 	return edge
 end
 
+--- Is cell I Base's and next to a hostile side's ground (empty ground beside it is no front)?
+function S.FacesEnemy(i, base)
+	if S.Owner[i] ~= base then return false end
+	local faces = false
+	EachAround(i, function(j) local o = S.Owner[j] if o and Hostile(o, base) then faces = true end end)
+	return faces
+end
+
 --- Is cell I not Base's but next to Base's ground?
 function S.Borders(i, base)
 	if S.Owner[i] == base then return false end
@@ -247,7 +260,8 @@ function S.PickRaid(base, from, claimed)
 		if not claimed[i] and S.Borders(i, base) then
 			local enemy = S.EnemyAround(i, base)
 			if enemy < S.STRONG then
-				local score = S.Value[i] * (S.Owner[i] and S.RAID_ENEMY or 1) / (1 + enemy * 0.5) / Reach(i, from)
+				local guarded = TW.Fort and TW.Fort.Guarded and TW.Fort.Guarded(i, base) or 0
+				local score = S.Value[i] * (S.Owner[i] and S.RAID_ENEMY or 1) / (1 + enemy * 0.5) / (1 + S.GUARD_K * guarded) / Reach(i, from)
 				if not best or score > bestScore then best, bestScore = i, score end
 			end
 		end
@@ -270,21 +284,32 @@ function S.PickPatrol(base, from, claimed)
 	return best
 end
 
+-- The eight cells round a cell, in order round it (a ring: W.Neck reads its arcs).
+local RING = { { 1, 0 }, { 1, 1 }, { 0, 1 }, { -1, 1 }, { -1, 0 }, { -1, -1 }, { 0, -1 }, { 1, -1 } }
+--- Whether each of the eight cells round cell I is passable ground (a cell exists there), in order round it.
+function S.Ring(i)
+	local out, gx, gy = {}, S.Gx[i], S.Gy[i]
+	for k, d in ipairs(RING) do out[k] = gy + d[2] >= 0 and S.Index[(gx + d[1]) * KEY_ROW + gy + d[2]] ~= nil end
+	return out
+end
+
 --- Up to N of Base's frontier cells to fortify (sv_fort.lua): those touching ground it does not hold with no enemy in
---- them at the last look, the most valuable and most exposed (hostile neighbours) first.
-function S.FortCells(base, n)
-	local cells, score = {}, {}
+--- them at the last look, the most valuable and most exposed (hostile neighbours) first. Judge (optional, sv_fort_why.lua):
+--- Judge(i, score) returns the cell's score with its reasons, and the reasons come back per cell as the second result.
+function S.FortCells(base, n, judge)
+	local cells, score, why = {}, {}, {}
 	for i = 1, S.N do
 		local seen = S.SeenSide[i]
 		if S.Frontier(i, base) and not (seen and (seen ~= base or S.SeenMixed[i])) then
 			local hostile = 0
 			EachAround(i, function(j) local owner = S.Owner[j] if owner and owner ~= base then hostile = hostile + 1 end end)
 			cells[#cells + 1], score[i] = i, S.Value[i] * (1 + hostile)
+			if judge then score[i], why[i] = judge(i, score[i]) end
 		end
 	end
 	table.sort(cells, function(a, b) if score[a] ~= score[b] then return score[a] > score[b] end return a < b end)
 	for k = #cells, n + 1, -1 do cells[k] = nil end
-	return cells
+	return cells, why
 end
 
 --- The yaw (degrees) from cell I toward the ground around it Base does not hold (its cover faces out), or nil.
@@ -450,7 +475,7 @@ function S.Rebuild()
 	S.Build(layer, features)
 	local low, high = math.huge, -math.huge
 	for i = 1, S.N do low, high = min(low, S.Spot[i].z), max(high, S.Spot[i].z) end
-	print(string.format("[TW] sectors: %d cells of %d u, worth %.1f (%d map features); layer %s (piece by %s), %d of %d nodes, cell ground z %d..%d", S.N, floor(S.Size), S.Total, #features, mode, why, #layer, #positions, S.N > 0 and low or 0, S.N > 0 and high or 0))
+	TW.Print(string.format("[TW] sectors: %d cells of %d u, worth %.1f (%d map features); layer %s (piece by %s), %d of %d nodes, cell ground z %d..%d", S.N, floor(S.Size), S.Total, #features, mode, why, #layer, #positions, S.N > 0 and low or 0, S.N > 0 and high or 0))
 	S.Publish()
 end
 

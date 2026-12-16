@@ -37,10 +37,19 @@ function M:Pay(key, cost, now)
 end
 
 --- Records a sighting. Player contacts are re-seen every think, so they never fade.
-function M:See(key, cls, cost, pos, now, playerValue)
+function M:See(key, cls, cost, pos, now, playerValue, pen)
 	local entry = self.Mem[key]
 	if not entry then entry = {} self.Mem[key] = entry end
 	entry.Cls, entry.Cost, entry.x, entry.y, entry.z, entry.Seen, entry.Player = cls, cost, pos.x, pos.y, pos.z or 0, now, playerValue
+	if type(pen) == "number" and pen > (entry.Pen or 0) then entry.Pen = pen end -- the best round this contact was seen to carry
+end
+
+--- The best penetration (mm RHA) among the contacts we remember, 0 when none was seen carrying a known round: what our
+--- armour has to stop, whether or not it is in sight. Gone with the contact, so a destroyed threat stops being planned for.
+function M:BestPen()
+	local best = 0
+	for _, entry in pairs(self.Mem) do if (entry.Pen or 0) > best then best = entry.Pen end end
+	return best
 end
 
 --- The contact Key is gone (destroyed, wiped): no memory of it and nothing owed.
@@ -159,17 +168,39 @@ function Intel.PlayerThreat(ply, now)
 	return threat
 end
 
---- Supply points per second of a base: (5 + 2.5 per zone held) x its difficulty's income x its own multiplier. The one
+--- Supply points per second of a base: (tw_req_income / 60 + territory) x its own multiplier. The one
 --- formula the commander pays with and the general and HUD report.
 -- Territory pays (sv_sectors.lua): holding the whole map's worth adds TERRITORY_INCOME a second.
-Intel.TERRITORY_INCOME = 15
+Intel.TERRITORY_INCOME = 25 / 60 -- the rest of a side's economy is its extraction rigs (sv_extract.lua)
 function TW.BaseIncome(base)
-	local diff = TW.DiffOf(base)
-	local state = base.TWState
 	local sectors = TW.Sectors
 	local gain = sectors and sectors.Total > 0 and Intel.TERRITORY_INCOME * sectors.Share(base) or 0
 	-- Forward posts pay nothing here: their supply is carried home by runners (sv_supply.lua), and can be cut.
-	return (5 + gain) * diff.Income * base:GetIncomeMult() * (state and state.Comeback or 1) -- NC.Comeback
+	return (TW.CV.BaseIncome:GetFloat() / 60 + gain) * base:GetIncomeMult()
+end
+-- Upkeep (the war eats): everything a side fields costs supply a second while it lives, so a side spends its income
+-- keeping its army fed, fuelled and armed, and its treasury fills only in a stalemate where nothing dies or is bought.
+-- A vehicle eats a share of its price (fuel, ammunition, spares); a soldier his food and rounds; a creature less; a
+-- forward post its garrison's kit. The treasury never goes below zero: a side that cannot pay buys nothing.
+Intel.UPKEEP_VEHICLE = 0 -- of the vehicle's price, a second: none, requisition pays only for what is bought
+Intel.UPKEEP_SOLDIER, Intel.UPKEEP_CREATURE, Intel.UPKEEP_POST = 0, 0, 0
+--- Supply a second Base's army costs to keep: its vehicles, soldiers and creatures, and forward posts.
+function TW.BaseUpkeep(base)
+	local sum = 0
+	local price = TW.Vehicles and TW.Vehicles.Price
+	for _, unit in ipairs(TW.Units and TW.Units.ForBase and TW.Units.ForBase(base) or {}) do
+		local cost = price and unit.Entry and tonumber(price(unit.Entry)) or 300
+		sum = sum + math.Clamp(cost, 0, 5000) * Intel.UPKEEP_VEHICLE
+	end
+	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+		if squad.Base == base then
+			for _, member in ipairs(squad.Members or {}) do
+				if IsValid(member) then sum = sum + (member.Arch and Intel.UPKEEP_CREATURE or Intel.UPKEEP_SOLDIER) end
+			end
+		end
+	end
+	for _, post in ipairs(TW.Expand and TW.Expand.Posts or {}) do if post.Owner == base then sum = sum + Intel.UPKEEP_POST end end
+	return sum
 end
 local Income = TW.BaseIncome
 
@@ -240,8 +271,13 @@ function Intel.World(base, mine, roles)
 		end
 	end
 	local squadCost = inf and inf.Price and inf.Price() or 45
+	local army = TW.Army and base.TWState and base.TWState.Army and TW.Army -- the squads are the general's (sv_army.lua)
+	local scale = army and army.Scale() or 1
 	for _, sq in ipairs(inf and inf.ForBase(base) or {}) do
-		if sq.Pos then obs[#obs + 1] = sq.Pos units[#units + 1] = { Id = "s" .. sq.Id, Cost = squadCost, Class = "INF", Pos = sq.Pos, Fixed = true } end
+		if sq.Pos then
+			obs[#obs + 1] = sq.Pos
+			units[#units + 1] = army and army.Free(sq, now) and army.Unit(sq, scale) or { Id = "s" .. sq.Id, Cost = squadCost * scale, Class = "INF", Pos = sq.Pos, Fixed = true }
+		end
 	end
 	-- Objectives: the regions of the territory (sv_regions.lua), each aimed at the cell this side takes next and weighted by
 	-- its worth.
@@ -251,14 +287,17 @@ function Intel.World(base, mine, roles)
 		local side = not IsValid(owner) and 0 or TW.BasesHostile(owner, base) and -1 or 1
 		if side == 1 then obs[#obs + 1] = zone:GetPos() end
 		zones[#zones + 1] = { Id = zone.Id, Ent = zone, Name = zone:GetName(), Pos = zone:AimFor(base), Radius = zone:GetRadius(), Owner = side,
-			Value = regions.Weight(zone) * Intel.MarkValue(base, zone, now) * Intel.DepotValue(base, zone, now) * AssaultValue(zone) }
+			Value = regions.Weight(zone) * Intel.MarkValue(base, zone, now) * Intel.DepotValue(base, zone, now) * AssaultValue(zone)
+				* (TW.Attention and TW.Attention.Weight and TW.Attention.Weight(zone:GetPos()) or 1)
+				* (TW.Flow and TW.Flow.Bias and TW.Flow.Bias(zone:GetPos(), "zone") or 1) }
 	end
 
 	for _, u in ipairs(TW.Units.All()) do
 		if u.Alive and u.Pos and TW.BasesHostile(u.Base, base) and Intel.Visible(u.Pos, obs) then
-			memory:See(u.Id, TW.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now)
+			memory:See(u.Id, TW.General.ThreatClass(u.Role, u.Price), u.Price or 100, u.Pos, now, nil, TW.Matchup and TW.Matchup.Pen(u, now) or nil)
 		end
 	end
+	memory.PenSeen = memory:BestPen() -- the field the economy reads (TW.Intel.For(base).PenSeen)
 	for _, sq in ipairs(inf and inf.All() or {}) do
 		if sq.Pos and TW.BasesHostile(sq.Base, base) and Intel.Visible(sq.Pos, obs) then
 			memory:See("s" .. sq.Id, "inf", squadCost * #sq.Members / max(TW.CV.SquadSize:GetInt(), 1), sq.Pos, now)
@@ -272,6 +311,7 @@ function Intel.World(base, mine, roles)
 	end
 	memory:Sweep(now, obs)
 	local threats = memory:Threats(now)
+	if army then for _, threat in ipairs(threats) do threat.Cost, threat.Toll = threat.Cost * scale, threat.Toll * scale end end
 	Intel.ZoneEstimates(zones, threats)
 	local foes, foeR = {}, {} -- enemy bases are fixed, visible structures: every general knows where they are and how big
 	for _, b in ipairs(TW.ActiveBases and TW.ActiveBases() or {}) do
@@ -282,10 +322,12 @@ function Intel.World(base, mine, roles)
 	local atCap = false
 	if TW.Quota and base.GetUnitCount and base.GetMaxUnits then atCap = TW.Quota.AtCap(base, base:GetUnitCount()) end
 	local vn = TW.VNav
-	return { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
+	local world = { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
 		Supply = base.GetPoints and base:GetPoints() or nil, Mix = TW.Doctrine and TW.Doctrine.Of(base).Mix or nil, -- the doctrine's army mix
 		AtCap = atCap, Geo = vn and vn.Ready and vn.RoomyFrac and vn.RoomyFrac() or nil,
 		Frontier = TW.Sectors and TW.Sectors.FrontierSpots and TW.Sectors.FrontierSpots(base) or nil } -- sv_sectors.lua
+	if army then army.Brief(base, world, obs, now, scale) end
+	return world
 end
 
 -- A dead unit leaves every memory at once (its killer's side saw it die). The death also teaches the counter table

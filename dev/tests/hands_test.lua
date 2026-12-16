@@ -121,10 +121,27 @@ return function(check, root)
 	local ignore = false
 	GetConVar = function(n) if n == "ai_ignoreplayers" then return { GetBool = function() return ignore end } end end
 	FL_NOTARGET = 32
+	local friend = false -- tw_player_friend off: the usual rules
+	TW.CV = setmetatable({ PlayerFriend = { GetBool = function() return friend end } }, { __index = TW.CV })
 	local foe = { Valid = true, IsPlayer = function() return true end, Alive = function() return true end, IsFlagSet = function(me, f) return me.NT and f == 32 end }
 	TW.Provoke(foe, fac, true)
 	check(TW.PlayerHostileTo(foe, fac) == true, "ignore players: a player who provoked a faction is its target")
-	ignore = true
+	friend = true
+	local aggroed = foe.TW_Aggro
+	check(TW.PlayerHostileTo(foe, fac) == true, "ignore players: a friend who attacked a side is its target (owner: attacked things retaliate)")
+	foe.TW_Aggro = nil
+	check(TW.PlayerHostileTo(foe, fac) == false, "ignore players: a friend (tw_player_friend 1) who never attacked is no target")
+	foe.TW_Aggro = aggroed
+	-- Friend mode covers a player on foot, not the war vehicle they fight in (live: enemies ignored the owner's vehicle).
+	local savedInf = TW.Infantry
+	local kinds = { acf_engine = {} }
+	TW.Infantry = { ConOf = function() return { entsbyclass = kinds } end }
+	foe.InVehicle, foe.GetVehicle = function() return true end, function() return { Valid = true } end
+	check(TW.PlayerHostileTo(foe, fac) == true, "mounted: a friend in a war vehicle is a target for a side at war with them")
+	kinds, foe.TW_MountedAt = {}, nil
+	check(TW.IgnoresPlayer(foe) == true, "mounted: a seat on a plain build is still a friend")
+	foe.InVehicle, foe.GetVehicle, foe.TW_MountedAt, TW.Infantry = nil, nil, nil, savedInf
+	friend, ignore = false, true
 	check(TW.PlayerHostileTo(foe, fac) == false and TW.IgnoresPlayer(foe), "ignore players: ai_ignoreplayers 1 makes every player friendly")
 	ignore, foe.NT = false, true
 	check(TW.PlayerHostileTo(foe, fac) == false, "ignore players: a notarget player is no target")
