@@ -12,6 +12,11 @@
 -- happened without TW). Otherwise it is outside TW (other addons, engine loads, physics) unless the dev tools and probe
 -- are what is needed to pass the limit (harness). A gap during a vehicle paste is also marked as a vehicle-spawn stall.
 -- What this cannot see: engine work TW provoked that runs outside any TW callback (it reads as outside TW).
+-- Two records keep a long run honest. Smooth.Causes holds one row per (class, cause): count, worst and total ms, first,
+-- last and worst T. It is bounded by the number of distinct causes (MaxCauses, then one "other" row per class), never by
+-- how long the run is, so a stall at minute 18 is as visible as one at second 2. Smooth.Events holds the KEEP worst stalls
+-- with their detail (top callbacks, job slices, vehicle-spawn data). The outside class is one cause: its text carries the
+-- stall's own milliseconds, which the row aggregates instead.
 -- Writes data/tw_selftest/smooth.json every few seconds while it changes.
 if not SERVER then return end
 local cfg = util.JSONToTable(file.Read("tw_selftest/smooth.txt", "DATA") or "")
@@ -27,6 +32,8 @@ local Smooth = { Limit = tonumber(cfg.limit_ms), Ticks = 0, WorstMs = 0, WorstAt
 	RunFlag = false, Dirty = true }
 TW_Smooth = Smooth
 Smooth.KEEP = 60
+Smooth.MaxCauses = 256
+Smooth.Causes, Smooth.CauseCount = {}, 0
 
 local function Round(x) return floor(x * 10 + 0.5) / 10 end
 
@@ -107,10 +114,35 @@ local function Spawning()
 	return job
 end
 
+--- Adds one stall to its cause's row. A new cause past MaxCauses goes into the class's "other" row (folded = true).
+function Smooth.Tally(class, cause, ms, t, spawn)
+	if class == "outside" then cause = "outside TW" end -- one fixed row: it never counts against MaxCauses
+	local key = class .. "\0" .. cause
+	local row = Smooth.Causes[key]
+	if not row then
+		if class ~= "outside" and Smooth.CauseCount >= Smooth.MaxCauses then
+			cause = "other"
+			key = class .. "\0" .. cause
+			row = Smooth.Causes[key]
+		elseif class ~= "outside" then
+			Smooth.CauseCount = Smooth.CauseCount + 1
+		end
+		if not row then
+			row = { class = class, cause = cause, count = 0, worst_ms = 0, total_ms = 0, first_t = t, last_t = t, worst_t = t, spawn_count = 0,
+				folded = cause == "other" or nil }
+			Smooth.Causes[key] = row
+		end
+	end
+	row.count, row.total_ms, row.last_t = row.count + 1, row.total_ms + ms, t
+	if ms > row.worst_ms then row.worst_ms, row.worst_t = ms, t end
+	if spawn then row.spawn_count = row.spawn_count + 1 end
+end
+
 local seenSlow = setmetatable({}, { __mode = "k" })
 local function Record(ms, parts, spawn)
 	local class, cause, twMs, harnessMs, top = Smooth.Classify(ms, Smooth.Limit, parts)
 	Smooth.Over[class] = Smooth.Over[class] + 1
+	Smooth.Tally(class, cause, ms, CurTime(), spawn)
 	local event = { T = Round(CurTime()), Ms = Round(ms), Class = class, Cause = cause, TwMs = Round(twMs), HarnessMs = Round(harnessMs), Top = top,
 		Note = Smooth.Note }
 	if spawn then
@@ -128,13 +160,14 @@ local function Record(ms, parts, spawn)
 			end
 		end
 	end
-	if #Smooth.Events >= Smooth.KEEP then
-		Smooth.Dropped = Smooth.Dropped + 1
-		if class ~= "tw" then return end
-		for i, held in ipairs(Smooth.Events) do -- a TW event takes the place of the oldest one that is not TW's
-			if held.Class ~= "tw" then table.remove(Smooth.Events, i) break end
+	if #Smooth.Events >= Smooth.KEEP then -- the list holds the worst stalls: a longer one takes the place of the shortest held
+		local low = 1
+		for i, held in ipairs(Smooth.Events) do
+			if held.Ms < Smooth.Events[low].Ms then low = i end
 		end
-		if #Smooth.Events >= Smooth.KEEP then return end
+		Smooth.Dropped = Smooth.Dropped + 1
+		if Smooth.Events[low].Ms >= event.Ms then return end
+		table.remove(Smooth.Events, low)
 	end
 	Smooth.Events[#Smooth.Events + 1] = event
 end
@@ -160,9 +193,22 @@ end
 --- The summary table written to smooth.json.
 function Smooth.Report()
 	local over = Smooth.Over
+	local causes = {}
+	for _, row in pairs(Smooth.Causes) do
+		causes[#causes + 1] = { class = row.class, cause = row.cause, count = row.count, worst_ms = Round(row.worst_ms), total_ms = Round(row.total_ms),
+			first_t = Round(row.first_t), last_t = Round(row.last_t), worst_t = Round(row.worst_t), spawn_count = row.spawn_count, folded = row.folded }
+	end
+	table.sort(causes, function(a, b)
+		if a.class ~= b.class then return a.class < b.class end
+		if a.total_ms ~= b.total_ms then return a.total_ms > b.total_ms end
+		return a.cause < b.cause
+	end)
+	local events = {}
+	for i, event in ipairs(Smooth.Events) do events[i] = event end
+	table.sort(events, function(a, b) return a.T < b.T end)
 	return { limit_ms = Smooth.Limit, ticks = Smooth.Ticks, worst_ms = Round(Smooth.WorstMs), worst_at = Round(Smooth.WorstAt),
 		over_total = over.tw + over.harness + over.outside, tw_over = over.tw, harness_over = over.harness, outside_over = over.outside,
-		spawn_over = Smooth.SpawnOver, spawn_tw_over = Smooth.SpawnTwOver, events = Smooth.Events, events_dropped = Smooth.Dropped,
+		spawn_over = Smooth.SpawnOver, spawn_tw_over = Smooth.SpawnTwOver, causes = causes, events = events, events_dropped = Smooth.Dropped,
 		wrapped = Smooth.Wrapped }
 end
 

@@ -78,6 +78,102 @@ return function(check, root)
 	check(rep.tw_over == 1 and rep.outside_over == 3 and rep.over_total == 4 and rep.spawn_over == 2 and rep.limit_ms == 50,
 		"smooth: the report carries the counts the verdict reads")
 
+	-- A long war: the record is bounded by the number of distinct causes, not by time. 500 TW stalls over 1200 s from three
+	-- causes, three outside stalls and one TW stall from a cause seen once, late.
+	local function Probe()
+		dofile(root .. "lua/tw/dev/sv_smooth.lua")
+		local p = TW_Smooth
+		clock = 0
+		p.Tick()
+		return p
+	end
+	local function Advance(p, to) -- quiet ticks of 40 ms up to `to`
+		while clock + 0.04 < to do clock = clock + 0.04 p.Tick() end
+		clock = to
+	end
+	local function Stall(p, at, ms, name, owner) -- a gap of exactly `ms`, `name` of `owner` holding all of it when given
+		Advance(p, at)
+		p.Tick()
+		if name then p.Wrap(name, owner, function() clock = clock + ms / 1000 end)() else clock = clock + ms / 1000 end
+		p.Tick()
+	end
+	local function Find(rep, class, cause)
+		for _, row in ipairs(rep.causes or {}) do if row.class == class and row.cause == cause then return row end end
+	end
+	local war = Probe()
+	local plan, want = {}, {}
+	for k = 0, 499 do
+		local cause = "hook Tick/TW_Cause" .. (k % 3)
+		plan[#plan + 1] = { at = 5 + k * 2.39, ms = 55 + (k * 7) % 23 + k * 0.001, name = cause, owner = "tw" }
+	end
+	plan[#plan + 1] = { at = 300.01, ms = 140, class = "outside" }
+	plan[#plan + 1] = { at = 600.01, ms = 90, class = "outside" }
+	plan[#plan + 1] = { at = 1100.01, ms = 210, class = "outside" }
+	plan[#plan + 1] = { at = 1150.01, ms = 75, name = "timer TW_Once", owner = "tw" }
+	table.sort(plan, function(a, b) return a.at < b.at end)
+	for _, st in ipairs(plan) do
+		local key = (st.class or "tw") .. "|" .. (st.name or "outside TW")
+		local row = want[key] or { n = 0, worst = 0, total = 0 }
+		want[key] = row
+		row.n, row.total = row.n + 1, row.total + st.ms
+		local stop = st.at + st.ms / 1000 -- a stall is stamped when its gap closes
+		if st.ms > row.worst then row.worst, row.worstAt = st.ms, stop end
+		row.first = row.first or stop
+		row.last = stop
+		Stall(war, st.at, st.ms, st.name, st.owner)
+	end
+	local rep = war.Report()
+	check(rep.tw_over == 501 and rep.outside_over == 3 and rep.over_total == 504, "smooth: the war's counts are exact (501 TW, 3 outside)")
+	local near = function(a, b) return a and math.abs(a - b) < 0.06 end
+	for k = 0, 2 do
+		local name = "hook Tick/TW_Cause" .. k
+		local row, w = Find(rep, "tw", name), want["tw|" .. name]
+		check(row and row.count == w.n and near(row.worst_ms, w.worst) and near(row.total_ms, w.total) and near(row.first_t, w.first)
+			and near(row.last_t, w.last) and near(row.worst_t, w.worstAt),
+			"smooth: cause " .. name .. " keeps its count, worst, total, first, last and worst T across 1200 s")
+	end
+	local out = Find(rep, "outside", "outside TW")
+	local w = want["outside|outside TW"]
+	check(out and out.count == 3 and near(out.worst_ms, 210) and near(out.worst_t, 1100.22) and near(out.first_t, 300.15) and near(out.last_t, 1100.22)
+		and near(out.total_ms, w.total), "smooth: the three outside stalls (300, 600, 1100 s) stay one outside cause")
+	local once = Find(rep, "tw", "timer TW_Once")
+	check(once and once.count == 1 and near(once.last_t, 1150.085) and near(once.worst_ms, 75), "smooth: the unique cause at 1150 s is present")
+	check(Find(rep, "tw", "outside TW") == nil and Find(rep, "outside", "hook Tick/TW_Cause0") == nil, "smooth: outside stalls never carry a TW cause and the reverse")
+	local sum = 0
+	for _, row in ipairs(rep.causes) do sum = sum + row.count end
+	check(sum == rep.over_total and #rep.causes == 5, "smooth: the causes' counts add up to every stall fed, in five causes")
+	check(#rep.events <= war.KEEP, "smooth: the event list stays bounded")
+	local seenWorst = false
+	for _, e in ipairs(rep.events) do if e.T > 1099 and e.T < 1101 and e.Class == "outside" then seenWorst = true end end
+	check(seenWorst, "smooth: the kept events are the worst ones, not the first ones")
+	for i = 2, #rep.events do
+		if rep.events[i].T < rep.events[i - 1].T then seenWorst = false end
+	end
+	check(seenWorst, "smooth: the kept events are listed in time order")
+
+	-- Many distinct causes: the record stays bounded, the overflow is folded per class and counted, and nothing is lost.
+	local many = Probe()
+	local fed, foldedWant = 0, { tw = 0, harness = 0 }
+	for i = 1, 10000 do
+		local cls = i % 10 == 0 and "harness" or "tw"
+		Stall(many, clock + 1, 60, "timer.Simple f" .. i .. ".lua:" .. i, cls)
+		fed = fed + 1
+	end
+	for i = 1, 40 do Stall(many, clock + 1, 100 + i) fed = fed + 1 end
+	local big = many.Report()
+	local rows, total, others = #big.causes, 0, {}
+	for _, row in ipairs(big.causes) do
+		total = total + row.count
+		if row.cause == "other" then others[row.class] = row end
+	end
+	check(rows <= many.MaxCauses + 3, "smooth: 10000 distinct causes keep at most " .. many.MaxCauses .. " rows plus one other row per class (" .. rows .. ")")
+	check(total == fed and total == big.over_total, "smooth: folding loses no stall: the counts still sum to " .. fed)
+	check(others.tw and others.tw.count > 0 and others.harness and others.harness.count > 0 and others.tw.folded and others.tw.worst_ms >= 60,
+		"smooth: each class that overflowed has its own counted other row")
+	local outsideOnly = Find(big, "outside", "outside TW")
+	check(outsideOnly and outsideOnly.count == 40 and others.outside == nil, "smooth: outside stalls of every length are one cause and never overflow")
+	check(#big.events <= many.KEEP and big.events_dropped == fed - #big.events, "smooth: events held plus dropped equals every stall")
+
 	for k, v in pairs(keep) do _G[k] = v end
 	TW_Smooth = keep.TW_Smooth
 end

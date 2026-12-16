@@ -49,11 +49,13 @@ def s1_numbers(s1):
         return {"smooth": False, "measured": False}
     tw = [e for e in s1.get("events", []) if e.get("Class") == "tw"]
     spawn = [e for e in s1.get("events", []) if e.get("VehicleSpawn") is not None]
+    causes = s1.get("causes") or []  # one row per (class, cause) for the whole run; the events are only the worst stalls
     return {"smooth": s1.get("tw_over", 0) == 0, "measured": True, "limit_ms": s1.get("limit_ms"),
             "worst_tick_ms": s1.get("worst_ms"), "ticks": s1.get("ticks"), "ticks_over": s1.get("over_total", 0),
             "tw_caused": s1.get("tw_over", 0), "outside_caused": s1.get("outside_over", 0), "harness_caused": s1.get("harness_over", 0),
             "vehicle_spawn_stalls": s1.get("spawn_over", 0), "vehicle_spawn_stalls_tw": s1.get("spawn_tw_over", 0),
-            "tw_causes": sorted({e.get("Cause") for e in tw if e.get("Cause")}),
+            "tw_causes": sorted({c["cause"] for c in causes if c.get("class") == "tw"} or {e.get("Cause") for e in tw if e.get("Cause")}),
+            "causes": causes,
             "vehicle_spawn_at": [e.get("T") for e in spawn][:10]}
 
 
