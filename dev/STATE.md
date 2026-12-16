@@ -2850,6 +2850,14 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   proposed: see "Questions for the owner"), risen 8 of 10 (piece 14 first seen 47 u under the ground), look away FAIL (third piece
   31.8 s watched, 67.8 s unwatched, allowed 14.8), unwatched brought/risen FAIL. Next: under-ground spawn, unwatched pace.
 
+- Foot lift and neutral judge watcher (62b47ff). F2 f2a_neutral: risen PASS (both parts), fixed PASS (8 with a man), count
+  PASS; look away pace now equal (third piece 29.8 s / 30.4 s) but counts 8 / 13 (allowed 1.3); brought 13 of 14 (98 u,
+  proposed 100). interrupt FAIL: piece 1 lay loose at its slot from t=8.8 and froze at t=42.23 with no living man within the
+  judge's WORK_R 160 (nearest 328 u; the "shot" carrier 18 was downed and got up). H.REACH is 150, so either a set piece
+  is held frozen while unworked (Hold in Lift) and reads as fixed, or a hand the judge does not track took it: unverified,
+  the haul's own log is not recorded by the judge. mind_test's walk-stop check is flaky (fails ~1 run in 3 on unchanged
+  code; freezing the clock did not help, reverted): being traced.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
