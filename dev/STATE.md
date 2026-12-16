@@ -2235,6 +2235,10 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 (nothing)
 
 ## Questions for the owner
+- (2026-12-16) "Vehicles look like the old builder": every generated vehicle is bare since BARE. Do you want (a) the dress back
+  on builder vehicles (reverses BARE; would need visual-only, non-colliding look entities, since prop2mesh looks counted as ACF
+  armour), (b) the builder's armour shapes to read more like a real tank (a design change in sv_builder_shell: the drawn armour
+  is what stops rounds), or (c) was it only a check that tw_builder 1 took effect (it did: builder=1, IFV 32 parts)?
 
 - (vehicles, 2026-12-13, row BARE) `chassis_pin_test` fails for all 48 recipes again, and the only cause is BARE: the
   looks, paint and markings are gone and the armour carries `tw_bare`, the baseplate `tw_flag`. With those taken out of
@@ -2741,8 +2745,10 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   Gates: TW_TEST_ALL `25664 passed, 0 failed`; guard PASS (805 files); naming 0; layers PASS (2); l10n current; Show scan PASS.
 - Owner report, live on their listen server (gm_flatgrass): "vehicles look like the old builder". Confirmed live, not a switch
   fault: `lua_run` on the server printed `TWCHK builder=1 loaded=true true 32 nil` (the builder designed a tier-3 IFV, 32 parts,
-  no refusal). The builder has no dress step (the v2 path's TW.Dress: chamfers, fittings, panels, camouflage), so its output is
-  bare slab boxes. Open: give the builder's vehicles a dressed look. Not fixed until the owner sees the difference.
+  no refusal). Correction (builder lane tw-r7-builder-dress, verified by reading): no generated vehicle has a dress step on any
+  path since BARE (row BARE above: "No setting brings looks back"); Foundry.DupeV2's { dress = true } is a dead argument and
+  Look.DupeEntity is used only by dev tools. The builder is as bare as every other generator by the owner's decision, so the
+  report is a question for the owner (below), not a defect.
 - Flaky: mind_test "a mate down in the sight of a gun that did that to a man: nobody steps into its sight" failed once on
   unchanged code (`25663 passed, 1 failed`) after passing (`25664 passed, 0 failed`). Open.
 - F3 rerun (build_b, D1/D2): stopped twice by the owner's CPU needs; no verdict. Run f3_r1 hung on its first map after 605 s.
