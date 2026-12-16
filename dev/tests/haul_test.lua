@@ -512,8 +512,9 @@ return function(check, root)
 		end
 		local realHull = util.TraceHull
 		util.TraceHull = StepHull
-		local function LetGo(kill)
+		local function LetGo(kill, made)
 			local piece, carrier = Piece(0, 0), Real(60, 30)
+			if made then made(carrier) end
 			function piece:WorldSpaceAABB() return self.Pos + self:OBBMins(), self.Pos + self:OBBMaxs() end
 			local sj = h.Start(piece, owner, site, carrier, to, ang)
 			local heldAt, atLedge = nil, 0
@@ -542,6 +543,51 @@ return function(check, root)
 			check(flatAt and flat.Solid and flat:GetPos() == flatAt, "step opposite: over open ground it stays exactly where he held it (" .. how .. ")")
 			if not fj.Done then h.Lose(fj, "test over") end
 		end
+
+		-- 8d. His way ends against a wall higher than one haul step (a fence, a building's side), the piece in his arms held
+		-- into it. Swept down from a step above, it is still inside, so it is swept instead from over his own feet, where he
+		-- stands clear, out to where he held it, and stops at the wall. Let go, it is out of the wall, moved only toward him
+		-- and by less than one 0.2 s sample at 400 u/s, and lies beside him. Opposite: held clear of a wall standing just
+		-- beyond it, it stays exactly where he held it.
+		local wallX, wallMan
+		local function WallHull(tr) -- the piece's box swept against the wall (x over wallX), the floor at 0 and the man
+			local o, s, e = tr.output or {}, tr.start, tr.endpos
+			local filtered = false
+			for _, f in ipairs(tr.filter and tr.filter[1] and tr.filter or { tr.filter }) do if f == wallMan then filtered = true end end
+			local function Inside(p)
+				if wallX and p.x + tr.maxs.x > wallX or p.z + tr.mins.z < 0 then return true end
+				local m = not filtered and wallMan and wallMan.Pos
+				return m and p.x + tr.mins.x < m.x + 16 and p.x + tr.maxs.x > m.x - 16 and p.y + tr.mins.y < m.y + 16
+					and p.y + tr.maxs.y > m.y - 16 and p.z + tr.mins.z < m.z + 72 or false
+			end
+			o.StartSolid, o.Hit, o.Fraction = Inside(s), false, 1
+			if o.StartSolid then o.Hit, o.Fraction = true, 0 else
+				for i = 1, 400 do
+					if Inside(s + (e - s) * (i / 400)) then o.Hit, o.Fraction = true, (i - 1) / 400 break end
+				end
+			end
+			o.HitPos = s + (e - s) * o.Fraction
+			return o
+		end
+		util.TraceHull = WallHull
+		for _, kill in ipairs({ false, true }) do
+			local how = kill and "dropped as he falls" or "given up"
+			wallX = ledge + 20 -- he stands at the ledge with his back clear; the piece rides 44 u in front of him
+			local piece, carrier, wj, heldAt = LetGo(kill, function(m) wallMan = m end)
+			local at = piece:GetPos()
+			local toMan = heldAt and Vector(carrier.Pos.x - heldAt.x, carrier.Pos.y - heldAt.y, 0)
+			local moved = heldAt and at - heldAt
+			check((wj.Done or wj.State == "loose") and heldAt and heldAt.x + piece:OBBMaxs().x > wallX, "wall: held into the wall when he let go (" .. how .. ")")
+			check(piece.Solid and at.x + piece:OBBMaxs().x <= wallX + 0.01 and at.z + piece:OBBMins().z >= 0, "wall: let go, it is out of the wall, over the floor (" .. how .. ", its face at " .. math.floor(at.x + piece:OBBMaxs().x) .. ")")
+			check(moved and moved:Length() > 0 and moved:Length() <= 400 * 0.2 and moved.x * toMan.x + moved.y * toMan.y > 0, "wall: moved toward him, less than one 0.2 s sample at 400 u/s (" .. how .. ", " .. (moved and math.floor(moved:Length()) or "?") .. " u)")
+			check(at:Distance(carrier.Pos) <= h.REACH, "wall: it lies beside the man who held it (" .. how .. ")")
+			if not wj.Done then h.Lose(wj, "test over") end
+			wallX = ledge + 60 -- the wall stands just beyond the piece's face
+			local clear, _, cj, clearAt = LetGo(kill, function(m) wallMan = m end)
+			check(clearAt and clear.Solid and clear:GetPos() == clearAt, "wall opposite: held clear of a wall just beyond it, it stays exactly where he held it (" .. how .. ")")
+			if not cj.Done then h.Lose(cj, "test over") end
+		end
+		wallX, wallMan = nil, nil
 		util.TraceHull = realHull
 	end
 
@@ -647,8 +693,12 @@ return function(check, root)
 
 	-- 10. A wall piece (sv_fort.lua F.Think, tw_haul on) is bought whole over the depot's ground, in the hands of the man
 	-- standing there: its lowest point starts above the ground whatever the model's origin (a barricade's origin stands
-	-- well over its foot plate), never inside it.
-	do
+	-- well over its foot plate), never inside it. It is bought only for a slot a man of the crew stands by, within REACH
+	-- and on its floor (F.Builder, as the legacy path): a slot whose ground was found on a level under the street, with
+	-- the man standing above it, is never bought for, and the crew is sent there to dig as the legacy path sends it.
+	-- Opposites: the same slots on the man's level with him beside one are bought for; with nobody by any yet, the crew
+	-- is sent to dig first.
+	local function FortScene(slotGround, digger)
 		local fort = TW.Fort
 		local keep = { TW.ActiveBases, TW.BasesHostile, TW.Infantry, TW.Expand, TW.Units, TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell, ents, util, h.CV }
 		local model, foot = "foot_test_barricade.mdl", 31
@@ -670,7 +720,8 @@ return function(check, root)
 		end }
 		util = setmetatable({ TraceLine = function() return { Hit = false } end }, { __index = keep[12] })
 		fort.Valid[model] = true
-		TW.Units = { GroundAt = function() return 0 end, Wet = function() return false end }
+		-- the street at 0 round the base; the wall's ring (about BASE_R out) finds its ground at SlotGround
+		TW.Units = { GroundAt = function(x, y) return x * x + y * y > 400 * 400 and slotGround or 0 end, Wet = function() return false end }
 		TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell = nil, nil, nil, nil, nil
 		TW.Expand = { Posts = {} }
 		local side = { Valid = true, Points = 1000 }
@@ -680,22 +731,38 @@ return function(check, root)
 		local foe = { Valid = true, GetPos = function() return Vector(3000, 0, 0) end, GetPoints = function() return 0 end, SetPoints = function() end }
 		TW.ActiveBases = function() return { side, foe } end
 		TW.BasesHostile = function(a, b) return a ~= b end
-		local hand = Soldier(0, 0)
-		TW.Infantry = { Squads = { { Base = side, Pos = Vector(0, 0, 0), Members = { hand }, Kind = "rifle" } }, Kinds = { rifle = { Cover = { model } } } }
+		local hand, mate = Soldier(0, 0), Soldier(0, 50)
+		TW.Infantry = { Squads = { { Base = side, Pos = Vector(0, 0, 0), Members = { hand, mate }, Kind = "rifle" } }, Kinds = { rifle = { Cover = { model } } } }
 		h.CV = { GetBool = function() return true end }
-		fort.Think(t) -- nobody at the depot point yet: he is sent there
-		if hand.Wants then hand.Pos = Vector(hand.Wants.x, hand.Wants.y, 0) end
-		fort.Think(t + fort.EVERY + 1)
+		local now = t
+		for _ = 1, 3 do -- the wall is planned; the mate stands by its first slot on the street (Digger); the hand fetches
+			fort.Think(now)
+			local first = fort.Plans[side] and fort.Plans[side].Pieces[1]
+			if digger and first then mate.Pos = Vector(first.X, first.Y, 0) end
+			if hand.Wants then hand.Pos = Vector(hand.Wants.x, hand.Wants.y, 0) end
+			now = now + fort.EVERY + 1
+		end
 		local bought
 		for _, p in ipairs(made) do if h.Jobs[p] then bought = p end end
 		local low = bought and bought.First.z - foot
-		check(bought and h.Jobs[bought].Man == hand, "fort haul: a wall piece is bought in the hands of the man at the depot")
-		check(low and low >= -1e-6, "fort haul: a bought wall piece starts whole over the ground, not with its foot in it (lowest point " .. tostring(low) .. " u against ground 0)")
+		local dig = fort.Digs[side]
+		local job = bought and h.Jobs[bought]
+		local out = { Bought = bought, Hand = hand, Man = job and job.Man, Low = low, Dig = dig and dig.Pos, To = job and job.To }
 		if bought then h.Lose(h.Jobs[bought], "test over") end
 		for _, map in ipairs({ fort.Plans, fort.Pieces, fort.Next, fort.HoldOf, fort.Digs }) do map[side], map[foe] = nil, nil end
 		fort.Spans[model], fort.Valid[model] = nil, nil
 		TW.ActiveBases, TW.BasesHostile, TW.Infantry, TW.Expand, TW.Units, TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell, ents, util, h.CV = unpack(keep, 1, 13)
+		return out
 	end
+	local under = FortScene(-540, true)
+	check(not under.Bought, "fort haul: a slot whose ground is 540 u under the man standing above it is never bought for (bought for z " .. tostring(under.To and math.floor(under.To.z)) .. ")")
+	check(under.Dig and under.Dig.z == -540, "fort haul: the crew is sent to dig at it instead, as the legacy path sends it")
+	local nobody = FortScene(0, false)
+	check(not nobody.Bought and nobody.Dig, "fort haul: with no man of the crew by any slot yet nothing is bought and the crew is sent to dig")
+	local level = FortScene(0, true)
+	check(level.Bought and level.To and math.abs(level.To.z) <= h.FLOOR, "fort haul: opposite: the same slot on the man's level, with him by it, is bought for")
+	check(level.Bought and level.Man == level.Hand, "fort haul: a wall piece is bought in the hands of the man at the depot")
+	check(level.Low and level.Low >= -1e-6, "fort haul: a bought wall piece starts whole over the ground, not with its foot in it (lowest point " .. tostring(level.Low) .. " u against ground 0)")
 
 	CurTime, Angle, LerpAngle, SCHED_FORCED_GO_RUN, player = realTime, realAngle, realLerp, realSched, realPlayer
 end

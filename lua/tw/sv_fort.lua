@@ -12,8 +12,9 @@
 -- prop stands (vehicle weapons damage props like any other).
 -- Engineers: cover is built by infantry: a squad of the owner's side (or an ally's) inside a site is its work crew
 -- (F.Crew), and without one the site builds nothing. The crew's kind picks the look (F.CoverModel: Combine barricades,
--- Resistance scrap); swarm kinds (zombies, antlions) build nothing. A piece is bought at its side's base and brought by
--- the crew member who stands within BUILD_REACH of its slot (F.Builder): he walks to it, carries it to the slot, sets it
+-- Resistance scrap); swarm kinds (zombies, antlions) build nothing. A piece goes up only at a slot a crew member stands
+-- by, on its floor (F.Builder; with nobody by any, the crew is sent to dig there): a slot no man can reach is never
+-- bought for. With the haul it is bought at its side's depot where a man stands and he carries it to the slot, sets it
 -- down and works it until it is fixed (sv_haul.lua). A fallen carrier leaves the piece where it is; F.Recruit sends
 -- another man. Pieces of a wall still in transit are no standing wall (Hold, Strays).
 -- Minefields: once a cell's cover is complete its crew buries AT mines (MINES per cell, MINE_COST each) a ring MINE_OUT
@@ -235,7 +236,7 @@ function F.Crew(squads, owner, pos, radius, hostile, able)
 end
 
 --- The first of Free ({ { K, X, Y, Z }, ... } in build order) with a crew member (Spots: their positions) within
---- BUILD_REACH on its floor, and that member's index; nil when nobody stands near any.
+--- Reach (flat) and BUILD_FLOOR (up or down) of it, and that member's index; nil when nobody stands near any.
 function F.Builder(free, spots, reach)
 	local reachSqr = reach * reach
 	for _, slot in ipairs(free) do
@@ -752,21 +753,19 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	for _, npc in ipairs(crew.Members) do
 		if IsValid(npc) and not (haul and (not haul.Able(npc) or haul.ByMan[npc])) then hands[#hands + 1], spots[#spots + 1] = npc, npc:GetPos() end
 	end
-	local slot, hand, spawn
-	if haul then -- the piece is bought where a man stands at the depot, then carried to its slot: no man need stand by the slot
-		slot = free[1] and free[1].K
-		if not slot then return end
+	-- Only a slot a crew member stands by, on its floor, is built: a man can reach it (with the haul, within its REACH).
+	local slot, who = F.Builder(free, spots, haul and haul.REACH or F.BUILD_REACH)
+	if not slot then
+		if free[1] then Dig(site, owner, Vector(free[1].X, free[1].Y, free[1].Z), now) end
+		return
+	end
+	local hand, spawn
+	if haul then -- the piece is bought where a man stands at the depot, then carried to that slot
 		local dx, dy, dz = F.Depot(owner, plan.Pieces[slot].X, plan.Pieces[slot].Y)
 		spawn = Vector(dx, dy, dz + foot + 2) -- its lowest point just over the depot's ground, as a nest part's (Em.Bring)
 		hand = F.DepotHand(haul, owner, hands, Vector(dx, dy, dz + 2))
 		if not hand then return end -- nobody there yet (one is on his way), or the side has its cap of pieces on the way
 	else
-		local who
-		slot, who = F.Builder(free, spots, F.BUILD_REACH)
-		if not slot then
-			if free[1] then Dig(site, owner, Vector(free[1].X, free[1].Y, free[1].Z), now) end
-			return
-		end
 		hand = hands[who]
 	end
 	local job = F.Digs[site]
