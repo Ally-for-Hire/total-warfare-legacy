@@ -683,7 +683,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	Mark(site, list, why)
 	Hold(site, owner, pos, radius, list, hot)
 	cap = F.Cap(site, cap) -- the wall is as long as its open ground, not longer
-	local cover, laid = F.Want(#list, cap, owner:GetPoints() - (TW.Quota and TW.Quota.Held and TW.Quota.Held(owner) or 0), now, F.Next[site] or 0, nil, hot or not F.Saving(owner)), mineCap and #list >= cap and MinesAt(site, owner)
+	local cover, laid = F.Want(#list, cap, (TW.Quota and TW.Quota.ForCover and TW.Quota.ForCover(owner) or owner:GetPoints()), now, F.Next[site] or 0, nil, hot or not F.Saving(owner)), mineCap and #list >= cap and MinesAt(site, owner)
 	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, (TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()), now, F.Next[site] or 0, F.MINE_COST)
 	if not (cover or mine) then return end
 	local crew = TW.Infantry and F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile)

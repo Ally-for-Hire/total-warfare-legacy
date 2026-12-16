@@ -161,6 +161,15 @@ function Q.Free(base, cost, gain)
 	end
 	return points - held
 end
+--- What Base may spend on fort cover: as Free, but the vehicle it saves for is not kept from it (under threat a side digs
+--- in before it saves for vehicles, sv_fort.lua F.Want); the Rival's hold and the works' share still are.
+function Q.ForCover(base)
+	local owed, ready = 0, false
+	if TW.Infantry and TW.Infantry.Owed then owed, ready = TW.Infantry.Owed(base) end
+	if ready then return 0 end
+	local state = base.TWState
+	return base:GetPoints() - owed - (state and (state.RivalHold or 0) + (state.WorksFund or 0) or 0)
+end
 --- What Base may spend on a vehicle: the purse less the works' share and less what it is saving for a hunter (sv_rival.lua).
 function Q.ForVehicles(base)
 	local state = base.TWState
