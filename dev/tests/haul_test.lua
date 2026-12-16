@@ -493,6 +493,56 @@ return function(check, root)
 			return false
 		end)
 		check(rjob.Done and rfixed == 1, "stranded opposite: a man walking the long way round is not taken for a stranded one (fixed " .. rfixed .. ")")
+
+		-- 8c. His way ends at the foot of a step he cannot climb, the piece in his arms over it. It rides CARRY_UP over his
+		-- own feet, so its foot is inside the step; made solid there, the physics throws it out of the step. Let go there,
+		-- given up or dropped as he falls, it is first set on top of the step, moved straight up and by no more than one
+		-- step of the haul (STEP_MAX), and lies beside him. Opposite: over open ground it stays exactly where he held it.
+		local STEP_TOP, stepX = 28, nil -- the ground rises to STEP_TOP from x = stepX on; he stands at the ledge on z 0
+		local function OverStep(lo, hi) return stepX and hi.x > stepX and lo.z < STEP_TOP - 0.01 end
+		local function StepHull(tr) -- the piece's box swept straight down onto the floor at 0 or the step
+			local o, s, e = tr.output or {}, tr.start, tr.endpos
+			local top = stepX and s.x + tr.maxs.x > stepX and STEP_TOP or 0
+			local foot0, foot1 = s.z + tr.mins.z, e.z + tr.mins.z
+			o.StartSolid = foot0 < top
+			o.Hit = o.StartSolid or foot1 < top
+			o.Fraction = o.StartSolid and 0 or o.Hit and (foot0 - top) / (foot0 - foot1) or 1
+			o.HitPos = Vector(s.x, s.y, s.z + (e.z - s.z) * o.Fraction)
+			return o
+		end
+		local realHull = util.TraceHull
+		util.TraceHull = StepHull
+		local function LetGo(kill)
+			local piece, carrier = Piece(0, 0), Real(60, 30)
+			function piece:WorldSpaceAABB() return self.Pos + self:OBBMins(), self.Pos + self:OBBMaxs() end
+			local sj = h.Start(piece, owner, site, carrier, to, ang)
+			local heldAt, atLedge = nil, 0
+			Haul(30, carrier, function(m)
+				Walk(m, 0.1)
+				if m.Pos.x > ledge then m.Pos = Vector(ledge, m.Pos.y, 0) atLedge = atLedge + 0.1 end
+				if kill and atLedge >= 1 then m.Hp = 0 end
+				if sj.State == "carried" and not sj.Done then heldAt = piece:GetPos() end
+				return true
+			end)
+			return piece, carrier, sj, heldAt
+		end
+		for _, kill in ipairs({ false, true }) do
+			stepX = ledge + 20
+			local piece, carrier, sj, heldAt = LetGo(kill)
+			local how = kill and "dropped as he falls" or "given up"
+			local lo, hi = piece:WorldSpaceAABB()
+			local lift = heldAt and piece:GetPos() - heldAt
+			check((sj.Done or sj.State == "loose") and heldAt and OverStep(heldAt + piece:OBBMins(), heldAt + piece:OBBMaxs()), "step: held over the step, its foot was inside it (" .. how .. ")")
+			check(piece.Solid and not OverStep(lo, hi), "step: let go, it is solid on top of the step, never inside it (" .. how .. ", foot at " .. math.floor(lo.z) .. ")")
+			check(lift and lift.x == 0 and lift.y == 0 and lift.z > 0 and lift.z <= h.STEP_MAX, "step: moved straight up, by one step of the haul at most (" .. how .. ", " .. (lift and math.floor(lift.z) or "?") .. " u)")
+			check(piece:GetPos():Distance(carrier.Pos) <= h.REACH, "step: it lies beside the man who held it (" .. how .. ")")
+			if not sj.Done then h.Lose(sj, "test over") end
+			stepX = nil
+			local flat, _, fj, flatAt = LetGo(kill)
+			check(flatAt and flat.Solid and flat:GetPos() == flatAt, "step opposite: over open ground it stays exactly where he held it (" .. how .. ")")
+			if not fj.Done then h.Lose(fj, "test over") end
+		end
+		util.TraceHull = realHull
 	end
 
 	-- 9. Nest parts (sv_emplace.lua Em.Raise) with tw_haul on go the way wall pieces go: each is bought at its side's

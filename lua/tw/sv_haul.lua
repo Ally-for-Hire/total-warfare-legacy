@@ -114,9 +114,25 @@ local function Hold(ent)
 	end
 end
 
--- The piece leaves a man's arms where it is: solid again and falling free.
-local function Unhand(ent)
+-- A piece let go from a man's arms rides CARRY_UP over his own feet, so at the foot of a step he cannot climb it sits
+-- inside the step, and made solid there the physics throws it out. Lay sets it on what is under it first: its box is
+-- swept down from one haul step (STEP_MAX) above to where it is, and stops on anything it meets on the way; a piece
+-- clear where it is stays there, and one still inside after that rise is left as it is.
+local LayTr = { mask = MASK_SOLID, output = {} }
+local function Lay(ent)
+	if not (util and util.TraceHull and ent.WorldSpaceAABB) then return end
+	local here = ent:GetPos()
+	local lo, hi = ent:WorldSpaceAABB()
+	LayTr.start, LayTr.endpos, LayTr.mins, LayTr.maxs, LayTr.filter = here + Vector(0, 0, H.STEP_MAX), here, lo - here, hi - here, ent
+	util.TraceHull(LayTr)
+	local tr = LayTr.output
+	if tr.Hit and not tr.StartSolid and tr.HitPos then ent:SetPos(tr.HitPos) end
+end
+
+-- The piece leaves a man's arms where it is (Lay: set on what is under it): solid again and falling free.
+local function Unhand(ent, lay)
 	if not IsValid(ent) then return end
+	if lay then Lay(ent) end
 	ent:SetNotSolid(false)
 	local ph = ent:GetPhysicsObject()
 	if IsValid(ph) then ph:EnableCollisions(true) ph:EnableGravity(true) ph:EnableMotion(true) ph:Wake() end
@@ -133,7 +149,7 @@ end
 --- stays there, loose, until another man takes it up.
 function H.Drop(job, why)
 	if job.Done or not job.Man then return end
-	if job.State == "carried" then Unhand(job.Ent) job.State, job.Placing = "loose", nil end
+	if job.State == "carried" then Unhand(job.Ent, true) job.State, job.Placing = "loose", nil end
 	Free(job)
 	Note(job, "dropped", why)
 end
@@ -150,7 +166,7 @@ end
 --- the world where it lies).
 function H.Lose(job, why, keep)
 	if not job or job.Done then return end
-	if job.State == "carried" then Unhand(job.Ent) end
+	if job.State == "carried" then Unhand(job.Ent, true) end
 	Close(job)
 	H.Stats.Lost = H.Stats.Lost + 1
 	local ent = job.Ent
