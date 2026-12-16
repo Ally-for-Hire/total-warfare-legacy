@@ -687,6 +687,30 @@ local function Census(t)
 end
 
 
+-- Every 30 s: why each side and post built nothing (PostWhy, NestWhy), the cover a post has of its cap, the ladders near it, and its fort plan.
+local function WhyLog(t)
+	local row = { t = R1(t), sides = {}, posts = {} }
+	for i, b in ipairs(TW.ActiveBases()) do local inf, q = TW.Infantry, TW.Quota
+		row.sides[i] = { faction = b:GetFactionName(), post_why = tostring(b.TWState and b.TWState.PostWhy), points = b:GetPoints(),
+			held = q and q.Held and q.Held(b) or -1, free = q and q.Free and q.Free(b) or -1, short = inf and inf.Short and inf.Short(b) or false } end
+	local fort, expand = TW.Fort, TW.Expand
+	local ladders = {}
+	for _, e in ipairs(ents.FindByClass("func_useableladder")) do if e.TW_Rail then ladders[#ladders + 1] = e:GetPos() end end
+	for i, post in ipairs(expand and expand.Posts or {}) do
+		local plan = fort and fort.Plans[post]
+		local list = fort and fort.Pieces[post]
+		local near = 0
+		for _, p in ipairs(ladders) do if p:Distance(post.Pos) < (expand.POST_R or 600) + 300 then near = near + 1 end end
+		local pieces = {}
+		for k, pc in ipairs(plan and plan.Pieces or {}) do pieces[k] = { R1(pc.X), R1(pc.Y), R1(pc.Z), R1(pc.Yaw) } end
+		local owner = post.Owner
+		row.posts[i] = { pos = IsValid(owner) and P3(post.Pos) or nil, owner = IsValid(owner) and owner:GetFactionName() or nil, nest_why = tostring(post.NestWhy),
+			had = list and #list or 0, cap = fort and expand and fort.Cap(post, expand.PER_POST) or -1, ladders = near, plan_n = #pieces, plan = pieces }
+	end
+	Result.why_log = Result.why_log or {}
+	Result.why_log[#Result.why_log + 1] = row
+end
+
 -- Men get in: a soldier of the owner, put outside the work, is routed by the mod's own movement to a point inside it.
 local function GetIn(m)
 	local out = { key = m.key, route = false, arrived = false }
@@ -849,6 +873,7 @@ local function Go()
 			local alive, why = pcall(Scan, CurTime() - Start)
 			if not alive then Err("Scan: " .. tostring(why)) end
 			if math.floor(CurTime() - Start) % 60 < 2 then pcall(Census, CurTime() - Start) end
+			if math.floor(CurTime() - Start) % 30 < 2 then pcall(WhyLog, CurTime() - Start) end
 		end)
 		timer.Create("TWJudgeBuildBMen", 1, 0, function()
 			local alive, why = pcall(Men, CurTime() - Start)
