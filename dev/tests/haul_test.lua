@@ -722,7 +722,18 @@ return function(check, root)
 		fort.Valid[model] = true
 		-- the street at 0 round the base; the wall's ring (about BASE_R out) finds its ground at SlotGround
 		-- Split: the plan's trace (from the base's height) finds the street, the build's (from over the slot) the level below
-		TW.Units = { GroundAt = function(x, y, z) return x * x + y * y > 400 * 400 and (not split or z > 10) and slotGround or 0 end,
+		local function underCorner(x, y) -- "corner": the level below shows only off a planned piece's centre (its corners)
+			for _, plan in pairs(fort.Plans) do
+				for _, p in ipairs(plan.Pieces or {}) do
+					local d = math.sqrt((x - p.X) ^ 2 + (y - p.Y) ^ 2)
+					if d > 40 and d < 60 then return true end -- its corners lie ~51 u out; the next centre ~97 u
+				end
+			end
+		end
+		TW.Units = { GroundAt = function(x, y, z)
+			if split == "corner" then return underCorner(x, y) and slotGround or 0 end
+			return x * x + y * y > 400 * 400 and (not split or z > 10) and slotGround or 0
+		end,
 			Wet = function() return false end }
 		TW.Sectors, TW.FortWhy, TW.Garrison, TW.Quota, TW.Tell = nil, nil, nil, nil, nil
 		TW.Expand = { Posts = {} }
@@ -762,6 +773,8 @@ return function(check, root)
 	local split = FortScene(-540, true, true)
 	check(not split.Bought, "fort haul: a slot the plan saw on the street but whose build ground is 540 u under it is never bought for (bought for z " .. tostring(split.To and math.floor(split.To.z)) .. ")")
 	check(not (split.Dig and split.Dig.z < -100), "fort haul: nor is the crew sent to dig toward that ground under the street")
+	local corner = FortScene(-540, true, "corner")
+	check(corner.Bought and corner.To and corner.To.z > -100, "fort haul: a piece with one corner over a level 540 u below is set on the street, not sunk to it (slot z " .. tostring(corner.To and math.floor(corner.To.z)) .. ")")
 	local nobody = FortScene(0, false)
 	check(nobody.Bought and nobody.Man == nobody.Hand, "fort haul: a slot on the crew's floor is bought for though none of them stands by it yet: the carrier walks there")
 	local level = FortScene(0, true)

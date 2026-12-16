@@ -786,7 +786,9 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local zs = {}
 	for k, c in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
 		local cx, cy = c[1] * hx, c[2] * hy
-		zs[k] = (DryGround(x + cx * cosM - cy * sinM, y + cx * sinM + cy * cosM, ground + 30) or ground) - ground
+		local cornerZ = DryGround(x + cx * cosM - cy * sinM, y + cx * sinM + cy * cosM, ground + 30)
+		-- a corner over a hole (its trace found a level below, or nothing) counts as level, so the piece is not sunk to it
+		zs[k] = (cornerZ and math.abs(cornerZ - ground) <= F.BUILD_FLOOR and cornerZ or ground) - ground
 	end
 	local lean = F.Footing(x, y, pyaw, length, depth, ground, DryGround) and F.FOOT_LEAN or 0
 	local dz, pitch, roll = TW.Structure.Seat(zs[1], zs[2], zs[3], zs[4], hx, hy, lean)
