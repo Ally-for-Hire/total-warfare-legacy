@@ -151,13 +151,16 @@ local function Sample(i, t)
 	end
 end
 
+local function Shoot(man)
+	local d = DamageInfo()
+	d:SetDamage(100000) d:SetDamageType(DMG_BULLET)
+	d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
+	man:TakeDamageInfo(d)
+end
 local function Kill(man)
 	for _ = 1, 6 do
 		if not Alive(man) then return true end
-		local d = DamageInfo()
-		d:SetDamage(100000) d:SetDamageType(DMG_BULLET)
-		d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
-		man:TakeDamageInfo(d)
+		Shoot(man)
 		Wait(0.3)
 	end
 	return not Alive(man)
@@ -206,7 +209,7 @@ local function Part(name, o)
 	S = { skip = skip, byEnt = {}, pieces = {}, men = {}, manByEnt = {}, depots = {}, kills = {},
 		bases = { { x = Site.a.x, y = Site.a.y, z = Site.a.z }, { x = Site.b.x, y = Site.b.y, z = Site.b.z } }, T0 = CurTime() }
 	local points0 = IsValid(a) and a:GetPoints() or 0
-	local i, nextAt, killed, killedAll, tKill = 0, 0, nil, false, nil
+	local i, nextAt, killed, killedAll, tKill, doomed = 0, 0, nil, false, nil, nil
 	local carrier, endAt = nil, o.secs
 	while true do
 		local t = CurTime() - S.T0
@@ -237,8 +240,12 @@ local function Part(name, o)
 			if killed and not killedAll and t >= tKill + LOOSE_S then
 				killedAll = true
 				S.kills[#S.kills + 1] = { kind = "all", i = i, t = math.Round(t, 2) }
-				for _, m in ipairs(S.men) do if Alive(m.ent) then Kill(m.ent) end end
+				doomed = {}
+				for _, m in ipairs(S.men) do if Alive(m.ent) then doomed[#doomed + 1] = m.ent end end
 			end
+			-- the side's men at the kill are shot once a sample until dead, so the recording never pauses (a wait per man
+			-- left a 20 s hole); men the side buys afterwards are not shot
+			for _, ent in ipairs(doomed or {}) do if Alive(ent) then Shoot(ent) end end
 			if t >= endAt then break end
 		end
 		coroutine.yield()
