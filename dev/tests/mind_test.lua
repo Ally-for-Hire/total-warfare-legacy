@@ -331,6 +331,12 @@ return function(check, root)
 
 	do -- A man's squad is taken on when the shot that downs his mate is fired, not at the next look; the walk some other
 		-- order began stops where he is (nothing else may move him from then on).
+		-- A look or decision an earlier situation left part-way (its slice ran out on a loaded machine) is finished first,
+		-- the clock held so it ends in this one call: the shot then lands with no look under way, the same on every run.
+		local realTime = SysTime
+		SysTime = function() return 0 end
+		Call(function() for _, f in pairs(hooks.Think) do f() end end)
+		SysTime = realTime
 		local men = { Body(100, 300), Body(140, 300), Body(60, 300) }
 		local gun = Body(1200, 0)
 		local mate = Body(0, 0)
@@ -343,7 +349,6 @@ return function(check, root)
 		for _, f in pairs(hooks.TW_ManDown) do f(mate, gun, 200) end
 		check(m.Squads[squad] ~= nil, "mind: a squad whose man is downed is taken on at the shot, before its next look")
 		now = now + 0.3 -- one look: the decision is under way (it takes more ticks), and the old walk is already stopped
-		local realTime = SysTime
 		SysTime = function() return 0 end -- a look within its slice whatever the machine's load: this checks what one look does, not how long
 		Call(function() for _, f in pairs(hooks.Think) do f() end end)
 		SysTime = realTime
@@ -424,6 +429,12 @@ return function(check, root)
 	do -- The tick budget: many squads, each with spread beliefs, and then a prop comes (every cell is read again). The clock
 		-- runs at what each trace costs the engine (line 6.1 us, hull 7.9 us), so a hook call's time is the traces it spent.
 		-- No hook call may hitch the server (S1: 50 ms); the work goes on over later ticks and every squad still believes.
+		-- A look or decision an earlier block left part-way is finished first, the clock held, so this block starts with
+		-- none under way on every run.
+		local heldTime = SysTime
+		SysTime = function() return 0 end
+		Call(function() for _, f in pairs(hooks.Think) do f() end end)
+		SysTime = heldTime
 		local clock, line, hull, savedTime, savedMind = 0, util.TraceLine, util.TraceHull, SysTime, TW.CV.Mind.GetInt
 		TW.CV.Mind.GetInt = function() return 64 end -- tw_mind's default: every squad
 		SysTime = function() return clock end
