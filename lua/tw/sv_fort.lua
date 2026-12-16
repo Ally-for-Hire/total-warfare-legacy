@@ -252,13 +252,19 @@ function F.Recruit()
 	end
 end
 
---- Where a bought piece lies: up to DEPOT_OUT from Owner's base toward X, Y, on the ground a man standing at the base
---- can reach there. Returns x, y, z. The ground trace starts DEPOT_PROBE u under where it normally would, so a roof
---- over the base is not taken for the ground; ground more than DEPOT_STEP u off the base's own height is not the base's
---- floor, and the base's height is used.
+--- Where a bought piece lies: up to DEPOT_OUT from Owner's nearest supply point to X, Y (its base or one of its forward
+--- posts, which stock supply of their own: sv_expand.lua), on the ground a man standing there can reach. Returns x, y, z.
+--- The ground trace starts DEPOT_PROBE u under where it normally would, so a roof over the point is not taken for the
+--- ground; ground more than DEPOT_STEP u off the point's own height is not its floor, and the point's height is used.
 F.DEPOT_OUT, F.DEPOT_PROBE, F.DEPOT_STEP = 160, -150, 96
 function F.Depot(owner, x, y)
 	local at = owner:GetPos()
+	local best = (x - at.x) ^ 2 + (y - at.y) ^ 2
+	for _, post in ipairs(TW.Expand and TW.Expand.Posts or {}) do
+		local p = post.Owner == owner and post.Pos
+		local d = p and (x - p.x) ^ 2 + (y - p.y) ^ 2
+		if d and d < best then at, best = p, d end
+	end
 	local dx, dy = x - at.x, y - at.y
 	local len = math.max(math.sqrt(dx * dx + dy * dy), 1)
 	local out = math.min(len, F.DEPOT_OUT)

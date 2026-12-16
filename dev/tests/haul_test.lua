@@ -319,6 +319,15 @@ return function(check, root)
 	TW.Units.GroundAt = function() return 80 end
 	local _, _, dz3 = fValue.Depot(base, 1000, 0)
 	check(dz3 == 80, "depot: a step down within reach is taken")
+	-- A forward post is a supply point of its own: a piece for a slot by it is bought at the post, not carried from the base.
+	TW.Units.GroundAt = function(_, _, z) return z - 50 end
+	local sExpand, other = TW.Expand, { Valid = true }
+	TW.Expand = { Posts = { { Owner = base, Pos = Vector(2000, 0, 100) }, { Owner = other, Pos = Vector(2300, 0, 100) } } }
+	local px, py = fValue.Depot(base, 2400, 0)
+	check(px == 2160 and py == 0, "depot: a slot by the side's own forward post gets its piece at that post (" .. tostring(px) .. ")")
+	local hx = fValue.Depot(base, 600, 0)
+	check(hx == 160, "depot: a slot nearer the base than any post gets its piece at the base (" .. tostring(hx) .. ")")
+	TW.Expand = sExpand
 	TW.Units.GroundAt = sGround
 
 	-- 7. What the fort no longer does: no piece rises, and a piece still in transit is no standing wall.

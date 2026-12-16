@@ -694,6 +694,24 @@ local function WhyLog(t)
 		row.sides[i] = { faction = b:GetFactionName(), post_why = tostring(b.TWState and b.TWState.PostWhy), points = b:GetPoints(),
 			held = q and q.Held and q.Held(b) or -1, free = q and q.Free and q.Free(b) or -1, short = inf and inf.Short and inf.Short(b) or false } end
 	local fort, expand = TW.Fort, TW.Expand
+	-- Each squad: role, guerrilla role, order, general's task, escort, distance to its side's nearest post, and whether a dig job stands there.
+	for i, b in ipairs(TW.ActiveBases()) do
+		local list = {}
+		for _, s in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+			if s.Base == b then
+				local near, nd = nil, math.huge
+				for _, post in ipairs(expand and expand.Posts or {}) do
+					if post.Owner == b and s.Pos then local d = s.Pos:Distance(post.Pos) if d < nd then near, nd = post, d end end
+				end
+				local job = near and fort and fort.Digs and fort.Digs[near]
+				list[#list + 1] = { role = tostring(s.Role), g = tostring(s.Guerrilla), order = tostring(s.Order and s.Order.Type), task = tostring(s.Directive and s.Directive.Task),
+					escort = s.Escort ~= nil, work = s.Work and true or false, men = #(s.Members or {}), post_d = near and R1(nd) or -1,
+					dig = job and (job.Until >= CurTime() and (job.Manned and "manned" or "open") or "lapsed") or "none" }
+			end
+		end
+		row.sides[i].squads = list
+		row.sides[i].for_cover = TW.Quota and TW.Quota.ForCover and TW.Quota.ForCover(b) or -1
+	end
 	local ladders = {}
 	for _, e in ipairs(ents.FindByClass("func_useableladder")) do if e.TW_Rail then ladders[#ladders + 1] = e:GetPos() end end
 	for i, post in ipairs(expand and expand.Posts or {}) do
@@ -706,6 +724,21 @@ local function WhyLog(t)
 		local owner = post.Owner
 		row.posts[i] = { pos = IsValid(owner) and P3(post.Pos) or nil, owner = IsValid(owner) and owner:GetFactionName() or nil, nest_why = tostring(post.NestWhy),
 			had = list and #list or 0, cap = fort and expand and fort.Cap(post, expand.PER_POST) or -1, ladders = near, plan_n = #pieces, plan = pieces }
+		-- The dig job (where, seconds left, manned) and, per plan slot, whether something stands in it and the nearest own man.
+		local job = fort and fort.Digs and fort.Digs[post]
+		if job then row.posts[i].job = { pos = P3(job.Pos), left = R1(job.Until - CurTime()), manned = job.Manned and true or false } end
+		if plan and plan.Model and fort.Occupied and fort.ModelSpan then
+			local length, _, depth = fort.ModelSpan(plan.Model)
+			local slots = {}
+			for k, pc in ipairs(plan.Pieces) do
+				local man = math.huge
+				for _, s in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+					if s.Base == owner then for _, m in ipairs(s.Members or {}) do if IsValid(m) then man = math.min(man, m:GetPos():Distance(Vector(pc.X, pc.Y, pc.Z))) end end end
+				end
+				slots[k] = { occupied = fort.Occupied(pc.X, pc.Y, TW.Units.GroundAt(pc.X, pc.Y, pc.Z + 30) or pc.Z, pc.Yaw, length, depth), man = man < math.huge and R1(man) or -1 }
+			end
+			row.posts[i].slots = slots
+		end
 	end
 	Result.why_log = Result.why_log or {}
 	Result.why_log[#Result.why_log + 1] = row
