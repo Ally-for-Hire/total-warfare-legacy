@@ -2769,6 +2769,15 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   doubles in cost and the rescue becomes the least bad act. ENEMY_SPEED=0 removes the rescue at x1 and x5; B.STAY=0.5 was tried
   and rejected (breaks belief_test reach checks and two mind checks). Builder lane tw-r7-minds-s4 started.
 
+- Minds S4 fix installed (f157c93, builder tw-r7-minds-s4): root was C.Value/Joint giving the knowing term its full worth for
+  an act the man does not live through, so a spread gun belief bought a fatal charge that drew fire off a rescuer. Knowing() is
+  now weighed by exp(-harm). Heavy round sends 0, weak sends 1 at test clock x1/x5/x20 (verified on live); TW_TEST_ALL 25666/0.
+  Unverified: the engine S4 scene (m4_chain) needs a judge rerun.
+- Army first (407f5a5, builder tw-r7-army-first): Q.Free asks Inf.Owed: 0 only while the next squad can be fielded at once
+  (price after Produce's hold, 8 s gap passed, no warm-up job, room under the soldier cap); otherwise purse - Held - that
+  squad's price. TW_TEST_ALL 25674/0. Open: sv_colony.lua C.Earn still cuts the HQ works' fund on Inf.Short (could use Owed).
+  Coordinator choice: with the cap full one squad's price stays held. Engine proof: f3_why2 run (see below when done).
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
