@@ -7,7 +7,8 @@
 --   fixed   solid and frozen; the job ends and the caller's Fixed(ent) registers the work
 --   loose   solid and falling free where a carrier fell; waits for a living man to walk to it (H.Take)
 -- A man who dies, is removed or is taken off the job leaves the piece where it is; it moves again only when another living
--- man takes it up. Every piece is counted from purchase (H.Start) to fixed or lost with a cause in H.Log, so
+-- man takes it up. A man on a job is held to it as a gunner is to his gun (ENT:Seat): his squad's orders send him back to
+-- it, and he is let go when he leaves the job. Every piece is counted from purchase (H.Start) to fixed or lost with a cause in H.Log, so
 -- Stats.Bought == live + Stats.Fixed + Stats.Lost always. Nothing here reads who is looking.
 TW.Haul = TW.Haul or {}
 local H = TW.Haul
@@ -34,9 +35,10 @@ local function Note(job, event, why)
 	if hook and hook.Run then hook.Run("TW_PieceEvent", job, event, why) end
 end
 
---- Whether Man can work: alive, not down, not on a vehicle or in a launcher team's drill.
+--- Whether Man can work: alive, not down, not on a vehicle or in a launcher team's drill, not held at another post.
 function H.Able(man)
-	return IsValid(man) and man:Health() > 0 and not (man.Arch or man.TW_AT or man.TW_Ride or man.TW_Board or man.TW_Down)
+	return IsValid(man) and man:Health() > 0 and not (man.Arch or man.TW_AT or man.TW_Ride or man.TW_Board or man.TW_Down
+		or man.TW_Seat and not H.ByMan[man])
 end
 
 --- Whether A (a man's feet) is within REACH of B, in all three directions, and on its floor.
@@ -120,8 +122,10 @@ local function Unhand(ent)
 end
 
 local function Free(job)
-	if job.Man and H.ByMan[job.Man] == job then H.ByMan[job.Man] = nil end
-	job.Man, job.ManAt = nil, nil
+	local man = job.Man
+	if man and H.ByMan[man] == job then H.ByMan[man] = nil end
+	if IsValid(man) and job.Pin and man.TW_Seat == job.Pin then man:Seat(nil) end -- the job's hold on him ends with it
+	job.Man, job.ManAt, job.Pin = nil, nil, nil
 end
 
 --- The man leaves the job (he fell, was removed or was given another): a carried piece drops where he stands and
@@ -179,11 +183,18 @@ function H.Summon(man, pos)
 	man:SetSchedule(SCHED_FORCED_GO_RUN)
 end
 
+-- Holds Man to Pos for the job: every order he gets sends him there (a man with no Seat is only ordered there).
+local function Pin(job, man, pos)
+	if not man.Seat then return H.Summon(man, pos) end
+	job.Pin = pos
+	man:Seat(pos)
+end
+
 -- Walks Man to Pos; the order is renewed every ORDER_EVERY s (each order restarts his path).
 local function Walk(job, man, pos, now)
 	if now < job.NextOrder or not man.SetLastPosition then return end
 	job.NextOrder = now + H.ORDER_EVERY
-	H.Summon(man, pos)
+	Pin(job, man, pos)
 end
 
 -- Moves the piece toward Goal at Speed u/s, never more than STEP_MAX in one step, turning to Ang as it goes. True when it
@@ -226,6 +237,7 @@ local function Step(job, now)
 		local ang = job.Placing and job.Ang or Angle(0, man:GetAngles().y, 0)
 		if Follow(ent, goal, ang, job.Placing and H.SLIDE or H.CARRY_SPEED, dt) and job.Placing then
 			job.State = "set"
+			if job.Pin ~= job.To then Pin(job, man, job.To) end
 			Note(job, "set", job.Site)
 		end
 	else -- set: held at its slot; the work goes on only while he stands still at it

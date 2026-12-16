@@ -366,5 +366,139 @@ return function(check, root)
 	local standing = { Valid = true }
 	check(#fValue.Strays({ [{}] = { transit } }, 1e6) == 0 and #fValue.Strays({ [{}] = { transit, standing } }, 1e6) == 1, "fort: a piece in transit is not a stray wall")
 
+	-- 8. A man on a piece answers to the piece, as a gunner answers to his gun (tw_soldier.lua ENT:Seat): his squad's own
+	-- orders, given every tick, do not walk him off the piece he carries or works; once it is fixed, or he leaves the job,
+	-- they move him again. A man held at another post (a gunner) is no hand.
+	local function Soldier(x, y)
+		local s = Man(x, y)
+		function s:SetSchedule() self.Goal = self.TW_Seat or self.Wants end
+		function s:Seat(pos)
+			self.TW_Seat = pos
+			if pos then self.Wants = pos self:SetSchedule() end
+		end
+		return s
+	end
+	local away = Vector(-900, 0, 0)
+	local function SquadOrder(men) return function() for _, m in ipairs(men) do m:SetLastPosition(away) m:SetSchedule() end end end
+	local worker, wfixed = Soldier(60, 30), 0
+	local wjob = h.Start(Piece(0, 0), owner, site, worker, to, ang, function() wfixed = wfixed + 1 end)
+	Run(30, { worker }, SquadOrder({ worker }))
+	check(wjob and wfixed == 1, "pin: a man his squad orders elsewhere every tick still carries, sets and fixes his piece (fixed " .. wfixed .. ")")
+	check(worker.TW_Seat == nil and worker.Goal == away, "pin: once the piece is fixed his squad's orders move him again")
+	local gunner = Soldier(0, 10)
+	gunner:Seat(Vector(300, 300, 0))
+	local gjob = h.Start(Piece(0, 0), owner, site, gunner, to, ang)
+	check(gjob == nil and not h.Able(gunner), "pin: a man held at another post (a gunner) is no hand")
+	if gjob then h.Lose(gjob, "retired") end
+	check(gunner.TW_Seat ~= nil, "pin: the gunner keeps his post")
+	local leaver = Soldier(60, 30)
+	local ljob = h.Start(Piece(0, 0), owner, site, leaver, to, ang)
+	Run(1, { leaver }, SquadOrder({ leaver }))
+	local pinned = leaver.TW_Seat ~= nil
+	h.Drop(ljob, "given another")
+	SquadOrder({ leaver })()
+	check(pinned and leaver.TW_Seat == nil and leaver.Goal == away, "pin: a man taken off the job is free again at once")
+	h.Lose(ljob, "retired")
+
+	-- 9. Nest parts (sv_emplace.lua Em.Raise) with tw_haul on go the way wall pieces go: each is bought at its side's
+	-- nearest supply point (F.Depot) in a crew member's hands (F.DepotHand), carried to its place and fixed by him. A part
+	-- that stands on another waits until that one is fixed, each stage waits for the last, and the gun fixed arms the nest
+	-- as a work. Nothing rises. The opposite: with tw_haul off a nest rises at its place as before.
+	do
+		local keep = { TW.Emplace, TW.Units, TW.Infantry, TW.Expand, TW.Works, TW.BasesHostile, TW.Tell, ents, h.CV, TW.Fort.Rise }
+		TW.Emplace, TW.Tell = nil, nil
+		dofile(root .. "lua/tw/sv_emplace.lua")
+		local em, fort = TW.Emplace, TW.Fort
+		local rises, made, works, lostWorks = 0, {}, {}, 0
+		local byModel, order = {}, {}
+		fort.Rise = function() rises = rises + 1 end
+		ents = { Create = function()
+			local p = Piece(0, 0)
+			p.NW2 = {}
+			local set = p.SetPos
+			function p:SetPos(v) self.First = self.First or Vector(v.x, v.y, v.z) set(self, v) end
+			function p:SetModel(m)
+				self.Model = m
+				byModel[m] = self
+				order[#order + 1] = { m, byModel.wall and byModel.wall.Frozen, byModel.stand and byModel.stand.Frozen, byModel.gun and byModel.gun.Frozen, #works }
+			end
+			function p:Spawn() self.Spawned = true end
+			function p:SetNW2Bool(k, v) self.NW2[k] = v end
+			made[#made + 1] = p
+			return p
+		end }
+		TW.Units = { GroundAt = function() return 0 end, Wet = function() return false end }
+		TW.Works = { Add = function(kind, ent) works[#works + 1] = { kind, ent } end, Lose = function() lostWorks = lostWorks + 1 end }
+		TW.BasesHostile = function(a, b) return a ~= b end
+		local side = { Valid = true, GetPos = function() return Vector(-6000, 0, 0) end }
+		local post = { Owner = side, Pos = Vector(0, 0, 0) }
+		TW.Expand = { Posts = { post }, POST_R = 500 }
+		local crew = { Soldier(0, 40), Soldier(0, -40) }
+		TW.Infantry = { Squads = { { Base = side, Pos = Vector(0, 0, 0), Members = crew } }, Kinds = {} }
+		h.CV = { GetBool = function() return true end }
+		local plan = {
+			{ Stage = 1, F = 46, S = 0, Yaw = 0, Pitch = 0, Model = "wall" },
+			{ Stage = 2, F = 8, S = 0, Yaw = 0, Pitch = 0, Model = "stand" },
+			{ Stage = 2, F = 0, S = 0, Yaw = 0, Pitch = 0, Model = "gun", On = 2, Weapon = true },
+			{ Stage = 3, F = -40, S = 30, Yaw = 0, Pitch = 0, Model = "ammo" },
+		}
+		local function Rec(jobs) return { Post = post, Kind = "mg", Plan = plan, Parts = {}, Placed = {}, Stage = 0, X = 170, Y = 0, Z = 0, Yaw = 0, Jobs = jobs } end
+		local fixedBefore = h.Stats.Fixed
+		local rec = Rec({})
+		em.List = { rec }
+		local carriedOk, depotOk = true, true
+		for _ = 1, 24 do
+			if em.Rising(rec) then em.Raise(rec) end
+			for _, p in ipairs(made) do
+				local job = h.Jobs[p]
+				if job and not (job.Man == crew[1] or job.Man == crew[2] or job.Man == nil) then carriedOk = false end
+				if job and p.Frozen then carriedOk = false end
+			end
+			Run(5, crew)
+		end
+		for _, p in ipairs(made) do
+			local part
+			for _, q in ipairs(plan) do if q.Model == p.Model then part = q end end
+			local px, py = fort.Depot(side, rec.X + part.F, rec.Y + part.S)
+			if not (p.First and math.abs(p.First.x - px) < 1e-6 and math.abs(p.First.y - py) < 1e-6) then depotOk = false end
+		end
+		check(#made == 4 and rises == 0, "nest haul: every part is bought once and none rises (" .. #made .. " bought, " .. rises .. " risen)")
+		check(depotOk, "nest haul: each part first stands at its side's nearest supply point, not at its place")
+		check(carriedOk and byModel.wall and byModel.wall.NW2.TW_FortPiece == true, "nest haul: each part is in a crew member's hands, never frozen in transit, and marked from purchase")
+		local allFixed = true
+		for _, p in ipairs(made) do if not (p.Frozen and p.TW_Nest == rec) then allFixed = false end end
+		check(allFixed and h.Stats.Fixed - fixedBefore == 4 and #rec.Parts == 4, "nest haul: every part is fixed by a man and belongs to the nest (" .. (h.Stats.Fixed - fixedBefore) .. " fixed)")
+		local o = {}
+		for _, row in ipairs(order) do o[row[1]] = row end
+		check(o.stand and o.stand[2] == true and o.gun and o.gun[3] == true and o.ammo and o.ammo[4] == true and o.ammo[5] == 1,
+			"nest haul: a stage starts once the last is fixed, the gun waits for its stand, and the nest is armed before its kit")
+		check(rec.Ent == byModel.gun and works[1] and works[1][1] == "nest" and works[1][2] == byModel.gun and not em.Rising(rec),
+			"nest haul: the gun fixed arms the nest as a work, and the finished nest no longer rises")
+		-- a post lost while a part is on its way: the part is lost with a cause, never left in transit
+		made, byModel, order = {}, {}, {}
+		local gone = Rec({})
+		gone.Ent = Piece(0, 0) -- an entity with no mount (the test runner's IsValid takes false for valid)
+		em.List = { gone }
+		local lostBefore = h.Stats.Lost
+		for _ = 1, 3 do if em.Rising(gone) then em.Raise(gone) end Run(1, crew) end
+		local inTransit = made[1] and h.Jobs[made[1]]
+		em.PostGone(post)
+		check(inTransit and h.Stats.Lost - lostBefore == 1 and made[1].Removed and not h.Jobs[made[1]], "nest haul: a part on its way when its post falls is lost, with a cause")
+		-- the opposite, tw_haul off: each stage rises at its place, frozen, as before
+		h.CV = { GetBool = function() return false end }
+		made, byModel, order, works, rises = {}, {}, {}, {}, 0
+		local old = Rec(nil)
+		em.List = { old }
+		em.Raise(old)
+		local wall = byModel.wall
+		check(wall and math.abs(wall.First.x - 216) < 1e-6 and wall.Frozen and rises == 1 and not h.Jobs[wall], "nest legacy: with tw_haul off a part rises at its place, frozen, with no man")
+		em.Raise(old) em.Raise(old)
+		check(#made == 4 and rises == 4 and works[1] and works[1][2] == byModel.gun and not em.Rising(old), "nest legacy: three passes raise the whole nest and arm it")
+		local emSrc = io.open(root .. "lua/tw/sv_emplace.lua", "rb") local emText = emSrc:read("*a") emSrc:close()
+		check(emText:find("Jobs = TW.Haul and TW.Haul.On() and {} or nil", 1, true), "nest haul: a nest is hauled when tw_haul is on as it starts, and raised when it is off")
+		TW.Emplace, TW.Units, TW.Infantry, TW.Expand, TW.Works, TW.BasesHostile, TW.Tell, ents, h.CV = unpack(keep, 1, 9)
+		fort.Rise = keep[10]
+	end
+
 	CurTime, Angle, LerpAngle, SCHED_FORCED_GO_RUN, player = realTime, realAngle, realLerp, realSched, realPlayer
 end

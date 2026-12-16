@@ -196,8 +196,9 @@ function Inf.WorldCheck(squads, slice)
 					Good(soldier, pos)
 					local stranded = not IsValid(soldier:GetParent()) and Inf.Stranded(TW.Nav, pos, squad)
 					if stranded or (soldier:GetVelocity():LengthSqr() < OFF_SPEED2 and not IsValid(soldier:GetParent())) then
-						-- (a squad in a staged scene, sv_stage.lua, fights where it was put until the scene ends)
-						local spot = (squad.StageUntil or 0) <= CurTime() and Inf.OffGraphSpot(TW.Nav, pos, squad.Base)
+						-- (a squad in a staged scene, sv_stage.lua, fights where it was put until the scene ends; a man held at a post,
+						-- a gun or a piece he works, ENT:Seat, was sent there and stands still on purpose)
+						local spot = (squad.StageUntil or 0) <= CurTime() and not soldier.TW_Seat and Inf.OffGraphSpot(TW.Nav, pos, squad.Base)
 						soldier.TW_OffChecks = spot and (soldier.TW_OffChecks or 0) + 1 or 0
 						local near = not stranded and TW.SoldierWatched -- one who can still walk stays while anyone is about
 						if spot and soldier.TW_OffChecks >= OFF_CHECKS and CurTime() >= (soldier.TW_OffNext or 0)
