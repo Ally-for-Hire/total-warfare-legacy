@@ -206,11 +206,18 @@ function F.CoverModel(kindDef, index, valid)
 	return F.MODEL
 end
 
---- The first squad in Squads ({Pos, Base, Members}) friendly to Owner within R of Pos, or nil.
-function F.Crew(squads, owner, pos, radius, hostile)
+local function AnyAble(members, able)
+	for _, man in ipairs(members) do if able(man) then return true end end
+	return false
+end
+
+--- The first squad in Squads ({Pos, Base, Members}) friendly to Owner within R of Pos, or nil. With Able (man -> bool),
+--- only a squad with a man Able accepts: one that cannot do the work is no crew, so the site still calls for hands.
+function F.Crew(squads, owner, pos, radius, hostile, able)
 	local radiusSqr = radius * radius
 	for _, squad in ipairs(squads) do
-		if squad.Pos and not squad.Bailed and squad.Members and #squad.Members > 0 and not hostile(owner, squad.Base) and squad.Pos:DistToSqr(pos) < radiusSqr then return squad end -- Bailed: prisoners, crews going home
+		if squad.Pos and not squad.Bailed and squad.Members and #squad.Members > 0 and not hostile(owner, squad.Base) and squad.Pos:DistToSqr(pos) < radiusSqr
+			and (not able or AnyAble(squad.Members, able)) then return squad end -- Bailed: prisoners, crews going home
 	end
 end
 
@@ -692,7 +699,8 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local cover, laid = F.Want(#list, cap, (TW.Quota and TW.Quota.ForCover and TW.Quota.ForCover(owner) or owner:GetPoints()), now, F.Next[site] or 0, nil, hot or not F.Saving(owner)), mineCap and #list >= cap and MinesAt(site, owner)
 	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, (TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()), now, F.Next[site] or 0, F.MINE_COST)
 	if not (cover or mine) then return end
-	local crew = TW.Infantry and F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile)
+	local haul = TW.Haul and TW.Haul.On() and TW.Haul -- tw_haul 0: pieces rise out of the ground as before
+	local crew = TW.Infantry and F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile, haul and haul.Able)
 	if not crew then Dig(site, owner, Vector(pos.x, pos.y, pos.z), now) return end
 	local kindDef = TW.Infantry.Kinds and TW.Infantry.Kinds[crew.Kind]
 	if kindDef and kindDef.Swarm then return end -- a horde digs nothing: it holds ground with bodies
@@ -727,7 +735,6 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 		local p = plan.Pieces[k]
 		if not taken[k] and not F.Occupied(p.X, p.Y, TW.Units.GroundAt(p.X, p.Y, p.Z + 30) or p.Z, p.Yaw, length, depth) then free[#free + 1] = { K = k, X = p.X, Y = p.Y, Z = p.Z } end
 	end
-	local haul = TW.Haul and TW.Haul.On() and TW.Haul -- tw_haul 0: pieces rise out of the ground as before
 	local hands = {}
 	for _, npc in ipairs(crew.Members) do
 		if IsValid(npc) and not (haul and (not haul.Able(npc) or haul.ByMan[npc])) then hands[#hands + 1], spots[#spots + 1] = npc, npc:GetPos() end

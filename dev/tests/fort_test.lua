@@ -281,7 +281,16 @@ return function(check, root)
 	local walking = Sq(100, ally)
 	walking.Bailed = true
 	check(TW.Fort.Crew({ walking }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: prisoners and crews walking home build nothing and defuse nothing")
+	-- When cover is carried, a squad none of whose men can carry it (a launcher team) is no crew: the site still calls
+	-- diggers, and the next squad on site with a man who can carry is its crew.
+	local launchers, rifles = Sq(60, ours), Sq(120, ours)
+	launchers.Members, rifles.Members = { { Launcher = true } }, { { Launcher = true }, {} }
+	local function CanCarry(man) return not man.Launcher end
+	check(TW.Fort.Crew({ launchers, rifles }, ours, Vector(0, 0, 0), 300, Hostile, CanCarry) == rifles
+		and TW.Fort.Crew({ launchers }, ours, Vector(0, 0, 0), 300, Hostile, CanCarry) == nil
+		and TW.Fort.Crew({ launchers }, ours, Vector(0, 0, 0), 300, Hostile) == launchers, "engineers: a squad that cannot carry its cover is no crew where cover is carried")
 	local fsrc = io.open(root .. "lua/tw/sv_fort.lua", "rb") local ftext = fsrc:read("*a") fsrc:close()
+	check(ftext:find("F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile, haul and haul.Able)", 1, true), "engineers: a site's crew is a squad that can carry when cover is carried")
 	check(ftext:find("if not crew then Dig(site, owner, Vector(pos.x, pos.y, pos.z), now) return end", 1, true) and not ftext:find("F.Every", 1, true), "engineers: cover only goes up where a squad is on site to build it")
 	local src = io.open(root .. "lua/tw/sv_fort.lua", "rb") local fs = src:read("*a") src:close()
 	check(fs:find("RISE", 1, true) and fs:find("util.Effect", 1, true), "engineers: cover rises out of the ground in dust")
