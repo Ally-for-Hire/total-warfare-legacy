@@ -343,7 +343,10 @@ return function(check, root)
 		for _, f in pairs(hooks.TW_ManDown) do f(mate, gun, 200) end
 		check(m.Squads[squad] ~= nil, "mind: a squad whose man is downed is taken on at the shot, before its next look")
 		now = now + 0.3 -- one look: the decision is under way (it takes more ticks), and the old walk is already stopped
+		local realTime = SysTime
+		SysTime = function() return 0 end -- a look within its slice whatever the machine's load: this checks what one look does, not how long
 		Call(function() for _, f in pairs(hooks.Think) do f() end end)
+		SysTime = realTime
 		local walking = 0
 		for _, man in ipairs(men) do if man.Goal ~= nil then walking = walking + 1 end end
 		check(walking == 0 and men[1].TW_Mind, "mind: a walk another order began stops when the mind takes the man")
@@ -416,6 +419,50 @@ return function(check, root)
 		print(string.format("     S4 at the judge's ground: gun quiet -> %d men step into his sight (%d at once); gun fires from 2 s -> %d (%d at once)", quiet, quietMost, firing, firingMost))
 		check(quietMost <= 2 and firingMost <= 2, "mind: no more than two men are in the gunner's sight at once, whether or not he goes on firing")
 		check(firing <= quiet, "mind: a gunner who goes on firing lighter rounds is no less feared than one who has not fired")
+	end
+
+	do -- The tick budget: many squads, each with spread beliefs, and then a prop comes (every cell is read again). The clock
+		-- runs at what each trace costs the engine (line 6.1 us, hull 7.9 us), so a hook call's time is the traces it spent.
+		-- No hook call may hitch the server (S1: 50 ms); the work goes on over later ticks and every squad still believes.
+		local clock, line, hull, savedTime, savedMind = 0, util.TraceLine, util.TraceHull, SysTime, TW.CV.Mind.GetInt
+		TW.CV.Mind.GetInt = function() return 64 end -- tw_mind's default: every squad
+		SysTime = function() return clock end
+		util.TraceLine = function(tr) clock = clock + 6.1e-6 return line(tr) end
+		util.TraceHull = function(tr) clock = clock + 7.9e-6 return hull(tr) end
+		for k in pairs(m.Squads) do m.Squads[k] = nil end
+		walls = {}
+		local squads, guns = {}, {}
+		for s = 1, 6 do
+			local cx, cy = (s - 1) % 3 * 1800, math.floor((s - 1) / 3) * 1800
+			local men = {}
+			for k = 1, 6 do men[k] = Body(cx + (k % 3) * 48, cy + math.floor(k / 3) * 48) end
+			walls[#walls + 1] = { x0 = cx + 200, x1 = cx + 240, y0 = cy - 300, y1 = cy + 300 }
+			walls[#walls + 1] = { x0 = cx - 300, x1 = cx + 300, y0 = cy - 260, y1 = cy - 220 }
+			squads[s] = { Members = men, Base = {}, Id = 100 + s }
+			for _, man in ipairs(men) do man.TW_Squad = squads[s] end
+			for g = 1, 3 do local a = (g + s) * 2.1 guns[#guns + 1] = { Body(cx + math.cos(a) * 1100, cy + math.sin(a) * 1100), men[1] } end
+		end
+		TW.Infantry.Squads = squads
+		local worst, worstAt, prop = 0, 0, Body(0, 0)
+		prop.Class = "prop_physics"
+		for step = 1, 300 do
+			now = now + 0.05
+			if step <= 3 then for _, g in ipairs(guns) do Fire(g[1], g[2].Pos.x - g[1].Pos.x, g[2].Pos.y - g[1].Pos.y) end end
+			if step == 240 then for _, f in pairs(hooks.OnEntityCreated) do f(prop) end end
+			local began = clock
+			for _, f in pairs(hooks.Think) do Call(f) end
+			if clock - began > worst then worst, worstAt = clock - began, now end
+		end
+		local believing, cells = 0, 0
+		for _, squad in ipairs(squads) do
+			local state = m.Squads[squad]
+			if state and next(state.Known) then believing = believing + 1 end
+			for _, k in pairs(state and state.Known or {}) do for _ in pairs(k.Bel.P) do cells = cells + 1 end end
+		end
+		SysTime, util.TraceLine, util.TraceHull, TW.CV.Mind.GetInt = savedTime, line, hull, savedMind
+		print(string.format("     six squads, spread beliefs, a prop comes: worst hook call %.1f ms of engine traces (at %.2f s); %d squads believe, %d cells", 1000 * worst, worstAt, believing, cells))
+		check(worst < 0.05, "mind: no hook call spends 50 ms or more of traces, however many squads and cells there are")
+		check(believing == 6 and cells > 6 * 3, "mind: under the budget every squad still senses and its beliefs spread")
 	end
 
 	for k in pairs(m.Squads) do m.Squads[k] = nil end
