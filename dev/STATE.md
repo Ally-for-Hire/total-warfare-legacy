@@ -2235,6 +2235,10 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 (nothing)
 
 ## Questions for the owner
+- (2026-12-16, War A PL8) Does PL8 "old orders unchanged" mean (a) the order code is unchanged for the same world
+  (heaven_write_test already checks it and passes) or (b) end-to-end order counts in a war are unchanged? Since
+  f822039 bodies read place value as the design asks ("A body weighs heaven's place value..."), so (b) can no longer
+  hold. Coordinator default: (a); war_a.md's PL8 row to be reworded on your word.
 - (2026-12-16) "Vehicles look like the old builder": every generated vehicle is bare since BARE. Do you want (a) the dress back
 - F2 "brought" needs a piece to come to rest 100 u (proposed) from where it first stood. A forward post's supply point is
   F.Depot (up to 160 u toward the slot) and post slots are 84-170 u from the post, so some pieces are carried 70-100 u.
@@ -2896,6 +2900,12 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   (56, 71 vs 49-159) and plan:offensive (178, 174 vs 5-205) inside. Two noplace runs agree, so the capture gap is
   placement's effect, not spread: the place value steers armies to capture more. Next: find which army reader takes the
   place value into its capture choice (PL8's intent: place rows must not change the old orders).
+
+- War A PL8, corrected: the capture "effect" was noise. No order code reads place, and the one intended reader (the
+  squad mind) looked rows up under TW.SideKey while the writers use the faction name, so both arms ran identical logic
+  (13/13 vs 16-23 was chance on a small count). f822039 makes the mind read under the faction name (place_reader_test
+  fails before). Bodies now weigh place value as BUILD_PLAN section 4 says, so end-to-end order counts will move with
+  it: PL8 owner question above; PL8 not rerun yet.
 
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
