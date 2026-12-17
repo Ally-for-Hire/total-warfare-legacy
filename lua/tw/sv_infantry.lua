@@ -385,11 +385,16 @@ end
 --- takes only the room no side short of its army needs, and an army squad that finds no room releases such crews
 --- (Inf.MakeRoom). Returns the squad or nil.
 local SQUAD_RINGS = { 90, 40 }
+--- Soldiers in a squad of Role fielded by Base: the role's size, scaled for its kind (a horde wins by numbers).
+local function SquadSize(base, role)
+	local size = role == "at" and TW.CV.ATSquadSize:GetInt() or TW.CV.SquadSize:GetInt()
+	return math.floor(size * (Inf.Kinds[Inf.KindFor(base)].SquadMult or 1) + 0.5)
+end
+
 function Inf.SpawnSquad(base, atPos, role, count, work)
 	if TW.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
 	role = role == "at" and "at" or "rifle"
-	local size = count or (role == "at" and TW.CV.ATSquadSize:GetInt() or TW.CV.SquadSize:GetInt())
-	if not count then size = math.floor(size * (Inf.Kinds[Inf.KindFor(base)].SquadMult or 1) + 0.5) end -- a horde wins by numbers
+	local size = count or SquadSize(base, role)
 	-- governor-scaled cap plus the war squads, shared fairly between the sides
 	if work then
 		if size > Inf.SpareRoom() then return end
@@ -650,16 +655,19 @@ local function Deploy(base, squads, now)
 	return true
 end
 
---- Production: one squad at a time (8 s apart), appended to Squads. Anti-tank teams first, while the base knows of
---- enemy vehicles and can pay twice their price; then rifle squads, each up to its own cap.
-function Inf.Produce(base, squads, now)
-	if now < (base.TWState.NextSquad or 0) then return end
+local function Count(squads)
 	local rifles, teams = 0, 0
 	for _, squad in ipairs(squads) do -- prisoners carry their captor's base (Inf.Surrender) but fill none of its slots
 		if squad.Captive or squad.Work then elseif squad.Role == "at" then teams = teams + 1 else rifles = rifles + 1 end -- a colony crew fills no war slot
 	end
-	if SquadsPerBase() > 0 and rifles >= SquadsPerBase() then base.TWState.Deployed = true end
-	if not base.TWState.Deployed and rifles < SquadsPerBase() and base.GetForward and Deploy(base, squads, now) then return end
+	return rifles, teams
+end
+
+--- The squad Base buys next beside Squads: its role, nil while the purse less what stays held cannot pay for it, and the
+--- price it is bought at; no price when Base wants none. Anti-tank teams first, while the base knows of enemy vehicles
+--- and can pay twice their price; then rifle squads, each up to its own cap.
+local function NextBuy(base, squads, now)
+	local rifles, teams = Count(squads)
 	local atPrice, points = TW.CV.ATSquadPrice:GetFloat(), base:GetPoints()
 	-- the first vehicle comes before more squads, never before the first: a side saving up still has men on the field
 	-- Past the first squad the first vehicle is waited for; past the standing army, whatever else is held (Inf.Short).
@@ -671,13 +679,37 @@ function Inf.Produce(base, squads, now)
 	-- War squads (Inf.RifleCap past tw_squads_per_base) are anti-tank teams while the general wants an answer to armour.
 	local rifleCap = Inf.RifleCap(base)
 	local warAT = base.TWState.WarAT and rifleCap - math.max(SquadsPerBase(), 0) or 0
-	local role, price
 	local times = rifles + teams < SquadsPerBase() and 1 or 2 -- the standing army at its price; more only with as much again
-	if not Inf.Kinds[Inf.KindFor(base)].Swarm and teams < TW.CV.ATSquads:GetInt() + warAT and points >= atPrice * times and Inf.ArmorKnown(base, now) then
-		role, price = "at", atPrice
-	elseif rifles < rifleCap - warAT and points >= SQUAD_PRICE * times then
-		role, price = "rifle", SQUAD_PRICE
-	end
+	local at = not Inf.Kinds[Inf.KindFor(base)].Swarm and teams < TW.CV.ATSquads:GetInt() + warAT
+	local rifle = rifles < rifleCap - warAT
+	if at and points >= atPrice * times and Inf.ArmorKnown(base, now) then return "at", atPrice end
+	if rifle and points >= SQUAD_PRICE * times then return "rifle", SQUAD_PRICE end
+	if rifle then return nil, SQUAD_PRICE * times end
+	if at and Inf.ArmorKnown(base, now) then return nil, atPrice * times end
+end
+
+--- What Base's short standing army (Inf.Short) keeps from every other spender (Quota.Free): the price of the squad it
+--- buys next, and Ready while that squad could be fielded at once (then it is bought first and nothing else is). A squad
+--- the soldier cap leaves no room for, or one waiting out the time between squads or for its price, is not fielded at once:
+--- the purse past its price is free meanwhile. Nothing is kept while the army is whole or wants no squad.
+function Inf.Owed(base)
+	if not (base.TWState and Inf.Short(base)) then return 0, false end
+	local now = CurTime()
+	local role, price = NextBuy(base, Inf.ForBase(base), now)
+	if not price then return 0, false end
+	local size = role and SquadSize(base, role)
+	local ready = role ~= nil and now >= (base.TWState.NextSquad or 0) and not (TW.JobRunning("inf_warmup") or TW.JobRunning("side_preload"))
+		and size <= Inf.Room(base, size)
+	return price, ready
+end
+
+--- Production: one squad at a time (8 s apart), appended to Squads (NextBuy picks it).
+function Inf.Produce(base, squads, now)
+	if now < (base.TWState.NextSquad or 0) then return end
+	local rifles = Count(squads)
+	if SquadsPerBase() > 0 and rifles >= SquadsPerBase() then base.TWState.Deployed = true end
+	if not base.TWState.Deployed and rifles < SquadsPerBase() and base.GetForward and Deploy(base, squads, now) then return end
+	local role, price = NextBuy(base, squads, now)
 	if not role then return end
 	local squad = Inf.SpawnSquad(base, TW.Expand and TW.Expand.SpawnAt(base), role) -- HQ and forward posts in turn
 	base.TWState.NextSquad = now + 8

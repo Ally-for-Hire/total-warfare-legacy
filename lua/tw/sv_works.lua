@@ -7,7 +7,8 @@ TW = TW or {}
 local W = TW.Works or {}
 TW.Works = W
 W.KINDS = { post = true, cover = true, mine = true, nest = true, structure = true }
-W.FLAGGED = { post = true, cover = true, nest = true, structure = true } -- drawn on the war map; a mine stays hidden
+-- Drawn on the war map. A mine stays hidden; a post's cache is the post itself, placed by the expansion, not a fort piece.
+W.FLAGGED = { cover = true, nest = true, structure = true }
 W.MAX = 2048 -- no war holds this many works: past it the registry refuses rather than grows
 W.List = W.List or {}   -- live works, oldest first: { Kind, Ent, Site, Owner, Parts, Built }
 W.ByEnt = W.ByEnt or {} -- [entity] = its work

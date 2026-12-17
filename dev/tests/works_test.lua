@@ -30,6 +30,7 @@ return function(check, root)
 	check(gun.Flag == true and mount.Flag == true, "works: a nest's mount shares its flag")
 	local farWall = w.Add("cover", Ent(900), site, red)
 	local post = w.Add("post", Ent(5), site, red)
+	check(post and post.Ent.Flag == nil, "works: a post is registered but its cache carries no fort flag: it is the post itself, placed by the expansion, not a piece of a fort")
 
 	local near = w.Near(Vector(0, 0, 0), 100)
 	check(#near == 4 and near[1] == cover, "works: Near finds every work within reach, oldest first")

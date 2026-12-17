@@ -85,7 +85,7 @@ Decision:
   `Q.CapNow` returns 0), `tw_colony 1`, `tw_squads_per_base 0` (RifleCap 0: no war squads; the crew is the colony's),
   `tw_legion_cap 0` (other mods' units ignore MaxUnits, `sv_legion.lua:58-69`) and `tw_director 0` (it runs whenever
   a base is active). Forward posts must also be off: a lone base still owns its home cells (`S.Claim`,
-  `sv_sectors.lua:173-183`), and `E.Choose` builds a post on any owned site with no enemy at 120 + reserve points
+  `sv_sectors.lua:173-183`), and `E.Choose` builds a post on any owned site with no enemy at 20 points, plus the reserve once the side holds one
   (`sv_expand.lua:59-72`). The probe gives the base a 0-post profile (find how `sh_doctrine.lua` picks a base's
   profile; if no clean way exists, stop and ask). Forts and emplacements need a squad, and there is none.
 - The result JSON gains `colony = TW.Colony.Stats()` and a per-sample entity count by class, which `analyze.py` reads.

@@ -1,7 +1,7 @@
 -- One squad on the algorithm (BUILD_PLAN.md section 4): what its men sense becomes a belief per enemy (sv_belief.lua), the
 -- squad's men are planned together by value (sv_choose.lua: harm done, harm taken weighted by self-regard, what the place
 -- is worth, what going there would find out), and each man walks his act. Heaven's wish reaches him only as place value
--- (TW.Place). Off unless tw_mind says how many squads run it; their men take no other movement order (tw_soldier.lua
+-- (TW.Place). tw_mind (default 64) says how many squads run it; their men take no other movement order (tw_soldier.lua
 -- ENT:SetSchedule leaves a TW_Mind man alone).
 if not SERVER then return end
 
@@ -239,6 +239,7 @@ end)
 -- crouching man's height, and nearer the better (B.Detect).
 local Looks = 0 -- traces spent on looking this sense; past LOOKS the rest of the looking waits for the next
 local function Detect(man, key)
+	Pause() -- reading the cell again (Live) traces too
 	local rec = IsValid(man) and Live(key)
 	if not rec then return 0 end
 	local sight, eye = man.LookDist or SIGHT, man:GetPos() + EYE
@@ -249,15 +250,19 @@ local function Detect(man, key)
 	if ahead and (to - eye):Dot(ahead) <= 0 then return 0 end
 	if Looks >= LOOKS then return 0 end
 	Looks = Looks + 1
-	Pause()
 	return Clear(eye, to) and B.Detect(math.sqrt(range2), sight) or 0
 end
 
 -- Time passes and eyes look: the doubt spreads at an enemy's walking pace, and what the squad sees empty is cleared.
+-- A look pauses between ticks (Pause): it walks the enemies known when it began, and a record a new sighting replaced
+-- meanwhile is left to that sighting.
 local function Believe(state, men)
-	local now = CurTime()
-	for enemy, k in pairs(state.Known) do
-		if not Living(enemy) then
+	local now, list = CurTime(), {}
+	for enemy in pairs(state.Known) do list[#list + 1] = enemy end
+	for _, enemy in ipairs(list) do
+		local k = state.Known[enemy]
+		if not k then -- dropped since the look began
+		elseif not Living(enemy) then
 			state.Known[enemy], state.Changed = nil, true
 		elseif now - k.At > 0.3 then
 			k.Gone, k.Last = k.Gone + ENEMY_SPEED * (now - k.Last), now
@@ -271,7 +276,8 @@ local function Believe(state, men)
 			local before = B.Mass(k.Bel)
 			B.Look(k.Bel, men, Detect)
 			local mass = B.Mass(k.Bel)
-			if mass <= 0 then state.Known[enemy], state.Changed = nil, true elseif mass < before * 0.9 then state.Changed = true end
+			if state.Known[enemy] ~= k then -- sensed again while this look paused: the new sighting stands
+			elseif mass <= 0 then state.Known[enemy], state.Changed = nil, true elseif mass < before * 0.9 then state.Changed = true end
 		end
 	end
 end
@@ -464,7 +470,7 @@ end
 -- One decision for the squad: sense -> believe -> plan every man together -> start each man on his act.
 local function Decide(state, squad, men)
 	local base = squad.Base
-	local side = IsValid(base) and TW.SideKey and TW.SideKey(base) or nil
+	local side = IsValid(base) and base:GetFactionName() or nil -- place rows are written under the faction name (TW.General.Wish)
 	local points = {}
 	local world = World(points, side)
 	local enemies = Enemies(state, men, world, points)
@@ -589,7 +595,15 @@ local function Release(men)
 	end
 end
 
--- A decision runs as a coroutine a slice of each tick, so no tick pays for all of it.
+-- A decision, and a look, runs as a coroutine a slice of each tick, so no tick pays for all of it: one BUDGET slice each.
+local function Slice(co)
+	local began = SysTime()
+	Deadline = began + BUDGET
+	local ok, err = coroutine.resume(co)
+	Deadline = math.huge
+	if not ok then ErrorNoHaltWithStack("TW mind: " .. tostring(err) .. "\n") end
+	return ok and coroutine.status(co) ~= "dead", SysTime() - began
+end
 local Running
 local function Alive(men)
 	for i = 1, math.min(#men, MEMBERS) do if Living(men[i]) then return true end end
@@ -599,23 +613,56 @@ local function Step()
 	Running.Ticks = (Running.Ticks or 0) + 1
 	-- a decision whose men are all gone, or that has taken too many ticks or too long, is dropped
 	if not Alive(Running.Men) or Running.Ticks > TICKS or Running.Spent > TIME then Running = nil return end
-	local began = SysTime()
-	Deadline = began + BUDGET
-	local ok, err = coroutine.resume(Running.Co)
-	Deadline = math.huge
-	local took, st = SysTime() - began, M.Stats
+	local going, took = Slice(Running.Co)
+	local st = M.Stats
 	Running.Spent, st.Worst = Running.Spent + took, math.max(st.Worst, took)
-	if not ok then ErrorNoHaltWithStack("TW mind: " .. tostring(err) .. "\n") end
-	if not ok or coroutine.status(Running.Co) == "dead" then
+	if not going then
 		st.Turns, st.Cost = st.Turns + #Running.Men, st.Cost + Running.Spent
 		Running = nil
 	end
 end
 
-local Next = 0
+-- A look: what each squad's men sense, believe and walk, squad by squad. Its traces pause it (Pause), so a look that
+-- costs more than a tick's BUDGET goes on over the next ticks, and the next look starts SENSE s after this one began
+-- or when it ends, whichever is later.
+local function Look(squads)
+	for _, squad in ipairs(squads) do
+		local state = M.Squads[squad]
+		if state then
+			local men = Men(squad)
+			Sense(state, men)
+			Believe(state, men)
+			men = Men(squad) -- who still stands, after any pause
+			for _, man in ipairs(men) do Follow(man) end
+			if next(state.Known) == nil then
+				Release(men) -- nothing believed: the war's ordinary orders
+				for _, mate in ipairs(squad.Members) do -- a helper the mind chose goes back to being anyone's to find
+					local down = IsValid(mate) and mate.TW_Down
+					if down and down.Helper and IsValid(down.Helper) and down.Helper.TW_Squad == squad then down.Helper = nil end
+				end
+			else
+				local ask = state.Changed
+				for _, man in ipairs(men) do
+					Take(man) -- from the moment something is believed, no other order moves him (the decision takes ticks)
+					ask = ask or man.TW_MindAsk
+					man.TW_MindAsk = nil
+				end
+				for _, mate in ipairs(squad.Members) do -- a man down is the mind's to send help to, not sv_wounded.lua's
+					if IsValid(mate) and mate.TW_Down and not mate.TW_Down.Helper then ask = ask or mate.TW_Down.Wounded end
+				end
+				state.Changed = false
+				if ask and not Running then
+					Running = { Co = coroutine.create(function() Decide(state, squad, men) end), Spent = 0, Men = men }
+				end
+			end
+		end
+	end
+end
+
+local Next, Sensing = 0, nil
 local function Think()
 	local now = CurTime()
-	if now < Next then return end
+	if Sensing or now < Next then return end
 	Next = now + SENSE
 	Looks = 0
 	local want, have = CV:GetInt(), 0
@@ -640,38 +687,15 @@ local function Think()
 			M.Squads[squad], have = NewState(), have + 1
 		end
 	end
-	for squad, state in pairs(M.Squads) do
-		local men = Men(squad)
-		Sense(state, men)
-		Believe(state, men)
-		for _, man in ipairs(men) do Follow(man) end
-		if next(state.Known) == nil then
-			Release(men) -- nothing believed: the war's ordinary orders
-			for _, mate in ipairs(squad.Members) do -- a helper the mind chose goes back to being anyone's to find
-				local down = IsValid(mate) and mate.TW_Down
-				if down and down.Helper and IsValid(down.Helper) and down.Helper.TW_Squad == squad then down.Helper = nil end
-			end
-		else
-			local ask = state.Changed
-			for _, man in ipairs(men) do
-				Take(man) -- from the moment something is believed, no other order moves him (the decision takes ticks)
-				ask = ask or man.TW_MindAsk
-				man.TW_MindAsk = nil
-			end
-			for _, mate in ipairs(squad.Members) do -- a man down is the mind's to send help to, not sv_wounded.lua's
-				if IsValid(mate) and mate.TW_Down and not mate.TW_Down.Helper then ask = ask or mate.TW_Down.Wounded end
-			end
-			state.Changed = false
-			if ask and not Running then
-				Running = { Co = coroutine.create(function() Decide(state, squad, men) end), Spent = 0, Men = men }
-			end
-		end
-	end
+	local squads = {}
+	for squad in pairs(M.Squads) do squads[#squads + 1] = squad end
+	Sensing = coroutine.create(function() Look(squads) end)
 end
 
--- Deciding runs on the tick, a slice at a time; with nothing to do it costs the time check.
+-- Looking and deciding run on the tick, a slice each at a time; with nothing to do they cost the time check.
 hook.Add("Think", "TW_Mind", function()
 	if CV:GetInt() == 0 and next(M.Squads) == nil then return end
 	Think()
+	if Sensing and not Slice(Sensing) then Sensing = nil end
 	Step()
 end)

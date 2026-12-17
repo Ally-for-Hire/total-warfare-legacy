@@ -125,6 +125,7 @@ end
 -- Takes a prop emplacement down: its gunner stands up and every part goes (a gun emplacement, a dupe, has none).
 local function Clear(rec)
 	Release(rec)
+	for _, job in pairs(rec.Jobs or {}) do if TW.Haul then TW.Haul.Retire(job.Ent, "nest gone") end end -- parts on their way are lost
 	for _, part in ipairs(rec.Parts or {}) do if IsValid(part) then part:Remove() end end
 	local mount = IsValid(rec.Ent) and rec.Ent.TW_Mount -- one built before the parts
 	if IsValid(mount) then mount:Remove() end
@@ -224,10 +225,105 @@ local function LookOf(side)
 	return faction and faction.Look
 end
 
+-- The weapon stage done: the weapon arms the nest (rec.Ent, the gunner's) and makes it a work a blast can wreck; a weapon
+-- that could not be placed takes the emplacement down. Returns whether the nest stands.
+local function Arm(rec)
+	local post = rec.Post
+	if not IsValid(rec.Ent) then
+		for k = #Em.List, 1, -1 do if Em.List[k] == rec then table.remove(Em.List, k) end end
+		Clear(rec)
+		return false
+	end
+	if TW.Works then TW.Works.Add("nest", rec.Ent, post, post.Owner, rec.Parts) end -- flagged for the war map with its parts
+	if TW.Tell then TW.Tell("nest_built", { Side = post.Owner, What = Em.KINDS[rec.Kind].Label, Pos = rec.Ent:GetPos() }) end
+	return true
+end
+
+-- Whether every part of the stage being built is fixed or given up (rec.Skip: no ground for it, or lost on its way).
+local function StageDone(rec)
+	for i, part in ipairs(rec.Plan) do
+		if part.Stage == rec.Stage and not (rec.Placed[i] or rec.Skip and rec.Skip[i]) then return false end
+	end
+	return true
+end
+
+--- Whether a prop emplacement still has work to do: a stage to start, or (hauled) parts of this one not yet fixed.
+function Em.Rising(rec)
+	return rec.Stage < Em.STAGES or (rec.Jobs ~= nil and not StageDone(rec))
+end
+
+-- A hauled part is fixed (sv_haul.lua): it is the nest's now, and a part may stand on it.
+local function Placed(rec, i, part, ent, x, y, z)
+	if not IsValid(ent) then return end
+	rec.Placed[i] = { X = x, Y = y, Top = z + ent:OBBMaxs().z }
+	rec.Parts[#rec.Parts + 1] = ent
+	ent.TW_Nest = rec
+	if part.Weapon then rec.Ent, rec.Pitch = ent, part.Pitch end
+end
+
+--- With tw_haul on as the nest started (rec.Jobs), its parts are brought as wall pieces are (TW.Fort.Build): each part
+--- of the stage is bought at its side's nearest supply point (TW.Fort.Depot) in the hands of a crew member standing there
+--- (TW.Fort.DepotHand), carried to where the layout puts it and fixed by him. A part waits for the one it stands on, a
+--- stage for the last, and the weapon stage done arms the nest. Nothing is bought with no man at the supply point.
+function Em.Bring(rec)
+	local haul, fort, inf, units = TW.Haul, TW.Fort, TW.Infantry, TW.Units
+	if not (haul and fort and inf) then return end
+	local placed, jobs = rec.Placed, rec.Jobs
+	rec.Skip = rec.Skip or {}
+	local skip = rec.Skip
+	for i, job in pairs(jobs) do
+		if job.Done then jobs[i] = nil if not placed[i] then skip[i] = true end end -- lost on its way: given up
+	end
+	if StageDone(rec) then
+		if rec.Stage == 2 and not Arm(rec) then return end
+		if rec.Stage >= Em.STAGES then return end
+		rec.Stage = rec.Stage + 1
+	end
+	local post = rec.Post
+	local owner, expand = post.Owner, TW.Expand
+	local crew = fort.Crew(inf.Squads or {}, owner, post.Pos, (expand and expand.POST_R or 0) + 300, TW.BasesHostile, haul.Able)
+	if not crew then return end
+	local hands = {}
+	for _, man in ipairs(crew.Members) do if haul.Able(man) and not haul.ByMan[man] then hands[#hands + 1] = man end end
+	local c, s = math.cos(math.rad(rec.Yaw)), math.sin(math.rad(rec.Yaw))
+	for i, part in ipairs(rec.Plan) do
+		local below = part.On and placed[part.On]
+		local open = part.Stage == rec.Stage and not (placed[i] or skip[i] or jobs[i]) -- this stage's, not yet seen to
+		if open and part.On and skip[part.On] then skip[i] = true
+		elseif open and (not part.On or below) then
+			local x, y = rec.X + c * part.F - s * part.S, rec.Y + s * part.F + c * part.S
+			if below then x, y = below.X, below.Y end
+			local base = below and below.Top or units.GroundAt(x, y, rec.Z + 40)
+			if not (base and (below or not units.Wet(x, y, base, true))) then skip[i] = true
+			else
+				local dx, dy, dz = fort.Depot(owner, x, y)
+				local hand = fort.DepotHand(haul, owner, hands, Vector(dx, dy, dz))
+				if not hand then return end -- nobody there yet (one is on his way), or the side has its cap on the way
+				local ent = ents.Create("prop_physics")
+				if not IsValid(ent) then return end
+				ent:SetModel(part.Model)
+				local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
+				local z = base + Em.Bottom(mins, maxs, part.Pitch)
+				ent:SetPos(Vector(dx, dy, dz + Em.Bottom(mins, maxs, 0) + 2))
+				ent:SetAngles(Angle(0, rec.Yaw + part.Yaw, 0))
+				ent:Spawn()
+				ent.PhysgunDisabled, ent.DoNotDuplicate = true, true
+				fort.MarkPiece(ent, post)
+				local job = haul.Start(ent, owner, post, hand, Vector(x, y, z), Angle(part.Pitch, rec.Yaw + part.Yaw, 0),
+					function(fixed) Placed(rec, i, part, fixed, x, y, z) end)
+				if not job then ent:Remove() return end
+				jobs[i] = job
+				for k = #hands, 1, -1 do if hands[k] == hand then table.remove(hands, k) end end
+			end
+		end
+	end
+end
+
 --- Raises the next stage of a prop emplacement: each part of that stage comes up out of the ground (TW.Fort.Rise) where
---- the layout puts it, or onto the part it stands on. The weapon arms it (rec.Ent, the gunner's) and makes it a work a
---- blast can wreck; a weapon that cannot be placed takes the emplacement down.
+--- the layout puts it, or onto the part it stands on; the weapon stage arms it (Arm). A nest started with tw_haul on is
+--- brought by hand instead (Em.Bring).
 function Em.Raise(rec)
+	if rec.Jobs then return Em.Bring(rec) end
 	rec.Stage = rec.Stage + 1
 	local c, s = math.cos(math.rad(rec.Yaw)), math.sin(math.rad(rec.Yaw))
 	local placed, units, fort = rec.Placed, TW.Units, TW.Fort
@@ -255,15 +351,7 @@ function Em.Raise(rec)
 			end
 		end
 	end
-	if rec.Stage ~= 2 then return end
-	local post = rec.Post
-	if not IsValid(rec.Ent) then
-		for k = #Em.List, 1, -1 do if Em.List[k] == rec then table.remove(Em.List, k) end end
-		Clear(rec)
-		return
-	end
-	if TW.Works then TW.Works.Add("nest", rec.Ent, post, post.Owner, rec.Parts) end -- flagged for the war map with its parts
-	if TW.Tell then TW.Tell("nest_built", { Side = post.Owner, What = Em.KINDS[rec.Kind].Label, Pos = rec.Ent:GetPos() }) end
+	if rec.Stage == 2 then Arm(rec) end
 end
 
 -- A model's bounds as plain tables, measured once on a prop that is removed at once.
@@ -295,7 +383,8 @@ local function Build(post, kind, yaw)
 	local ground = TW.Units.GroundAt(x, y, post.Pos.z)
 	if not ground or TW.Units.Wet(x, y, ground, true) then return end
 	local rec = { Post = post, Kind = kind, Plan = parts, Parts = {}, Placed = {}, Stage = 0, X = x, Y = y, Z = ground, Yaw = yaw,
-		Seat = Vector(x - dirX * Em.SEAT_BACK, y - dirY * Em.SEAT_BACK, ground + 4), NextFire = 0 }
+		Seat = Vector(x - dirX * Em.SEAT_BACK, y - dirY * Em.SEAT_BACK, ground + 4), NextFire = 0,
+		Jobs = TW.Haul and TW.Haul.On() and {} or nil } -- tw_haul on as it starts: brought by hand (Em.Bring)
 	Em.List[#Em.List + 1] = rec
 	post.Owner:SetPoints(post.Owner:GetPoints() - def.Cost)
 	Em.Raise(rec)
@@ -343,7 +432,7 @@ function Em.BuildPass()
 			for _, rec in ipairs(Em.List) do
 				if rec.Post == post then
 					built[rec.Kind] = (built[rec.Kind] or 0) + 1
-					if rec.Stage and rec.Stage < Em.STAGES then rising = rec end
+					if rec.Stage and Em.Rising(rec) then rising = rec end
 				end
 			end
 			if rising then Em.Raise(rising) post.NestWhy = nil goto nextPost end -- the crew finishes one before it starts the next

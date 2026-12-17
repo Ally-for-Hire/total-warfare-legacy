@@ -175,6 +175,16 @@ return function(check, root)
 	check(fValue.WallModel(walls) == "long.mdl", "fort wall: built from the kind's longest piece, not a row of sawhorses")
 	check(fValue.WallModel(walls, function(m) return m ~= "long.mdl" end) == "mid.mdl" and fValue.WallModel(nil) == fValue.MODEL,
 		"fort wall: the longest installed piece, else the plain barrier")
+	-- Every fort pass picks each site's wall model: whether a cover model is installed is asked of the engine once per
+	-- model, not on every pass for every site.
+	local savedUtil, asked = util, {}
+	util = setmetatable({ IsValidModel = function(m) asked[m] = (asked[m] or 0) + 1 return m ~= "long.mdl" end }, { __index = savedUtil })
+	local picks = {}
+	for pass = 1, 5 do picks[pass] = fValue.WallModel(walls, fValue.Installed) end
+	util = savedUtil
+	check(picks[1] == "mid.mdl" and picks[5] == "mid.mdl", "fort wall: a model the engine says is not installed is passed over (" .. tostring(picks[1]) .. ")")
+	check(asked["long.mdl"] == 1 and asked["mid.mdl"] == 1 and asked["short.mdl"] == 1,
+		"fort wall: each cover model is asked IsValidModel once over five passes (long " .. tostring(asked["long.mdl"]) .. ")")
 	-- Set down on the slope (owner: "the barriers being partly underground in the corners due to the slope")
 	local seat, rise, tilt = fValue.Footing(100, 0, 0, 100, 20, 0, function() return 5 end)
 	check(seat == 5 and rise == 0 and tilt == 0, "fort footing: on flat ground a piece stands level on it")
@@ -281,7 +291,16 @@ return function(check, root)
 	local walking = Sq(100, ally)
 	walking.Bailed = true
 	check(TW.Fort.Crew({ walking }, ours, Vector(0, 0, 0), 300, Hostile) == nil, "engineers: prisoners and crews walking home build nothing and defuse nothing")
+	-- When cover is carried, a squad none of whose men can carry it (a launcher team) is no crew: the site still calls
+	-- diggers, and the next squad on site with a man who can carry is its crew.
+	local launchers, rifles = Sq(60, ours), Sq(120, ours)
+	launchers.Members, rifles.Members = { { Launcher = true } }, { { Launcher = true }, {} }
+	local function CanCarry(man) return not man.Launcher end
+	check(TW.Fort.Crew({ launchers, rifles }, ours, Vector(0, 0, 0), 300, Hostile, CanCarry) == rifles
+		and TW.Fort.Crew({ launchers }, ours, Vector(0, 0, 0), 300, Hostile, CanCarry) == nil
+		and TW.Fort.Crew({ launchers }, ours, Vector(0, 0, 0), 300, Hostile) == launchers, "engineers: a squad that cannot carry its cover is no crew where cover is carried")
 	local fsrc = io.open(root .. "lua/tw/sv_fort.lua", "rb") local ftext = fsrc:read("*a") fsrc:close()
+	check(ftext:find("F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile, haul and haul.Able)", 1, true), "engineers: a site's crew is a squad that can carry when cover is carried")
 	check(ftext:find("if not crew then Dig(site, owner, Vector(pos.x, pos.y, pos.z), now) return end", 1, true) and not ftext:find("F.Every", 1, true), "engineers: cover only goes up where a squad is on site to build it")
 	local src = io.open(root .. "lua/tw/sv_fort.lua", "rb") local fs = src:read("*a") src:close()
 	check(fs:find("RISE", 1, true) and fs:find("util.Effect", 1, true), "engineers: cover rises out of the ground in dust")

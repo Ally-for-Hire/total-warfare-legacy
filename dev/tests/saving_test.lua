@@ -39,8 +39,10 @@ return function(check, root)
 		local army = TW.Infantry
 		TW.Infantry = { Short = function() return false end }
 		check(q.Held(base) == 430 and q.Free({ TWState = base.TWState, GetPoints = function() return 500 end }) == 70, "saving: the works' half is held too, and spenders see only what is free")
-		TW.Infantry = { Short = function() return true end }
-		check(q.Free({ TWState = {}, GetPoints = function() return 500 end }) == 0, "saving: a side short of its standing army has nothing free for posts, forts or guns")
+		TW.Infantry = { Owed = function() return 16, true end }
+		check(q.Free({ TWState = {}, GetPoints = function() return 500 end }) == 0, "saving: a side whose short standing army can field a squad now has nothing free for posts, forts or guns")
+		TW.Infantry = { Owed = function() return 16, false end }
+		check(q.Free({ TWState = {}, GetPoints = function() return 500 end }) == 484, "saving: while that squad cannot be fielded yet, only its price is kept from them")
 		TW.Infantry = army
 		base.TWState.VehicleReserve, base.TWState.WorksFund = nil, nil
 		-- Judge, gm_excess: a purchase made while a build waited wrote the army's part back as the whole bank.

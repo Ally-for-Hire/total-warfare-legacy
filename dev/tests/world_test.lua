@@ -109,6 +109,18 @@ return function(check, root)
 	check(not inf.Stranded(TW.Nav, Vector(0, 0, 6000), squad), "world: one ordered to the level he is on stays there")
 	squad.Order.Pos, squad.StageUntil = Vector(0, 0, 100), CurTime() + 60
 	check(not inf.Stranded(TW.Nav, Vector(0, 0, 6000), squad), "world: a squad in a running scene is left to the scene")
+	-- A man held at a post (a gunner at his gun, a man working a piece: ENT:Seat) was sent there and stands still on
+	-- purpose: off his base's piece of the graph or not, he is not fetched home. The opposite: a man standing there with
+	-- no post is.
+	local posted, idle = Soldier(6000), Soldier(6000)
+	posted.TW_Seat = Vector(0, 0, 6000)
+	local held = { Base = home, Members = { posted, idle } }
+	local keepWatched, keepSees = TW.SoldierWatched, TW.HumanSees
+	TW.SoldierWatched, TW.HumanSees = nil, nil -- nobody about
+	for _ = 1, 6 do inf.WorldCheck({ held }) end
+	TW.SoldierWatched, TW.HumanSees = keepWatched, keepSees
+	check(posted.P.z == 6000, "world: a man held at his post off the base's graph stays at it")
+	check(idle.P.z < 200, "world: opposite: a man standing there with no post is brought home")
 	TW.Nav = savedNav
 	local recycled = 0
 	local function U(z) return { Alive = true, Activated = true, Pos = Vector(0, 0, z), Id = 1, Recycle = function() recycled = recycled + 1 end } end

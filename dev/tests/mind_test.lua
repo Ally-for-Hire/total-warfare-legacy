@@ -74,8 +74,8 @@ return function(check, root)
 		TraceHull = function(tr) Count() tr.output.Hit = Blocked(tr.start, tr.endpos, 16) end,
 	}
 	TW = { Infantry = {}, Predict = { Below = function(x) if x <= -1 then return 0 elseif x >= 1 then return 1 end
-		if x < 0 then return (x + 1) ^ 2 / 2 end return 1 - (1 - x) ^ 2 / 2 end }, Friendly = function() return false end,
-		SideKey = function() return "side" end }
+		if x < 0 then return (x + 1) ^ 2 / 2 end return 1 - (1 - x) ^ 2 / 2 end }, Friendly = function() return false end }
+	local base = { GetFactionName = function() return "side" end } -- a squad's base: the side its place value is read under
 	TW.Infantry.Alarm, TW.Infantry.ATVisible = function() end, function() return true end
 	local traceLevel = 0
 	TW.CV = { Mind = { GetInt = function() return 2 end }, MindTrace = { GetInt = function() return traceLevel end } }
@@ -130,7 +130,7 @@ return function(check, root)
 		if not keep then for k in pairs(m.Squads) do m.Squads[k] = nil end end
 		walls = {}
 		for _, w in ipairs(extra or {}) do walls[#walls + 1] = w end
-		local squad = { Members = men, Base = {}, Id = 1 }
+		local squad = { Members = men, Base = base, Id = 1 }
 		for _, man in ipairs(men) do man.TW_Squad, man.Enemy = squad, gun end
 		TW.Infantry.Squads = keep and { keep, squad } or { squad }
 		if not noTick then Tick(0.3) end -- the squad is taken on at the next look
@@ -273,7 +273,7 @@ return function(check, root)
 
 	do -- A mate is downed by a gun that has not fired and that no man sees: the squad saw who did it (TW_ManDown), prices the
 		-- gun by what the round did, and sends nobody into its sight; had the round been weak, one man goes.
-		local function Scene(damage)
+		local function Scene(damage, trace)
 			local men = { Body(100, 300), Body(140, 300), Body(60, 300) }
 			local gun = Body(1200, 0)
 			local mate = Body(0, 0)
@@ -285,23 +285,30 @@ return function(check, root)
 			for _, f in pairs(hooks.TW_ManDown) do f(mate, gun, damage) end
 			Tick(0.3)
 			local marked = men[1].TW_Mind and men[2].TW_Mind and men[3].TW_Mind
+			traceLevel = trace or 0
 			Tick(3)
+			traceLevel = 0
 			local going = 0
 			for _, man in ipairs(men) do
 				local last = man.TW_MindPath and man.TW_MindPath[#man.TW_MindPath]
 				if last and last:Distance(mate.Pos) < 5 then going = going + 1 end
 			end
-			return going, m.Squads[squad] and m.Squads[squad].Known[gun] ~= nil, marked
+			return going, m.Squads[squad] and m.Squads[squad].Known[gun] ~= nil, marked, men
 		end
 		local before = #thrown
 		local heavy, knownHeavy, marked = Scene(200)
-		local weak, knownWeak = Scene(4)
+		local weak, knownWeak, _, weakMen = Scene(4, 1)
 		print(string.format("     mate down in a gun's sight: round of 200 sends %d (gun known %s), round of 4 sends %d", heavy, tostring(knownHeavy), weak))
 		check(knownHeavy and knownWeak, "mind: the squad of a man downed by a gun it never saw fire knows where the shot came from")
 		check(marked, "mind: from the moment something is believed every man is the mind's (no other order moves him while it decides)")
 		check(heavy == 0, "mind: a mate down in the sight of a gun that did that to a man: nobody steps into its sight")
 		check(weak == 1, "mind: the same mate in the sight of a gun whose round was weak: exactly one goes")
 		check(#thrown == before, "mind: the rescue throws nothing (" .. tostring(thrown[before + 1]) .. ")")
+		local went -- the one man the weak round sends: his walk is in the trace
+		for _, man in ipairs(weakMen) do
+			for _, e in ipairs(man.TW_MindLog or {}) do if e.Kind == "MindGo" and type(e.Price) == "number" then went = e end end
+		end
+		check(went and type(went.Act) == "string" and went.By:find("sv_mind.lua", 1, true), "mind trace: the mind's own walks are kept with the act that chose them and the price it was chosen at")
 	end
 
 	do -- Who moves a man (tw_mind_trace): every order is kept with its kind and the line that gave it; off, nothing is kept.
@@ -324,6 +331,12 @@ return function(check, root)
 
 	do -- A man's squad is taken on when the shot that downs his mate is fired, not at the next look; the walk some other
 		-- order began stops where he is (nothing else may move him from then on).
+		-- A look or decision an earlier situation left part-way (its slice ran out on a loaded machine) is finished first,
+		-- the clock held so it ends in this one call: the shot then lands with no look under way, the same on every run.
+		local realTime = SysTime
+		SysTime = function() return 0 end
+		Call(function() for _, f in pairs(hooks.Think) do f() end end)
+		SysTime = realTime
 		local men = { Body(100, 300), Body(140, 300), Body(60, 300) }
 		local gun = Body(1200, 0)
 		local mate = Body(0, 0)
@@ -336,7 +349,9 @@ return function(check, root)
 		for _, f in pairs(hooks.TW_ManDown) do f(mate, gun, 200) end
 		check(m.Squads[squad] ~= nil, "mind: a squad whose man is downed is taken on at the shot, before its next look")
 		now = now + 0.3 -- one look: the decision is under way (it takes more ticks), and the old walk is already stopped
+		SysTime = function() return 0 end -- a look within its slice whatever the machine's load: this checks what one look does, not how long
 		Call(function() for _, f in pairs(hooks.Think) do f() end end)
+		SysTime = realTime
 		local walking = 0
 		for _, man in ipairs(men) do if man.Goal ~= nil then walking = walking + 1 end end
 		check(walking == 0 and men[1].TW_Mind, "mind: a walk another order began stops when the mind takes the man")
@@ -404,16 +419,61 @@ return function(check, root)
 			for _ in pairs(entered) do n = n + 1 end
 			return n, most, men
 		end
-		local quiet, quietMost, quietMen = Scene(nil)
+		local quiet, quietMost = Scene(nil)
 		local firing, firingMost = Scene(2)
 		print(string.format("     S4 at the judge's ground: gun quiet -> %d men step into his sight (%d at once); gun fires from 2 s -> %d (%d at once)", quiet, quietMost, firing, firingMost))
 		check(quietMost <= 2 and firingMost <= 2, "mind: no more than two men are in the gunner's sight at once, whether or not he goes on firing")
-		local went
-		for _, man in ipairs(quietMen) do
-			for _, e in ipairs(man.TW_MindLog or {}) do if e.Kind == "MindGo" and type(e.Price) == "number" then went = e end end
-		end
-		check(went and type(went.Act) == "string" and went.By:find("sv_mind.lua", 1, true), "mind trace: the mind's own walks are kept with the act that chose them and the price it was chosen at")
 		check(firing <= quiet, "mind: a gunner who goes on firing lighter rounds is no less feared than one who has not fired")
+	end
+
+	do -- The tick budget: many squads, each with spread beliefs, and then a prop comes (every cell is read again). The clock
+		-- runs at what each trace costs the engine (line 6.1 us, hull 7.9 us), so a hook call's time is the traces it spent.
+		-- No hook call may hitch the server (S1: 50 ms); the work goes on over later ticks and every squad still believes.
+		-- A look or decision an earlier block left part-way is finished first, the clock held, so this block starts with
+		-- none under way on every run.
+		local heldTime = SysTime
+		SysTime = function() return 0 end
+		Call(function() for _, f in pairs(hooks.Think) do f() end end)
+		SysTime = heldTime
+		local clock, line, hull, savedTime, savedMind = 0, util.TraceLine, util.TraceHull, SysTime, TW.CV.Mind.GetInt
+		TW.CV.Mind.GetInt = function() return 64 end -- tw_mind's default: every squad
+		SysTime = function() return clock end
+		util.TraceLine = function(tr) clock = clock + 6.1e-6 return line(tr) end
+		util.TraceHull = function(tr) clock = clock + 7.9e-6 return hull(tr) end
+		for k in pairs(m.Squads) do m.Squads[k] = nil end
+		walls = {}
+		local squads, guns = {}, {}
+		for s = 1, 6 do
+			local cx, cy = (s - 1) % 3 * 1800, math.floor((s - 1) / 3) * 1800
+			local men = {}
+			for k = 1, 6 do men[k] = Body(cx + (k % 3) * 48, cy + math.floor(k / 3) * 48) end
+			walls[#walls + 1] = { x0 = cx + 200, x1 = cx + 240, y0 = cy - 300, y1 = cy + 300 }
+			walls[#walls + 1] = { x0 = cx - 300, x1 = cx + 300, y0 = cy - 260, y1 = cy - 220 }
+			squads[s] = { Members = men, Base = base, Id = 100 + s }
+			for _, man in ipairs(men) do man.TW_Squad = squads[s] end
+			for g = 1, 3 do local a = (g + s) * 2.1 guns[#guns + 1] = { Body(cx + math.cos(a) * 1100, cy + math.sin(a) * 1100), men[1] } end
+		end
+		TW.Infantry.Squads = squads
+		local worst, worstAt, prop = 0, 0, Body(0, 0)
+		prop.Class = "prop_physics"
+		for step = 1, 300 do
+			now = now + 0.05
+			if step <= 3 then for _, g in ipairs(guns) do Fire(g[1], g[2].Pos.x - g[1].Pos.x, g[2].Pos.y - g[1].Pos.y) end end
+			if step == 240 then for _, f in pairs(hooks.OnEntityCreated) do f(prop) end end
+			local began = clock
+			for _, f in pairs(hooks.Think) do Call(f) end
+			if clock - began > worst then worst, worstAt = clock - began, now end
+		end
+		local believing, cells = 0, 0
+		for _, squad in ipairs(squads) do
+			local state = m.Squads[squad]
+			if state and next(state.Known) then believing = believing + 1 end
+			for _, k in pairs(state and state.Known or {}) do for _ in pairs(k.Bel.P) do cells = cells + 1 end end
+		end
+		SysTime, util.TraceLine, util.TraceHull, TW.CV.Mind.GetInt = savedTime, line, hull, savedMind
+		print(string.format("     six squads, spread beliefs, a prop comes: worst hook call %.1f ms of engine traces (at %.2f s); %d squads believe, %d cells", 1000 * worst, worstAt, believing, cells))
+		check(worst < 0.05, "mind: no hook call spends 50 ms or more of traces, however many squads and cells there are")
+		check(believing == 6 and cells > 6 * 3, "mind: under the budget every squad still senses and its beliefs spread")
 	end
 
 	for k in pairs(m.Squads) do m.Squads[k] = nil end

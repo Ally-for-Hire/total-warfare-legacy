@@ -13,17 +13,18 @@ for group, names in pairs({
 	main = { "performance", "enabled", "max_units", "max_npcs", "war_rounds", "pace", "lethality", "player_role" },
 	war = { "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
 		"bypass_player_check", "hunt_players", "player_friend", "rival", "map_scale", "battle_mass", "vehicle_livery", "req_drop", "req_cap", "req_income", "factions",
-		"arrive", "haul" },
+		"arrive" },
 	territory = { "spawn_exclusion", "territory_layer", "territory_layer_z", "safe_zone", "safe_zone_time" },
 	access = { "menu_admin_only", "ai_insert_max" },
-	infantry = { "infantry", "squads_per_base", "squad_size", "infantry_engine", "legion_cap", "legion_real", "soldier_vehicle_damage", "infantry_damage",
-		"ways", "foreign", "infantry_command", "mind" },
-	at = { "squad_mixed_at", "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
+	infantry = { "infantry", "squads_per_base", "squad_size", "legion_cap", "legion_real", "soldier_vehicle_damage", "infantry_damage",
+		"foreign", "infantry_command" },
+	at = { "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
 		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
 	world = { "memory", "memory_hulks", "director", "drama", "banter", "banter_gap", "colony", "reason" },
 	perf = { "living_world", "spectacle", "render_trim", "unseen_rescue", "vnav", "preload" },
-	debug = { "debug_draw", "debug_record", "debug_print", "task_popups", "mind_trace" },
-	maintenance = { "nav_source", "compat_patches", "vehicle_gen", "builder" },
+	debug = { "debug_draw", "debug_record", "debug_print", "task_popups", "mind_trace",
+		"infantry_engine", "vehicle_gen", "ways", "squad_mixed_at", "builder", "haul", "mind" },
+	maintenance = { "nav_source", "compat_patches" },
 }) do for _, name in ipairs(names) do GROUP_OF[name] = group end end
 for _, name in ipairs({ "spawn_exclusion", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
 	"infantry_engine", "vehicle_livery", "builder", "haul" }) do APPLY_OF[name] = "new" end
@@ -130,13 +131,13 @@ TW.CV = {
 	-- Settings whose files create them (sv_arrive, sv_haul, sv_army, sv_reason, sv_infantry_warmup, sv_foundry): the same
 	-- name, default and help, so the menu and the server's setting check reach them like every other.
 	Arrive         = Var("arrive", 1, "1 = a war starts by itself when you arrive on a map (singleplayer or the listen host), and a patrol comes to see who you are. 2 = for bots and dedicated servers too, with a log (testing).", 0, 2),
-	Haul           = Var("haul", 0, "1 = a fort's cover is carried to its place and fixed by the crew (unproven in play). 0 = pieces rise out of the ground as before. Applies to pieces bought next.", 0, 1),
+	Haul           = Var("haul", 1, "1 = a fort's cover is carried to its place and fixed by the crew. 0 = the legacy behaviour: pieces rise out of the ground. Applies to pieces bought next.", 0, 1),
 	InfantryCommand = Var("infantry_command", 1, "In a war without vehicles each side's general commands its squads: scout, mass, strike or refuse (0: every squad on its own).", 0, 1),
 	Reason         = Var("reason", 1, "1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing).", 0, 2),
 	Preload        = Var("preload", 1, "Load the war's models at map load.", 0, 1),
-	Mind           = Var("mind", 0, "How many squads decide by the Total Warfare mind (0 none)", 0, 64),
+	Mind           = Var("mind", 64, "How many squads decide by the Total Warfare mind (0 = none: every squad uses the legacy squad brain)", 0, 64),
 	MindTrace      = Var("mind_trace", 0, "1 = record every movement order a soldier gets and who gave it (man.TW_MindLog, TW.Mind.Log), for the test judges.", 0, 1),
-	Builder        = Var("builder", 0, "1 = tanks, IFVs, APCs and the Rival's hunters are designed by the new builder from their purpose. 0 = today's generator. Applies to the vehicles created next.", 0, 1),
+	Builder        = Var("builder", 1, "1 = tanks, IFVs, APCs and the Rival's hunters are designed by the builder from their purpose. 0 = the legacy generator. Applies to the vehicles created next.", 0, 1),
 }
 
 -- TW's notes go to the console only with tw_debug_print 1; errors (ErrorNoHalt) always show. Each looks the engine's

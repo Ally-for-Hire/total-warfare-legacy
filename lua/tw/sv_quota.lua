@@ -145,10 +145,30 @@ function Q.Held(base)
 	return state and math.max(state.VehicleReserve or 0, state.SavingFor or 0, state.RivalHold or 0) + (state.WorksFund or 0) or 0
 end
 --- What Base may spend on anything but squads (posts, forts, guns, strikes). Every AI spender asks this, not the purse:
---- nothing while its standing army is short (Inf.Short), the army first.
-function Q.Free(base)
-	if TW.Infantry and TW.Infantry.Short and TW.Infantry.Short(base) then return 0 end
-	return base:GetPoints() - Q.Held(base)
+--- nothing while a squad its short standing army could field at once waits (the army first); else the purse less what
+--- is held and less the price of the squad the army still waits for (Inf.Owed). A buy of Cost that adds Gain a second
+--- to income (a forward post) is judged by payback instead: what is held is not kept from it while paying Cost still
+--- reaches the held amount no later on income less upkeep (Q.Wait, as the commander saves), and at all.
+function Q.Free(base, cost, gain)
+	local owed, ready = 0, false
+	if TW.Infantry and TW.Infantry.Owed then owed, ready = TW.Infantry.Owed(base) end
+	if ready then return 0 end
+	local points, held = base:GetPoints() - owed, Q.Held(base)
+	if cost then
+		local income, upkeep = TW.BaseIncome and TW.BaseIncome(base) or 0, TW.BaseUpkeep and TW.BaseUpkeep(base) or 0
+		local after = Q.Wait(held, points - cost, income + (gain or 0), upkeep)
+		if after < math.huge and after <= Q.Wait(held, points, income, upkeep) then return points end
+	end
+	return points - held
+end
+--- What Base may spend on fort cover: as Free, but the vehicle it saves for is not kept from it (under threat a side digs
+--- in before it saves for vehicles, sv_fort.lua F.Want); the Rival's hold and the works' share still are.
+function Q.ForCover(base)
+	local owed, ready = 0, false
+	if TW.Infantry and TW.Infantry.Owed then owed, ready = TW.Infantry.Owed(base) end
+	if ready then return 0 end
+	local state = base.TWState
+	return base:GetPoints() - owed - (state and (state.RivalHold or 0) + (state.WorksFund or 0) or 0)
 end
 --- What Base may spend on a vehicle: the purse less the works' share and less what it is saving for a hunter (sv_rival.lua).
 function Q.ForVehicles(base)

@@ -2235,6 +2235,20 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 (nothing)
 
 ## Questions for the owner
+- (2026-12-16, War A PL8) Does PL8 "old orders unchanged" mean (a) the order code is unchanged for the same world
+  (heaven_write_test already checks it and passes) or (b) end-to-end order counts in a war are unchanged? Since
+  f822039 bodies read place value as the design asks ("A body weighs heaven's place value..."), so (b) can no longer
+  hold. Coordinator default: (a); war_a.md's PL8 row to be reworded on your word.
+- (2026-12-16) "Vehicles look like the old builder": every generated vehicle is bare since BARE. Do you want (a) the dress back
+- F2 "brought" needs a piece to come to rest 100 u (proposed) from where it first stood. A forward post's supply point is
+  F.Depot (up to 160 u toward the slot) and post slots are 84-170 u from the post, so some pieces are carried 70-100 u.
+  Keep 100 (then buy at the post's cache itself and accept some slots fail), or lower it? Coordinator default: keep 100.
+- Who digs fort cover when a side can pay but every squad is a colony work crew on its errand or an AT team covering
+  armour? (a) an idle colony crew takes a dig job in reach; (b) the AT team digs while Combined.Cover finds no armour;
+  (c) nobody: cover waits for a bought squad (today; coordinator default while the owner is away). Evidence: f3_dig2.
+  on builder vehicles (reverses BARE; would need visual-only, non-colliding look entities, since prop2mesh looks counted as ACF
+  armour), (b) the builder's armour shapes to read more like a real tank (a design change in sv_builder_shell: the drawn armour
+  is what stops rounds), or (c) was it only a check that tw_builder 1 took effect (it did: builder=1, IFV 32 parts)?
 
 - (vehicles, 2026-12-13, row BARE) `chassis_pin_test` fails for all 48 recipes again, and the only cause is BARE: the
   looks, paint and markings are gone and the armour carries `tw_bare`, the baseplate `tw_flag`. With those taken out of
@@ -2733,6 +2747,173 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
 - Show A (X3 menu): PASSED by the judge, all four checks (COVER, a, b, c) on live, scan exit 0, selftest 7/7. The 10 settings that created their own convars now come from sh_config; dev-only console commands carry "Dev: " help. Decisions: server tw_atlas and tw_nemesis stay unregistered; tw_army stays a dev readout; tw_infantry_command and tw_preload are now saved settings; the 14 "Dev:" commands stay dev tools.
 - Gates after aef02a6: full suite TW_TEST_ALL=1 25511 passed, 0 failed; regression guard PASS (804 files); naming 0; layers PASS (baseline 2); l10n current; REFERENCE regenerated.
 - Preload test failures (specialist_warm_test) were the freeze session's test counting only WarmModels; fixed there.
+
+### Round 6, 2026-12-16 (commit 4c61b2e)
+- Defaults (owner: legacy behind dev switches, new logic default; mind on): tw_mind 64, tw_builder 1, tw_haul 1. The legacy
+  switches (infantry_engine, vehicle_gen, ways, squad_mixed_at, builder, haul, mind) moved to the superadmin Debug page.
+  Haul r5+r6 installed with it: a piece spawns only in the hands of a crewman at the depot (F.Depot, F.DepotHand, H.Summon).
+  Gates: TW_TEST_ALL `25664 passed, 0 failed`; guard PASS (805 files); naming 0; layers PASS (2); l10n current; Show scan PASS.
+- Owner report, live on their listen server (gm_flatgrass): "vehicles look like the old builder". Confirmed live, not a switch
+  fault: `lua_run` on the server printed `TWCHK builder=1 loaded=true true 32 nil` (the builder designed a tier-3 IFV, 32 parts,
+  no refusal). Correction (builder lane tw-r7-builder-dress, verified by reading): no generated vehicle has a dress step on any
+  path since BARE (row BARE above: "No setting brings looks back"); Foundry.DupeV2's { dress = true } is a dead argument and
+  Look.DupeEntity is used only by dev tools. The builder is as bare as every other generator by the owner's decision, so the
+  report is a question for the owner (below), not a defect.
+- Flaky: mind_test "a mate down in the sight of a gun that did that to a man: nobody steps into its sight" failed once on
+  unchanged code (`25663 passed, 1 failed`) after passing (`25664 passed, 0 failed`). Open.
+- F3 rerun (build_b, D1/D2): stopped twice by the owner's CPU needs; no verdict. Run f3_r1 hung on its first map after 605 s.
+  The judge briefly ran two servers in parallel against the brief; one server at a time from now on.
+- Owner's game crashed (no dump, no Lua error) right after linking their own dupe to an ACF baseplate; cause unknown. The
+  client log also carries ~2.9k "Error Vertex File for props_junk\TrashDumpster01a.mdl" lines (a content checksum clash).
+
+- F3 rerun on 4c61b2e (judge, slot 7): REOPENED. gm_construct11_evening (f3_r2a, clean, 1348 s; coordinator re-scored with
+  `build_b_run.py --tag f3_r2a --score`): door PASS, slit PASS (1 of 1, blocked 0.58), ladder FAIL ("no ladder stood in a
+  work"), pit FAIL (no gun stood), used FAIL ("0 of 1 sites used ... 0 shots fired from works", own man 4% of 57 s), get in
+  FAIL (closest 62.5 u; baseline 52). Census: works registry {'structure': 4}, one piece per site, no ladder, no gun, so D1's
+  ladder code and D2's nests were never exercised. gm_hhgregg (f3_r2b): "no heartbeat (hang) after 1378 s", unstaged; the
+  runner's stand-in ttt_borders built only {'mine': 3}. Next: the probe records post.NestWhy / TWState.PostWhy (sv_emplace.lua,
+  sv_expand.lua) so a run says why posts build nothing; get-in last hop still short. The hhgregg hang is the big-map hang again.
+- Minds S4 root (coordinator, offline, verified): with mind_test's SysTime scaled x5/x20/x50 the heavy-round check fails every
+  time; at x1 it passes by timing. Price prints (C.Value): t=683.6 man3 stay=-150.0 rescue=-103.7 -> rescue; earlier stay=-75.0.
+  As the known gun's belief spreads (ENEMY_SPEED, B.Spread) its mass reaches cells that see the men's own spots, standing still
+  doubles in cost and the rescue becomes the least bad act. ENEMY_SPEED=0 removes the rescue at x1 and x5; B.STAY=0.5 was tried
+  and rejected (breaks belief_test reach checks and two mind checks). Builder lane tw-r7-minds-s4 started.
+
+- Minds S4 fix installed (f157c93, builder tw-r7-minds-s4): root was C.Value/Joint giving the knowing term its full worth for
+  an act the man does not live through, so a spread gun belief bought a fatal charge that drew fire off a rescuer. Knowing() is
+  now weighed by exp(-harm). Heavy round sends 0, weak sends 1 at test clock x1/x5/x20 (verified on live); TW_TEST_ALL 25666/0.
+  Unverified: the engine S4 scene (m4_chain) needs a judge rerun.
+- Army first (407f5a5, builder tw-r7-army-first): Q.Free asks Inf.Owed: 0 only while the next squad can be fielded at once
+  (price after Produce's hold, 8 s gap passed, no warm-up job, room under the soldier cap); otherwise purse - Held - that
+  squad's price. TW_TEST_ALL 25674/0. Open: sv_colony.lua C.Earn still cuts the HQ works' fund on Inf.Short (could use Owed).
+  Coordinator choice: with the cap full one squad's price stays held. Engine proof: f3_why2 run (see below when done).
+
+- Engine proof of the economy chain (gm_construct11_evening, seed 1996845984, slot 7, 900 s):
+  f3_why2 (after 407f5a5): Free no longer pinned at 0 but negative: purse 10-60 against Held 87-100 (first vehicle's
+  reserve); posts [] all war. Posts by payback installed (0fd5431). f3_why3 (after 0fd5431): first post at ~t=300 (Rebels),
+  census {'structure': 4, 'post': 1}; door PASS, slit PASS (2 sites), get in PASS (2 of 2, closest 38.2 / 28 u: D1's last hop
+  works), ladder/pit/used FAIL. The post's NestWhy: "no work crew at the post" t=300-750, then "cover 0 of 6" t=840-930.
+  Next block: a work crew reaching the post and laying cover (the haul path with tw_haul 1). Second post needs 170.
+
+- Fort cover paid before the vehicle reserve (31d9fd3: Q.ForCover, F.Build). f3_why4 (same scene): post again at ~t=300,
+  money now there (Rebels purse 57 / 87 / 81 at t=300 / 390 / 750, cover needs 42) but NestWhy "no work crew at the post" at
+  most rows and "cover 0 of 6" only at t=480 and 840, when a squad had just spawned at the post and the purse was 15-21.
+  door/slit/get in PASS, ladder/pit/used FAIL. Next block: who takes a dig job. Inf.Dig takes one only for a guerrilla
+  squad via HoldFort (DIG_REACH 2000), a parked escort, or a squad holding a place within DIG_NEAR 1200; the post is
+  2037 u from HQ. Unverified which fails: the probe records no squad roles or orders. Also: fort_test crashes run alone
+  (TW_TEST_ONLY=fort_test: "fort_test.lua:209: attempt to index field 'Works'"), passes in the full suite.
+
+- Depot at the nearest supply point (79d25f4). f3_dig2: first fort cover ever laid at a forward post: post A had 2 of 4 at
+  t=870 (slots 1-2 occupied); two posts built (census post: 2). door/slit/get in PASS; ladder/pit/used FAIL. Next block: the
+  nearest man stays 1500-1650 u from the slots most of the war and the dig job lapses (job left -25 / -35 / -60 s, DIG_LIFE
+  20 s) before a crew arrives; money windows at t=450 (62), 690 (69), 810 (58); crew within 326 u only at t=810.
+
+- Crew must be able to carry (this commit's parent: F.Crew Able). Root of the stall per f3_dig2 rows (unverified in engine
+  after the fix): whenever the Rebels could pay for cover, their only squads were a colony work crew (Errand) and an AT team
+  held by Combined.Cover / Events orders, so nobody could take the dig job. Owner question under "Questions for the owner"; coordinator default (c).
+
+- Crew must carry (e34220c). f3_dig3: first complete fort cover at a forward post, had 2 of 2 at t=570-630 (a man 90 u from
+  the slots), then worn to 1 at t=690 and 0 by t=810 (enemy fire assumed, unverified); a job reopened at t=810 (left 15).
+  door/slit PASS; ladder/pit/used FAIL; get in FAIL this run (route True, closest 105.2). get in history on this seed:
+  62.5 FAIL, 31.5, 25.5, 38.1 PASS, 105.2 FAIL: a flaky verdict on the HQ structure (site 3), which these fort changes do
+  not touch; cause not traced (unverified). Open: ladder/pit/used (no gun pit or ladder built at any post yet).
+
+- Ship A rerun sa_r7 (gm_construct, inject plan, slot 7, HEAD 02dd019): the probe measures exactly (AGG-sums 386 = over_total,
+  worst 616 ms = judge's clock, 13 checks pass); TRUTH-1/2 NOT RUN: 0 of 6 injected stalls fired (judge tooling, open).
+  S1 smooth=False: 384 TW ticks over 50 ms in 260 s. By cause: hook Think/TW_Mind 286 ticks, 22.3 s, worst 217 ms, t=96-267
+  (tw_mind 64 is the default since 4c61b2e); hook Tick/TW_Jobs 64 ticks, worst 616 ms, t=2-106; timer TW_Fort 30 ticks,
+  worst 312 ms. Next (performance first): the mind keeps to a per-tick budget.
+
+- Mind looks in budgeted slices (de7244a). Ship A sa_r7b (same plan/map): TW ticks over 50 ms 384 -> 122; hook Think/TW_Mind
+  286 -> 23 ticks, 22.3 -> 1.4 s, worst 217 -> 73 ms (rest likely Decide's CPU between yields, unverified). Top now: hook
+  Tick/TW_Jobs 66 ticks, 8.0 s, worst 666 ms, t=2-247; timer TW_Fort 25 ticks, worst 374 ms. Injector still fires 0 of 6.
+  Owner question: should looking get a larger budget of its own (at 12 squads beliefs refresh at about half the old rate)?
+
+- Fort IsValidModel once per model, preload one check a slice (a89d0c7); judge arms on squads (78d0fad); scorer separates
+  ticks by the judge's clock (this commit's child). Ship A sa_r7c (gm_construct inject, slot 7): 16 of 16 checks; stalls fire
+  and are named (TRUTH-1/2 PASS). TW ticks over 50 ms 384 (sa_r7) -> 122 (sa_r7b) -> 102. TW_Fort 25 -> 2 (first pass
+  F.WallModel 335 ms cold, one at t=196). TW_Jobs 67 ticks: 57 are side_preload cold model loads (6.4 s, worst 553 ms,
+  one engine call each, not splittable; the preload pays them before the war). TW_Mind 20 ticks, worst 79 ms.
+  gm_construct fields no vehicles by design (Gov.CeilingUnits 0: TW.MapVehicles false). S1 smooth still False.
+
+- Building A (F2) judge with tw_haul on, f2a_haul (gm_goldencity_v2_day, 1 scene, 120 s, slot 7, seed 20261215): watched part
+  brought, risen, count, interrupt PASS (2 claimed pieces, carried); fixed FAIL (0 of 2 fixed by the end, both loose); look
+  away and unwatched FAIL. Unwatched: 13 claimed pieces 1400-2000 u out. Two causes: (1) the judge counted only bases as
+  depots, not forward posts (fixed in the judge, this commit's parent); (2) sv_emplace.lua Em.Raise spawns gun-nest parts
+  (ammo crates, drums, sandbags) at their place and calls TW.Fort.Rise, ignoring tw_haul: they rise, against F2. Blind scan
+  PASS. Next: nest parts brought by hand; why carried pieces are not fixed within 120 s.
+
+- Nest parts by haul, worker held by Seat, held man not put back home (090ba37). F2 rerun f2a_nest (same scene): risen and
+  interrupt PASS; brought, fixed, count FAIL: 10 claimed pieces (was 2), 0 fixed with a worker, 2 "fixed" without (the posts'
+  ammocrate caches carry the fort-piece claim and stand frozen at their place), 6 carried barricades still loose at t=120,
+  2 base pieces dropped, fell ~170 u and vanished with no seen cause; a post piece carried 74 u (judge needs 100, proposed).
+  Being diagnosed (one lane).
+
+- Seat over the mind's hold, posts unflagged, hand-brought pieces no strays (d7bb1a4). F2 f2a_seat (same scene): fixed PASS
+  (6 fixed with a man working beside them), count PASS, interrupt PASS; brought 9 of 10 (one carried 71 u, judge needs 100,
+  proposed: see "Questions for the owner"), risen 8 of 10 (piece 14 first seen 47 u under the ground), look away FAIL (third piece
+  31.8 s watched, 67.8 s unwatched, allowed 14.8), unwatched brought/risen FAIL. Next: under-ground spawn, unwatched pace.
+
+- Foot lift and neutral judge watcher (62b47ff). F2 f2a_neutral: risen PASS (both parts), fixed PASS (8 with a man), count
+  PASS; look away pace now equal (third piece 29.8 s / 30.4 s) but counts 8 / 13 (allowed 1.3); brought 13 of 14 (98 u,
+  proposed 100). interrupt FAIL: piece 1 lay loose at its slot from t=8.8 and froze at t=42.23 with no living man within the
+  judge's WORK_R 160 (nearest 328 u; the "shot" carrier 18 was downed and got up). H.REACH is 150, so either a set piece
+  is held frozen while unworked (Hold in Lift) and reads as fixed, or a hand the judge does not track took it: unverified,
+  the haul's own log is not recorded by the judge. mind_test's walk-stop check is flaky (fails ~1 run in 3 on unchanged
+  code; freezing the clock did not help, reverted): being traced.
+
+- Building A f2a_carry (after 2f90417 judge kill-all without a recording hole, 6168ce4 mind_test drain, c7ac523 stranded
+  carrier gives up): watched part brought/risen/fixed/count/interrupt all PASS (interrupt passes for the first time: from
+  2 s after the side is shot nothing moves or is fixed without a man). look away FAIL (fixed 4 watched vs 7 unwatched,
+  allowed 1.0; third piece 40.8 s vs 37.8 s). unwatched brought FAIL: 2 pieces appeared at their slot (57/59 u, the 100 u
+  carry question) and 2 (pieces 2 and 12) were flung ~270 u in a rising arc (z 295 -> 347) by c7ac523's give-up: the carrier
+  stood still, the piece left his arms and physics shot it out. Unverified root: the piece, not solid while carried, sits
+  inside the ledge that stopped him, and Unhand releases it inside the world. Lane next.
+
+- Building A f2a_lay (after 93a8216 Lay): risen PASS (20/20), fixed PASS (14 with a man, 0 without). Piece 13 was still
+  flung (z 295 -> 340, 81 u in one sample, ~270 u): the downward sweep does not cover every stranded spot (unverified
+  which limit: a step over 44 u, a sideways wall, or the yawed box). interrupt FAIL: piece 1 moved 96 u at t=13.8 with
+  no man within 150 u (unread). The unwatched part played a different war (2 pieces claimed vs 20 watched), so look away
+  (14 vs 2) is war-to-war spread on one pair of runs, not a watcher effect; that check needs several seeds before it can
+  say anything. Coordinator decision: no sideways Lay fallback until the judge's own event log shows the case. The judge
+  now records the haul's TW_PieceEvent log (events: t, piece, event, why, at, man, to) so the next run names the path.
+
+- Building A f2a_ev (first run with the haul event log): main 13 bought, 8 fixed, 5 lost "no way to its slot" (38%);
+  interrupt 5 more. Two slots sit at z -540, 835 u under the street (the haul path's slot choice has no reach/floor
+  check; the legacy F.Builder path does). The other stranded slots are 43-63 u lower and 133-307 u away flat: the step
+  theory of 93a8216 was wrong. Pieces 6 and 26 still flung (371/233 u in 3 s) with no fixed piece within 480 u: unverified,
+  a wall or fence beside the man. risen and fixed PASS; look away 8 vs 1 (the unwatched war bought 2 pieces). Lane:
+  reachable slots plus a let-go fallback toward the man.
+
+- F2 arc, 2026-12-16 (Building A, gm_goldencity_v2_day, judge now logs the haul's TW_PieceEvent): bccdd3d (lane) shared
+  F.Builder's reach check with the haul path and laid let-go pieces toward the man, but its stand-by rule stalled buying
+  (pieces per part 13/20/4/14 before, 3/0/0/5 after); 28cae8d keeps only the floor test on the haul path (any distance, the
+  carrier walks). 5fdfe0e: a slot whose build ground is off the plan's floor is not free. 86df2c9: a corner over a hole
+  counts as level when seating (one corner traced 796 u down and sank the piece to z -540). f2a_corner: no deep slot in any
+  part; bought 19/11/9, first at 0.85 s; risen, fixed (12 with a man, 0 without), count and interrupt PASS; brought 15/19
+  (one 81 u jump in a sample, the rest the 100 u carry question); look away 12 vs 9 (pace 39.6/37.6 s; one war each, spread
+  not separated); "no way to its slot" 3 of 19. Coordinator decisions: sv_haul.lua stays one file at 305 lines; no
+  sideways Lay fallback until the log shows the case. F2 parked here; next War A.
+
+- War A PL8 (old orders unchanged), current code, gm_realistic_canyons seed 2135064491 scene 576806127, bare, x3:
+  FAIL on army:capture. noplace wa5_np 13, wa5_np2 13; place wa5_pl 23 (same code), older place runs 16/18/21. hold
+  (56, 71 vs 49-159) and plan:offensive (178, 174 vs 5-205) inside. Two noplace runs agree, so the capture gap is
+  placement's effect, not spread: the place value steers armies to capture more. Next: find which army reader takes the
+  place value into its capture choice (PL8's intent: place rows must not change the old orders).
+
+- War A PL8, corrected: the capture "effect" was noise. No order code reads place, and the one intended reader (the
+  squad mind) looked rows up under TW.SideKey while the writers use the faction name, so both arms ran identical logic
+  (13/13 vs 16-23 was chance on a small count). f822039 makes the mind read under the faction name (place_reader_test
+  fails before). Bodies now weigh place value as BUILD_PLAN section 4 says, so end-to-end order counts will move with
+  it: PL8 owner question above; PL8 not rerun yet.
+
+- Place reader engine check (f822039, canyons seed 2135064491 scene 576806127, bare, x3): no TW Lua error in either arm
+  (one unrelated amh_courses.lua "required addon missing" in both). The arms now differ: place wa6_pl offensive 415, hold
+  146, capture 9; noplace wa6_np 188, 91, 20. Bodies follow place value, so PL8 (b) cannot hold; see the owner question.
+- Closing point, 2026-12-16 (owner: "wrap up feature work, do no more"). Open, not started: F2 brought (100 u carry
+  question) and look away (needs several seeds); stranded carries 3 of 19; F3 ladder/pit/used; W2-sit; gm_hhgregg mid-war
+  hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
+  census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 

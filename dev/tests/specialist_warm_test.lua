@@ -52,4 +52,32 @@ return function(check, root)
 	check(#inf.WarmModels(kinds) < #inf.WarmModels(), "warm-up: only the armies in play are preloaded")
 	TW.FactionData, TW.ActiveBases = data, bases
 	TW.Arch, Vector, SortedPairs = saved.Arch or TW.Arch, saved.Vector, saved.SortedPairs
+
+	-- A new army's vehicle models preload one engine call a slice: asking about a model that is not installed is a file
+	-- search too, so the job yields after every IsValidModel call, not only after a load.
+	-- loaded in its own environment: every TW part it reaches for at load is an empty stub, and this test's TW is untouched
+	local stub
+	stub = function() return setmetatable({}, { __index = function(t, k) local s = stub() rawset(t, k, s) return s end, __call = function() end }) end
+	local stubTW = stub()
+	stubTW.Vehicles, stubTW.Packs = {}, { CleanLibrary = function() return {} end }
+	local env = setmetatable({ TW = stubTW, file = { Read = function() end } }, { __index = _G })
+	local chunk = assert(loadfile(root .. "lua/tw/sv_vehicles.lua"))
+	setfenv(chunk, env)
+	chunk()
+	local veh = env.TW.Vehicles
+	veh.Library = { a = { ID = "a", Enabled = true } }
+	veh.Cache.a = { Dupe = { Entities = { { Model = "gone1.mdl" }, { Model = "gone2.mdl" }, { Model = "gone3.mdl" }, { Model = "here.mdl" } } } }
+	local savedUtil, asked, worst, probes = util, 0, 0, 0
+	util = { IsValidModel = function(m) asked, probes = asked + 1, probes + 1 return m == "here.mdl" end, PrecacheModel = function() end }
+	local vco = coroutine.create(function() veh.PrecacheModels(nil, coroutine.yield) end)
+	local vfailed
+	while coroutine.status(vco) ~= "dead" do
+		asked = 0
+		local ok, err = coroutine.resume(vco)
+		if not ok then vfailed = err break end
+		worst = math.max(worst, asked)
+	end
+	util = savedUtil
+	check(not vfailed and probes == 4, "vehicle preload runs as a job over every model (" .. tostring(vfailed) .. ", " .. probes .. " asked)")
+	check(worst == 1, "vehicle preload: at most one IsValidModel call a slice, installed or not (" .. worst .. " in one slice)")
 end

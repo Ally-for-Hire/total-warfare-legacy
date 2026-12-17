@@ -12,8 +12,9 @@
 -- prop stands (vehicle weapons damage props like any other).
 -- Engineers: cover is built by infantry: a squad of the owner's side (or an ally's) inside a site is its work crew
 -- (F.Crew), and without one the site builds nothing. The crew's kind picks the look (F.CoverModel: Combine barricades,
--- Resistance scrap); swarm kinds (zombies, antlions) build nothing. A piece is bought at its side's base and brought by
--- the crew member who stands within BUILD_REACH of its slot (F.Builder): he walks to it, carries it to the slot, sets it
+-- Resistance scrap); swarm kinds (zombies, antlions) build nothing. A piece goes up only at a slot a crew member stands
+-- by, on its floor (F.Builder; with nobody by any, the crew is sent to dig there): a slot no man can reach is never
+-- bought for. With the haul it is bought at its side's depot where a man stands and he carries it to the slot, sets it
 -- down and works it until it is fixed (sv_haul.lua). A fallen carrier leaves the piece where it is; F.Recruit sends
 -- another man. Pieces of a wall still in transit are no standing wall (Hold, Strays).
 -- Minefields: once a cell's cover is complete its crew buries AT mines (MINES per cell, MINE_COST each) a ring MINE_OUT
@@ -46,7 +47,8 @@ F.WALL_MIN = 2
 -- by more than FOOT_BEND (a kerb or a ledge under one face) or it would lean past FOOT_LEAN degrees, it stands level.
 F.FOOT_BEND, F.FOOT_LEAN, F.BURY = 6, 30, 4
 -- A wall left at fewer than WALL_MIN pieces (its crew gone, the cell no longer fortified) for STRAY_AFTER s since its
--- last piece went up sinks away: no stray piece is left standing alone.
+-- last piece went up sinks away: no stray piece is left standing alone. A piece a man brought by hand (F.MarkPiece) is
+-- never sunk by the clock: it stands until a man or a blast takes it down.
 F.STRAY_AFTER = 60
 F.WALL_SPAN, F.WALL_STEP, F.WALL_RADII, F.WALL_CREST, F.WALL_STEP_Z, F.WALL_EYE, F.WALL_FIT = 80, 4, { 1, 0.85, 1.15 }, 16, 48, 40, 0.95
 F.Plans = F.Plans or setmetatable({}, { __mode = "k" }) -- site -> { Model, Pieces }
@@ -158,9 +160,21 @@ function F.WallModel(kindDef, valid)
 	return best or F.MODEL
 end
 
---- A model's length along the wall, the yaw to add so it runs along the wall, and its depth (cached). A prop faces its
---- +X (a barricade's shield, a barrier's face), so its wall runs along its Y even when a floor plate makes it deeper
---- than wide; only a bar clearly longer along X (WALL_BAR times its Y) is laid along X.
+--- Whether a model is installed, asked of the engine once per model (cached): every fort pass picks each site's wall
+--- model, and util.IsValidModel is engine file work each time it is asked, while its answer holds for the session.
+F.Valid = F.Valid or {}
+function F.Installed(model)
+	local valid = F.Valid[model]
+	if valid == nil then
+		valid = util.IsValidModel(model) == true
+		F.Valid[model] = valid
+	end
+	return valid
+end
+
+--- A model's length along the wall, the yaw to add so it runs along the wall, its depth and how far below its origin it
+--- reaches (cached). A prop faces its +X (a barricade's shield, a barrier's face), so its wall runs along its Y even when
+--- a floor plate makes it deeper than wide; only a bar clearly longer along X (WALL_BAR times its Y) is laid along X.
 F.Spans = F.Spans or {}
 function F.ModelSpan(model)
 	local span = F.Spans[model]
@@ -173,10 +187,10 @@ function F.ModelSpan(model)
 			ent:Remove()
 		end
 		local sizeX, sizeY = maxs.x - mins.x, maxs.y - mins.y
-		span = sizeX >= sizeY * F.WALL_BAR and { sizeX, 0, sizeY } or { sizeY, -90, sizeX }
+		span = sizeX >= sizeY * F.WALL_BAR and { sizeX, 0, sizeY, -mins.z } or { sizeY, -90, sizeX, -mins.z }
 		F.Spans[model] = span
 	end
-	return span[1], span[2], span[3] or 20
+	return span[1], span[2], span[3] or 20, span[4] or 0
 end
 
 --- Where a piece Length long and Depth thick, centred at X, Y along Yaw, sits on sloping ground (a level piece on a slope
@@ -206,16 +220,23 @@ function F.CoverModel(kindDef, index, valid)
 	return F.MODEL
 end
 
---- The first squad in Squads ({Pos, Base, Members}) friendly to Owner within R of Pos, or nil.
-function F.Crew(squads, owner, pos, radius, hostile)
+local function AnyAble(members, able)
+	for _, man in ipairs(members) do if able(man) then return true end end
+	return false
+end
+
+--- The first squad in Squads ({Pos, Base, Members}) friendly to Owner within R of Pos, or nil. With Able (man -> bool),
+--- only a squad with a man Able accepts: one that cannot do the work is no crew, so the site still calls for hands.
+function F.Crew(squads, owner, pos, radius, hostile, able)
 	local radiusSqr = radius * radius
 	for _, squad in ipairs(squads) do
-		if squad.Pos and not squad.Bailed and squad.Members and #squad.Members > 0 and not hostile(owner, squad.Base) and squad.Pos:DistToSqr(pos) < radiusSqr then return squad end -- Bailed: prisoners, crews going home
+		if squad.Pos and not squad.Bailed and squad.Members and #squad.Members > 0 and not hostile(owner, squad.Base) and squad.Pos:DistToSqr(pos) < radiusSqr
+			and (not able or AnyAble(squad.Members, able)) then return squad end -- Bailed: prisoners, crews going home
 	end
 end
 
 --- The first of Free ({ { K, X, Y, Z }, ... } in build order) with a crew member (Spots: their positions) within
---- BUILD_REACH on its floor, and that member's index; nil when nobody stands near any.
+--- Reach (flat) and BUILD_FLOOR (up or down) of it, and that member's index; nil when nobody stands near any.
 function F.Builder(free, spots, reach)
 	local reachSqr = reach * reach
 	for _, slot in ipairs(free) do
@@ -252,15 +273,44 @@ function F.Recruit()
 	end
 end
 
---- Where a bought piece lies: up to DEPOT_OUT from Owner's base toward X, Y, on the ground there. Returns x, y, z.
-F.DEPOT_OUT = 160
+--- Where a bought piece lies: up to DEPOT_OUT from Owner's nearest supply point to X, Y (its base or one of its forward
+--- posts, which stock supply of their own: sv_expand.lua), on the ground a man standing there can reach. Returns x, y, z.
+--- The ground trace starts DEPOT_PROBE u under where it normally would, so a roof over the point is not taken for the
+--- ground; ground more than DEPOT_STEP u off the point's own height is not its floor, and the point's height is used.
+F.DEPOT_OUT, F.DEPOT_PROBE, F.DEPOT_STEP = 160, -150, 96
 function F.Depot(owner, x, y)
 	local at = owner:GetPos()
+	local best = (x - at.x) ^ 2 + (y - at.y) ^ 2
+	for _, post in ipairs(TW.Expand and TW.Expand.Posts or {}) do
+		local p = post.Owner == owner and post.Pos
+		local d = p and (x - p.x) ^ 2 + (y - p.y) ^ 2
+		if d and d < best then at, best = p, d end
+	end
 	local dx, dy = x - at.x, y - at.y
 	local len = math.max(math.sqrt(dx * dx + dy * dy), 1)
 	local out = math.min(len, F.DEPOT_OUT)
 	local px, py = at.x + dx / len * out, at.y + dy / len * out
-	return px, py, TW.Units.GroundAt(px, py, at.z + 30) or at.z
+	local ground = TW.Units.GroundAt(px, py, at.z + F.DEPOT_PROBE)
+	if not (ground and math.abs(ground - at.z) <= F.DEPOT_STEP) then ground = at.z end
+	return px, py, ground
+end
+
+--- The man to carry a piece bought at Spawn (a depot point): the nearest of Hands within haul.Near of it. With none
+--- there the nearest able one is ordered to the point (when the side has room for another piece) and the answer is nil:
+--- nothing is bought until a man stands where the piece would appear.
+function F.DepotHand(haul, owner, hands, spawn)
+	local there, thereSqr, nearest, nearestSqr
+	for _, man in ipairs(hands) do
+		local at = man:GetPos()
+		local distSqr = at:DistToSqr(spawn)
+		if haul.Near(at, spawn) then
+			if not there or distSqr < thereSqr then there, thereSqr = man, distSqr end
+		elseif not nearest or distSqr < nearestSqr then
+			nearest, nearestSqr = man, distSqr
+		end
+	end
+	if there then return there end
+	if nearest and haul.Room(owner, nearest) then haul.Summon(nearest, spawn) end
 end
 
 -- Raises ent from F.SINK under ground to ground over F.RISE s, a hammer blow every KNOCK_EVERY s while it comes up.
@@ -542,7 +592,7 @@ function F.Strays(pieces, now)
 			end
 		end
 		if #standing > 0 and #standing < F.WALL_MIN and now - newest > F.STRAY_AFTER then
-			for _, ent in ipairs(standing) do out[#out + 1] = ent end
+			for _, ent in ipairs(standing) do if not ent.TW_FortPiece then out[#out + 1] = ent end end -- one a man brought only a man takes down
 		end
 	end
 	return out
@@ -660,10 +710,11 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	Mark(site, list, why)
 	Hold(site, owner, pos, radius, list, hot)
 	cap = F.Cap(site, cap) -- the wall is as long as its open ground, not longer
-	local cover, laid = F.Want(#list, cap, owner:GetPoints() - (TW.Quota and TW.Quota.Held and TW.Quota.Held(owner) or 0), now, F.Next[site] or 0, nil, hot or not F.Saving(owner)), mineCap and #list >= cap and MinesAt(site, owner)
+	local cover, laid = F.Want(#list, cap, (TW.Quota and TW.Quota.ForCover and TW.Quota.ForCover(owner) or owner:GetPoints()), now, F.Next[site] or 0, nil, hot or not F.Saving(owner)), mineCap and #list >= cap and MinesAt(site, owner)
 	local mine = laid and #F.Mines < F.MINE_MAX and F.Want(laid, mineCap, (TW.Quota and TW.Quota.Free and TW.Quota.Free(owner) or owner:GetPoints()), now, F.Next[site] or 0, F.MINE_COST)
 	if not (cover or mine) then return end
-	local crew = TW.Infantry and F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile)
+	local haul = TW.Haul and TW.Haul.On() and TW.Haul -- tw_haul 0: pieces rise out of the ground as before
+	local crew = TW.Infantry and F.Crew(TW.Infantry.Squads or {}, owner, pos, radius + 300, TW.BasesHostile, haul and haul.Able)
 	if not crew then Dig(site, owner, Vector(pos.x, pos.y, pos.z), now) return end
 	local kindDef = TW.Infantry.Kinds and TW.Infantry.Kinds[crew.Kind]
 	if kindDef and kindDef.Swarm then return end -- a horde digs nothing: it holds ground with bodies
@@ -676,8 +727,8 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 		if ground and not TW.Units.Wet(x, y, ground, true) then Lay(site, owner, x, y, ground) end
 		return
 	end
-	local model = F.WallModel(kindDef, util.IsValidModel) -- one model per wall: its pieces meet end to end
-	local length, turn, depth = F.ModelSpan(model)
+	local model = F.WallModel(kindDef, F.Installed) -- one model per wall: its pieces meet end to end
+	local length, turn, depth, foot = F.ModelSpan(model)
 	local units = TW.Units
 	local function DryGround(gx, gy, gz)
 		local ground = units.GroundAt(gx, gy, gz)
@@ -696,20 +747,32 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local free, spots = {}, {}
 	for k = 1, math.min(cap, #plan.Pieces) do
 		local p = plan.Pieces[k]
-		if not taken[k] and not F.Occupied(p.X, p.Y, TW.Units.GroundAt(p.X, p.Y, p.Z + 30) or p.Z, p.Yaw, length, depth) then free[#free + 1] = { K = k, X = p.X, Y = p.Y, Z = p.Z } end
+		local ground = TW.Units.GroundAt(p.X, p.Y, p.Z + 30) or p.Z -- the ground the piece would be built on
+		-- a slot whose ground is not on the floor the plan saw (the trace fell through to a level below) is not free
+		if not taken[k] and math.abs(ground - p.Z) <= F.BUILD_FLOOR and not F.Occupied(p.X, p.Y, ground, p.Yaw, length, depth) then
+			free[#free + 1] = { K = k, X = p.X, Y = p.Y, Z = p.Z }
+		end
 	end
-	local haul = TW.Haul and TW.Haul.On() and TW.Haul -- tw_haul 0: pieces rise out of the ground as before
 	local hands = {}
 	for _, npc in ipairs(crew.Members) do
 		if IsValid(npc) and not (haul and (not haul.Able(npc) or haul.ByMan[npc])) then hands[#hands + 1], spots[#spots + 1] = npc, npc:GetPos() end
 	end
-	local slot, who = F.Builder(free, spots, F.BUILD_REACH)
+	-- Only a slot on a floor a crew member stands on is built. Without the haul he must stand by it (BUILD_REACH); with
+	-- it the carrier walks there, so any distance will do (a level under the street has no man on it).
+	local slot, who = F.Builder(free, spots, haul and math.huge or F.BUILD_REACH)
 	if not slot then
 		if free[1] then Dig(site, owner, Vector(free[1].X, free[1].Y, free[1].Z), now) end
 		return
 	end
-	local hand = hands[who]
-	if haul and not haul.Room(owner, hand) then return end -- the side has its cap of pieces on the way, or he has one already
+	local hand, spawn
+	if haul then -- the piece is bought where a man stands at the depot, then carried to that slot
+		local dx, dy, dz = F.Depot(owner, plan.Pieces[slot].X, plan.Pieces[slot].Y)
+		spawn = Vector(dx, dy, dz + foot + 2) -- its lowest point just over the depot's ground, as a nest part's (Em.Bring)
+		hand = F.DepotHand(haul, owner, hands, Vector(dx, dy, dz + 2))
+		if not hand then return end -- nobody there yet (one is on his way), or the side has its cap of pieces on the way
+	else
+		hand = hands[who]
+	end
 	local job = F.Digs[site]
 	if job then job.Manned, job.Until = true, now + F.DIG_LIFE end
 	local piece = plan.Pieces[slot]
@@ -723,7 +786,9 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local zs = {}
 	for k, c in ipairs({ { -1, -1 }, { 1, -1 }, { 1, 1 }, { -1, 1 } }) do
 		local cx, cy = c[1] * hx, c[2] * hy
-		zs[k] = (DryGround(x + cx * cosM - cy * sinM, y + cx * sinM + cy * cosM, ground + 30) or ground) - ground
+		local cornerZ = DryGround(x + cx * cosM - cy * sinM, y + cx * sinM + cy * cosM, ground + 30)
+		-- a corner over a hole (its trace found a level below, or nothing) counts as level, so the piece is not sunk to it
+		zs[k] = (cornerZ and math.abs(cornerZ - ground) <= F.BUILD_FLOOR and cornerZ or ground) - ground
 	end
 	local lean = F.Footing(x, y, pyaw, length, depth, ground, DryGround) and F.FOOT_LEAN or 0
 	local dz, pitch, roll = TW.Structure.Seat(zs[1], zs[2], zs[3], zs[4], hx, hy, lean)
@@ -738,8 +803,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	ent.TW_Slot, ent.TW_Built, ent.TW_FortOwner = slot, now, owner -- the builder: its cover goes with it (F.BaseRemoved)
 	local fixed = Fixed(site, owner, x, y, ground, pyaw, length)
 	if haul then
-		local depotX, depotY, depotZ = F.Depot(owner, x, y)
-		ent:SetPos(Vector(depotX, depotY, depotZ + 2)) -- bought at the base, loose until a man carries it out
+		ent:SetPos(spawn) -- bought at the depot where the hand stands, loose until he carries it out
 		ent:SetAngles(Angle(0, myaw, 0))
 		ent:Spawn()
 		F.MarkPiece(ent, site)

@@ -138,6 +138,62 @@ function Smooth.Tally(class, cause, ms, t, spawn)
 	if spawn then row.spawn_count = row.spawn_count + 1 end
 end
 
+-- Every slow job slice of the run, not only those of the KEEP worst events: one row per job and the first word of the
+-- step it last named ("decode", "precache", "part"), bounded by MAX_SLICE_ROWS (then one "other" row per job).
+Smooth.Slices, Smooth.SliceCount, Smooth.MAX_SLICE_ROWS = {}, 0, 64
+local function SliceRow(row)
+	local key = tostring(row.Job) .. " " .. (tostring(row.Note or "-"):match("^(%S+)") or "-")
+	if not Smooth.Slices[key] and Smooth.SliceCount >= Smooth.MAX_SLICE_ROWS then key = tostring(row.Job) .. " other" end
+	local r = Smooth.Slices[key]
+	if not r then
+		r = { key = key, count = 0, total_ms = 0, worst_ms = 0, first_t = row.At }
+		Smooth.Slices[key] = r
+		Smooth.SliceCount = Smooth.SliceCount + 1
+	end
+	r.count, r.total_ms, r.last_t = r.count + 1, r.total_ms + row.Ms, row.At
+	if row.Ms > r.worst_ms then r.worst_ms, r.worst_note, r.worst_t = row.Ms, row.Note, row.At end
+end
+
+-- The fort pass (TW.Fort.Think: one timer call over every site). While it runs, its named steps are timed inclusive of
+-- what they call (a nested step is also inside its caller's time), so a slow pass shows which step cost it: per
+-- over-limit gap (event.FortParts) and, for gaps the fort timer caused, over the whole run (Smooth.FortRows).
+local fortDepth, fortCost = 0, {}
+Smooth.FortRows = {}
+local function FortAdd(name, t0, ...)
+	fortCost[name] = (fortCost[name] or 0) + SysTime() - t0
+	return ...
+end
+local function FortPart(name, fn)
+	return function(...)
+		if fortDepth == 0 then return fn(...) end
+		return FortAdd(name, SysTime(), fn(...))
+	end
+end
+local function FortLeave(t0, ...)
+	fortDepth = fortDepth - 1
+	return FortAdd("Think", t0, ...)
+end
+local function FortThink(fn)
+	return function(...)
+		fortDepth = fortDepth + 1
+		return FortLeave(SysTime(), fn(...))
+	end
+end
+local function FortRecord(event)
+	if not next(fortCost) then return end
+	event.FortParts = {}
+	for name, secs in pairs(fortCost) do
+		local ms = Round(secs * 1000)
+		event.FortParts[name] = ms
+		if event.Cause == "timer TW_Fort" then
+			local r = Smooth.FortRows[name]
+			if not r then r = { name = name, count = 0, total_ms = 0, worst_ms = 0 } Smooth.FortRows[name] = r end
+			r.count, r.total_ms = r.count + 1, r.total_ms + ms
+			if ms > r.worst_ms then r.worst_ms, r.worst_t = ms, event.T end
+		end
+	end
+end
+
 local seenSlow = setmetatable({}, { __mode = "k" })
 local function Record(ms, parts, spawn)
 	local class, cause, twMs, harnessMs, top = Smooth.Classify(ms, Smooth.Limit, parts)
@@ -157,9 +213,11 @@ local function Record(ms, parts, spawn)
 				seenSlow[row] = true
 				event.JobSlices = event.JobSlices or {}
 				event.JobSlices[#event.JobSlices + 1] = { Job = row.Job, Ms = row.Ms, Note = row.Note }
+				SliceRow(row)
 			end
 		end
 	end
+	FortRecord(event)
 	if #Smooth.Events >= Smooth.KEEP then -- the list holds the worst stalls: a longer one takes the place of the shortest held
 		local low = 1
 		for i, held in ipairs(Smooth.Events) do
@@ -187,6 +245,8 @@ function Smooth.Tick()
 		end
 	end
 	for name in pairs(cost) do cost[name] = nil end
+	for name in pairs(fortCost) do fortCost[name] = nil end
+	fortDepth = 0
 	Smooth.Note, Smooth.RunFlag, wasSpawning, last = nil, false, job ~= nil, now
 end
 
@@ -206,10 +266,17 @@ function Smooth.Report()
 	local events = {}
 	for i, event in ipairs(Smooth.Events) do events[i] = event end
 	table.sort(events, function(a, b) return a.T < b.T end)
+	local slices, fortParts = {}, {}
+	for _, r in pairs(Smooth.Slices) do slices[#slices + 1] = { key = r.key, count = r.count, total_ms = Round(r.total_ms), worst_ms = Round(r.worst_ms),
+		worst_note = r.worst_note, worst_t = r.worst_t, first_t = r.first_t, last_t = r.last_t } end
+	table.sort(slices, function(a, b) if a.total_ms ~= b.total_ms then return a.total_ms > b.total_ms end return a.key < b.key end)
+	for _, r in pairs(Smooth.FortRows) do fortParts[#fortParts + 1] = { name = r.name, count = r.count, total_ms = Round(r.total_ms),
+		worst_ms = Round(r.worst_ms), worst_t = r.worst_t } end
+	table.sort(fortParts, function(a, b) if a.total_ms ~= b.total_ms then return a.total_ms > b.total_ms end return a.name < b.name end)
 	return { limit_ms = Smooth.Limit, ticks = Smooth.Ticks, worst_ms = Round(Smooth.WorstMs), worst_at = Round(Smooth.WorstAt),
 		over_total = over.tw + over.harness + over.outside, tw_over = over.tw, harness_over = over.harness, outside_over = over.outside,
 		spawn_over = Smooth.SpawnOver, spawn_tw_over = Smooth.SpawnTwOver, causes = causes, events = events, events_dropped = Smooth.Dropped,
-		wrapped = Smooth.Wrapped }
+		wrapped = Smooth.Wrapped, job_slices = slices, fort_parts = fortParts }
 end
 
 -- Wrapping ---------------------------------------------------------------------------------------------------------
@@ -280,6 +347,30 @@ function Smooth.Attach()
 		Smooth.JobNoteSmoothed = true
 		local note = TW.JobNote
 		TW.JobNote = function(text) Smooth.Note = text return note(text) end
+	end
+	local fort = TW and TW.Fort
+	if fort and fort.Think and not Smooth.FortSmoothed then
+		Smooth.FortSmoothed = true
+		local function Parts(tbl, prefix, names)
+			if type(tbl) ~= "table" then return end
+			for _, name in ipairs(names) do
+				if type(tbl[name]) == "function" then tbl[name] = FortPart(prefix .. name, tbl[name]) end
+			end
+		end
+		Parts(fort, "F.", { "Cap", "Want", "Saving", "Crew", "WallModel", "ModelSpan", "PlanWall", "Occupied", "Depot", "DepotHand",
+			"Footing", "Slot", "CellSite", "Recruit", "Strays", "Retire", "Sapper", "MarkPiece" })
+		Parts(TW.FortWhy, "Why.", { "Context", "Facts", "Judge", "Facing", "Line", "Text" })
+		Parts(TW.Sectors, "Sectors.", { "FortCells", "OutwardYaw" })
+		Parts(TW.Units, "Units.", { "GroundAt", "Wet" })
+		Parts(TW.Haul, "Haul.", { "Start", "On", "Able" })
+		Parts(TW.Garrison, "Garrison.", { "Sites" })
+		Parts(TW.Doctrine, "Doctrine.", { "Of" })
+		Parts(TW.Structure, "Structure.", { "Seat" })
+		Parts(TW.Strike, "Strike.", { "Block" })
+		Parts(TW.Works, "Works.", { "Add" })
+		Parts(TW, "TW.", { "ActiveBases", "Tell" })
+		Parts(ents, "ents.", { "Create" })
+		fort.Think = FortThink(fort.Think)
 	end
 	local p = TW and TW.Paste
 	if p and p.Run and not Smooth.RunSmoothed then

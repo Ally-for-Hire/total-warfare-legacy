@@ -233,7 +233,9 @@ function E.Think()
 		elseif holder and holder ~= post.Owner and TW.BasesHostile(holder, post.Owner) then E.Fall(i, holder) end
 	end
 	for _, side in ipairs(TW.ActiveBases()) do
-		local cell, why = E.Choose(side, (TW.Quota and TW.Quota.Free and TW.Quota.Free(side) or side:GetPoints()), E.Posts, E.Sites, function(i) return s.Owner[i] end,
+		-- a post is an investment: what one more bare post would stock, on the side's income scale (sv_supply.lua)
+		local gain = (TW.Extract and TW.Extract.Rate({ Owner = side }) or E.POST_INCOME) * E.Scale(side)
+		local cell, why = E.Choose(side, (TW.Quota and TW.Quota.Free and TW.Quota.Free(side, E.POST_COST, gain) or side:GetPoints()), E.Posts, E.Sites, function(i) return s.Owner[i] end,
 			function(i) return s.EnemyAround(i, side) end, function(i) return s.Value[i] end, TW.Doctrine and TW.Doctrine.Of(side))
 		if side.TWState then side.TWState.PostWhy = why end -- why the last pass built no post (nil after one)
 		if cell then E.Build(side, cell) end

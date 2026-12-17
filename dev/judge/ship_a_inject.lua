@@ -1,5 +1,5 @@
 -- Ship A judge: an independent tick clock plus two known stalls. Dev-only: ship_a_run.py copies this file into the
--- judge's server clone; it is never part of the mod and reads nothing from it except whether TW has loaded.
+-- judge's server clone; it is never part of the mod and reads nothing from it except whether TW has loaded (its first vehicle or squad).
 --
 -- The plan (data/tw_judge/ship_a.json) is drawn by the runner:
 --   { mode = "inject"|"quiet", tw = {seconds after TW is up, ...}, out = {...}, ms = 120 }
@@ -40,7 +40,7 @@ hook.Add("Tick", "JudgeShipA_Clock", function()
 		if Ms >= KEEP_MS then BadAt = CurTime() if #Gaps < MAX_GAPS then Gaps[#Gaps + 1] = { t = CurTime(), ms = Ms } end end
 	end
 	Last = Now
-	if not Up and TW and TW.Units and TW.Units.List and #TW.Units.List > 0 then
+	if not Up and TW and ((TW.Units and TW.Units.List and #TW.Units.List > 0) or (TW.Infantry and TW.Infantry.Squads and next(TW.Infantry.Squads))) then -- a map too small for vehicles still has squads
 		Up = CurTime()
 		for I, At in ipairs(Plan.tw or {}) do
 			local Name = "TW_JudgeStall_" .. I

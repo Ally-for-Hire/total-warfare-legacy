@@ -23,6 +23,14 @@ local AFTER_S = 40 -- s watched after that
 
 local Dmg, S = {}, nil -- last time each entity took damage; the part being recorded
 hook.Add("EntityTakeDamage", "TWJudgeBuildA", function(ent) if S then Dmg[ent] = CurTime() end end)
+-- the haul's own account of each piece (bought, lifted, set, fixed, dropped, lost and why), for diagnosis; never judged
+local function At(e) if IsValid(e) then local p = e:GetPos() return { math.Round(p.x), math.Round(p.y), math.Round(p.z) } end end
+hook.Add("TW_PieceEvent", "TWJudgeBuildA", function(job, event, why)
+	if not S or #S.events >= 2000 then return end
+	local rec = S.byEnt[job.Ent]
+	S.events[#S.events + 1] = { e = job.Ent, t = math.Round(CurTime() - S.T0, 2), piece = rec and rec.id, ent = IsValid(job.Ent) and job.Ent:EntIndex() or nil,
+		event = event, why = why ~= nil and tostring(why) or nil, at = At(job.Ent), man = At(job.Man), to = job.To and { math.Round(job.To.x), math.Round(job.To.y), math.Round(job.To.z) } }
+end)
 
 local function Wait(secs)
 	local till = CurTime() + secs
@@ -93,6 +101,14 @@ local function Sample(i, t)
 			end
 		end
 	end
+	if i % 10 == 0 then -- a forward post stocks supply of its own (sv_fort.lua F.Depot): the works register names it, by its owner
+		for _, w in ipairs(TW and TW.Works and TW.Works.List or {}) do
+			if w.Kind == "post" and IsValid(w.Ent) and IsValid(w.Owner) then
+				local p, o = w.Ent:GetPos(), w.Owner:GetPos()
+				S.depots[#S.depots + 1] = { math.floor(p.x), math.floor(p.y), math.floor(p.z), "post", nearest(o.x, o.y) }
+			end
+		end
+	end
 	for _, class in ipairs(CLASSES) do
 		for _, e in ipairs(ents.FindByClass(class)) do
 			if not S.skip[e] and not S.byEnt[e] and not e:IsWeapon() and #S.pieces < 400 then
@@ -143,13 +159,16 @@ local function Sample(i, t)
 	end
 end
 
+local function Shoot(man)
+	local d = DamageInfo()
+	d:SetDamage(100000) d:SetDamageType(DMG_BULLET)
+	d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
+	man:TakeDamageInfo(d)
+end
 local function Kill(man)
 	for _ = 1, 6 do
 		if not Alive(man) then return true end
-		local d = DamageInfo()
-		d:SetDamage(100000) d:SetDamageType(DMG_BULLET)
-		d:SetAttacker(game.GetWorld()) d:SetInflictor(game.GetWorld())
-		man:TakeDamageInfo(d)
+		Shoot(man)
 		Wait(0.3)
 	end
 	return not Alive(man)
@@ -191,13 +210,14 @@ local function Part(name, o)
 		local away = (Site.a - Site.b):GetNormalized()
 		local at = Ground(Site.a.x + away.x * 450, Site.a.y + away.y * 450, Site.a.z) or Site.a
 		bot:SetPos(at) bot:GodEnable() bot:SetEyeAngles((Site.a - at):Angle())
+		bot:AddFlags(FL_NOTARGET) -- a watcher, not a target: a side-less player is an enemy to every side (tw_hunt_players)
 	end
 	local skip = {}
 	for _, class in ipairs(CLASSES) do for _, e in ipairs(ents.FindByClass(class)) do skip[e] = true PieceSet[e] = true end end
-	S = { skip = skip, byEnt = {}, pieces = {}, men = {}, manByEnt = {}, depots = {}, kills = {},
+	S = { skip = skip, byEnt = {}, pieces = {}, men = {}, manByEnt = {}, depots = {}, kills = {}, events = {},
 		bases = { { x = Site.a.x, y = Site.a.y, z = Site.a.z }, { x = Site.b.x, y = Site.b.y, z = Site.b.z } }, T0 = CurTime() }
 	local points0 = IsValid(a) and a:GetPoints() or 0
-	local i, nextAt, killed, killedAll, tKill = 0, 0, nil, false, nil
+	local i, nextAt, killed, killedAll, tKill, doomed = 0, 0, nil, false, nil, nil
 	local carrier, endAt = nil, o.secs
 	while true do
 		local t = CurTime() - S.T0
@@ -228,8 +248,12 @@ local function Part(name, o)
 			if killed and not killedAll and t >= tKill + LOOSE_S then
 				killedAll = true
 				S.kills[#S.kills + 1] = { kind = "all", i = i, t = math.Round(t, 2) }
-				for _, m in ipairs(S.men) do if Alive(m.ent) then Kill(m.ent) end end
+				doomed = {}
+				for _, m in ipairs(S.men) do if Alive(m.ent) then doomed[#doomed + 1] = m.ent end end
 			end
+			-- the side's men at the kill are shot once a sample until dead, so the recording never pauses (a wait per man
+			-- left a 20 s hole); men the side buys afterwards are not shot
+			for _, ent in ipairs(doomed or {}) do if Alive(ent) then Shoot(ent) end end
 			if t >= endAt then break end
 		end
 		coroutine.yield()
@@ -252,8 +276,12 @@ local function Part(name, o)
 		pieces[k] = { id = rec.id, flag = rec.flag and true or false, class = rec.class, model = rec.model, side = rec.side, t0 = rec.t0, ztop = rec.ztop, zlow = rec.zlow, gz = rec.gz, rows = rec.rows, lost = rec.lost }
 	end
 	for k, rec in ipairs(S.men) do men[k] = { id = rec.id, side = rec.side, rows = rec.rows } end
+	for _, ev in ipairs(S.events) do -- a piece bought before the scan first saw it gets its id now
+		local rec = ev.e and S.byEnt[ev.e]
+		ev.piece, ev.e = ev.piece or rec and rec.id, nil
+	end
 	local data = { staged = true, part = name, watched = o.watched and true or false, interrupt = o.interrupt and true or false, secs = o.secs, dt = DT, haul = o.haul and true or false, haul_cvar = cv ~= nil,
-		bases = S.bases, depots = S.depots, pieces = pieces, men = men, kills = S.kills, carrier_found = killed ~= nil,
+		bases = S.bases, depots = S.depots, pieces = pieces, men = men, kills = S.kills, events = S.events, carrier_found = killed ~= nil,
 		points = { points0, IsValid(a) and a:GetPoints() or nil }, works_cover = works, diag = diag, shots = {} }
 	S = nil
 	G.Write("ba_" .. name, data)
