@@ -2907,6 +2907,14 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   fails before). Bodies now weigh place value as BUILD_PLAN section 4 says, so end-to-end order counts will move with
   it: PL8 owner question above; PL8 not rerun yet.
 
+- Place reader engine check (f822039, canyons seed 2135064491 scene 576806127, bare, x3): no TW Lua error in either arm
+  (one unrelated amh_courses.lua "required addon missing" in both). The arms now differ: place wa6_pl offensive 415, hold
+  146, capture 9; noplace wa6_np 188, 91, 20. Bodies follow place value, so PL8 (b) cannot hold; see the owner question.
+- Closing point, 2026-12-16 (owner: "wrap up feature work, do no more"). Open, not started: F2 brought (100 u carry
+  question) and look away (needs several seeds); stranded carries 3 of 19; F3 ladder/pit/used; W2-sit; gm_hhgregg mid-war
+  hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
+  census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
