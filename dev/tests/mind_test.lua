@@ -74,8 +74,8 @@ return function(check, root)
 		TraceHull = function(tr) Count() tr.output.Hit = Blocked(tr.start, tr.endpos, 16) end,
 	}
 	TW = { Infantry = {}, Predict = { Below = function(x) if x <= -1 then return 0 elseif x >= 1 then return 1 end
-		if x < 0 then return (x + 1) ^ 2 / 2 end return 1 - (1 - x) ^ 2 / 2 end }, Friendly = function() return false end,
-		SideKey = function() return "side" end }
+		if x < 0 then return (x + 1) ^ 2 / 2 end return 1 - (1 - x) ^ 2 / 2 end }, Friendly = function() return false end }
+	local base = { GetFactionName = function() return "side" end } -- a squad's base: the side its place value is read under
 	TW.Infantry.Alarm, TW.Infantry.ATVisible = function() end, function() return true end
 	local traceLevel = 0
 	TW.CV = { Mind = { GetInt = function() return 2 end }, MindTrace = { GetInt = function() return traceLevel end } }
@@ -130,7 +130,7 @@ return function(check, root)
 		if not keep then for k in pairs(m.Squads) do m.Squads[k] = nil end end
 		walls = {}
 		for _, w in ipairs(extra or {}) do walls[#walls + 1] = w end
-		local squad = { Members = men, Base = {}, Id = 1 }
+		local squad = { Members = men, Base = base, Id = 1 }
 		for _, man in ipairs(men) do man.TW_Squad, man.Enemy = squad, gun end
 		TW.Infantry.Squads = keep and { keep, squad } or { squad }
 		if not noTick then Tick(0.3) end -- the squad is taken on at the next look
@@ -449,7 +449,7 @@ return function(check, root)
 			for k = 1, 6 do men[k] = Body(cx + (k % 3) * 48, cy + math.floor(k / 3) * 48) end
 			walls[#walls + 1] = { x0 = cx + 200, x1 = cx + 240, y0 = cy - 300, y1 = cy + 300 }
 			walls[#walls + 1] = { x0 = cx - 300, x1 = cx + 300, y0 = cy - 260, y1 = cy - 220 }
-			squads[s] = { Members = men, Base = {}, Id = 100 + s }
+			squads[s] = { Members = men, Base = base, Id = 100 + s }
 			for _, man in ipairs(men) do man.TW_Squad = squads[s] end
 			for g = 1, 3 do local a = (g + s) * 2.1 guns[#guns + 1] = { Body(cx + math.cos(a) * 1100, cy + math.sin(a) * 1100), men[1] } end
 		end

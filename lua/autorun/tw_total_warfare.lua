@@ -191,7 +191,7 @@ Server("sv_infantry_hear.lua") -- what a squad hears of fire: walls, weapon weig
 Server("sv_infantry_occupy.lua") -- a holding squad sweeps, improves its posts, scouts and calls what it finds
 Server("sv_choose.lua") -- what an act is worth to one man or a squad: four terms on TW.Place.Sum (after sv_predict, sv_infantry_heat)
 Server("sv_belief.lua") -- what a side believes about an enemy it sensed: chance per cell, cut by what is seen empty
-Server("sv_mind.lua") -- one squad on the algorithm, behind tw_mind (default 0)
+Server("sv_mind.lua") -- one squad on the algorithm, behind tw_mind (default 64: every squad)
 Server("sv_garrison.lua") -- holding near a roof or a shelter of the map: some go up or in, and a wall for it
 Server("sv_garrison_send.lua") -- spare squads are sent to hold the map's buildings and towers
 Server("sv_infantry_swep.lua")

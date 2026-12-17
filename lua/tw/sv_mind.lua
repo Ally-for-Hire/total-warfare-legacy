@@ -1,7 +1,7 @@
 -- One squad on the algorithm (BUILD_PLAN.md section 4): what its men sense becomes a belief per enemy (sv_belief.lua), the
 -- squad's men are planned together by value (sv_choose.lua: harm done, harm taken weighted by self-regard, what the place
 -- is worth, what going there would find out), and each man walks his act. Heaven's wish reaches him only as place value
--- (TW.Place). Off unless tw_mind says how many squads run it; their men take no other movement order (tw_soldier.lua
+-- (TW.Place). tw_mind (default 64) says how many squads run it; their men take no other movement order (tw_soldier.lua
 -- ENT:SetSchedule leaves a TW_Mind man alone).
 if not SERVER then return end
 
@@ -470,7 +470,7 @@ end
 -- One decision for the squad: sense -> believe -> plan every man together -> start each man on his act.
 local function Decide(state, squad, men)
 	local base = squad.Base
-	local side = IsValid(base) and TW.SideKey and TW.SideKey(base) or nil
+	local side = IsValid(base) and base:GetFactionName() or nil -- place rows are written under the faction name (TW.General.Wish)
 	local points = {}
 	local world = World(points, side)
 	local enemies = Enemies(state, men, world, points)
