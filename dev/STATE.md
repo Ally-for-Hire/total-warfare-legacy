@@ -2891,6 +2891,12 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   not separated); "no way to its slot" 3 of 19. Coordinator decisions: sv_haul.lua stays one file at 305 lines; no
   sideways Lay fallback until the log shows the case. F2 parked here; next War A.
 
+- War A PL8 (old orders unchanged), current code, gm_realistic_canyons seed 2135064491 scene 576806127, bare, x3:
+  FAIL on army:capture. noplace wa5_np 13, wa5_np2 13; place wa5_pl 23 (same code), older place runs 16/18/21. hold
+  (56, 71 vs 49-159) and plan:offensive (178, 174 vs 5-205) inside. Two noplace runs agree, so the capture gap is
+  placement's effect, not spread: the place value steers armies to capture more. Next: find which army reader takes the
+  place value into its capture choice (PL8's intent: place rows must not change the old orders).
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
