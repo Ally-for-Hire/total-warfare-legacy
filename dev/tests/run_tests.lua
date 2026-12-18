@@ -94,6 +94,7 @@ TW = { CV = { Enabled = CV(1) } }
 TW.ActiveBases = function() return {} end
 
 local Root = (arg and arg[0] or "dev/tests/run_tests.lua"):gsub("dev[/\\]tests[/\\]run_tests%.lua$", "")
+local Feature -- Feature(name): whether an inline feature block runs (core.txt names tests; blocks are opt-in)
 do -- Which *_test.lua files run. Default: the core list (dev/tests/core.txt). TW_TEST_ONLY=a,b adds feature tests to it;
 	-- TW_TEST_ALL=1 runs every test; TW_TEST_SKIP=a,b leaves tests out (check.py runs the slow ones in their own processes).
 	local Run, Skip, All = {}, {}, os.getenv("TW_TEST_ALL") == "1"
@@ -104,6 +105,7 @@ do -- Which *_test.lua files run. Default: the core list (dev/tests/core.txt). T
 		for line in fh:lines() do local name = line:match("^([%w_]+_test)%s*$") if name then Run[name] = true end end
 		fh:close()
 	end
+	Feature = function(name) return All or Run[name] == true end
 	local Load = dofile
 	dofile = function(path, ...)
 		local name = type(path) == "string" and path:match("dev/tests/([%w_]+_test)%.lua$")
@@ -426,6 +428,7 @@ do
 	TW.Vehicles.RemoveEnts = OldRemove
 end
 
+if Feature("dupe") then -- feature block (not core): TW_TEST_ONLY=dupe or TW_TEST_ALL=1 runs it; body left unindented
 -- Pure-Lua AdvDupe2 v5 decoder against the Python oracle (task P4) -----------------------------------------
 Angle = Angle or function(p, y, r) return { p = p, y = y, r = r } end
 local function ReadFile(path)
@@ -516,6 +519,7 @@ else
 	local Rev4 = Codec.Parse(Raw:sub(1, 4) .. "\4" .. Raw:sub(6))
 	Check(Rev4 == nil, "container with an unsupported revision is rejected")
 end
+end -- dupe
 
 -- A vehicle starting on a tiny disconnected island still gets a real route (found on gm_bigcity: 72 components) ---
 do
@@ -1375,6 +1379,7 @@ do
 end
 
 -- Debugger (sh_debuglog.lua, sv_debug.lua, sv_debug_cmd.lua): ring, filters, dump format, arg checks, invariants ------
+if Feature("debugger") then -- feature block (not core): TW_TEST_ONLY=debugger or TW_TEST_ALL=1 runs it; body left unindented
 dofile(Root .. "lua/tw/sh_debuglog.lua")
 do
 	local D = TW.DebugLog
@@ -1653,6 +1658,7 @@ do
 	CreateConVar = SavedCreate
 	concommand.Add = function() end
 end
+end -- debugger
 
 -- Incremental paster (task P1)
 dofile(Root .. "dev/tests/paste_test.lua")(Check, Root)
@@ -2298,6 +2304,7 @@ do
 	Check(deckAhead, "body: a front-engine design carries its raised deck ahead of the turret")
 end
 
+if Feature("vehicles") then -- feature block (not core): TW_TEST_ONLY=vehicles or TW_TEST_ALL=1 runs it; body left unindented
 -- Components-first fit (VEHICLE_GEN.md G5): the armour grows around the crew, gun, powerpack and ammunition.
 dofile(Root .. "lua/tw/sv_layout.lua")
 do
@@ -3126,6 +3133,7 @@ do
 	Check(tooLong == 0, "marks: each look entity's string fits a networked string (" .. tooLong .. " too long)")
 end
 
+end -- vehicles
 dofile(Root .. "dev/tests/foundry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/toolkit_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/form_test.lua")(Check, Root)

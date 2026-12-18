@@ -3069,3 +3069,12 @@ the worst profiled frame is 71 ms, six frames at 51-71 ms. Suite 24779 pass, sam
 - Evidence: core `779 passed, 0 failed` in 34 s; `TW_TEST_ALL=1` `25382 passed, 0 failed` (8 m 50 s); `TW_TEST_ONLY=brain_test` `855 passed, 0 failed`; regression guard PASS (798 files).
 - Open: 779 is about twice the asked ~400 because the runner's own inline checks are ~430 and include the 288-vehicle kit loop
   (most of the 34 s). Moving those inline blocks into feature test files would reach ~400 checks in a few seconds.
+- Follow-up (owner: "yes"): the runner's slow or non-spine inline blocks are now feature blocks, `if Feature(name)` around the
+  unchanged code: `dupe` (AdvDupe2 decoder, 65 checks), `debugger` (42), `vehicles` (layout, plates, slabs, chassis, livery,
+  marks: 87 checks, ~21 s). Core: `585 passed, 0 failed` in 1.5 s; `TW_TEST_ONLY=dupe,debugger,vehicles` `779 passed, 0 failed`
+  (same as before the gates). 585 is above ~400: the rest is spine (net validation 74, income, pathing, tick); trim core.txt if wanted.
+- Full run after the gates: `TW_TEST_ALL=1` `25383 passed, 2 failed` (6 m 54 s). Both fails are the 20 uncommitted lines in
+  dev/tests/specialist_warm_test.lua (preload as a job, other work, edited 13:39): "preload: a loaded model is not asked
+  IsValidModel (asked 6 of 5)" and "7 resumes for 5 models". With `TW_TEST_ONLY=specialist_warm_test` it passes 3 of 3
+  (593 passed, 0 failed), so an earlier test in the full order leaks a loaded-model state into it. Not caused by the gates
+  (Feature() is true for every block under TW_TEST_ALL). Left for that work's owner.

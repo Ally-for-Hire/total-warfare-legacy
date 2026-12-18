@@ -175,7 +175,7 @@ Hooks for other addons: `TW_NavReady`, `TW_RegionTaken(region, base)`, `TW_Regio
 - `python dev/tools/check.py [--gma]` - the gate a change must pass: Lua compile, a headless war with no errors, client/server
   messages, addon.json, ship layout (`--internal` adds the maintainers' detailed suite and guards),
   and (with `--gma`) a Workshop package build. Changes since 0.1.0: CHANGELOG.md.
-- `luajit dev/tests/run_tests.lua` - the maintainers' headless suite. By default the core (~780 wide checks, ~35 s,
+- `luajit dev/tests/run_tests.lua` - the maintainers' headless suite. By default the core (585 wide checks, ~1.5 s,
   listed in `dev/tests/core.txt`); `TW_TEST_ONLY=name_test` adds one feature test, `TW_TEST_ALL=1` runs all ~25k narrow checks.
 - Status: run live in headless dedicated-server wars on varied maps (`dev/tools/swarm.py`) and in owner playtests;
   see "Known gaps" below.
