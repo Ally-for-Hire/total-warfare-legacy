@@ -161,9 +161,9 @@ function Inf.PreloadSides(spread)
 	local step = spread and coroutine.yield or nil
 	for _, list in ipairs({ Inf.WarmModels(kinds), Inf.MissileModels and Inf.MissileModels() or {} }) do
 		for _, model in ipairs(list) do
-			if util.IsValidModel(model) and not Loaded(model) then
+			if not Loaded(model) then -- first: IsValidModel itself loads the model (1 s or more cold), so it must not run for a loaded one
 				if spread then TW.JobNote("precache " .. model) end
-				util.PrecacheModel(model)
+				if util.IsValidModel(model) then util.PrecacheModel(model) end
 				if step then step() end
 			end
 		end

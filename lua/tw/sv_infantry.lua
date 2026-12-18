@@ -392,7 +392,7 @@ local function SquadSize(base, role)
 end
 
 function Inf.SpawnSquad(base, atPos, role, count, work)
-	if TW.JobRunning("inf_warmup") then return end -- finishes or fails on its own; never blocks forever
+	if TW.JobRunning("inf_warmup") or TW.JobRunning("side_preload") then return end -- finish or fail on their own; never block forever
 	role = role == "at" and "at" or "rifle"
 	local size = count or SquadSize(base, role)
 	-- governor-scaled cap plus the war squads, shared fairly between the sides

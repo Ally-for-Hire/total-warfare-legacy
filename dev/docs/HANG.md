@@ -94,3 +94,44 @@ returns no seat for an owner that is not a player (every ACF caller handles a ni
 `report.json` `Counters.SeatSkipped`); a player's call is ACF's own. Every guard is an entry of the patch registry (`lua/pb/sv_patches.lua`): installed
 once, re-verified every 15 s (an ACF Lua refresh), restored on ShutDown; `report.json` `Counters.Patches` shows each.
 
+
+## Third freeze: first-load model stall at war start (headless, 2026-12-15) - not a hang
+Symptom: a headless war (`swarm.py --war-start`, 4 sides on `gm_construct`; 6 of 12 baseline runs over 2 and 4 sides) stops
+its heartbeat within seconds of war start and the harness kills it ("heartbeat stopped for 45 s"). No Lua error, `beat.txt`
+stops (a count hook cannot see it: the main thread is inside the engine).
+
+**Cause (measured):** `Inf.PreloadSides` (`lua/tw/sv_infantry_warmup.lua`), run 0.5 s after a base appears, called
+`util.IsValidModel(model) and not Loaded(model)` for every model of every army in play, in one tick. `IsValidModel` itself
+loads the model (1-5 s each when cold: the engine probes every search path for the model's `.ani`, `.phy` and `.vmt` files),
+so the models were loaded inside the `IsValidModel` call, `Loaded` was then true, and the precache and any yield were skipped. A war
+that places four new armies after boot stalled the main thread 20-40 s in one tick (`GapMs` 37660 and 41017 in
+`data/tw_live/spikes.json`; `preload.json` Seconds 20.1). On a listen or dedicated server that is a freeze for every player.
+A dump shows it as the main thread in `CreateFileA` (`dedicated.dll`/`KERNELBASE`) on a different file each dump: the file
+system probing for model files, not a deadlock. With `TW_HANG_S=900` the same run recovers and finishes.
+
+**Evidence chain:** 2 minidumps 3 s apart (`male_postures.phy`, then `group03\eyeball_l.vmt`; scanned from the thread stack
+with a full-memory dump); heartbeat age 38 s then back to 4 s with srcds CPU-bound; a 10 Hz stack sampler on the main
+thread (25 s of `addons\<every addon>\models\humans\...` probes); a clone-only wrapper logging calls over 300 ms with their
+traceback (`util.IsValidModel` 1-4.5 s each, caller `sv_infantry_warmup.lua:165`).
+
+**Fix:** a base added after map load preloads as the job `side_preload` (one model per tick, `TW.JobNote` names it); the
+load order is `Loaded` first, then `IsValidModel`, then `PrecacheModel`, then yield (as `Inf.Warmup` already did);
+`V.PrecacheModels` takes an optional step; `Inf.SpawnSquad` waits while `side_preload` runs, like `inf_warmup`. Map-load
+preload stays synchronous (the load screen hides it). Test: `dev/tests/specialist_warm_test.lua` (fails on the old
+order). After: four runs clean (`gm_construct` seeds 11 and 12, `gm_marsh` 4 sides, `gm_genesis` 2 sides), worst war-start gap 4.9 s
+(the bot's own player model, `kleiner.mdl`, 4.7 s, is the engine's).
+
+**Left:** one cold model still costs up to ~4.5 s in one tick (the vortigaunt) because a model load cannot be split.
+`TW_HANG_S` (seconds, default 45) overrides the harness's stale-heartbeat kill (`dev/tools/selftest.py`).
+Sampling recipe: dump with `MiniDumpWithFullMemory` (type 2), read the main thread's stack and follow pointers to path strings.
+
+## Not the war-start stall: two other "hangs" seen from the swarm (2026-12-15, from the TW coordinator; unverified by me)
+**Machine-wide boot hang.** From about 15:20 every new srcds stopped right after "Mounted 0 of 0 workshop addons!"
+(before "Network: IP ..."), all threads parked in ntdll waits (two minidumps 10 s apart, ~5.9 s CPU total). A wedged
+srcds (clone i14, a judge war) was alive the whole time; stopping it released three waiting servers within seconds. All
+clones bind 127.0.0.2, so one stuck server blocks network start-up of every new one. `swarm.py` reports this only as
+"boot hang". Before blaming the addon for a boot hang, look for an older srcds still alive and stop it (by pid, your own).
+
+**Long-war crawl.** The same i14 run (a 1200 s bare war on `ttt_alstoybarn_night`, timescale 3) crawled: `progress.txt`
+"war 1070 s" to "war 1074 s" over 5 real minutes, ~43% of one core, console silent. Cause unknown; files under
+`dev/judge/runs/wa2_long` and clone `gmodds/swarm/i14`. Different from the model stall above (that one recovers by itself).
