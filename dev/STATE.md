@@ -2934,6 +2934,10 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   for the job emplace_models (emplace_test). prod6: worst tick 369 ms, TW_Emplace gone, all gates pass. UNVERIFIED in
   the engine: that emplacements still go up after the one-pass delay (prod6 built none, but only 1 of 13 stored runs
   ever built one: census Emplace 65 -> 263 in prod5 only). Next look: a war that builds posts with crews.
+  Engine check of the delay path: GLuaTest lua/tests/tw/emplace.lua passes on a dedicated server (`gluatest_ds.py
+  --only emplace,config`, 4/4): a cold model is answered by the job, not in the asking tick.
+- OPEN: the full GLuaTest run hangs in "vehicle_v2 tanks pasted against their plan" (over 10 min, no results.json since
+  12-14). `gluatest_ds.py --only <specs>` runs the others meanwhile.
 
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
