@@ -2922,8 +2922,9 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   10 minutes. Its ranked asks: (1) no war-start/model-load freezes, (2) a no-dependency path to see vehicles, (3) no
   vehicle stalls, better steering/aim, (4) distinct faction presets plus trailer/screenshots, (5) uncoached human
   playtest and 3 preset modes; cut most of the 214 settings from view and the living-world extras (already off).
-  Competitors it named (VJ Base military packs, War Machines NPCs, DRGBase, iNPC/ActAI) are UNVERIFIED: it cited home
-  pages only.
+  Competitors: War Machines NPCs (Workshop 2877566914) and Military SNPCs (305160133) checked real on 2026-12-19, with
+  OmniSquad (3822487744), [LVS] NPC boarding (3827940870), [LVS] Navmesh Vehicle AI Spawner (3713566551) and Decent
+  Vehicle Basic AI (1587455087) as AI-vehicle rivals; DRGBase and iNPC/ActAI are still unverified.
 - Done for (1): tw_preload back to 1. Its own comment says 0 is for test runs; with 0 the warm-up job loaded each model
   in play after the map was up. lean3 (gm_construct, 600 s, same seed as lean2): worst tick 9072 -> 835 ms, gates
   pass, 0 TW errors, shots 1664 -> 3729.
