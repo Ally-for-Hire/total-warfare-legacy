@@ -2,5 +2,5 @@
 	"title": "Total Warfare",
 	"type": "npc",
 	"tags": ["fun", "realism"],
-	"ignore": ["*.md", "LICENSE", ".git/*", ".gitignore", ".gitattributes", "dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/tw/dev/*"]
+	"ignore": ["*.md", "LICENSE", ".git/*", ".gitignore", ".gitattributes", "dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/tw/dev/*", ".codegraph/*"]
 }
