@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- The builder: a purpose in, a vehicle that works out. Parts are placed (sv_builder_pack.lua), wrapped in armour
 -- (sv_builder_shell.lua) and weighed; the weight picks the engine and the track; round again until the engine holds.
 -- The dupe is written by the chassis's ACF writer (Chassis.Dupe) and Slabs' armour props: the wire format, not the shape.

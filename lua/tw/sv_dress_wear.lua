@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- The dress worn over a vehicle's armour: the outer form (Dress.Form), its paint, the fittings (TW.Kit) placed on the
 -- drawn shells and raised panels. One path for both generators: version 2 tanks (Foundry.DupeV2) and every
 -- version 1 class (Foundry.Dupe), so nothing on the field keeps the plain box look.

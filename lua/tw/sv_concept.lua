@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Concept: a vehicle solved from a mission. One path for every kind: draw the requirements (TW.Mission), turn them into
 -- parts of real size (the ACF catalogue), place them by their spacing rules (TW.Arrange), shape and armour the bodies
 -- round them (TW.Loft), fit tracks, wheels, wings, rotor or waterline round the mass (TW.Support), weigh it, and do it

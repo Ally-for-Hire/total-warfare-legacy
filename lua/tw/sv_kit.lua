@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Kit (VEHICLE_GEN.md G8, step 5): the look's detail, after the style prototype (dev/prototypes/tank_style_generator.html):
 -- the gun, the side skirts and the fittings (hatches, sights, lights, stowage, tools ...), built from boxes and cylinders.
 -- Each fitting is placed by the mount validator (sv_mount.lua) against the real plates, so it sits on the armour it is

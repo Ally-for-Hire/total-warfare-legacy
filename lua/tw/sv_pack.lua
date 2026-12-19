@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Pack: where every part of a vehicle goes, and the armour that costs least round them. Every part is a box of its real
 -- ACF size; parts sit where a real vehicle has them, spaced by the least ACF allows, and among the arrangements a class
 -- sheet allows the one whose armour (TW.Form's wrap) costs least is chosen. One call: Pack.Design(choice, opts).

@@ -1,5 +1,17 @@
 # Vehicle generator: a tank from a style genome
 
+## Scope: ACF support, not a flagship feature
+
+The procedural vehicle generator exists only to give factions ACF-3 vehicles. What it writes is an ACF dupe (ACF armour,
+engine, gearbox, guns and ammunition, driven by ACF's All-In-One controller), so it has no use without ACF-3, and it is
+not one of Total Warfare's headline features: those are the war itself, its infantry, the territory and the one-click
+start. It is judged by one bar, whether the vehicles it fields are legal ACF vehicles that drive and fight; how
+different or detailed they look is secondary. The README and every generator file point here.
+
+Files: sh_bare, sv_builder (and _need, _pack, _shell), sv_chassis, sv_concept (and _form, _parts, _vehicle),
+sv_designer, sv_detail (and _air, _kinds), sv_dress (and _form, _skin, _wear), sv_form, sv_foundry, sv_kit, sv_layout,
+sv_look, sv_mount, sv_pack, sv_plates, sv_slabs, sv_style, sv_tankgen, sv_toolkit, sv_vehgen (and _geom, _pack).
+
 Version 2 (approved 2026-12-02, being built in phases): `VEHICLE_GEN_2.md`. This file describes what runs today.
 
 Owner (2026-11-24): "make it so it can generate a tank from any number of styles and doctrines with interesting results.

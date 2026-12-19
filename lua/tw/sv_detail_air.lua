@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Detail for aircraft (see sv_detail.lua): canopies and windows over the people, intakes and nozzles by the engines,
 -- nacelles, pylons with stores under the wings, sensors, exhausts and probes.
 TW = TW or {}

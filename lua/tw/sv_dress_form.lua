@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Dress form: the drawn outer form of a version 2 tank, derived from its armour, its running gear and a
 -- seed. Each drawn body is a convex body of chosen plane normals (glacis, nose, sponson sides, bevels, cheeks, bustle),
 -- every plane pushed out to the farthest of the armour's corners (plus Dress.STANDOFF) and of a few guide points the

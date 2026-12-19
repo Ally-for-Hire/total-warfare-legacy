@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- ACF-3 part tables as plain Lua data, for the vehicle generator.
 --
 -- GENERATED FILE: do not edit. Regenerate with `python dev/tools/toolkit_lua.py` from the repository root

@@ -1,5 +1,7 @@
 # Vehicle generator, version 2
 
+Scope: ACF support only, not a flagship feature. See `VEHICLE_GEN.md`, "Scope".
+
 The design and implementation plan for rebuilding the procedural vehicle generator. It replaces the approach in
 `VEHICLE_GEN.md` phase by phase; that file stays the description of what runs today until phase 6.
 

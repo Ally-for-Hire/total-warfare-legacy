@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Slabs (VEHICLE_GEN.md G8, step 2): each plate (a sv_plates.lua face) thickened inward into one convex slab, then packed
 -- into custom props of at most MAX_CONVEXES slabs (the duplicator path's limit for starfall_prop). ACF armours a custom
 -- prop by the volume of its convexes, so a slab's real thickness and slope are its armour.

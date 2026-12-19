@@ -62,6 +62,10 @@ load with the map, behind the loading screen, so nothing stalls once you are pla
 
 ## Vehicles and types
 
+Vehicles are an ACF-3 extra. With ACF-3 installed, factions field ACF vehicles: the public dupes it ships, packs you
+give them, or designs from TW's procedural generator. The generator is ACF support only, not a headline feature
+(`dev/docs/VEHICLE_GEN.md`, "Scope").
+
 The library is built from each ACF pack's `pack.txt` metadata (parsed in Lua, no SQL). TW uses
 ACF's own type names, and each type fights differently:
 

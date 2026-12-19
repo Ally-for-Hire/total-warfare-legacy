@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Dress (VEHICLE_GEN_2.md 5.6): the drawn shell a version 2 vehicle shows, built around its armour. Each armour shell
 -- (Form.Shell's outer body) is drawn STANDOFF further out, every hard edge carries one chamfer plane whose normal lies
 -- halfway between its two faces, and no chamfer reaches the armour: its plane passes CLEAR outside the armour's own

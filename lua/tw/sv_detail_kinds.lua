@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Detail for each running gear and medium (see sv_detail.lua for the kit and the dispatcher): guards, skirts, add-on
 -- armour and stowage on ground vehicles; cab and load fittings on trucks; glass, intakes, nozzles and stores on aircraft;
 -- wheelhouse, mast and rails on boats.

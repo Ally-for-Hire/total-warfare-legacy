@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Mount validator (dev/docs/VEHICLE_GEN.md, task G2): a fitting is placed where a ray meets the armour, aligned to the surface
 -- normal, and must pass every check before it is kept. Pure Lua with no engine calls, so dev/tests/run_tests.lua covers it.
 -- Surfaces and parts are axis-aligned boxes here: the prototype's checks run on meshes, and the game port gets the same

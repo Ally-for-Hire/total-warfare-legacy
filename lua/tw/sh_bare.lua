@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Bare vehicles: a generated vehicle carries nothing that has no purpose. Its armour is what is seen (no paint, no
 -- material of its own), and one thing flies over it: its side's flag, the only colour on it. The flag is drawn by
 -- each client above the baseplate; it is no entity, so it has no collision, no ACF armour and no mass.

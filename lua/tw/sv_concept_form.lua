@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Concept form: which surface angles a body may have, which body covers which part, and what its skin weighs.
 -- Second stage of TW.Concept (sv_concept.lua).
 TW = TW or {}

@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Total Warfare vehicle generator: a situation or requirements in, a vehicle out. No shape, angle or layout is written
 -- here; dev/tools/tank/WHY.md gives the reason for each rule. Plain Lua with no dependencies, run offline by
 -- dev/tools/tank/tank.lua and, in game, as TW.TankGen (not loaded yet: nothing includes this file).
