@@ -2915,6 +2915,18 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Neon re-rating (structure and features), 2026-12-19
+
+- Owner: the procedural vehicle generator is ACF support only, not a flagship feature. Recorded in VEHICLE_GEN.md
+  "Scope", README, the design strokes, and a one-line pointer atop all 33 generator files (commit 4bea778).
+- Re-rating by gemini-4-neon-low (agy fallback, page-level sources): STRUCTURE 7.5, FEATURES 6.5, OVERALL 6.8 (was
+  5.5). Strong: the three layers and small contracts, the verification stack, lean defaults. Weak: 835 ms worst tick,
+  one flat lua/tw folder of 319 files, 214 settings; vehicle stalls, HL2-only infantry, no Workshop presence.
+- Its ranked asks: (1) a hard worst-tick ceiling in the war gate (its "< 33-50 ms" figure is its own, unsourced),
+  (2) mobility check passing with 0 stalls over 10 s, (3) first-class LVS and VJ Base providers with the same gates,
+  (4) uncoached playtests on 3 maps, (5) subfolders by layer plus a Workshop page and trailer. Cuts: split the
+  generator into a separate optional addon; collapse settings into presets (15-25 user-facing).
+
 ### Outside review and 0.3.2, 2026-12-19 (owner: "ask neon to judge the entire mod objectively ... then listen to its feedback")
 
 - Review: the gemini-neon-search server (its API was down; answered by the agy fallback, gemini-4-hydrogen-low), from a
