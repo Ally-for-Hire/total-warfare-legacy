@@ -122,6 +122,7 @@ L.hud_feed = { "Kill feed" }
 L.hud_intel = { "Faction intel", "Generals' banter" }
 L.hud_scale = { "HUD size" }
 L.hud_colorblind = { "Colour-blind safe colours" }
+L.world_markers = { "Floating markers", "Base name tags, building beacons and place names over the world" }
 L.hud_holo = { "Projected HUD", "Plates in the world over what they describe" }
 L.hud_calm = { "Reduced motion", "No flicker, tearing or sliding" }
 L.hud_contrast = { "High contrast", "Solid backing behind every word" }

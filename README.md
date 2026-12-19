@@ -56,6 +56,7 @@ models at map load. Everything below is off and one setting away (also in TW Com
 | Remembered commanders; the map's simulated past | `tw_nemesis 1`; `tw_atlas 1` (`dev/docs/ATLAS.md`) |
 | Wounded and dying soldiers, routs, staged scenes | `tw_drama 1` |
 | On-screen: scoreboard, kill feed, projected HUD, place banners, radio | `tw_hud_scores`, `tw_hud_feed`, `tw_hud_holo`, `tw_atlas_banner`, `tw_radio` (each `1`) |
+| Floating markers: base name tags, building beacons, place names | `tw_world_markers 1` |
 | Battle cam while dead; middle mouse spots enemies | `tw_battlecam_dead 1`; `tw_spot_key 109` |
 | Background job pop-ups; war models loaded at map load (otherwise the first war start stalls the server for a few seconds while they load) | `tw_task_popups 1`; `tw_preload 1` |
 

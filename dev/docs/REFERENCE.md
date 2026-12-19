@@ -122,6 +122,7 @@ when it is out of date).
 | `tw_reason_tags` | 0 | 1 = squad leaders show who they are and why they are there. | lua/tw/sh_config.lua |
 | `tw_rival_readout` | 0 | The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full | lua/tw/sh_config.lua |
 | `tw_spot_key` | 0 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/tw/sh_config.lua |
+| `tw_world_markers` | 0 | Floating markers in the world: each base's name tag, the beacons over buildings and the place names the memory sets out. Off: nothing hangs over a place. | lua/tw/sh_config.lua |
 
 ## Console commands
 

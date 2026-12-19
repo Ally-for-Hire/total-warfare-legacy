@@ -87,6 +87,8 @@ function ENT:Draw()
 	if not self.TW_Stand then self:DrawModel() end
 	-- The projected HUD (cl_holo_hud.lua) shows all of this on the base's own plate.
 	if TW.Holo and TW.Holo.On and TW.Holo.On() then return end
+	local markers = TW.ClientCV and TW.ClientCV.WorldMarkers
+	if not (markers and markers:GetBool()) then return end -- tw_world_markers: no name tag over the base
 
 	local eye = EyePos()
 	local pos = self:GetPos()

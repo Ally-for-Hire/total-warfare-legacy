@@ -2929,6 +2929,10 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   with preload on, the same disk loads land in every sandbox session, war or not. OPEN: a cold model load cannot be
   split; a first-war hitch of several seconds remains once per map load.
 - UNVERIFIED: how a player sees it. No client has joined a war on these defaults yet.
+- 0.3.1 (owner: "get rid of the floating location icons"): tw_world_markers (client, 0) gates the base name tag, the
+  building beacons and the memory place names. Found: the base tag showed whenever tw_hud_holo was off, so 0.3.0 had
+  turned it on for everyone. check.py ALL PASS. UNVERIFIED in a client: the owner's archived client settings
+  (tw_hud_holo 1 from before) keep the projected plates until changed.
 
 ### Production pass 0.2.0, 2026-12-18 (owner: "drop all fancy stuff ... get the mod to a production state")
 
