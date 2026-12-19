@@ -2915,6 +2915,26 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Production pass 0.2.0, 2026-12-18 (owner: "drop all fancy stuff ... get the mod to a production state")
+
+- Bar used: `check.py --internal --gma` plus 10-minute default wars (`swarm.py`, slot 7, no settings changed).
+- Found and fixed: (1) gma build refused `.codegraph/` (addon.json ignore and package.py GMAD_IGNORE). (2) Every
+  gm_construct war since at least 12-15 fielded no vehicles: Nav.GridGround returned "sky" on the 3D skybox room's
+  sky-textured floor (5183 of 5929 columns), the foot grid took over and TW.MapVehicles went false. The HitSky branch
+  now asks Nav.InSkyRoom first (grid_roof_test). The grid log line now names refused columns by reason. (3) sv_mind.lua
+  Acts indexed points[nil] for an enemy with an empty belief (15 errors in 10 min). (4) Adopted the other session's
+  side_preload freeze fix (3909744) and core suite gating (5080317).
+- Defaults: tw_task_popups 0 (developer view); tw_colony 0 and Living world turns it on from 0.6 (High level) because
+  TW_Colony ticks reached 999 ms. Nothing deleted.
+- Evidence: prod1 (before) 0 vehicles, 15 TW errors; prod4 (after, gm_construct) all war gates pass, ready 15, shots 2667,
+  kills 13, 0 TW errors. Remaining slow ticks: first-time model loads in TW_Jobs (696 ms) and tw_soldier:OnKilled
+  (652 ms, a spawn in that tick), and an outside addon (2419 ms). Not fixed in this pass.
+- gm_flatgrass: prod5 all gates pass, 0 TW errors, but TW_Emplace took 1429 ms in one tick (spawn_count 0): Build's
+  layout asked util.IsValidModel about cold models. Em.Known now answers from TW.Fort.Valid and queues unknown models
+  for the job emplace_models (emplace_test). prod6: worst tick 369 ms, TW_Emplace gone, all gates pass. UNVERIFIED in
+  the engine: that emplacements still go up after the one-pass delay (prod6 built none, but only 1 of 13 stored runs
+  ever built one: census Emplace 65 -> 263 in prod5 only). Next look: a war that builds posts with crews.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.

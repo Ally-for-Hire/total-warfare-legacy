@@ -1,6 +1,22 @@
 # Changelog
 
-## Unreleased (after 0.1.0)
+## 0.2.0 (2026-12-18)
+
+Production pass: a default install, a map and a war, with nothing to set first.
+
+- Vehicles fight on maps whose 3D skybox room hangs over the play area (gm_construct among them). TW's ground survey
+  stopped on the room's sky-textured floor, found no ground a vehicle could use and ran those maps as infantry-only
+  wars. On gm_construct a 10-minute default war now fields its vehicles (15 built, 2667 shots, 13 kills) where it had none.
+- A base added during a war no longer freezes the server for 20 to 40 seconds while its soldiers' models load.
+- The squad mind no longer throws an error when it knows of an enemy but not where he is.
+- Building a gun emplacement no longer freezes the server for over a second: the models it needs are checked in the
+  background, one at a time, and the emplacement goes up on the next pass (worst server tick on gm_flatgrass 1429 ms
+  before, 369 ms after).
+- Quieter by default: background job pop-ups (`tw_task_popups`) are off, and settlements (`tw_colony`) are off at the
+  Medium level, where their building ticks cost up to a second of server time. High, or Living world 60 and up, keeps them.
+- The Workshop package builds again.
+
+## Earlier changes (after 0.1.0)
 
 - War speed: `tw_speed 1-5` (admin) and a War speed row in the menu run the war up to 5x and keep it the same war
   (twin wars on three maps); it lowers itself if the machine cannot keep up. The battle cam no longer drops its feed above 3x.
