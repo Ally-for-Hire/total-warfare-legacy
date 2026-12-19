@@ -39,7 +39,7 @@ function H.NoticePrune(now)
 	for i = #List, 1, -1 do if List[i].Ends and now > List[i].Ends + 0.6 then table.remove(List, i) end end
 end
 
-local function Popups() local cv = GetConVar and GetConVar("tw_task_popups") return not cv or cv:GetBool() end
+local function Popups() local cv = GetConVar and GetConVar("tw_task_popups") return cv ~= nil and cv:GetBool() end
 
 -- Preparation: the server names the step it is on; an empty step means it is done.
 local Preparing = false

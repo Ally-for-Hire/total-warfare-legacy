@@ -1,4 +1,4 @@
--- Background work, shown while it runs (tw_task_popups, on by default): one pop-up per job from its first second to its
+-- Background work, shown while it runs (tw_task_popups, off by default): one pop-up per job from its first second to its
 -- end, with how long it has run, how long is left when that is known, and whether it failed. The server keeps the list
 -- and sends it; clients show it as notices (cl_holo_notice.lua). Any system reports with
 --   TW.Task.Start(id, label, { StartsIn = s, Eta = s, Since = CurTime() it began })

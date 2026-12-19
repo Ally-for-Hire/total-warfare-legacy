@@ -79,7 +79,7 @@ TW.CV = {
 	Ways           = Var("ways", 1, "1 = soldiers find their own way over every floor, ledge, gap and ladder instead of the navmesh.", 0, 1),
 	Director       = Var("director", 1, "1 = the director: an unseen force that leaves signs between battles (crows, smouldering hulks, radio talk) and answers how the war goes with omens, interventions and rumours.", 0, 1),
 	Drama          = Var("drama", 1, "1 = staged battles, nerve and routs, wounded and dying soldiers and battlefield horror.", 0, 1),
-	Colony         = Var("colony", 1, "Factions found settlements and build them up (the seed colony; dev/docs/COLONY.md).", 0, 1),
+	Colony         = Var("colony", 0, "Factions found settlements and build them up (the seed colony; dev/docs/COLONY.md). Off by default (on from Living world 60, the High level): its building ticks cost up to a second of server time.", 0, 1),
 	MemoryHulks    = Var("memory_hulks", 10, "Most hulks of destroyed vehicles left standing as cover, the oldest going first; 0 = none.", 0, 32),
 	MinPlayers     = Var("min_players", 1, "Bases only produce vehicles while at least this many players are connected.", 0, 64),
 	AdminOnly      = Var("menu_admin_only", 1, "1 = only admins may change bases/vehicles/zones from the TW Menu.", 0, 1),
@@ -117,7 +117,7 @@ TW.CV = {
 	WarRounds      = Var("war_rounds", 1, "A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself.", 0, 1),
 
 	DebugPrint     = Var("debug_print", 0, "1 = TW writes its notes (startup, navigation, builds, war reports) to the console. Errors always show.", 0, 1),
-	TaskPopups     = Var("task_popups", 1, "1 = a pop-up for every background job while it runs (builds, reloads, measurements), with its time and whether it failed.", 0, 1),
+	TaskPopups     = Var("task_popups", 0, "1 = a pop-up for every background job while it runs (builds, reloads, measurements), with its time and whether it failed. Off by default: a developer view.", 0, 1),
 	DebugRecord    = Var("debug_record", 0, "1 = TW flight recorder, invariant checks and black-box dumps (see tw_debug_status).", 0, 1),
 	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the TW AI at once.", 0, 8),
 	Foreign        = Var("foreign", 1, "1 = TW soldiers fight hostile NPCs and NextBots that are not TW's own (zombie-survival maps, spawned NPCs).", 0, 1),
