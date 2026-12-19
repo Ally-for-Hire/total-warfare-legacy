@@ -35,6 +35,13 @@ return function(check, root)
 		end
 	end
 	check(#missing == 0, "warm-up: every model a squad fields is precached (missing: " .. table.concat(missing, ", ", 1, math.min(#missing, 4)) .. ")")
+	-- A prop another module spawns mid-war (a mine, a supply crate) is registered in TW.WarmProps and warmed with the rest.
+	local props = TW.WarmProps
+	TW.WarmProps = { test_prop = "models/props_junk/test_warm_prop.mdl" }
+	local withProp = {}
+	for _, model in ipairs(inf.WarmModels()) do withProp[model] = true end
+	TW.WarmProps = props
+	check(withProp["models/props_junk/test_warm_prop.mdl"], "warm-up: every model in TW.WarmProps is precached")
 	local medic = inf.Kinds.rebels.Special[3]
 	check(type(medic.Model) == "table" and #medic.Model == 9, "warm-up: the medic's bodies are a list warm-up can read")
 	local useBots = inf.UseBots
