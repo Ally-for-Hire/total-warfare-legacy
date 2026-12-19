@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- The builder, step 2: where every part goes, so that it cannot collide. The generator's frame: x right, y up, z forward;
 -- here y = 0 is the hull's inner floor and z = 0 the turret ring's middle. The hull is three bays along z: front, the
 -- turret's basket, rear. A part is a box { name, x0, x1, y0, y1, z0, z1 }. Random choices (which side the driver and

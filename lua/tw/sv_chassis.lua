@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Chassis (VEHICLE_GEN.md G8, step 3b): the physical vehicle around the armour slabs, by the TW chassis standard in
 -- dev/docs/ARSENAL.md. A baseplate, four invisible spherical wheels on one Axis each (front and back, both sides), and
 -- one tank track that draws the running gear. Chassis.Spec is pure data (dev/tests/run_tests.lua covers it);

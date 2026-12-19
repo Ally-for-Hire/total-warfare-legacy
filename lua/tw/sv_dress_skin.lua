@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- The dress's skin (TW.Dress, sv_dress.lua): raised panels on a drawn shell's large faces. Pure Lua, in the
 -- generator's frame (x across, y up, z forward, inches); bodies are { name, faces = { { corners, normal, paint,
 -- chamfer } } } as Dress.Shell makes.

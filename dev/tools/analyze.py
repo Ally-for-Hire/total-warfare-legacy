@@ -47,6 +47,13 @@ def under_way(rows):
     return out
 
 
+def explained(why):
+    """Whether a stationary stretch ([(why, samples)...]) was meant: real holds (HELD) fill at least half of its samples.
+    Recovering and trying to move are what a stuck vehicle does, so a stretch made mostly of them is a stall."""
+    total = sum(k for _, k in why)
+    return total > 0 and sum(k for w, k in why if w in HELD) * 2 >= total
+
+
 def stationary(rows, min_s, skip_spg=True):
     """Stretches of min_s seconds or more within 100 u of where they began: (unit, seconds, [(why, samples)...], name, type)."""
     track, info = {}, {}
@@ -250,7 +257,7 @@ def verdict(r):
     uw = {i: o for i, o in under_way(rows).items() if o[0] >= 40 or i in stalled}
     went = sum(1 for o in uw.values() if o[1] > 1500 or o[2])
     benched = len(re.findall(r"\[TW-stall\] BENCH", con.read_text(errors="replace"))) if con.exists() else 0
-    faults = [(i, round(dur), w[0][0], n) for i, dur, w, n, _ in stationary(rows, 30) if w[0][0] not in DELIBERATE]
+    faults = [(i, round(dur), w[0][0], n) for i, dur, w, n, _ in stationary(rows, 30) if not explained(w)]
     recycled_stall = len(re.findall(r"\[TW-stall\] RECYCLE", con.read_text(errors="replace"))) if con.exists() else 0
     now = {p.name for p in DS_ADDONS.iterdir() if re.search(r"ACF|ACE|Armored|tw_npc", p.name)}
     v = {

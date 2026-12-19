@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.3.2"
+TW.Version = "0.4.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -211,6 +211,8 @@ Server("sv_faction_files.lua") -- saves and loads faction files (after the provi
 Server("sv_soldier_provider.lua") -- registers the soldier engine as a provider
 Server("sv_caps.lua") -- what an unknown mod's unit can be made to do (found by looking, never by knowing the mod)
 Server("sv_spawnmenu_provider.lua") -- any NPC pack in the spawn menu's list
+Server("sv_lvs_provider.lua") -- LVS Framework vehicles (inert without LVS)
+Server("sv_vj_provider.lua") -- VJ Base NPCs, made by the spawn-menu provider above (inert without VJ Base)
 Server("sv_world.lua")
 Server("sv_general.lua")
 Server("sv_general_think.lua") -- the general's think phases, right after sv_general.lua (they extend TW.General.Meta)

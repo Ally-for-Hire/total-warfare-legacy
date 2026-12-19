@@ -2915,6 +2915,46 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Neon asks 1-3 and 0.4.0, 2026-12-19 (owner: "do it! 1, 2, and 3")
+
+- Wars: gm_construct, 600 s, seed 20261218, 4 units (tags lean4-lean7). All eight requested gates pass in each.
+- (1) Tick ceiling. New gate `tw_ceiling` (dev/tools/selftest.py TW_CEILING_MS 100, from LIVE.md's hitch line;
+  T >= 5 s, analyze.py's window); swarm.py exits 1 on it. Causes found and fixed:
+  - side_preload slices (lean3 835 ms): the in-war preload guessed factions by base name and missed; it now loads what
+    each base can buy (TW.Commander.Roster). In-war load 85 designs/70.9 s -> 9/1.6 s.
+  - TW_Fort 400 ms: F.WallModel's IsValidModel on cold cover models; each kind's Cover and F.MODEL are now warmed.
+  - tw_soldier:OnKilled up to 7.1 s: measured, all in BecomeRagdoll (server ragdoll). BecomeRagdollOnClient is
+    client-only (absent on the dedicated server, also on the Entity metatable, lean6). Corpses now go to clients by net
+    "TW_Corpse". UNVERIFIED in a real client: that the client corpse stays after the bot is removed at 0.2 s.
+  - Result lean7: worst server tick 520.6 ms (was 7102), OnKilled gone, TW worst in play 349.3 ms: one TW_Fort Think
+    at T 226 with no named probe part (unwrapped: wall prop Spawn, F.Strays/Retire, Tell). Still failing; next run
+    should wrap those. Lua GC pauses (heap rising 5-10 MB/s, then dropping) also land in TW code (lean5 TW_UnitSlow
+    992 ms with one unit alive).
+- (2) Stalls. Root: Unit:Unstick recorded a wedge only as a map-wide 256 u cell centred on the cell, which a repath from
+  inside it did not avoid. Units now keep up to 6 wedge points ahead of the nose as heavy flat avoid circles
+  (sv_unit_stall.lua, sv_unit_route.lua Avoidances), cleared after 700 u of progress. analyze.py no longer passes a
+  stall whose most common reason is `recover`/`moving`: real holds must fill half of it. lean5: no_unexplained_stall
+  True, moved_old True; lean7: moved_1500 True (first time), one 45 s `moving` stall (unit 13, battle tank).
+- (3) LVS and VJ Base providers (sv_lvs_provider.lua, sv_vj_provider.lua; optional provider ops Caps/MoveTo/Side in
+  sv_caps.lua, sv_legion.lua; far-fight thaw now re-provokes). Offline only: neither base is installed here (only
+  workshop 3761995624, a player model). UNVERIFIED live: LVS RunAI overwrites its goto target, so LVS vehicles may
+  roam rather than take the objective; LVS has two real teams (a third hostile side falls to team 3); VJ units may
+  shoot their own side's TW soldiers (no VJ_NPC_Class on them). Live gate list in the provider doc paragraphs.
+- Harness: swarm skips Windows device names (a stray `NUL` from `>NUL` in Git Bash broke a run) and a skipped run
+  exits 2. Suite 25476/0.
+
+### Neon re-rating (structure and features), 2026-12-19
+
+- Owner: the procedural vehicle generator is ACF support only, not a flagship feature. Recorded in VEHICLE_GEN.md
+  "Scope", README, the design strokes, and a one-line pointer atop all 33 generator files (commit 4bea778).
+- Re-rating by gemini-4-neon-low (agy fallback, page-level sources): STRUCTURE 7.5, FEATURES 6.5, OVERALL 6.8 (was
+  5.5). Strong: the three layers and small contracts, the verification stack, lean defaults. Weak: 835 ms worst tick,
+  one flat lua/tw folder of 319 files, 214 settings; vehicle stalls, HL2-only infantry, no Workshop presence.
+- Its ranked asks: (1) a hard worst-tick ceiling in the war gate (its "< 33-50 ms" figure is its own, unsourced),
+  (2) mobility check passing with 0 stalls over 10 s, (3) first-class LVS and VJ Base providers with the same gates,
+  (4) uncoached playtests on 3 maps, (5) subfolders by layer plus a Workshop page and trailer. Cuts: split the
+  generator into a separate optional addon; collapse settings into presets (15-25 user-facing).
+
 ### Outside review and 0.3.2, 2026-12-19 (owner: "ask neon to judge the entire mod objectively ... then listen to its feedback")
 
 - Review: the gemini-neon-search server (its API was down; answered by the agy fallback, gemini-4-hydrogen-low), from a
@@ -2922,8 +2962,9 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   10 minutes. Its ranked asks: (1) no war-start/model-load freezes, (2) a no-dependency path to see vehicles, (3) no
   vehicle stalls, better steering/aim, (4) distinct faction presets plus trailer/screenshots, (5) uncoached human
   playtest and 3 preset modes; cut most of the 214 settings from view and the living-world extras (already off).
-  Competitors it named (VJ Base military packs, War Machines NPCs, DRGBase, iNPC/ActAI) are UNVERIFIED: it cited home
-  pages only.
+  Competitors: War Machines NPCs (Workshop 2877566914) and Military SNPCs (305160133) checked real on 2026-12-19, with
+  OmniSquad (3822487744), [LVS] NPC boarding (3827940870), [LVS] Navmesh Vehicle AI Spawner (3713566551) and Decent
+  Vehicle Basic AI (1587455087) as AI-vehicle rivals; DRGBase and iNPC/ActAI are still unverified.
 - Done for (1): tw_preload back to 1. Its own comment says 0 is for test runs; with 0 the warm-up job loaded each model
   in play after the map was up. lean3 (gm_construct, 600 s, same seed as lean2): worst tick 9072 -> 835 ms, gates
   pass, 0 TW errors, shots 1664 -> 3729.

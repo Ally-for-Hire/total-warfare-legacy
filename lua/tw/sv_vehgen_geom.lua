@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Convex solids for the vehicle generator (sv_vehgen.lua): faces { n, h, loop }, inside where n . p <= h. Metres;
 -- x across (right +), y up, z along (nose 0, tail negative).
 local abs, cos, min, sin, sqrt = math.abs, math.cos, math.min, math.sin, math.sqrt

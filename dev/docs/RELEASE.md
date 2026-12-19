@@ -7,6 +7,7 @@ is SECURITY.md, the page text is WORKSHOP.md, the tools are LIVE.md.
 
 | Area | State |
 | --- | --- |
+| Tick ceiling | Every war run prints `tw_ceiling`: no tick TW caused may exceed 100 ms once play can have begun (T >= 5 s); the limit is LIVE.md's hitch line. `swarm.py` exits non-zero when it fails. Lua GC pauses land inside whatever TW code is running and count against it. |
 | Offline gate | `python dev/tools/check.py --internal --gma` ends in ALL PASS (unit suite, net smoke, headless war, regression guard, static name cross-checks, Workshop package build). |
 | Package | Workshop package: 115 files, 1.5 MB (2026-12-01). `dist/` rebuilt by `python dev/tools/package.py`. |
 | Clean install | Passed 2026-12-01 (STATE 741): the packaged folder alone, empty data, on a fresh instance boots without TW errors and `tw_war_start battle` starts a Resistance vs Combine Overwatch war (21 fielded in 60 s). Repeat before upload: `gmod_server.py create twclean --legacy ACF-3 wire starfallex --workshop <the pb profile's Workshop ids>` (no `--profile pb`: it shares saved data), copy `dist/<folder name>` into the instance's addons, `start twclean --map gm_flatgrass`, `join twclean`, start a war, read the log. |

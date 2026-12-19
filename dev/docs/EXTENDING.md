@@ -167,6 +167,20 @@ by standing on it. You may add the optional operations (`Repair`, `Blast`, `Smok
 `Facts`) as the mod allows; see `sv_acf_provider.lua` for the fullest example. Anything in the spawn menu's NPC list needs
 no provider at all: the `spawnmenu` provider already fields it, and `tw_compat <entry>` says what a war can ask of it.
 
+A provider whose units have a side of their own in the mod may add `Side(unit, base)` (the legion calls it when a unit is fielded
+and again when a far-fight marker becomes real), `MoveTo(unit, pos)` (the mod's own way to send it, replacing the stock ways) and
+`Caps(unit)` (rungs that replace what looking at the entity found). Two providers use them:
+
+- **`lvs`** (`lua/tw/sv_lvs_provider.lua`): vehicles of the LVS Framework. An entry is the class of any spawn-menu entity based on
+  `lvs_base`. A vehicle is spawned with LVS's own AI on (`SetAI`) and put on an LVS AI team from its base (`SetAITEAM`): hostile
+  bases take team 1 and 2, allied bases share one, and a base hostile to both falls back to team 3 (hostile to everyone). LVS's AI does
+  the driving, aiming and firing; wheeled vehicles are also given the objective through `AISetMovementTarget`. Without LVS the
+  provider is inert. Spawning, moving, firing and killing on a real server with LVS installed is not yet verified.
+- **`vj`** (`lua/tw/sv_vj_provider.lua`): NPCs of VJ Base (the classes `VJ.AddNPC` lists). A unit is made by the spawn-menu path and
+  given one `VJ_NPC_Class` per base (one per alliance for allied bases), so VJ's own AI treats the same side as allies and every other
+  side as enemies. An NPC with no enemy is sent to the objective with VJ's `SCHEDULE_GOTO_POSITION`; one in a fight is left to VJ.
+  Without VJ Base the provider is inert. Live spawn, move, fire and kill with VJ Base installed is not yet verified.
+
 ## Write a faction
 A faction is a table (`sh_factions.lua`), or a JSON file in `data/tw_bases/factions/<id>.json`:
 

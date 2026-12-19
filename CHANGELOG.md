@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.4.0 (2026-12-19)
+
+Freezes and stuck vehicles.
+
+- A soldier's corpse is made by each player's own game; the server no longer builds one. A server ragdoll cost
+  30-200 ms per death and up to 7 s for a single body, all in one tick.
+- The models a war needs load with the map: each side's buyable vehicles (what its bases can actually buy, not a
+  guess from its name) and the wall pieces its engineers build. The load in play went from 85 designs (71 s of
+  stalls) to 9 designs (1.6 s).
+- A vehicle that wedges remembers where its nose stopped and routes around that spot, instead of driving back into
+  the same pocket for half a minute.
+- LVS vehicles and VJ Base NPCs can be named in a faction roster (`lvs` and `vj` providers): LVS vehicles drive and
+  fight with LVS's own AI on a team per side, VJ NPCs take a relationship class per side. Inert without the mod.
+  Live play with either mod installed is not yet verified.
+- Test harness: a hard tick ceiling (`tw_ceiling`: no tick TW causes over 100 ms once play begins) fails the war
+  run; a stall made mostly of recovering counts as a stall; a run that could not start no longer reports success.
+
 ## 0.3.2 (2026-12-19)
 
 - Models load with the map again (`tw_preload 1`, the 0.2.0 behaviour). With it off, 0.3.0 loaded each one in play

@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- The builder, step 3: the armour is the cheapest convex wrap of the parts. Seen from the side the wrap is the convex hull
 -- of every box's corners, so a slope appears where the parts under it are lower; each edge becomes a plate as thick as the
 -- threat needs at that angle (a plate at angle a from upright shows 1/cos a of itself to a level shot, so it needs cos a of

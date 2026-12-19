@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Look (VEHICLE_GEN.md G8, steps 4 and 5): what a generated vehicle shows. The plate bodies (sv_plates.lua) and the kit
 -- (sv_kit.lua: gun, skirts, fittings) become one sent_prop2mesh per moving part (hull, turret) with one controller per
 -- paint, each carrying its faces as OBJ text, so the vehicle

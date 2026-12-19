@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Detail: the fittings a finished vehicle wears (hatches, optics, grilles, guards, skirts, stowage, antennas), placed on
 -- the surfaces the three views drew and next to the parts they serve, so each sits where it has a job. Cosmetic bodies
 -- only (body.detail = true): they weigh and armour nothing. Pure Lua. Frame as sv_form.lua, inches.

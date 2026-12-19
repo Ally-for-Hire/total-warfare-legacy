@@ -218,4 +218,55 @@ return function(check, root)
 	check(ro.GoalBest == 2000 and ro.StuckCount == 3 and ro.LadderLoops == 1, "order: the same spot again keeps the watchdog's clocks and the ladder")
 	ro:SetOrder({ Type = "capture", Pos = P(4000, 0) })
 	check(ro.GoalBest == nil and ro.StuckCount == 0, "order: a new spot starts them afresh")
+
+	-- A wedge steers this vehicle's own next routes away from the blocked heading: the learned cell is map-wide and
+	-- centred on the cell, so a repath from inside it kept choosing the way it had just failed. After a stall the route
+	-- search sees a flat, heavy circle just ahead of the nose that does not hold the hull itself, and it lapses once the
+	-- vehicle has driven clear (Unit:SlowReach).
+	do
+		local units = TW.Units
+		local saved = { AB = TW.ActiveBases, BH = TW.BasesHostile, CA = units.ChokeAvoid, MB = TW.Nav.MarkBad, List = units.List, VN = TW.VNav,
+			Choke = units.Choke, Key = units.ChokeKey, Ctx = units.ChokeCtx, Build = units.BuildingAvoid, Scen = units.SceneryAvoid }
+		TW.ActiveBases, TW.BasesHostile, units.ChokeAvoid = function() return {} end, function() return false end, function() end
+		units.BuildingAvoid, units.SceneryAvoid = function() end, function() end
+		TW.Nav.MarkBad, units.List, TW.VNav = function() end, {}, nil
+		units.Choke, units.ChokeKey, units.ChokeCtx = { Report = function() end }, function() return 1 end, function() return "c" end
+		units.StallWhy, units.StallLogs, units.StallLogT0 = units.StallWhy or {}, 1000, 0
+		local phys = { IsValid = function() return true end, GetMass = function() return 1000 end, Wake = function() end, ApplyForceCenter = function() end }
+		local plate = { GetPhysicsObject = function() return phys end, WaterLevel = function() return 0 end, GetUp = function() return Vector(0, 0, 1) end,
+			GetForward = function() return Vector(1, 0, 0) end }
+		local function Away(a, b) return (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 end -- squared flat distance
+		local wu = setmetatable({ Baseplate = plate, Pos = Vector(100, 50, 0), Vel = Vector(0, 0, 0), Footprint = 300, Diff = {}, Id = 7, Amphibious = true,
+			StuckCount = 0, StuckTotal = 0, RouteTried = {}, DriveNoted = true, HaltUntil = 0, YieldUntil = 0, RecoverUntil = 0, WantsMove = true, LastYaw = 0 }, { __index = meta })
+		wu.Classify = function(self) self.Why = "blocked_world" end
+		wu.ReportRoute, wu.ReportSpot, wu.Unobserved, wu.Nudge = function() end, function() end, function() return false end, function() end
+		check(#units.Avoidances(wu) == 0, "wedge memory: a vehicle that has not stalled routes with no wedge circle")
+		wu:Unstick(10)
+		local circles = units.Avoidances(wu)
+		local c = circles[1]
+		check(#circles == 1 and c[4] == true and c[3] >= 20, "wedge memory: one flat, heavy circle after a stall (" .. #circles .. ")")
+		if c then
+			local ahead = c[1].x - wu.Pos.x
+			check(ahead > 0 and math.abs(c[1].y - wu.Pos.y) < 1 and Away(c[1], wu.Pos) > c[2], "wedge memory: the circle lies ahead of the nose and does not hold the hull")
+			check(Away(Vector(wu.Pos.x + 400, wu.Pos.y, 0), c[1]) > c[2] and Away(Vector(wu.Pos.x, wu.Pos.y + 200, 0), c[1]) > c[2],
+				"wedge memory: the way past it stays open")
+		end
+		wu:Unstick(20)
+		wu.RecoverUntil = 0
+		check(#units.Avoidances(wu) == 2, "wedge memory: each stall adds its own circle (" .. #units.Avoidances(wu) .. ")")
+		local blocked = setmetatable({ Baseplate = plate, Pos = Vector(0, 0, 0), Vel = Vector(0, 0, 0), Footprint = 300, Diff = {}, Id = 8, Amphibious = true,
+			StuckCount = 0, StuckTotal = 0, RouteTried = {}, DriveNoted = true, HaltUntil = 0, YieldUntil = 0, RecoverUntil = 0, LastYaw = 0 }, { __index = meta })
+		blocked.Classify = function(self) self.Why = "blocked_unit" end
+		blocked.ReportRoute, blocked.ReportSpot, blocked.Unobserved, blocked.Nudge = wu.ReportRoute, wu.ReportSpot, wu.Unobserved, wu.Nudge
+		blocked:Unstick(10)
+		check(#units.Avoidances(blocked) == 0, "wedge memory: a stall against another unit is no wedge in the ground")
+		-- Driven clear (700 u from where the ladder began): forgotten.
+		wu.Pos = Vector(1200, 50, 0)
+		wu.Reach, wu.SpawnEscape = nil, function() end
+		wu:SlowReach(30)
+		check(#units.Avoidances(wu) == 0, "wedge memory: forgotten once the vehicle has driven clear")
+		TW.ActiveBases, TW.BasesHostile, units.ChokeAvoid = saved.AB, saved.BH, saved.CA
+		TW.Nav.MarkBad, units.List, TW.VNav = saved.MB, saved.List, saved.VN
+		units.Choke, units.ChokeKey, units.ChokeCtx, units.BuildingAvoid, units.SceneryAvoid = saved.Choke, saved.Key, saved.Ctx, saved.Build, saved.Scen
+	end
 end

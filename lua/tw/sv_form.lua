@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Form: the least armour body that holds a set of boxes. The body is a bounding box cut by planes, each cut pushed against
 -- the farthest box corner so every plane touches a box and no corner is left outside. Cuts are added greedily, each the
 -- one that lowers the armour's cost most, until a budget of cuts is spent or the next cut saves too little.

@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Vehicle style genome (dev/docs/VEHICLE_GEN.md, task G1): the seven design schools as data, mixing two of them, the
 -- research tier, and the control points a hull and turret are lofted through. Pure Lua with no engine calls, so
 -- dev/tests/run_tests.lua covers it. The numbers are the ones dev/prototypes/tank_style_generator.html computes; the

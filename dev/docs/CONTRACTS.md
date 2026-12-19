@@ -17,12 +17,15 @@ A provider is a table registered under a name: `TW.Providers.Register("acf", { .
 | `Measure(vehicle)` | mass, calibre, guns, racks, raw cost of a player's vehicle (nil when not its kind) |
 | `Contraption(vehicle)` | (state table, list of parts) of a vehicle, or nil |
 | `Mounted(controller)` | a spawned controller is linked and drivable |
+| `Side(unit, base)` | put a unit the provider spawned on its base's side in the mod's own terms (team number, relationship class); the legion calls it (optional) |
+| `MoveTo(unit, pos)` | the mod's own way to send a unit; true when an order was given; replaces the stock ways (optional) |
+| `Caps(unit)` | rungs (`Moves`, `Hostile`) that replace what `sv_caps.lua` found by looking at the entity (optional) |
 | `Problems(facts)` | problem rows for the admin's list (asked even when the mod is missing) |
 | `Facts(facts)` | adds what is installed to the facts table (asked even when the mod is missing) |
 
 The engine calls an operation across providers with `Sum`, `First`, `Any`, `Collect` (lists) or `Merge` (fact tables).
 A provider that lacks an operation is skipped: a mod with no support plays at the bottom rung (spawn, hostile, hold
-ground by standing on it, priced by results). Registered today: `acf` (vehicles) and `soldier` (our infantry engine).
+ground by standing on it, priced by results). Registered today: `acf` (vehicles), `soldier` (our infantry engine), `spawnmenu` (any spawn-menu NPC), `lvs` (LVS Framework vehicles) and `vj` (VJ Base NPCs).
 
 ## Unit (what a provider fields)
 Required: `Pos`, `Alive`, `Side` (the base), `Cost`, `Weight`, `Kind`. Optional capabilities, each degrading to the rung

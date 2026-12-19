@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Tank designer, part choice (dev/docs/VEHICLE_GEN_2.md 5.2): the decision chain from a brief to the parts a tank is built
 -- from. Requirement, gun, loading, ammunition, crew, power target, engine, gearbox scale, fuel and the budget cuts, as data
 -- rows (schools and levels) read by one function each. Pure Lua with no engine calls, so dev/tests/run_tests.lua covers it.

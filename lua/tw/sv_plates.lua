@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Plates (VEHICLE_GEN.md G8, step 1): a design's shape (Style.Shape) as closed bodies of flat, outward-facing faces.
 -- Each face is one future armour plate. Frame as sv_style.lua: x across, y up, z forward.
 -- Bodies: hull, turret, each wedge, each separate volume. Each is closed on its own; bodies may overlap.

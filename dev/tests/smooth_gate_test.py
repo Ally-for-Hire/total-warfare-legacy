@@ -25,6 +25,15 @@ assert S.s1_numbers(dict(report, causes=None))["tw_causes"] == ["hook Tick/TW_Jo
 clean = S.s1_numbers(dict(report, tw_over=0, events=[spawn], over_total=1))
 assert clean["smooth"] is True and clean["outside_caused"] == 1, "an outside stall alone does not fail smooth"
 assert S.s1_numbers(None)["smooth"] is False and S.s1_numbers({"ticks": 0})["measured"] is False, "no measurement never passes"
+# The ceiling: TW's single worst tick once play can have begun (T >= PLAY_FROM_S); outside and map-load ticks do not count.
+assert n["tw_ceiling"] is True and n["tw_worst_play_ms"] == 80, "80 ms is under the 100 ms ceiling"
+hitch = {"T": 30, "Ms": 150, "Class": "tw", "Cause": "timer TW_Fort"}
+assert S.s1_numbers(dict(report, events=[tw, spawn, hitch]))["tw_ceiling"] is False, "a 150 ms TW tick in play fails"
+assert S.s1_numbers(dict(report, events=[tw, spawn, dict(hitch, T=2)]))["tw_ceiling"] is True, "map load is not play"
+late = dict(report, causes=report["causes"] + [{"class": "tw", "cause": "timer TW_Fort", "count": 1, "worst_ms": 150, "worst_t": 40}])
+assert S.s1_numbers(late)["tw_ceiling"] is False, "a cause row keeps a hitch the event list dropped"
+assert S.s1_numbers(dict(report, events=[tw, dict(spawn, Ms=400)]))["tw_ceiling"] is True, "an outside stall is not TW's"
+assert not S.s1_numbers(None).get("tw_ceiling"), "no measurement never passes the ceiling"
 
 with tempfile.TemporaryDirectory() as d:
     out, run = pathlib.Path(d, "out"), pathlib.Path(d, "run")

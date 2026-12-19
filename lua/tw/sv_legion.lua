@@ -35,8 +35,11 @@ local function SpawnPoint(base)
 	return base:GetPos() + Vector(math.cos(a) * L.RING, math.sin(a) * L.RING, 24)
 end
 
---- Makes a unit hostile to every other side's legion unit (both ways, where the unit allows it).
+--- Puts a unit on its base's side through its provider's Side operation when it has one, then makes it hostile to every
+--- other side's legion unit (both ways, where the unit allows it).
 function L.Provoke(unit, base)
+	local provider = unit.TW_Provider and TW.Providers.Get(unit.TW_Provider)
+	if provider and provider.Side then provider.Side(unit, base) end -- the mod's own idea of a side (a team number, a relationship class)
 	for other, list in pairs(L.Units) do
 		if other ~= base and IsValid(other) and TW.BasesHostile(base, other) then
 			for _, enemy in ipairs(list) do TW.Caps.SetHostile(unit, enemy) end

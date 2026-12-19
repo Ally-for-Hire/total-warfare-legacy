@@ -605,7 +605,7 @@ function Unit:SlowReach(now)
 	end
 	if self.StuckAnchor and self.Pos:DistToSqr(self.StuckAnchor) > 700 * 700 then
 		if self.ChokeKey and self.StuckCount <= 1 then Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 1, "unit:" .. self.Id, 0.5) end
-		self.StuckCount, self.StuckAnchor, self.ChokeKey = 0, nil, nil
+		self.StuckCount, self.StuckAnchor, self.ChokeKey, self.Wedges = 0, nil, nil, nil
 	end
 	self:SpawnEscape(now)
 end

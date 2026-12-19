@@ -28,6 +28,11 @@ OUT = GM / "data" / "tw_selftest"
 # S1 (smooth): a server tick over this many ms that TW's own code caused fails the verdict gate `smooth`. One place:
 # the probe (lua/tw/dev/sv_smooth.lua) reads it from the file s1_install writes.
 SMOOTH_TICK_MS = 50
+# Ceiling (gate `tw_ceiling`): no single tick TW caused may exceed this once play can have begun. 100 ms is the hitch
+# line the live report already uses (dev/docs/LIVE.md, `hitches`: ticks over 100 ms); the first PLAY_FROM_S seconds are
+# map load (no client can be in yet), the same window analyze.py leaves out of its tick peaks.
+TW_CEILING_MS = 100
+PLAY_FROM_S = 5
 SMOOTH_PROBE = REPO / "lua" / "tw" / "dev" / "sv_smooth.lua"
 
 
@@ -50,7 +55,11 @@ def s1_numbers(s1):
     tw = [e for e in s1.get("events", []) if e.get("Class") == "tw"]
     spawn = [e for e in s1.get("events", []) if e.get("VehicleSpawn") is not None]
     causes = s1.get("causes") or []  # one row per (class, cause) for the whole run; the events are only the worst stalls
+    play = [e.get("Ms") or 0 for e in tw if (e.get("T") or 0) >= PLAY_FROM_S]
+    play += [c.get("worst_ms") or 0 for c in causes if c.get("class") == "tw" and (c.get("worst_t") or 0) >= PLAY_FROM_S]
+    tw_worst = max(play, default=0)
     return {"smooth": s1.get("tw_over", 0) == 0, "measured": True, "limit_ms": s1.get("limit_ms"),
+            "tw_ceiling": tw_worst <= TW_CEILING_MS, "tw_worst_play_ms": tw_worst, "ceiling_ms": TW_CEILING_MS,
             "worst_tick_ms": s1.get("worst_ms"), "ticks": s1.get("ticks"), "ticks_over": s1.get("over_total", 0),
             "tw_caused": s1.get("tw_over", 0), "outside_caused": s1.get("outside_over", 0), "harness_caused": s1.get("harness_over", 0),
             "vehicle_spawn_stalls": s1.get("spawn_over", 0), "vehicle_spawn_stalls_tw": s1.get("spawn_tw_over", 0),
@@ -81,11 +90,13 @@ def s1_verdict(run, nums):
     if path.exists():
         v = json.loads(path.read_text())
         v["smooth"] = nums["smooth"]
+        v["tw_ceiling"] = nums.get("tw_ceiling", False)
         v.setdefault("numbers", {})["s1"] = nums
         path.write_text(json.dumps(v, indent=1))
     if not nums["measured"]:
         return "smooth: False (not measured: no tick report from the probe)"
-    return (f"smooth: {nums['smooth']} | worst tick {nums['worst_tick_ms']} ms, {nums['ticks_over']} over {nums['limit_ms']} ms "
+    return (f"tw_ceiling: {nums['tw_ceiling']} (TW's worst tick in play {nums['tw_worst_play_ms']} ms, ceiling {nums['ceiling_ms']} ms) | "
+            f"smooth: {nums['smooth']} | worst tick {nums['worst_tick_ms']} ms, {nums['ticks_over']} over {nums['limit_ms']} ms "
             f"(TW {nums['tw_caused']}, outside {nums['outside_caused']}, harness {nums['harness_caused']}), vehicle-spawn stalls "
             f"{nums['vehicle_spawn_stalls']} | TW causes: {nums['tw_causes'] or 'none'}")
 

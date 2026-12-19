@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- One pass of the engineers' method (dev/tools/tank/METHOD.md): from requirements, a layout choice and a weight
 -- guess, size every component at its real size, arrange them inside out, wrap the protected volume in armour and
 -- weigh the result. sv_vehgen.lua repeats the pass until the weight settles. Metres, tonnes, kW; x across, y up,

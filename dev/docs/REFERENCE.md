@@ -393,7 +393,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/licenses.lua` | Licence texts. |
 | `lua/tw/sh_arch.lua` | Archetypes: what a TW soldier body can be besides a man with a gun. |
 | `lua/tw/sh_atlas.lua` | The atlas, part one: what a map is, read from its shape alone (dev/docs/ATLAS.md). |
-| `lua/tw/sh_bare.lua` | Bare vehicles: a generated vehicle carries nothing that has no purpose. |
+| `lua/tw/sh_bare.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sh_battlecam.lua` | The battle cam is a director flying a drone. |
 | `lua/tw/sh_broad.lua` | Broad strokes: players give hard limits and broad strokes, the mod does the specifics. |
 | `lua/tw/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
@@ -439,16 +439,16 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_brain.lua` | TW brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set. |
 | `lua/tw/sv_brief.lua` | The threat brief: a player's own vehicle, measured the way TW measures its own (sv_matchup.lua), so the sides can flank it, call for help against... |
 | `lua/tw/sv_brush.lua` | Concealment: what a soldier can spot through the map's brush and fog. |
-| `lua/tw/sv_builder.lua` | The builder: a purpose in, a vehicle that works out. |
-| `lua/tw/sv_builder_need.lua` | The builder, step 1: what a purpose asks of physics. |
-| `lua/tw/sv_builder_pack.lua` | The builder, step 2: where every part goes, so that it cannot collide. |
-| `lua/tw/sv_builder_shell.lua` | The builder, step 3: the armour is the cheapest convex wrap of the parts. |
+| `lua/tw/sv_builder.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_builder_need.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_builder_pack.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_builder_shell.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_campaign.lua` | Campaign: the war carries over map sessions. |
 | `lua/tw/sv_caps.lua` | Capabilities: what a spawned unit of an unknown mod can be made to do, found by looking at the entity, never by knowing the mod. |
 | `lua/tw/sv_carrier.lua` | Carriers: units that cannot move on their own (a provider entry whose entities offer no way to be sent anywhere, sv_caps.lua) arrive by a visible... |
 | `lua/tw/sv_carry.lua` | One way TW holds a vehicle still or moves it by hand (righting, the unseen rescue). |
 | `lua/tw/sv_cascade.lua` | Cause and effect: something is raised, handled later under a time budget, and each thing it raises in turn carries its cause. |
-| `lua/tw/sv_chassis.lua` | Chassis (VEHICLE_GEN.md G8, step 3b): the physical vehicle around the armour slabs, by the TW chassis standard in dev/docs/ARSENAL.md. |
+| `lua/tw/sv_chassis.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_chips.lua` | Chip stripping. |
 | `lua/tw/sv_choose.lua` | What an act is worth to one man (BUILD_PLAN.md section 4), in exactly four terms through TW.Place.Sum: the harm done to believed enemies, minus... |
 | `lua/tw/sv_colony.lua` | The seed colony's ledger (dev/docs/COLONY.md): a Settlement is an actor owned by a tw_base. |
@@ -457,26 +457,26 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_colony_site.lua` | Where a settlement builds (dev/docs/COLONY.md section 3), part of the ledger in sv_colony.lua: the lattice of candidate sites round its centre on... |
 | `lua/tw/sv_combined.lua` | Combined arms: what one arm does for another, on top of each one's own orders. |
 | `lua/tw/sv_commander.lua` | Per-base strategic AI: income, the general's plan (sv_general.lua, dev/docs/GENERAL.md) turned into unit orders, and vehicle selection from the... |
-| `lua/tw/sv_concept.lua` | Concept: a vehicle solved from a mission. |
-| `lua/tw/sv_concept_form.lua` | Concept form: which surface angles a body may have, which body covers which part, and what its skin weighs. |
-| `lua/tw/sv_concept_parts.lua` | Concept parts: a settled mission as components of real size (the ACF catalogue) with their spacing rules, split into hull and turret lists. |
-| `lua/tw/sv_concept_vehicle.lua` | Concept vehicle: a solved concept (sv_concept.lua) as a working ACF vehicle. |
+| `lua/tw/sv_concept.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_concept_form.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_concept_parts.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_concept_vehicle.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_contact.lua` | Hull contact between vehicles. |
 | `lua/tw/sv_contract.lua` | Contracts: every EVERY s each side with players on it is offered the enemy's most valuable live vehicle (Pick). |
 | `lua/tw/sv_counter.lua` | The counter loop's designer: given the armour a threat must be beaten through, a budget in ACF points and the hull to put it on, it returns the... |
 | `lua/tw/sv_debug.lua` | TW flight recorder (server). |
 | `lua/tw/sv_debug_cmd.lua` | TW debug console commands: server console or superadmins only, every argument validated, rate-limited per caller. |
 | `lua/tw/sv_debug_overlay.lua` | TW debug overlays for superadmins: tw_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
-| `lua/tw/sv_designer.lua` | Tank designer, part choice (dev/docs/VEHICLE_GEN_2.md 5.2): the decision chain from a brief to the parts a tank is built from. |
-| `lua/tw/sv_detail.lua` | Detail: the fittings a finished vehicle wears (hatches, optics, grilles, guards, skirts, stowage, antennas), placed on the surfaces the three... |
-| `lua/tw/sv_detail_air.lua` | Detail for aircraft (see sv_detail.lua): canopies and windows over the people, intakes and nozzles by the engines, nacelles, pylons with stores... |
-| `lua/tw/sv_detail_kinds.lua` | Detail for each running gear and medium (see sv_detail.lua for the kit and the dispatcher): guards, skirts, add-on armour and stowage on ground... |
+| `lua/tw/sv_designer.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_detail.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_detail_air.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_detail_kinds.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_director.lua` | World director: an unseen presence over the map that soldiers and players come to believe in. |
 | `lua/tw/sv_drama.lua` | Drama (choreographed chaos and horror, never irritating): what the dying (sv_wounded.lua), nerve (sv_morale.lua) and stage (sv_stage.lua,... |
-| `lua/tw/sv_dress.lua` | Dress (VEHICLE_GEN_2.md 5.6): the drawn shell a version 2 vehicle shows, built around its armour. |
-| `lua/tw/sv_dress_form.lua` | Dress form: the drawn outer form of a version 2 tank, derived from its armour, its running gear and a seed. |
-| `lua/tw/sv_dress_skin.lua` | The dress's skin (TW.Dress, sv_dress.lua): raised panels on a drawn shell's large faces. |
-| `lua/tw/sv_dress_wear.lua` | The dress worn over a vehicle's armour: the outer form (Dress.Form), its paint, the fittings (TW.Kit) placed on the drawn shells and raised panels. |
+| `lua/tw/sv_dress.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_dress_form.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_dress_skin.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_dress_wear.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_drop.lua` | Supply drops: every announced assault (sv_assault.lua, hook TW_AssaultLaunched) drops a supply crate into its region under a smoke column. |
 | `lua/tw/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/tw/sv_emplace.lua` | Emplacements (TOTAL_WARFARE.md section 0, stroke A): a forward post whose cover is complete builds the emplacements its doctrine lists... |
@@ -494,10 +494,10 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_flow.lua` | Flow: the war's tempo, read from what the war already does and published for the camera (dev/docs/FLOW.md). |
 | `lua/tw/sv_folk.lua` | Folk: the rank and file are someone. |
 | `lua/tw/sv_foreign.lua` | Foreign fighters: NPCs and NextBots that are not TW's own (a map's zombies, a zombie-survival wave, anything spawned from the spawn menu). |
-| `lua/tw/sv_form.lua` | Form: the least armour body that holds a set of boxes. |
+| `lua/tw/sv_form.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_fort.lua` | Fortifications: a side's held frontier (sv_sectors.lua) and its bases grow concrete cover. |
 | `lua/tw/sv_fort_why.lua` | Why a side fortifies a cell (Score mechanism over the Influence field and the general's intel). |
-| `lua/tw/sv_foundry.lua` | The foundry (TOTAL_WARFARE.md strokes D and F): every faction with a style fields vehicles the procedural generator (VEHICLE_GEN.md: sv_style ... |
+| `lua/tw/sv_foundry.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_garrison.lua` | Living in the map (after sv_infantry_posts.lua, sv_infantry_idle.lua and sv_ways_ladders.lua). |
 | `lua/tw/sv_garrison_send.lua` | Spare squads are sent to hold the map's places (sv_garrison.lua mans them once they get there). |
 | `lua/tw/sv_general.lua` | The general: one faction's strategy layer (dev/docs/GENERAL.md). |
@@ -537,19 +537,20 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_infection.lua` | Infection: the zombie horde grows from its victims. |
 | `lua/tw/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to TW's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/tw/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
-| `lua/tw/sv_kit.lua` | Kit (VEHICLE_GEN.md G8, step 5): the look's detail, after the style prototype (dev/prototypes/tank_style_generator.html): the gun, the side skirts... |
+| `lua/tw/sv_kit.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_kits.lua` | Building kits: what a settlement builds, as structure templates (sv_structure.lua). |
 | `lua/tw/sv_kits_field.lua` | Field structures: only what a real war zone would build, never plain boxes. |
 | `lua/tw/sv_kits_gen.lua` | Generated field builds: real war-zone structures that start as a field camp and grow permanent. |
 | `lua/tw/sv_know.lua` | What TW knows, level 2 (dev/FOUNDATIONS.md): every pillar's truth as TW's own plain numbers, built only from the level-1 getters (sv_truth.lua). |
 | `lua/tw/sv_know_grid.lua` | Cells for a map with no navmesh: TW's own walking grid (TW.Nav, the nodes the soldiers route on) grouped into the same cells as navmesh areas, and... |
 | `lua/tw/sv_know_players.lua` | What each side knows of the players, level 6 Minds (dev/FOUNDATIONS.md "Level 6 finished"): a side a player is hostile to knows him as it knows an... |
-| `lua/tw/sv_layout.lua` | Components-first fit (dev/docs/VEHICLE_GEN.md, task G5): the parts a tank is built around (crew, gun breech and its recoil path, powerpack,... |
+| `lua/tw/sv_layout.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_ledger.lua` | The equipment ledger: every roster entry (key "provider:entry") keeps a record, overall and per map: fielded, lost, the value of what it destroyed... |
 | `lua/tw/sv_legion.lua` | The legion: units a base fields from any provider that is neither our soldiers nor the vehicle mod (a spawn-menu NPC pack, later dupes and vehicle... |
 | `lua/tw/sv_lifts.lua` | Vehicle lifts: map platforms (vertical func_door / func_movelinear big enough for a hull) join lane floors that no ramp does (gm_genesis: the only... |
 | `lua/tw/sv_loft.lua` | Loft: the general shape and armour solver. |
-| `lua/tw/sv_look.lua` | Look (VEHICLE_GEN.md G8, steps 4 and 5): what a generated vehicle shows. |
+| `lua/tw/sv_look.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_lvs_provider.lua` | The LVS provider: vehicles of the LVS Framework. |
 | `lua/tw/sv_matchup.lua` | Matchup: can my guns get through that vehicle, and its guns through mine? ACF's own numbers: each carried round's MaxPen (what ACF's E2 library... |
 | `lua/tw/sv_matter.lua` | Matter: what lies on a line and what it does. |
 | `lua/tw/sv_medic.lua` | Medics (Inf.Kinds[kind].Special with Medic): every PERIOD s a living medic heals the most hurt squadmate within REACH by HEAL, never past its maximum. |
@@ -559,14 +560,14 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_mind.lua` | One squad on the algorithm (BUILD_PLAN.md section 4): what its men sense becomes a belief per enemy (sv_belief.lua), the squad's men are planned... |
 | `lua/tw/sv_mission.lua` | Mission: the requirements language. |
 | `lua/tw/sv_morale.lua` | Nerve. |
-| `lua/tw/sv_mount.lua` | Mount validator (dev/docs/VEHICLE_GEN.md, task G2): a fitting is placed where a ray meets the armour, aligned to the surface normal, and must pass... |
+| `lua/tw/sv_mount.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_nav.lua` | Navigation graph + pathfinding. |
 | `lua/tw/sv_nemesis.lua` | Commanders in the world (rules and words: sh_nemesis.lua). |
 | `lua/tw/sv_nemesis_net.lua` | Commanders, the part that is told: the snapshot clients draw (cl_nemesis.lua, cl_nemesis_menu.lua), and the two console commands (forget everyone;... |
 | `lua/tw/sv_nemesis_tactics.lua` | Commanders, how they fight: the warlord's temperament laid over the side's doctrine (sh_doctrine.lua D.Overlay) and over its general's numbers... |
 | `lua/tw/sv_net.lua` | TW Menu protocol (server side): command handling, menu snapshots, HUD markers, kill feed, notices. |
 | `lua/tw/sv_netcheck.lua` | Pure helpers for the menu protocol and the player side: input validation, rate limits, placement, error text, problem diagnosis, and kill-feed... |
-| `lua/tw/sv_pack.lua` | Pack: where every part of a vehicle goes, and the armour that costs least round them. |
+| `lua/tw/sv_pack.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_packs.lua` | Reader for ACF's bundled public dupe packs (ACF-3 data_static/acf_public_dupes). |
 | `lua/tw/sv_paste.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/tw/sv_paste_constraints.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
@@ -574,7 +575,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_persist.lua` | Per-map persistence. |
 | `lua/tw/sv_place.lua` | Place value by time: the only thing a side's generals write, and the one scale where their wish meets a body's. |
 | `lua/tw/sv_placer.lua` | Placer: one site score for every placement. |
-| `lua/tw/sv_plates.lua` | Plates (VEHICLE_GEN.md G8, step 1): a design's shape (Style.Shape) as closed bodies of flat, outward-facing faces. |
+| `lua/tw/sv_plates.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_predict.lua` | Prediction: the chance a shot along `dir` hits a body, before it is fired. |
 | `lua/tw/sv_problems.lua` | The war's problem list (review P1-5; the war flow is sv_war.lua): the facts it reads, the problems an admin sees with their fix buttons... |
 | `lua/tw/sv_providers.lua` | Providers: what a unit physically is. |
@@ -596,7 +597,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_seats.lua` | Where infantry rides on a vehicle (sv_infantry_board.lua). |
 | `lua/tw/sv_sectors.lua` | Sectors: the map as territory. |
 | `lua/tw/sv_signal.lua` | One signal {kind, place, strength}: it lands on the ground (sv_field.lua: fading weights on map cells), one channel per kind and maker, and... |
-| `lua/tw/sv_slabs.lua` | Slabs (VEHICLE_GEN.md G8, step 2): each plate (a sv_plates.lua face) thickened inward into one convex slab, then packed into custom props of at... |
+| `lua/tw/sv_slabs.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_soldier_provider.lua` | The soldier provider: our own infantry engine (tw_soldier, sv_infantry*.lua) registered with the provider registry (sv_providers.lua). |
 | `lua/tw/sv_sound_warm.lua` | Every sound TW plays from the server, precached at map load. |
 | `lua/tw/sv_spawnmenu_provider.lua` | The spawnmenu provider: anything in the spawn menu's NPC list (list.Get("NPC")). |
@@ -606,16 +607,16 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_stage_watch.lua` | The camera directs the war: the battle cam's shot (TW.Cam.Eyes), else the ground the first living player looks at, is its centre of gravity. |
 | `lua/tw/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
 | `lua/tw/sv_structure.lua` | Structures: everything a side builds, as data. |
-| `lua/tw/sv_style.lua` | Vehicle style genome (dev/docs/VEHICLE_GEN.md, task G1): the seven design schools as data, mixing two of them, the research tier, and the control... |
+| `lua/tw/sv_style.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_supply.lua` | Supply runs (TOTAL_WARFARE.md section 0, stroke A): a forward post's income is goods at the post, not money at home. |
 | `lua/tw/sv_support.lua` | Support: what holds a solved body up, sized from physics and fitted round its centre of mass, so no vehicle is built nose-heavy: tracks from... |
 | `lua/tw/sv_support_air.lua` | Support for aircraft (see sv_support.lua): wings from wing loading with the quarter chord at the mass, a rotor from disc loading with the mast... |
 | `lua/tw/sv_switch.lua` | tw_enabled 0 takes everything TW put in the world out of it and keeps it out: the bases and their units, the covers and mines, remembered wrecks,... |
 | `lua/tw/sv_tales.lua` | Tales: the war's own events, told as stories. |
-| `lua/tw/sv_tankgen.lua` | Total Warfare vehicle generator: a situation or requirements in, a vehicle out. |
+| `lua/tw/sv_tankgen.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_technicals.lua` | Rebel technicals: Half-Life 2's scout buggy (and the Episode 2 jalopy where mounted) as a squad's own ride. |
 | `lua/tw/sv_tick.lua` | The server tick, seen from TW: long work as coroutine jobs, the tick time the menu shows, and tw_status. |
-| `lua/tw/sv_toolkit.lua` | ACF-3 part tables as plain Lua data, for the vehicle generator. |
+| `lua/tw/sv_toolkit.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_trials.lua` | Trials: a fixed, fair match for an honest comparison of roster entries (keys "provider:entry", as in the ledger). |
 | `lua/tw/sv_truth.lua` | The truth, level 1 (dev/FOUNDATIONS.md): what the engine gives each pillar, read as plain numbers and strings. |
 | `lua/tw/sv_unit.lua` | NPC vehicle brain. |
@@ -631,11 +632,12 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_unit_spawn.lua` | Creation and activation: a Unit for a freshly pasted contraption (Units.Create), what it learned about its dupe (Units.Hull), and activation (the... |
 | `lua/tw/sv_unit_stall.lua` | Stalls: Unit methods (Units.Meta, sv_unit.lua) for a vehicle that is not getting anywhere: why it is not moving (Classify), the drive self-test... |
 | `lua/tw/sv_unit_tactics.lua` | Tactics: Unit methods (Units.Meta, sv_unit.lua) for holding and surviving contact: hull-down spots near the hold point, and breaking contact with... |
-| `lua/tw/sv_vehgen.lua` | Total Warfare vehicle generator: the engineers' method (dev/tools/tank/METHOD.md). |
-| `lua/tw/sv_vehgen_geom.lua` | Convex solids for the vehicle generator (sv_vehgen.lua): faces { n, h, loop }, inside where n . |
-| `lua/tw/sv_vehgen_pack.lua` | One pass of the engineers' method (dev/tools/tank/METHOD.md): from requirements, a layout choice and a weight guess, size every component at its... |
+| `lua/tw/sv_vehgen.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_vehgen_geom.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_vehgen_pack.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_vehicles.lua` | Vehicle library. |
 | `lua/tw/sv_views.lua` | Views: a body drawn the way a three-view plan is. |
+| `lua/tw/sv_vj_provider.lua` | The VJ Base provider: NPCs of VJ Base (the classes VJ.AddNPC lists). |
 | `lua/tw/sv_vnav.lua` | TW vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/tw/sv_vnav_coarse.lua` | The lanes seen from far off, so a search between levels follows the ramp or lift instead of flooding every floor: each TILE x TILE columns'... |
 | `lua/tw/sv_voice.lua` | The one voice (dev/docs/REDESIGN.md section 3, phase 2): every happening the war tells goes through TW.Tell. |

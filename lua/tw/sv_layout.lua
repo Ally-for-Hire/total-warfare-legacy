@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Components-first fit (dev/docs/VEHICLE_GEN.md, task G5): the parts a tank is built around (crew, gun breech and its
 -- recoil path, powerpack, ammunition) are placed by layout rules, and the genome grows until every part sits inside the
 -- armour with clearance and no two parts touch. So a design cannot draw a turret its breech does not fit in.

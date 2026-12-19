@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- The builder, step 1: what a purpose asks of physics. A purpose is { role, tier, seed, threat (mm the front must stop),
 -- kill (mm the gun must get through), budget (t), slope (degrees), kmh, kpa (ground pressure the soil carries) }.
 -- Nothing here or in the other builder files knows what a vehicle looks like. Pure Lua.

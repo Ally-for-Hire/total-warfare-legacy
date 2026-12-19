@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- Concept vehicle: a solved concept (sv_concept.lua) as a working ACF vehicle. The concept's own boxes say where the
 -- powerpack, crew, gun and ready rounds are, its own shells are the armour (their real plate thickness) and the look;
 -- the war's chassis builder (sv_chassis.lua) turns that into engine, gearbox, turret drives, ammunition and crew.

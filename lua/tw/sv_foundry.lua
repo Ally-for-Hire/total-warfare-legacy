@@ -1,3 +1,4 @@
+-- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
 -- The foundry (TOTAL_WARFARE.md strokes D and F): every faction with a style fields vehicles the procedural generator
 -- (VEHICLE_GEN.md: sv_style ... sv_chassis) designs in that style, not public dupes. A style names the design schools it
 -- blends, the bias it gives them (Style.DOCTRINES: protection, mobility, firepower), the research tier its vehicles are

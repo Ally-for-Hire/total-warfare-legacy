@@ -115,8 +115,17 @@ if CLIENT then
 		Corpses[#Corpses + 1] = { Ent = rag, At = CurTime() }
 		Sweep()
 	end)
+	-- The server says a soldier died (ENT:OnKilled); this client makes his corpse.
+	if net and net.Receive then
+		net.Receive("TW_Corpse", function()
+			local ent = net.ReadEntity()
+			if IsValid(ent) and isfunction(ent.BecomeRagdollOnClient) then ent:BecomeRagdollOnClient() end
+		end)
+	end
 	return
 end
+
+if util and util.AddNetworkString then util.AddNetworkString("TW_Corpse") end
 
 local SysTime, CurTime, IsValid, math_random = SysTime, CurTime, IsValid, math.random
 -- Script sounds go through TW.Emit (sv_sound_warm.lua: the engine's own lookup of a script name costs milliseconds).
@@ -736,7 +745,7 @@ end
 
 function ENT:Think()
 	local now = CurTime()
-	if self.TW_Down then self:NextThink(now + 0.25) return true end
+	if self.TW_Down or self.TW_Dead then self:NextThink(now + 0.25) return true end
 	if now >= self.NextScan then
 		self.NextScan = now + SCAN_EVERY * (0.8 + math_random() * 0.4) * (self.TW_Post and 0.7 or 1) -- watching a line, he reacts sooner
 		self:Scan()
@@ -1265,16 +1274,27 @@ function ENT:OnTakeDamage(dmg)
 end
 
 function ENT:OnKilled(dmg)
+	local t0 = SysTime()
 	if TW.Truth then TW.Truth.Died(self) end
+	local t1 = SysTime()
 	hook.Run("TW_NPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
+	local t2 = SysTime()
 	if self.TW_Ride then self.loco:SetVelocity(vector_origin) end -- his body does not take a rider's false speed
-	if isfunction(self.BecomeRagdollOnClient) then
-		self:BecomeRagdollOnClient()
-		SafeRemoveEntityDelayed(self, 0.2)
-	else
-		-- Not available on NextBots in every build: a server ragdoll, which TW's corpse rule (sv_infantry.lua) turns to
-		-- debris, removes after 8 s and caps at 6. BecomeRagdoll removes the bot itself.
-		self:BecomeRagdoll(dmg)
+	-- A corpse is scenery: each client near him makes its own (the client block above, which caps them), and the server
+	-- never builds one. A server ragdoll took 30-200 ms for a man and up to 7 s for one body, all in a single tick, and
+	-- Entity:BecomeRagdollOnClient is a client function, absent on a dedicated server. The bot stays a moment, still and
+	-- not solid, so the message reaches clients while he exists.
+	self.TW_Dead = true
+	self:SetNotSolid(true)
+	if self.loco then self.loco:SetDesiredSpeed(0) end
+	net.Start("TW_Corpse")
+	net.WriteEntity(self)
+	net.SendPVS(self:GetPos())
+	SafeRemoveEntityDelayed(self, 0.2)
+	local t3 = SysTime()
+	if t3 - t0 > 0.03 and TW.Print then -- a slow death, split by step (silent unless tw_debug_print)
+		TW.Print(string.format("[TW] slow death %.0f ms: truth %.0f, listeners %.0f, corpse %.0f (%s)", (t3 - t0) * 1000, (t1 - t0) * 1000,
+			(t2 - t1) * 1000, (t3 - t2) * 1000, self:GetModel() or "?"))
 	end
 end
 
