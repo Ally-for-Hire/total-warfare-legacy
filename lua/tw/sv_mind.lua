@@ -432,8 +432,8 @@ local function Acts(world, points, man, at, enemies, downs)
 	for _, e in ipairs(enemies) do
 		local at, most
 		for c, p in pairs(e.Belief.P) do if not most or p > most then at, most = c, p end end
-		local base = math.atan2(from.y - points[at].y, from.x - points[at].x)
-		for _, r in ipairs(AWAY) do
+		local base = at and points[at] and math.atan2(from.y - points[at].y, from.x - points[at].x) -- nil: no believed cell to ring
+		for _, r in ipairs(base and AWAY or {}) do
 			for _, turn in ipairs(TURNS) do
 				local a = base + math.rad(turn)
 				local p = Ground(points[at] + Vector(math.cos(a), math.sin(a), 0) * r)

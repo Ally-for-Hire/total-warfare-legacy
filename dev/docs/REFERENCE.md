@@ -28,7 +28,7 @@ when it is out of date).
 | `tw_builder` | 1 | 0 - 1 | 1 = tanks, IFVs, APCs and the Rival's hunters are designed by the builder from their purpose. 0 = the legacy generator. Applies to the vehicles created next. | lua/tw/sh_config.lua |
 | `tw_bypass_player_check` | 1 | 0 - 1 | 1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply). | lua/tw/sh_config.lua |
 | `tw_choice_log` | 0 |  | Log each shot's predicted and actual hit to data/tw_live/choices.txt. | lua/tw/dev/sv_choice_log.lua |
-| `tw_colony` | 1 | 0 - 1 | Factions found settlements and build them up (the seed colony; dev/docs/COLONY.md). | lua/tw/sh_config.lua |
+| `tw_colony` | 0 | 0 - 1 | Factions found settlements and build them up (the seed colony; dev/docs/COLONY.md). Off by default (on from Living world 60, the High level): its building ticks cost up to a second of server time. | lua/tw/sh_config.lua |
 | `tw_compat_patches` | 1 | 0 - 1 | 1 = TW's compatibility patches over the vehicle mod and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage. | lua/tw/sh_config.lua |
 | `tw_debug_draw` | 0 | 0 - 1 | Draw TW paths/targets with debugoverlay (listen/singleplayer). (tw_debug is the debug status command.) | lua/tw/sh_config.lua |
 | `tw_debug_print` | 0 | 0 - 1 | 1 = TW writes its notes (startup, navigation, builds, war reports) to the console. Errors always show. | lua/tw/sh_config.lua |
@@ -84,7 +84,7 @@ when it is out of date).
 | `tw_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/tw/sh_config.lua |
 | `tw_squad_size` | 4 | 1 - 8 | Soldiers per infantry squad. | lua/tw/sh_config.lua |
 | `tw_squads_per_base` | 3 | 0 - 12 | Rifle squads each base keeps alive (anti-tank teams: tw_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/tw/sh_config.lua |
-| `tw_task_popups` | 1 | 0 - 1 | 1 = a pop-up for every background job while it runs (builds, reloads, measurements), with its time and whether it failed. | lua/tw/sh_config.lua |
+| `tw_task_popups` | 0 | 0 - 1 | 1 = a pop-up for every background job while it runs (builds, reloads, measurements), with its time and whether it failed. Off by default: a developer view. | lua/tw/sh_config.lua |
 | `tw_territory_layer` | 0 | 0 - 1 | 0 = the territory lies on the surface (ground under open sky); 1 = on the ground within 400 u of tw_territory_layer_z (the menu's Use my height sets both). Lays the territory again. | lua/tw/sh_config.lua |
 | `tw_territory_layer_z` | 0 | -65536 - 65536 | The height the territory lies at while tw_territory_layer is 1. | lua/tw/sh_config.lua |
 | `tw_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/tw/sh_config.lua |
@@ -403,7 +403,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sh_memory.lua` | Battlefield memory, shared half: what is remembered and how it is told. |
 | `lua/tw/sh_nemesis.lua` | Commanders (the nemesis layer): every side is led by named people who are remembered. |
 | `lua/tw/sh_ribbon.lua` | Road ribbons (dev/docs/CLIENT.md section 1): a settlement's road points, as the server sends them, turned into flat quads the client draws as one... |
-| `lua/tw/sh_task.lua` | Background work, shown while it runs (tw_task_popups, on by default): one pop-up per job from its first second to its end, with how long it has... |
+| `lua/tw/sh_task.lua` | Background work, shown while it runs (tw_task_popups, off by default): one pop-up per job from its first second to its end, with how long it has... |
 | `lua/tw/sv_abstract.lua` | The abstract resolver: bodies nobody can see, resolved as outcomes from the same numbers a body uses (hurt, harm, worth W, self regard, place... |
 | `lua/tw/sv_acf_clans.lua` | The ACF clans (TOTAL_WARFARE.md stroke F): with ACF installed two more factions appear, OPFOR and BLUFOR, mostly mechanized. |
 | `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |

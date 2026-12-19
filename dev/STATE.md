@@ -2915,6 +2915,26 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Production pass 0.2.0, 2026-12-18 (owner: "drop all fancy stuff ... get the mod to a production state")
+
+- Bar used: `check.py --internal --gma` plus 10-minute default wars (`swarm.py`, slot 7, no settings changed).
+- Found and fixed: (1) gma build refused `.codegraph/` (addon.json ignore and package.py GMAD_IGNORE). (2) Every
+  gm_construct war since at least 12-15 fielded no vehicles: Nav.GridGround returned "sky" on the 3D skybox room's
+  sky-textured floor (5183 of 5929 columns), the foot grid took over and TW.MapVehicles went false. The HitSky branch
+  now asks Nav.InSkyRoom first (grid_roof_test). The grid log line now names refused columns by reason. (3) sv_mind.lua
+  Acts indexed points[nil] for an enemy with an empty belief (15 errors in 10 min). (4) Adopted the other session's
+  side_preload freeze fix (3909744) and core suite gating (5080317).
+- Defaults: tw_task_popups 0 (developer view); tw_colony 0 and Living world turns it on from 0.6 (High level) because
+  TW_Colony ticks reached 999 ms. Nothing deleted.
+- Evidence: prod1 (before) 0 vehicles, 15 TW errors; prod4 (after, gm_construct) all war gates pass, ready 15, shots 2667,
+  kills 13, 0 TW errors. Remaining slow ticks: first-time model loads in TW_Jobs (696 ms) and tw_soldier:OnKilled
+  (652 ms, a spawn in that tick), and an outside addon (2419 ms). Not fixed in this pass.
+- gm_flatgrass: prod5 all gates pass, 0 TW errors, but TW_Emplace took 1429 ms in one tick (spawn_count 0): Build's
+  layout asked util.IsValidModel about cold models. Em.Known now answers from TW.Fort.Valid and queues unknown models
+  for the job emplace_models (emplace_test). prod6: worst tick 369 ms, TW_Emplace gone, all gates pass. UNVERIFIED in
+  the engine: that emplacements still go up after the one-pass delay (prod6 built none, but only 1 of 13 stored runs
+  ever built one: census Emplace 65 -> 263 in prod5 only). Next look: a war that builds posts with crews.
+
 ### Round 5, 2026-12-15 night (commits aa75b30, 62f2734, fc3460c)
 
 - Building D installed (62f2734): follower walks the last hop to a level goal in sight (24 u); func_useableladder per built rail; post cover counts complete at the planned wall length, nest faces the nearest enemy when no cell is lost (post.NestWhy, PostWhy name the gate); garrisons hold while the squad keeps its order. F3 rerun on gm_construct11_evening and gm_hhgregg pending.
@@ -3069,3 +3089,12 @@ the worst profiled frame is 71 ms, six frames at 51-71 ms. Suite 24779 pass, sam
 - Evidence: core `779 passed, 0 failed` in 34 s; `TW_TEST_ALL=1` `25382 passed, 0 failed` (8 m 50 s); `TW_TEST_ONLY=brain_test` `855 passed, 0 failed`; regression guard PASS (798 files).
 - Open: 779 is about twice the asked ~400 because the runner's own inline checks are ~430 and include the 288-vehicle kit loop
   (most of the 34 s). Moving those inline blocks into feature test files would reach ~400 checks in a few seconds.
+- Follow-up (owner: "yes"): the runner's slow or non-spine inline blocks are now feature blocks, `if Feature(name)` around the
+  unchanged code: `dupe` (AdvDupe2 decoder, 65 checks), `debugger` (42), `vehicles` (layout, plates, slabs, chassis, livery,
+  marks: 87 checks, ~21 s). Core: `585 passed, 0 failed` in 1.5 s; `TW_TEST_ONLY=dupe,debugger,vehicles` `779 passed, 0 failed`
+  (same as before the gates). 585 is above ~400: the rest is spine (net validation 74, income, pathing, tick); trim core.txt if wanted.
+- Full run after the gates: `TW_TEST_ALL=1` `25383 passed, 2 failed` (6 m 54 s). Both fails are the 20 uncommitted lines in
+  dev/tests/specialist_warm_test.lua (preload as a job, other work, edited 13:39): "preload: a loaded model is not asked
+  IsValidModel (asked 6 of 5)" and "7 resumes for 5 models". With `TW_TEST_ONLY=specialist_warm_test` it passes 3 of 3
+  (593 passed, 0 failed), so an earlier test in the full order leaks a loaded-model state into it. Not caused by the gates
+  (Feature() is true for every block under TW_TEST_ALL). Left for that work's owner.

@@ -55,6 +55,11 @@ return function(check, root)
 	end
 	nav.SkyCamPos = nil
 	local under = nav.GridGround(10, 20, 2000, -4000, Sky)
+	-- The room's floor can be sky-textured (gm_construct: the column starts inside its 3D skybox room, which spans the map
+	-- about 11 000 u up, and meets the room's sky floor first). Inside the room a sky face is no pit: on to the ground.
+	local function SkyFloor(t) Sky(t) if t.start.z > 1500 and math.abs(t.start.x) < 100 then t.output.HitSky = true end end
+	nav.SkyCamPos = nil
+	local skyFloor, whySkyFloor = nav.GridGround(10, 20, 2000, -4000, SkyFloor)
 	local hidden = nav.GridGround(80, 20, 2000, -4000, Sky)
 	local beside = nav.GridGround(500, 20, 2000, -4000, Sky)
 	-- A player spawn the camera reaches only under the ceiling, past the hill (gm_genesis: the camera stands in the play
@@ -84,6 +89,7 @@ return function(check, root)
 	local noCam = nav.GridGround(10, 20, 2000, -4000, Sky)
 	ents.FindByClass, util.TraceLine, nav.SkyCamPos = fbc, stl, nil
 	check(under ~= nil and math.abs(under.z) < 1, "grid roof: the 3D skybox's floor is no ground; the ground under it is")
+	check(skyFloor ~= nil and math.abs(skyFloor.z) < 1, "grid roof: a sky-textured floor in the 3D skybox room is stepped through to the ground (" .. tostring(skyFloor and skyFloor.z or whySkyFloor) .. ")")
 	check(hidden ~= nil and math.abs(hidden.z) < 1, "grid roof: skybox floor hidden from the camera by a miniature is found under its ceiling")
 	check(beside ~= nil and math.abs(beside.z - 1500) < 1, "grid roof: ground outside the skybox room is unchanged")
 	check(misplaced ~= nil and math.abs(misplaced.z - 1500) < 1, "grid roof: a camera a player spawn reaches marks no skybox")

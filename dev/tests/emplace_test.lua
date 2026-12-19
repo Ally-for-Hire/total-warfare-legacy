@@ -206,5 +206,23 @@ return function(check, root)
 		TW.Expand, TW.Sectors, TW.Doctrine, TW.Quota, TW.Infantry, TW.BasesHostile, TW.ActiveBases, TW.EmplaceParts, TW.Units, TW.Works, util = unpack(keep, 1, 11)
 		fort.Plans[post], fort.Pieces[post] = nil, nil
 	end
+	-- A model with no cached answer is not loaded inside the build's tick: util.IsValidModel loads a cold model (1-5 s on
+	-- a dedicated server; one emplacement pass took 1.4 s on gm_flatgrass). It counts as absent for that pass and a job
+	-- asks the engine; the next pass uses the answer.
+	do
+		local realUtil, realJob, fortWas = util, TW.Job, TW.Fort
+		local asked, job = 0, nil
+		util = setmetatable({ IsValidModel = function() asked = asked + 1 return true end }, { __index = realUtil })
+		TW.Job = function(_, fn) job = fn end
+		TW.Fort = { Valid = {} }
+		TW.Fort.Installed = function(m) local v = util.IsValidModel(m) TW.Fort.Valid[m] = v return v end
+		local first = TW.Emplace.Known("models/x/cold.mdl")
+		local askedNow = asked
+		if job then job() end
+		local second = TW.Emplace.Known("models/x/cold.mdl")
+		util, TW.Job, TW.Fort = realUtil, realJob, fortWas
+		check(first == false and askedNow == 0 and job ~= nil, "emplace: a model with no answer yet is not loaded in the build's tick (asked " .. askedNow .. ")")
+		check(second == true and asked == 1, "emplace: the job's answer is used on the next pass (asked " .. asked .. ")")
+	end
 	TW.Emplace = saved or TW.Emplace
 end

@@ -50,6 +50,27 @@ return function(check, root)
 	local kinds, factions = inf.InPlay()
 	check(kinds and kinds.combine and kinds.police and not kinds.rebels and #factions == 2, "warm-up: a new war's two armies are what is in play")
 	check(#inf.WarmModels(kinds) < #inf.WarmModels(), "warm-up: only the armies in play are preloaded")
+	-- A base added mid-war preloads as a job: one model a tick, and a loaded model is never asked IsValidModel (that call
+	-- itself loads the model, 1-5 s cold): all the war's models in one tick froze a headless server for 20-40 s.
+	local real = { util = util, file = file, GetConVar = GetConVar, Note = TW.JobNote, Vehicles = TW.Vehicles, isfunction = isfunction }
+	isfunction = function(f) return type(f) == "function" end
+	local models = inf.WarmModels(kinds) -- plus the missile bodies when sv_infantry_missile.lua is loaded (the full suite), as PreloadSides does
+	for _, model in ipairs(inf.MissileModels and inf.MissileModels() or {}) do models[#models + 1] = model end
+	local loaded, valid, resumes = { [models[1]] = true }, 0, 0
+	util = { IsModelLoaded = function(m) return loaded[m] == true end, PrecacheModel = function() end,
+		IsValidModel = function(m) valid = valid + 1 loaded[m] = true return true end }
+	file, GetConVar, TW.JobNote, TW.Vehicles = {}, nil, function() end, nil
+	local co = coroutine.create(function() inf.PreloadSides(true) end)
+	local failed
+	while coroutine.status(co) ~= "dead" and resumes < #models + 5 do
+		local ok, err = coroutine.resume(co)
+		if not ok then failed = err break end
+		resumes = resumes + 1
+	end
+	util, file, GetConVar, TW.JobNote, TW.Vehicles, isfunction = real.util, real.file, real.GetConVar, real.Note, real.Vehicles, real.isfunction
+	check(not failed, "preload as a job runs without error (" .. tostring(failed) .. ")")
+	check(valid == #models - 1, "preload: a loaded model is not asked IsValidModel (asked " .. valid .. " of " .. #models .. ")")
+	check(resumes == #models, "preload as a job yields once per model load (" .. resumes .. " resumes for " .. #models .. " models)")
 	TW.FactionData, TW.ActiveBases = data, bases
 	TW.Arch, Vector, SortedPairs = saved.Arch or TW.Arch, saved.Vector, saved.SortedPairs
 

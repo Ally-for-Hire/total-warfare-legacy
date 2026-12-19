@@ -20,7 +20,7 @@ DEV = ("dev", "dist", "CLAUDE.md", ".gitignore", ".gitattributes", ".git", ".cod
 DEV_INSIDE = ("lua/tests", "lua/gluatest", "lua/tw/dev")
 # addon.json "ignore" must contain these so a Workshop upload matches the package.
 # "*.md" and "LICENSE": gmad's whitelist refuses them (the licence texts ship in lua/tw/licenses.lua instead).
-GMAD_IGNORE = ("dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/tw/dev/*", ".gitignore", ".gitattributes", "*.md", "LICENSE")
+GMAD_IGNORE = ("dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/tw/dev/*", ".gitignore", ".gitattributes", "*.md", "LICENSE", ".codegraph/*")
 
 
 def ship_files(root=ROOT):

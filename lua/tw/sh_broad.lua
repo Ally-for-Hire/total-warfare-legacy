@@ -25,7 +25,7 @@ B.Dials = {
 	-- Bare war to full world: memory and hulks, the director, the generals' banter, settlements, supply drops.
 	living_world = function(t)
 		return { memory = On(t > 0), memory_hulks = Round(20 * t), director = On(t >= 0.2),
-			banter = On(t >= 0.3), colony = On(t >= 0.4), req_drop = Round(120 * t, 5) }
+			banter = On(t >= 0.3), colony = On(t >= 0.6), req_drop = Round(120 * t, 5) }
 	end,
 	-- Smoothest framerate to most spectacle: cheaper vehicle drawing and how long wrecks stay.
 	spectacle = function(t) return { render_trim = 0, wreck_time = Round(2 * 9 ^ t) } end,

@@ -372,10 +372,37 @@ local function ModelBounds(model)
 end
 Em.ModelBounds = ModelBounds
 
+-- Whether Model is installed, without loading it in this tick: util.IsValidModel loads a cold model (1-5 s on a
+-- dedicated server) and a layout asks about several. A model with no cached answer (TW.Fort.Valid) counts as absent for
+-- this pass; the job "emplace_models" asks the engine, one model per slice, and a later pass has the answer.
+local Waiting = {}
+function Em.Known(model)
+	local fort = TW.Fort
+	if not (fort and fort.Valid and fort.Installed and TW.Job) then return util.IsValidModel(model) end
+	local known = fort.Valid[model]
+	if known ~= nil then return known end
+	if not Waiting[model] then
+		Waiting[model] = true
+		Waiting[#Waiting + 1] = model
+	end
+	if not (TW.JobRunning and TW.JobRunning("emplace_models")) then
+		TW.Job("emplace_models", function()
+			while #Waiting > 0 do
+				local asking = table.remove(Waiting, 1)
+				if TW.JobNote then TW.JobNote("model check " .. asking) end
+				fort.Installed(asking)
+				Waiting[asking] = nil
+				if TW.Yield then TW.Yield() end
+			end
+		end)
+	end
+	return false
+end
+
 local function Build(post, kind, yaw)
 	if kind == "dupe" then return BuildDupe(post, yaw) end
 	local def, layout = Em.KINDS[kind], TW.EmplaceParts
-	local parts = layout and layout.Layout(kind, LookOf(post.Owner), SeedOf(post), util.IsValidModel, ModelBounds) or {}
+	local parts = layout and layout.Layout(kind, LookOf(post.Owner), SeedOf(post), Em.Known, ModelBounds) or {}
 	if #parts == 0 then return end
 	local radians = math.rad(yaw)
 	local dirX, dirY = math.cos(radians), math.sin(radians)

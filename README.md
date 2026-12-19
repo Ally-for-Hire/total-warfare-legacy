@@ -175,15 +175,18 @@ Hooks for other addons: `TW_NavReady`, `TW_RegionTaken(region, base)`, `TW_Regio
 - `python dev/tools/check.py [--gma]` - the gate a change must pass: Lua compile, a headless war with no errors, client/server
   messages, addon.json, ship layout (`--internal` adds the maintainers' detailed suite and guards),
   and (with `--gma`) a Workshop package build. Changes since 0.1.0: CHANGELOG.md.
-- `luajit dev/tests/run_tests.lua` - the maintainers' headless suite. By default the core (~780 wide checks, ~35 s,
+- `luajit dev/tests/run_tests.lua` - the maintainers' headless suite. By default the core (585 wide checks, ~1.5 s,
   listed in `dev/tests/core.txt`); `TW_TEST_ONLY=name_test` adds one feature test, `TW_TEST_ALL=1` runs all ~25k narrow checks.
 - Status: run live in headless dedicated-server wars on varied maps (`dev/tools/swarm.py`) and in owner playtests;
   see "Known gaps" below.
 
 ### Known gaps / next steps
 
-- Everything added or changed since 2026-11-22 is verified by the offline suite only, not yet in the game
-  (`dev/docs/RELEASE.md` has the status and the live checklist).
+- 0.2.0 was checked on 2026-12-18 by the offline suite (25 436 checks), `dev/tools/check.py --internal --gma` and
+  10-minute default wars on a dedicated server (gm_construct, gm_flatgrass): no TW errors, vehicles and squads fight
+  and capture. Still seen there: single server ticks of 0.3-0.7 s when a model loads for the first time, and slow ticks
+  from other addons.
+  What needs a player's eyes is in `dev/docs/RELEASE_CHECKLIST.md`.
 - Steering gains, reach radius and aim tolerances are first-pass values.
 - `.ain` parsing follows the Source SDK 2013 v37 layout from memory of the format; verified only by
   bounds checks. Navmesh and grid sources do not depend on it.

@@ -452,8 +452,11 @@ function Nav.GridGround(x, y, top, bottom, trace)
 		elseif solidAbove then
 			z = hz - Nav.GRID_ROOF_SKIP
 			if z <= bottom then break end
-		elseif GgOut.HitSky then
+		elseif GgOut.HitSky and not Nav.InSkyRoom(x, y, hz) then
 			return nil, "sky" -- sky met from inside the map: a pit, not ground
+		elseif GgOut.HitSky then
+			z = hz - Nav.GRID_ROOF_SKIP -- a sky face in the 3D skybox room (gm_construct: its floor) is no pit: on through it
+			if z <= bottom then break end
 		else
 			if GgOut.HitNormal.z <= 0.75 then return nil, "steep" end
 			if Nav.InSkyRoom(x, y, hz) then
@@ -805,7 +808,7 @@ local function BuildFromGrid()
 	local cuts = {}
 	for k, v in pairs(cut) do cuts[#cuts + 1] = k .. " " .. v end
 	table.sort(cuts)
-	TW.Print(string.format("[TW] Nav: grid of %d nodes at %d u; links bent over %d crests; cut: %s", g.Count, spacing, Nav.GridBent, table.concat(cuts, ", ")))
+	TW.Print(string.format("[TW] Nav: grid of %d nodes at %d u (columns refused: %d miss, %d sky, %d roof, %d steep, %d wet); links bent over %d crests; cut: %s", g.Count, spacing, fails.miss, fails.sky, fails.roof, fails.steep, fails.wet, Nav.GridBent, table.concat(cuts, ", ")))
 	return g
 	end
 
