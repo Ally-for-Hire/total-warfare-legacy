@@ -5,9 +5,18 @@
 --   Moves    the engine can send it to a point (a stock NPC: last position + a forced-go schedule; a nextbot that offers GoTo)
 --   Hostile  its relationship to another entity can be set (stock NPC AddEntityRelationship)
 --   Health   Health / GetMaxHealth work
+-- A provider that fields a mod's own kind of unit can say more than the entity shows: a unit tagged with its provider's
+-- name (TW_Provider, set by the provider's Spawn) is asked through the provider's optional operations
+--   Caps(ent)         a table of rungs that replaces what looking found (a stationary unit that cannot move)
+--   MoveTo(ent, pos)  the mod's own way to send the unit; true when an order was given (it replaces the stock ways)
 TW = TW or {}
 TW.Caps = TW.Caps or {}
 local C = TW.Caps
+
+local function ProviderOf(ent)
+	local name = ent.TW_Provider
+	return name and TW.Providers and TW.Providers.Get(name) or nil
+end
 
 --- The capabilities of a live entity: { Spawned, Moves, Hostile, Health }.
 function C.Of(ent)
@@ -17,12 +26,18 @@ function C.Of(ent)
 	caps.Moves = (isNpc and ent.SetLastPosition ~= nil and ent.SetSchedule ~= nil) or type(ent.GoTo) == "function"
 	caps.Hostile = isNpc and ent.AddEntityRelationship ~= nil
 	caps.Health = ent.Health ~= nil and ent.GetMaxHealth ~= nil
+	local provider = ProviderOf(ent)
+	if provider and provider.Caps then
+		for rung, value in pairs(provider.Caps(ent) or {}) do caps[rung] = value end
+	end
 	return caps
 end
 
 --- Sends a unit to a point by the best means it has. Returns true when an order was given.
 function C.MoveTo(ent, pos)
 	if not IsValid(ent) then return false end
+	local provider = ProviderOf(ent)
+	if provider and provider.MoveTo then return provider.MoveTo(ent, pos) == true end
 	if ent.IsNPC and ent:IsNPC() and ent.SetLastPosition and ent.SetSchedule then
 		ent:SetLastPosition(pos)
 		ent:SetSchedule(SCHED_FORCED_GO_RUN)

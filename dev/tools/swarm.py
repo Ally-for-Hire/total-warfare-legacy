@@ -114,7 +114,9 @@ def ensure_instance(n):
 
 def snapshot(dst):
     """Copies the addon (lua, data, addon.json...) without git, tests, dev/tools/runs and other bulk."""
-    skip = shutil.ignore_patterns(".git", ".codegraph", "runs", "fixtures", "__pycache__", "docs", "tests")
+    # NUL, CON, PRN and AUX are Windows device names: a stray file by one of those names (a shell redirect meant for the
+    # null device) cannot be copied and is never part of the addon.
+    skip = shutil.ignore_patterns(".git", ".codegraph", "runs", "fixtures", "__pycache__", "docs", "tests", "NUL", "CON", "PRN", "AUX")
     shutil.copytree(S.REPO, dst, ignore=skip)
 
 
@@ -241,7 +243,7 @@ def main():
     S.prune_runs()
     job_text = __import__("json").dumps(S.job_from_args(args))
     wait_for_capacity(len(maps), args.slot)
-    runs, t0 = [], time.time()
+    runs, t0, skipped = [], time.time(), 0
     try:
         for n, m in enumerate(maps, args.slot * 4):
             tag = f"{args.tag}-{m}" + (f"-{n % 4 + 1}" if maps.count(m) > 1 else "")
@@ -250,6 +252,7 @@ def main():
                 reset_instance(root, job_text, m, not args.no_sweps and not args.no_acf, ("nadmod",) if args.nadmod else (), not args.no_acf)
             except (ValueError, OSError) as e:  # one map that cannot be prepared (a package gma_extract cannot read) must not end a sweep
                 print(f"[{tag}] SKIPPED: could not prepare the map ({e})")
+                skipped += 1
                 continue
             runs.append({"n": n, "map": m, "tag": tag, "root": root, "p": launch(root, m, n), "state": "running"})
             print(f"started {tag} on port {BASE_PORT + n}")
@@ -278,7 +281,7 @@ def main():
     time.sleep(2)
     print(f"wall {time.time() - t0:.0f}s")
 
-    worst = 0
+    worst = 2 if skipped else 0  # a run that never happened is not a pass
     for r in runs:
         if not archive(r["root"], r["tag"]):
             print(f"[{r['tag']}] NO RESULT ({r.get('why', 'probe never finished')})")
@@ -287,9 +290,10 @@ def main():
         res = subprocess.run([sys.executable, str(S.REPO / "dev" / "tools" / "analyze.py"), r["tag"], "--json"], capture_output=True, text=True)
         lines = [l for l in res.stdout.splitlines() if l.startswith(("reason:", "verdict:", "FAILED", "all requested"))]
         run = S.REPO / "dev" / "tools" / "runs" / r["tag"]
-        lines.append(S.s1_verdict(run, S.s1_numbers(__import__("json").loads((run / "result.json").read_text()).get("s1"))))
+        nums = S.s1_numbers(__import__("json").loads((run / "result.json").read_text()).get("s1"))
+        lines.append(S.s1_verdict(run, nums))
         print(f"[{r['tag']}] " + "\n    ".join(lines))
-        worst = max(worst, 1 if res.returncode else 0)
+        worst = max(worst, 1 if res.returncode or not nums.get("tw_ceiling") else 0)  # the tick ceiling is a hard gate
     return worst
 
 

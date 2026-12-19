@@ -1,8 +1,7 @@
--- Headless test of a soldier's death (lua/entities/tw_soldier.lua ENT:OnKilled), level 6 Bodies. Live, the NextBot had no
--- BecomeRagdollOnClient, so the server-ragdoll branch ran and the engine kept the bot 2.0 s. Removing it at 0.2 s took the
--- falling body away (no body where it died, twice; a body falling with the engine's 2 s). For those 2 s the bot stays in
--- its squad's list (dropped on removal), which only relations and the soldier cap read; TW's rows skip health 0. So that
--- branch leaves the removal to the engine.
+-- Headless test of a soldier's death (lua/entities/tw_soldier.lua ENT:OnKilled), level 6 Bodies. The server never builds
+-- a corpse: a server ragdoll cost up to seconds in one tick, and Entity:BecomeRagdollOnClient is a client function, absent
+-- on a dedicated server. The server tells clients near him (net "TW_Corpse"), each makes its own corpse, and the bot,
+-- still and not solid, is removed 0.2 s later so the message reaches clients while he exists.
 -- Run with `luajit dev/tests/soldier_death_test.lua` from the addon. Everything the file touches at load is a stand-in.
 local passed, failed = 0, 0
 local function check(ok, what) if ok then passed = passed + 1 else failed = failed + 1 print("FAIL " .. what) end end
@@ -18,6 +17,7 @@ local env = setmetatable({}, { __index = function(_, k) local v = real[k] if v ~
 env._G = env
 env.ENT, env.TW, env.SERVER, env.CLIENT = {}, {}, true, false
 env.isfunction = function(f) return type(f) == "function" end
+env.SysTime = os.clock
 local removals = {}
 env.SafeRemoveEntityDelayed = function(ent, delay) removals[#removals + 1] = { Ent = ent, Delay = delay } end
 env.hook = { Run = function() end, Add = function() end, Remove = function() end }
@@ -29,19 +29,17 @@ local OnKilled = env.ENT.OnKilled
 check(type(OnKilled) == "function", "soldier death: ENT:OnKilled exists")
 
 local dmg = { GetAttacker = function() return nil end, GetInflictor = function() return nil end }
--- Branch 1: the engine offers a client ragdoll.
-local ragOnClient = 0
-local a = { BecomeRagdollOnClient = function() ragOnClient = ragOnClient + 1 end }
+local sent = {}
+env.net = { Start = function(name) sent[#sent + 1] = { Name = name } end, WriteEntity = function(e) sent[#sent].Ent = e end,
+	SendPVS = function(pos) sent[#sent].PVS = pos end, Receive = function() end }
+local ragged, notSolid = 0, nil
+local a = { BecomeRagdoll = function() ragged = ragged + 1 end, SetNotSolid = function(_, v) notSolid = v end,
+	GetPos = function() return "here" end, GetModel = function() return "m" end }
 OnKilled(a, dmg)
-check(ragOnClient == 1 and removals[1] and removals[1].Ent == a and removals[1].Delay == 0.2,
-	"soldier death: with a client ragdoll the bot is removed after 0.2 s")
--- Branch 2: no client ragdoll (a NextBot on the owner's build): a server ragdoll, and the engine's own removal.
-removals = {}
-local ragged = 0
-local b = { BecomeRagdoll = function() ragged = ragged + 1 end }
-OnKilled(b, dmg)
-check(ragged == 1, "soldier death: without a client ragdoll the server ragdoll is made")
-check(removals[1] == nil, "soldier death: without a client ragdoll the engine removes the bot, after its body has fallen")
+check(ragged == 0, "soldier death: the server never builds a ragdoll")
+check(sent[1] and sent[1].Name == "TW_Corpse" and sent[1].Ent == a and sent[1].PVS == "here", "soldier death: clients near him are told")
+check(a.TW_Dead == true and notSolid == true, "soldier death: the bot stops acting and is not solid")
+check(removals[1] and removals[1].Ent == a and removals[1].Delay == 0.2, "soldier death: the bot is removed after 0.2 s")
 
 print(("soldier_death: %d passed, %d failed"):format(passed, failed))
 if failed > 0 then os.exit(1) end

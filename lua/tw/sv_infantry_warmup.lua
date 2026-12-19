@@ -43,8 +43,10 @@ function Inf.WarmModels(kinds)
 				AddModels(models, seen, special.Model)
 				AddModels(models, seen, special.Arch and ArchModels(special.Arch))
 			end
+			AddModels(models, seen, kindDef.Cover) -- the wall pieces its engineers build (TW.Fort.WallModel checks each one)
 		end
 	end
+	if TW.Fort and TW.Fort.MODEL then AddModels(models, seen, TW.Fort.MODEL) end
 	return models
 end
 
@@ -168,7 +170,27 @@ function Inf.PreloadSides(spread)
 			end
 		end
 	end
-	if TW.Vehicles and TW.Vehicles.PrecacheModels then TW.Vehicles.PrecacheModels(factions, step) end
+	-- With bases on the map, what they can buy (TW.Commander.Roster); a base's faction is found by its name, and a
+	-- renamed base matches none, which would mean every enabled design in the library. Before any base: what the
+	-- factions a war would pick field.
+	local ids
+	local bases, roster = TW.ActiveBases(), TW.Commander and TW.Commander.Roster
+	if #bases > 0 and roster then
+		local seen = {}
+		ids = {}
+		for _, base in ipairs(bases) do
+			for _, entry in ipairs((roster(base))) do
+				if entry.ID and not seen[entry.ID] then seen[entry.ID], ids[#ids + 1] = true, entry.ID end
+			end
+		end
+		table.sort(ids)
+	else
+		ids = TW.Vehicles and TW.Vehicles.FieldedIds and TW.Vehicles.FieldedIds(factions) or {}
+	end
+	if TW.Vehicles and TW.Vehicles.PrecacheModels then TW.Vehicles.PrecacheModels(factions, step, ids) end
+	local names = {}
+	for _, faction in ipairs(factions) do names[#names + 1] = tostring(faction.Id or faction.Name) end
+	TW.Print(string.format("[TW] preload%s: %s, %d vehicle designs, %.1f s", spread and " (job)" or "", table.concat(names, ","), #ids, SysTime() - startedAt))
 	-- What this cost on this machine (a load screen's share), for the developer's folder when there is one.
 	if file.IsDir and file.IsDir("tw_live", "DATA") then
 		file.Write("tw_live/preload.json", util.TableToJSON({ Map = game.GetMap(), Seconds = SysTime() - startedAt, Dedicated = game.IsDedicated() }))

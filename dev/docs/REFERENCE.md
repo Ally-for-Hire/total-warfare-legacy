@@ -550,6 +550,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_lifts.lua` | Vehicle lifts: map platforms (vertical func_door / func_movelinear big enough for a hull) join lane floors that no ramp does (gm_genesis: the only... |
 | `lua/tw/sv_loft.lua` | Loft: the general shape and armour solver. |
 | `lua/tw/sv_look.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_lvs_provider.lua` | The LVS provider: vehicles of the LVS Framework. |
 | `lua/tw/sv_matchup.lua` | Matchup: can my guns get through that vehicle, and its guns through mine? ACF's own numbers: each carried round's MaxPen (what ACF's E2 library... |
 | `lua/tw/sv_matter.lua` | Matter: what lies on a line and what it does. |
 | `lua/tw/sv_medic.lua` | Medics (Inf.Kinds[kind].Special with Medic): every PERIOD s a living medic heals the most hurt squadmate within REACH by HEAL, never past its maximum. |
@@ -636,6 +637,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_vehgen_pack.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_vehicles.lua` | Vehicle library. |
 | `lua/tw/sv_views.lua` | Views: a body drawn the way a three-view plan is. |
+| `lua/tw/sv_vj_provider.lua` | The VJ Base provider: NPCs of VJ Base (the classes VJ.AddNPC lists). |
 | `lua/tw/sv_vnav.lua` | TW vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. |
 | `lua/tw/sv_vnav_coarse.lua` | The lanes seen from far off, so a search between levels follows the ramp or lift instead of flooding every floor: each TILE x TILE columns'... |
 | `lua/tw/sv_voice.lua` | The one voice (dev/docs/REDESIGN.md section 3, phase 2): every happening the war tells goes through TW.Tell. |

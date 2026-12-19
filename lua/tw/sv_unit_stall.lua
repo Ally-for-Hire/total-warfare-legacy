@@ -324,6 +324,7 @@ local function StallLog(unit, rung)
 end
 
 local NOT_A_WEDGE = { water = true, blocked_unit = true }
+local WEDGE_AHEAD, WEDGE_KEEP = 0.75, 6 -- circle centre ahead of the nose in footprints; circles kept per ladder
 
 --- The unstick ladder, one rung per stuck event (2.5 s of wanting to move without moving); it resets after 700 u of progress.
 ---  1 reverse and turn away   2 remember the spot as bad, give this route up and try another mode   3 a hop if unobserved
@@ -358,6 +359,14 @@ function Unit:Unstick(now, why)
 		end
 		self.ChokeKey = Units.ChokeKey(self.Pos + self.Baseplate:GetForward() * 100)
 		Units.Choke:Report(Units.ChokeCtx(self.Footprint), self.ChokeKey, 0, "unit:" .. self.Id)
+		-- The blocked heading, kept for this vehicle's own next routes (Avoidances): the cell above is map-wide and centred
+		-- on the cell, not on what stopped the nose, so a repath from inside it chose the same approach again. Forgotten
+		-- once the vehicle has driven clear (Unit:SlowReach).
+		local fwd, wedges = self.Baseplate:GetForward(), self.Wedges or {}
+		local reach = (self.Footprint or 150) * WEDGE_AHEAD
+		wedges[#wedges + 1] = Vector(self.Pos.x + fwd.x * reach, self.Pos.y + fwd.y * reach, self.Pos.z)
+		if #wedges > WEDGE_KEEP then table.remove(wedges, 1) end
+		self.Wedges = wedges
 	end
 
 	self.RecoverTurn = self.RecoverTurn and -self.RecoverTurn or (math_random(0, 1) == 0 and -1 or 1)

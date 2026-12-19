@@ -700,9 +700,11 @@ end
 
 -- The models of every vehicle Factions can field, loaded in one go (sv_infantry_warmup.lua says when and why).
 -- Step (optional): called after each engine model call, installed or not, so a job can yield between them.
-function V.PrecacheModels(factions, step)
+--- Loads the models of every design in Ids (default: what Factions field, V.FieldedIds). Step, when given, yields
+--- between models (a job).
+function V.PrecacheModels(factions, step, ids)
 	local seen = {}
-	for _, id in ipairs(V.FieldedIds(factions)) do
+	for _, id in ipairs(ids or V.FieldedIds(factions)) do
 		if step then TW.JobNote("decode " .. tostring(id)) end
 		local cache = V.Decode(V.Library[id])
 		if step then step() end

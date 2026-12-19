@@ -228,6 +228,7 @@ function FF.Step(dt, target)
 					table.remove(list, i)
 					local units = legion.Of(base)
 					units[#units + 1] = unit
+					if legion.Provoke then legion.Provoke(unit, base) end -- a unit made real again is put on its side afresh
 					live = live + 1
 				end
 			end

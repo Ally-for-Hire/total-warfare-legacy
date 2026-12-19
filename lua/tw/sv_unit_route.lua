@@ -163,6 +163,7 @@ function Units.SceneryAvoid(from, footprint, avoid)
 	end
 end
 
+local WEDGE_W = 25 -- as heavy as a hostile base's exclusion
 local function Avoidances(unit)
 	local avoid = {}
 	for _, base in ipairs(TW.ActiveBases()) do
@@ -185,6 +186,9 @@ local function Avoidances(unit)
 			if #avoid > 24 then break end
 		end
 	end
+	-- Where this vehicle's nose stopped since it last drove clear (Unit:Unstick): flat circles half a hull wide, heavy.
+	local wedgeR = (unit.Footprint or 150) * 0.5
+	for _, spot in ipairs(unit.Wedges or {}) do avoid[#avoid + 1] = { spot, wedgeR * wedgeR, WEDGE_W, true } end
 	Units.ChokeAvoid(unit.Footprint, avoid)
 	if TW.Fort and TW.Fort.MineAvoid then TW.Fort.MineAvoid(TW.Fort.Known, unit.Base, avoid, CurTime(), TW.BasesHostile) end
 	if TW.Fort and TW.Fort.CoverAvoid and unit.Pos then TW.Fort.CoverAvoid(TW.Fort.Pieces or {}, unit.Pos, unit.Footprint or 150, avoid) end

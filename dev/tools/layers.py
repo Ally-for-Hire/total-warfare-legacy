@@ -31,7 +31,7 @@ ACF = [
     "sv_unit_render", "sv_unit_rescue", "sv_unit_route", "sv_unit_sense", "sv_unit_spawn", "sv_unit_stall", "sv_unit_tactics", "sv_matchup", "sv_rival", "sv_rival_plan", "sv_brief", "sv_unit_engage", "sv_unit_brace", "sv_unit_rounds", "sv_alarm",
 ]
 SOLDIER = [
-    "sv_soldier_provider", "sv_spawnmenu_provider",
+    "sv_soldier_provider", "sv_spawnmenu_provider", "sv_lvs_provider", "sv_vj_provider",
     "sv_infantry", "sv_infantry_aim", "sv_infantry_at", "sv_infantry_brain", "sv_infantry_cover", "sv_infantry_horde", "sv_infantry_horde_move", "sv_infantry_horde_wave", "sv_infantry_pieces", "sv_infantry_vault", "sv_brush", "sv_infantry_hitrun", "sv_infantry_support", "sv_infantry_posts", "sv_infantry_idle", "sv_infantry_occupy", "sv_infantry_heat", "sv_infantry_hear", "sv_garrison", "sv_garrison_send", "sv_infantry_armor", "sv_infantry_missile", "sv_infantry_nerve", "sv_infantry_tube",
     "sv_infantry_ride", "sv_infantry_board", "sv_seats", "sv_infantry_swep", "sv_infantry_targets", "sv_infantry_warmup", "sv_infection", "sv_medic", "sv_technicals",
 ]

@@ -2915,6 +2915,34 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Neon asks 1-3 and 0.4.0, 2026-12-19 (owner: "do it! 1, 2, and 3")
+
+- Wars: gm_construct, 600 s, seed 20261218, 4 units (tags lean4-lean7). All eight requested gates pass in each.
+- (1) Tick ceiling. New gate `tw_ceiling` (dev/tools/selftest.py TW_CEILING_MS 100, from LIVE.md's hitch line;
+  T >= 5 s, analyze.py's window); swarm.py exits 1 on it. Causes found and fixed:
+  - side_preload slices (lean3 835 ms): the in-war preload guessed factions by base name and missed; it now loads what
+    each base can buy (TW.Commander.Roster). In-war load 85 designs/70.9 s -> 9/1.6 s.
+  - TW_Fort 400 ms: F.WallModel's IsValidModel on cold cover models; each kind's Cover and F.MODEL are now warmed.
+  - tw_soldier:OnKilled up to 7.1 s: measured, all in BecomeRagdoll (server ragdoll). BecomeRagdollOnClient is
+    client-only (absent on the dedicated server, also on the Entity metatable, lean6). Corpses now go to clients by net
+    "TW_Corpse". UNVERIFIED in a real client: that the client corpse stays after the bot is removed at 0.2 s.
+  - Result lean7: worst server tick 520.6 ms (was 7102), OnKilled gone, TW worst in play 349.3 ms: one TW_Fort Think
+    at T 226 with no named probe part (unwrapped: wall prop Spawn, F.Strays/Retire, Tell). Still failing; next run
+    should wrap those. Lua GC pauses (heap rising 5-10 MB/s, then dropping) also land in TW code (lean5 TW_UnitSlow
+    992 ms with one unit alive).
+- (2) Stalls. Root: Unit:Unstick recorded a wedge only as a map-wide 256 u cell centred on the cell, which a repath from
+  inside it did not avoid. Units now keep up to 6 wedge points ahead of the nose as heavy flat avoid circles
+  (sv_unit_stall.lua, sv_unit_route.lua Avoidances), cleared after 700 u of progress. analyze.py no longer passes a
+  stall whose most common reason is `recover`/`moving`: real holds must fill half of it. lean5: no_unexplained_stall
+  True, moved_old True; lean7: moved_1500 True (first time), one 45 s `moving` stall (unit 13, battle tank).
+- (3) LVS and VJ Base providers (sv_lvs_provider.lua, sv_vj_provider.lua; optional provider ops Caps/MoveTo/Side in
+  sv_caps.lua, sv_legion.lua; far-fight thaw now re-provokes). Offline only: neither base is installed here (only
+  workshop 3761995624, a player model). UNVERIFIED live: LVS RunAI overwrites its goto target, so LVS vehicles may
+  roam rather than take the objective; LVS has two real teams (a third hostile side falls to team 3); VJ units may
+  shoot their own side's TW soldiers (no VJ_NPC_Class on them). Live gate list in the provider doc paragraphs.
+- Harness: swarm skips Windows device names (a stray `NUL` from `>NUL` in Git Bash broke a run) and a skipped run
+  exits 2. Suite 25476/0.
+
 ### Neon re-rating (structure and features), 2026-12-19
 
 - Owner: the procedural vehicle generator is ACF support only, not a flagship feature. Recorded in VEHICLE_GEN.md
