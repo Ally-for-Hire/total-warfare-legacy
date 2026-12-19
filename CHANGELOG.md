@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.3.0 (2026-12-18)
+
+Lean defaults: Total Warfare does nothing until a war is started, and then only the war runs. Every extra below is
+still there, one setting away; the README's "What stays out of your way" lists them.
+
+- No war starts by itself when you join a map, and no patrol comes to greet you (`tw_arrive 0`).
+- Soldiers leave players alone until they attack a side (`tw_player_role 0`, `tw_hunt_players 0`); 30 s spawn protection.
+- No screen elements by default: the Tab scoreboard, kill feed, projected HUD, place banners, radio, reason tags and
+  the Rival readout are off (`tw_hud_scores`, `tw_hud_feed`, `tw_hud_holo`, `tw_atlas_banner`, `tw_radio`,
+  `tw_reason_tags`, `tw_rival_readout`).
+- No key binds or camera takeover: middle-mouse spotting (`tw_spot_key 0`) and the battle cam on death
+  (`tw_battlecam_dead 0`) are off.
+- The living world is opt-in at every Performance level: chronicle and hulks, director, banter, settlements, supply
+  drops (`tw_living_world 0`). Remembered commanders (`tw_nemesis 0`), the map's simulated past (`tw_atlas 0`), the
+  Rival (`tw_rival 0`), squad leaders' reasons (`tw_reason 0`) and drama (`tw_drama 0`) are off.
+- War models are no longer loaded at map load (`tw_preload 0`); they load when a war needs them.
+
 ## 0.2.0 (2026-12-18)
 
 Production pass: a default install, a map and a war, with nothing to set first.

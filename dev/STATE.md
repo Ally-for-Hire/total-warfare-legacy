@@ -2915,6 +2915,21 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Lean defaults 0.3.0, 2026-12-18 (owner: "cut this back to core functionality ... cut any place the mod interferes with generally playing")
+
+- Decision (owner-standing approval): the default install runs only the war; every extra is off and one setting away
+  (README "What stays out of your way", CHANGELOG 0.3.0). No code removed. Performance levels no longer turn the
+  living world on (sh_broad B.LEVELS living_world 0 at every level); the Living world dial still does.
+- Tests moved to the new contract: broad_test (dials at their defaults give the shipped defaults; levels keep the
+  world bare), memory_test (turns tw_memory on itself), requisition_test (req_drop 60 at Living world 50).
+- Evidence: fast suite 25438/0; check.py --internal --gma ALL PASS (tests 25762/0 x5, chaos 0 escaped, gma 3983 KB).
+  War lean2 (gm_construct, 600 s, defaults, alone on the machine): all gates pass, 0 TW errors, ready 21, shots 1664,
+  hits 1105, kills 17, caps 6. Worst tick 9072 ms at t 33 s (prod4: 2419 ms): with tw_preload 0 the infantry warm-up
+  loads cold soldier models when the first war starts (one slice: humans/group03/male_01.mdl 5349 ms). Kept on purpose:
+  with preload on, the same disk loads land in every sandbox session, war or not. OPEN: a cold model load cannot be
+  split; a first-war hitch of several seconds remains once per map load.
+- UNVERIFIED: how a player sees it. No client has joined a war on these defaults yet.
+
 ### Production pass 0.2.0, 2026-12-18 (owner: "drop all fancy stuff ... get the mod to a production state")
 
 - Bar used: `check.py --internal --gma` plus 10-minute default wars (`swarm.py`, slot 7, no settings changed).
