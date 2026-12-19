@@ -83,7 +83,7 @@ local MarkAt = Vector()
 hook.Remove("HUDPaint", "TW_MemoryMarks")
 hook.Add("PostDrawTranslucentRenderables", "TW_MemoryMarks", function(depth, sky)
 	local hValue = TW.Holo
-	if depth or sky or not (hValue and hValue.Begin3D and next(Marks) and Active()) then return end
+	if depth or sky or not (hValue and hValue.Begin3D and next(Marks) and Active() and TW.ClientCV.WorldMarkers:GetBool()) then return end -- tw_world_markers
 	local eye, t = EyePos(), CurTime()
 	local light = hValue.LIGHT
 	for ent, region in pairs(Marks) do

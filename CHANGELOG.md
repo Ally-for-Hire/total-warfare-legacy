@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 (2026-12-18)
+
+- Nothing floats over places by default: each base's name tag (shown whenever the projected HUD was off), the beacon
+  glow over buildings and the memory's place names now need `tw_world_markers 1`.
+
 ## 0.3.0 (2026-12-18)
 
 Lean defaults: Total Warfare does nothing until a war is started, and then only the war runs. Every extra below is

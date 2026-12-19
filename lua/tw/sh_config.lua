@@ -178,6 +178,7 @@ TW.ClientCV = {
 	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided).", true),
 	HudScale      = ClientVar("hud_scale", 1, "Size of the TW HUD text and markers (0.75 - 2).", false, 0.75, 2),
 	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette).", false),
+	WorldMarkers  = ClientVar("world_markers", 0, "Floating markers in the world: each base's name tag, the beacons over buildings and the place names the memory sets out. Off: nothing hangs over a place.", false),
 	HudHolo       = ClientVar("hud_holo", 0, "Projected HUD: region plates and the aimed-at vehicle's card hang in the world over what they describe; far things are thin marks on the screen.", false),
 	HudCalm       = ClientVar("hud_calm", 0, "Reduced motion: the HUD never flickers, tears, drifts or slides.", false),
 	HudContrast   = ClientVar("hud_contrast", 0, "High contrast: solid backing behind every HUD word, no scanlines or colour fringes.", false),

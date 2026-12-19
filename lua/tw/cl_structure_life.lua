@@ -220,7 +220,7 @@ hook.Add("PostDrawTranslucentRenderables", "TW_StructureLife", function(depth, s
 	for _, info in ipairs(Life.List) do
 		if IsValid(info.Ent) then
 			DrawGlows(info, eye)
-			if info.Life.Beacon == "beam" then DrawBeam(info, eye) end
+			if info.Life.Beacon == "beam" and TW.ClientCV.WorldMarkers:GetBool() then DrawBeam(info, eye) end -- tw_world_markers
 		end
 	end
 end)
