@@ -385,6 +385,8 @@ function F.Want(count, cap, points, now, nextAt, cost, hot)
 end
 
 F.MINE_MODEL = "models/props_combine/combine_mine01.mdl"
+TW.WarmProps = TW.WarmProps or {}
+TW.WarmProps.fort_mine = F.MINE_MODEL -- loaded at map start: the first mine laid must not read it from disk mid-war
 F.MINES, F.MINE_MAX, F.MINE_OUT, F.MINE_R, F.MINE_DZ, F.MINE_FILLER, F.MINE_COST = 3, 40, 450, 110, 150, 8, 6
 F.Mines = F.Mines or {} -- { Ent, Base, Site, X, Y, Z }
 -- A blown mine gives its field away: for KNOWN_LIFE s routes of sides hostile to the layer avoid KNOWN_R around it.

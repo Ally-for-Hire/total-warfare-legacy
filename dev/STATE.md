@@ -2915,6 +2915,19 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Fort tick and 0.4.1, 2026-12-19 (owner: "Yes, chase it")
+
+- lean7's 349 ms `timer TW_Fort` tick: the named fort parts summed to ~2 ms of 321 ms; ents.Create and F.Slot ran but
+  F.MarkPiece and Haul.Start did not, so the time sat in the mine branch (local `Lay`). Its model,
+  `combine_mine01.mdl`, was never warmed: the first mine read it from disk inside the pass.
+- Fix: `TW.WarmProps` (name = model) set beside each definition (sv_fort.lua mine, sv_drop.lua crate); Inf.WarmModels
+  loads every entry. Test: specialist_warm_test checks a registered prop is warmed.
+- lean8 (600 s gm_construct, seed 20261218): all gates pass, tw_ceiling True (78.1 ms worst TW tick in play, first
+  pass), no_unexplained_stall True, moved_1500 True, no TW_Fort tick over 50 ms. One seed; mine laying in lean8 not
+  confirmed, so the cause rests on source plus lean7's part list, not a direct timing of Lay.
+- Still open: TW_Mind Think ticks at 60-75 ms every ~5 s (under the ceiling, over the smooth line); TW_Know BuildMap
+  326 ms at T 2 (before play); GC churn.
+
 ### Neon asks 1-3 and 0.4.0, 2026-12-19 (owner: "do it! 1, 2, and 3")
 
 - Wars: gm_construct, 600 s, seed 20261218, 4 units (tags lean4-lean7). All eight requested gates pass in each.

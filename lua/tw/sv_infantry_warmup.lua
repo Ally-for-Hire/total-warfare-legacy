@@ -47,6 +47,8 @@ function Inf.WarmModels(kinds)
 		end
 	end
 	if TW.Fort and TW.Fort.MODEL then AddModels(models, seen, TW.Fort.MODEL) end
+	-- props other modules spawn mid-war (TW.WarmProps: name = model, set beside each definition), so none is a first load
+	for _, model in SortedPairs(TW.WarmProps or {}) do AddModels(models, seen, model) end
 	return models
 end
 

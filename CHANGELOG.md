@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 (2026-12-19)
+
+- The mine model and the supply crate load with the map. The first mine an army laid read its model from disk
+  inside the fort pass and froze the server for 321 ms. Modules list the props they spawn mid-war in
+  `TW.WarmProps`, and the map-start warm-up loads every one.
+
 ## 0.4.0 (2026-12-19)
 
 Freezes and stuck vehicles.
