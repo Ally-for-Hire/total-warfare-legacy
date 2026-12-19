@@ -66,7 +66,7 @@ when it is out of date).
 | `tw_performance` | 2 | 1 - 3 | Performance level, 1 Low, 2 Medium, 3 High: how many fights the war keeps going at once (Low 1-2, Medium 2-4, High 4-6, more on a bigger war) and how much background the world keeps. What happens and how fast it happens is the same at every level. | lua/tw/sh_config.lua |
 | `tw_player_friend` | 0 | 0 - 1 | 1 = players on foot are powerful friends: no side targets or hurts them (a player in a war vehicle follows the usual rules), and nearby squads work around them and back their pushes. 0 = the usual rules (hunt_players, sides, provocation). | lua/tw/sh_config.lua |
 | `tw_player_role` | 0 | 0 - 2 | You in the war: 0 neutral (no side hunts you), 1 fair game (shot on sight), 2 hunted (barely any spawn protection). | lua/tw/sh_config.lua |
-| `tw_preload` | 0 | 0 - 1 | Load the war's models at map load. | lua/tw/sh_config.lua |
+| `tw_preload` | 1 | 0 - 1 | Load the war's models at map load, behind the loading screen (0: test runs only; each first load then freezes the game). | lua/tw/sh_config.lua |
 | `tw_reason` | 0 | 0 - 2 | 1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing). | lua/tw/sh_config.lua |
 | `tw_render_trim` | 0 | 0 - 1 | 1 = a TW vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts. | lua/tw/sh_config.lua |
 | `tw_req_cap` | 500 | 50 - 5000 | The most requisition points a side can bank, whatever they came from. | lua/tw/sh_config.lua |

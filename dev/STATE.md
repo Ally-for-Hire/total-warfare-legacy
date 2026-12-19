@@ -2915,6 +2915,21 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Outside review and 0.3.2, 2026-12-19 (owner: "ask neon to judge the entire mod objectively ... then listen to its feedback")
+
+- Review: the gemini-neon-search server (its API was down; answered by the agy fallback, gemini-4-hydrogen-low), from a
+  written packet (no code read). Verdict 5.5/10 in a hypothetical cut-throat Workshop: strong engineering, weak first
+  10 minutes. Its ranked asks: (1) no war-start/model-load freezes, (2) a no-dependency path to see vehicles, (3) no
+  vehicle stalls, better steering/aim, (4) distinct faction presets plus trailer/screenshots, (5) uncoached human
+  playtest and 3 preset modes; cut most of the 214 settings from view and the living-world extras (already off).
+  Competitors it named (VJ Base military packs, War Machines NPCs, DRGBase, iNPC/ActAI) are UNVERIFIED: it cited home
+  pages only.
+- Done for (1): tw_preload back to 1. Its own comment says 0 is for test runs; with 0 the warm-up job loaded each model
+  in play after the map was up. lean3 (gm_construct, 600 s, same seed as lean2): worst tick 9072 -> 835 ms, gates
+  pass, 0 TW errors, shots 1664 -> 3729.
+- NEXT for (3): lean2 and lean3 both report mobility no_unexplained_stall False and moved_1500 False.
+- Owner-only: (4) trailer/screenshots and Workshop page, (5) human playtest.
+
 ### Lean defaults 0.3.0, 2026-12-18 (owner: "cut this back to core functionality ... cut any place the mod interferes with generally playing")
 
 - Decision (owner-standing approval): the default install runs only the war; every extra is off and one setting away

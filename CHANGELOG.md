@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.2 (2026-12-19)
+
+- Models load with the map again (`tw_preload 1`, the 0.2.0 behaviour). With it off, 0.3.0 loaded each one in play
+  instead, and one cold load froze the server for 5-9 s shortly after the map came up.
+
 ## 0.3.1 (2026-12-18)
 
 - Nothing floats over places by default: each base's name tag (shown whenever the projected HUD was off), the beacon

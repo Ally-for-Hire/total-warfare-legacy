@@ -10,7 +10,7 @@ shows whose equipment is best. Extending: `dev/docs/CONTRACTS.md` and `dev/docs/
 Persistent NPC faction bases for Garry's Mod + **ACF-3**. Each base fields the **public vehicles that
 ship with ACF-3** (`ACF-3/data_static/acf_public_dupes`, the same set as ACF's Community Dupe Browser),
 drives them through ACF's **All-In-One controller**, sends them over the map's navigation to
-**take the map's territory** region by region, and fights every other hostile base and unaligned players.
+**take the map's territory** region by region, and fights every other hostile base (players only once they attack it).
 
 Paths under `dev/` (docs, tests, tools) are in the source repository only; the packaged mod ships without them.
 
@@ -28,7 +28,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 ## Quick start
 
-1. Install: put this folder in `garrysmod/addons/pb_npc_bases`.
+1. Install: put this folder in `garrysmod/addons/total_warfare`.
 2. In game hold C and click the **TW Command** icon (or right-click a TW base; console `tw_menu`).
 3. Press **Start war**. TW picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours and vehicles, and lays the territory. Nobody shoots you until you attack them, on foot or in a vehicle. Attacking makes that army (and its allies) hostile:
    a minute per kill, more each time you attack again soon after it ends, up to 5 minutes. The same menu has a one-click
@@ -43,8 +43,8 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 By default Total Warfare does nothing until you start a war, and then only the war runs: two sides field vehicles and
 squads and fight over the map's ground. It does not start wars by itself, hunt you (soldiers leave you alone until you
-attack a side), draw on your screen, bind keys, take over the death camera or scoreboard, post to chat or load its
-models at map load. Everything below is off and one setting away (also in TW Command > Settings):
+attack a side), draw on your screen, bind keys, take over the death camera or scoreboard or post to chat. Its models
+load with the map, behind the loading screen, so nothing stalls once you are playing. Everything below is off and one setting away (also in TW Command > Settings):
 
 | Extra | Turn on |
 | --- | --- |
@@ -58,7 +58,7 @@ models at map load. Everything below is off and one setting away (also in TW Com
 | On-screen: scoreboard, kill feed, projected HUD, place banners, radio | `tw_hud_scores`, `tw_hud_feed`, `tw_hud_holo`, `tw_atlas_banner`, `tw_radio` (each `1`) |
 | Floating markers: base name tags, building beacons, place names | `tw_world_markers 1` |
 | Battle cam while dead; middle mouse spots enemies | `tw_battlecam_dead 1`; `tw_spot_key 109` |
-| Background job pop-ups; war models loaded at map load (otherwise the first war start stalls the server for a few seconds while they load) | `tw_task_popups 1`; `tw_preload 1` |
+| Background job pop-ups | `tw_task_popups 1` |
 
 ## Vehicles and types
 
