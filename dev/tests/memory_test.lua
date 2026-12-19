@@ -3,7 +3,10 @@
 -- feed it. Engine calls are mocked just far enough; every mock is put back at the end.
 return function(check, root)
 	local saved = { Color = Color, cvars = cvars, net = net, file = file, util = util, ents = ents, game = game, timerSimple = timer.Simple,
-		Count = table.Count, Notify = TW.Notify, Regions = TW.Regions, Campaign = TW.Campaign, Hulks = rawget(TW.CV, "MemoryHulks") }
+		Count = table.Count, Notify = TW.Notify, Regions = TW.Regions, Campaign = TW.Campaign, Hulks = rawget(TW.CV, "MemoryHulks"), Memory = rawget(TW.CV, "Memory") }
+	-- The feature under test is on here whatever the shipped default (tw_memory 0, tw_memory_hulks 0).
+	local function On(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end } end
+	TW.CV.Memory, TW.CV.MemoryHulks = On(1), On(10)
 	Color = Color or function(r, g, b, a) return { r = r, g = g, b = b, a = a or 255 } end
 	cvars = { AddChangeCallback = function() end }
 	net = nil
@@ -246,5 +249,5 @@ return function(check, root)
 	for _, name in ipairs({ "TW_MemorySave", "TW_MemoryPublish" }) do timer.Remove(name) end
 	Color, cvars, net, file, util, ents, game, timer.Simple = saved.Color, saved.cvars, saved.net, saved.file, saved.util, saved.ents, saved.game, saved.timerSimple
 	table.Count, TW.Notify, TW.Regions, TW.Campaign = saved.Count, saved.Notify, saved.Regions, saved.Campaign
-	TW.CV.MemoryHulks = saved.Hulks
+	TW.CV.MemoryHulks, TW.CV.Memory = saved.Hulks, saved.Memory
 end

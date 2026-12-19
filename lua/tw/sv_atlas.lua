@@ -10,7 +10,7 @@ util.AddNetworkString(A.HERE)
 util.AddNetworkString(A.NET)
 util.AddNetworkString(A.ASK)
 
-local CV = CreateConVar("tw_atlas", "1", FCVAR_ARCHIVE, "1 = each map has an atlas: its places, and the war it had before you came.", 0, 1)
+local CV = CreateConVar("tw_atlas", "0", FCVAR_ARCHIVE, "1 = each map has an atlas: its places, and the war it had before you came.", 0, 1)
 
 local DIR = "tw_bases/atlas/"
 local LIVE_MAX, LIVE_GAP, SAVE_GAP, ASK_GAP = 60, 60, 20, 2

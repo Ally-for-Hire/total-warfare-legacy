@@ -8,7 +8,7 @@ when it is out of date).
 | Convar | Default | Range | What it does | File |
 |---|---|---|---|---|
 | `tw_ai_insert_max` | 2 | 0 - 8 | How many of their own vehicles each player may give to the TW AI at once. | lua/tw/sh_config.lua |
-| `tw_arrive` | 1 | 0 - 2 | 1 = a war starts by itself when you arrive on a map (singleplayer or the listen host), and a patrol comes to see who you are. 2 = for bots and dedicated servers too, with a log (testing). | lua/tw/sh_config.lua |
+| `tw_arrive` | 0 | 0 - 2 | 1 = a war starts by itself when you arrive on a map (singleplayer or the listen host), and a patrol comes to see who you are. 2 = for bots and dedicated servers too, with a log (testing). | lua/tw/sh_config.lua |
 | `tw_at_aim_error` | 1 | 0 - 10 | Gunner aim error (degrees): each missile is steered up to this far off the target's line (misses grow with range). | lua/tw/sh_config.lua |
 | `tw_at_ammo` | 3 | 0 - 50 | Missiles each anti-tank soldier carries; when they run out he fights as a rifleman (0 = unlimited). | lua/tw/sh_config.lua |
 | `tw_at_cooldown` | 5 | 1 - 60 | Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value. | lua/tw/sh_config.lua |
@@ -21,8 +21,8 @@ when it is out of date).
 | `tw_at_squad_size` | 2 | 1 - 6 | Soldiers per anti-tank team. | lua/tw/sh_config.lua |
 | `tw_at_squads_per_base` | 1 | 0 - 6 | Anti-tank teams each base keeps alive (bought only while it knows of enemy vehicles). | lua/tw/sh_config.lua |
 | `tw_at_turn` | 35 | 5 - 180 | Anti-tank missile guidance turn rate (degrees per second): lower misses fast or close targets more. | lua/tw/sh_config.lua |
-| `tw_atlas` | 1 | 0 - 1 | 1 = each map has an atlas: its places, and the war it had before you came. | lua/tw/sv_atlas.lua |
-| `tw_banter` | 1 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/tw/sh_config.lua |
+| `tw_atlas` | 0 | 0 - 1 | 1 = each map has an atlas: its places, and the war it had before you came. | lua/tw/sv_atlas.lua |
+| `tw_banter` | 0 | 0 - 1 | 1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided. | lua/tw/sh_config.lua |
 | `tw_banter_gap` | 20 | 3 - 600 | Seconds at least between two lines from the same general (important ones: 8). | lua/tw/sh_config.lua |
 | `tw_battle_mass` | 3 | 1 - 6 | An event battle (tw_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once. | lua/tw/sh_config.lua |
 | `tw_builder` | 1 | 0 - 1 | 1 = tanks, IFVs, APCs and the Rival's hunters are designed by the builder from their purpose. 0 = the legacy generator. Applies to the vehicles created next. | lua/tw/sh_config.lua |
@@ -34,14 +34,14 @@ when it is out of date).
 | `tw_debug_print` | 0 | 0 - 1 | 1 = TW writes its notes (startup, navigation, builds, war reports) to the console. Errors always show. | lua/tw/sh_config.lua |
 | `tw_debug_record` | 0 | 0 - 1 | 1 = TW flight recorder, invariant checks and black-box dumps (see tw_debug_status). | lua/tw/sh_config.lua |
 | `tw_dev` | 0 |  | Load TW's developer tools (live test channel, profiling) at the next map load. | lua/autorun/tw_total_warfare.lua |
-| `tw_director` | 1 | 0 - 1 | 1 = the director: an unseen force that leaves signs between battles (crows, smouldering hulks, radio talk) and answers how the war goes with omens, interventions and rumours. | lua/tw/sh_config.lua |
-| `tw_drama` | 1 | 0 - 1 | 1 = staged battles, nerve and routs, wounded and dying soldiers and battlefield horror. | lua/tw/sh_config.lua |
+| `tw_director` | 0 | 0 - 1 | 1 = the director: an unseen force that leaves signs between battles (crows, smouldering hulks, radio talk) and answers how the war goes with omens, interventions and rumours. | lua/tw/sh_config.lua |
+| `tw_drama` | 0 | 0 - 1 | 1 = staged battles, nerve and routs, wounded and dying soldiers and battlefield horror. | lua/tw/sh_config.lua |
 | `tw_enabled` | 1 | 0 - 1 | Master switch for TW NPC bases (0 pauses all AI and production). | lua/tw/sh_config.lua |
 | `tw_engage_range` | 6430 | 1000 - 60000 | Max range (units) at which TW vehicles without a real gun engage targets (vehicles with one engage at any range they can see). | lua/tw/sh_config.lua |
 | `tw_factions` |  |  | Factions new bases become, in order, comma separated (ids). Empty = the shipped order. | lua/tw/sh_config.lua |
 | `tw_foreign` | 1 | 0 - 1 | 1 = TW soldiers fight hostile NPCs and NextBots that are not TW's own (zombie-survival maps, spawned NPCs). | lua/tw/sh_config.lua |
 | `tw_haul` | 1 | 0 - 1 | 1 = a fort's cover is carried to its place and fixed by the crew. 0 = the legacy behaviour: pieces rise out of the ground. Applies to pieces bought next. | lua/tw/sh_config.lua |
-| `tw_hunt_players` | 1 | 0 - 1 | 1 = a player who has not joined a side is fair game: every side shoots and hunts them on sight. 0 = such a player is neutral until they attack a side. Joining a side always makes it and its allies friendly. | lua/tw/sh_config.lua |
+| `tw_hunt_players` | 0 | 0 - 1 | 1 = a player who has not joined a side is fair game: every side shoots and hunts them on sight. 0 = such a player is neutral until they attack a side. Joining a side always makes it and its allies friendly. | lua/tw/sh_config.lua |
 | `tw_infantry` | 1 | 0 - 1 | 1 = bases field NPC infantry squads that escort their armor (0 stops new squads; squads already out keep their last orders until they die). | lua/tw/sh_config.lua |
 | `tw_infantry_command` | 1 | 0 - 1 | In a war without vehicles each side's general commands its squads: scout, mass, strike or refuse (0: every squad on its own). | lua/tw/sh_config.lua |
 | `tw_infantry_damage` | 2 | 0 - 10 | Multiplier on bullet damage TW infantry deal to each other. | lua/tw/sh_config.lua |
@@ -50,33 +50,33 @@ when it is out of date).
 | `tw_legion_real` | 24 | 0 - 200 | Most units from other mods that exist as real entities at once, all sides together. Past it the ones farthest from players become markers, resolved by measured strength. | lua/tw/sh_config.lua |
 | `tw_lethality` | 50 | 0 - 100 | How deadly every weapon is: bullet and blast damage to soldiers, rocket aim and penetration. 0 forgiving, 100 brutal. | lua/tw/sh_config.lua |
 | `tw_live` | 0 | 0 - 1 | 1 = write data/tw_live/report.json every 10 s for dev/tools/live.py. | lua/tw/dev/sv_live.lua |
-| `tw_living_world` | 50 | 0 - 100 | How much happens around the fighting: the chronicle and hulks, the director, banter, settlements, supply drops. 0 bare war. | lua/tw/sh_config.lua |
+| `tw_living_world` | 0 | 0 - 100 | How much happens around the fighting: the chronicle and hulks, the director, banter, settlements, supply drops. 0 bare war. | lua/tw/sh_config.lua |
 | `tw_map_scale` | 1 | 0 - 1 | 1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than tw_max_units. 0 = exactly as set. | lua/tw/sh_config.lua |
 | `tw_max_npcs` | 24 | 0 - 200 | Global cap on live TW infantry NPCs. | lua/tw/sh_config.lua |
 | `tw_max_units` | 4 | 0 - 128 | The most TW vehicles on the map, shared fairly between the bases; vehicles over it (after lowering it, or a player's insert) are handed back, calm ones first. | lua/tw/sh_config.lua |
-| `tw_memory` | 1 | 0 - 1 | 1 = the war leaves a trace on the map: a chronicle, names for the places where most happened, hulks and scorch marks (kept per map). | lua/tw/sh_config.lua |
-| `tw_memory_hulks` | 10 | 0 - 32 | Most hulks of destroyed vehicles left standing as cover, the oldest going first; 0 = none. | lua/tw/sh_config.lua |
+| `tw_memory` | 0 | 0 - 1 | 1 = the war leaves a trace on the map: a chronicle, names for the places where most happened, hulks and scorch marks (kept per map). | lua/tw/sh_config.lua |
+| `tw_memory_hulks` | 0 | 0 - 32 | Most hulks of destroyed vehicles left standing as cover, the oldest going first; 0 = none. | lua/tw/sh_config.lua |
 | `tw_menu_admin_only` | 1 | 0 - 1 | 1 = only admins may change bases/vehicles/zones from the TW Menu. | lua/tw/sh_config.lua |
 | `tw_min_players` | 1 | 0 - 64 | Bases only produce vehicles while at least this many players are connected. | lua/tw/sh_config.lua |
 | `tw_mind` | 64 | 0 - 64 | How many squads decide by the Total Warfare mind (0 = none: every squad uses the legacy squad brain) | lua/tw/sh_config.lua |
 | `tw_mind_trace` | 0 | 0 - 1 | 1 = record every movement order a soldier gets and who gave it (man.TW_MindLog, TW.Mind.Log), for the test judges. | lua/tw/sh_config.lua |
 | `tw_nav_source` | auto |  | Navigation source: auto, navmesh, ain or grid (rebuild with tw_nav_rebuild). | lua/tw/sh_config.lua |
-| `tw_nemesis` | 1 | 0 - 1 | 1 = each side is led by remembered commanders whose temperament changes how it fights. | lua/tw/sv_nemesis.lua |
+| `tw_nemesis` | 0 | 0 - 1 | 1 = each side is led by remembered commanders whose temperament changes how it fights. | lua/tw/sv_nemesis.lua |
 | `tw_pace` | 50 | 0 - 100 | How fast the war moves: vehicle arrivals, rocket cadence and the size of event battles. 0 slow, 100 frantic. | lua/tw/sh_config.lua |
 | `tw_performance` | 2 | 1 - 3 | Performance level, 1 Low, 2 Medium, 3 High: how many fights the war keeps going at once (Low 1-2, Medium 2-4, High 4-6, more on a bigger war) and how much background the world keeps. What happens and how fast it happens is the same at every level. | lua/tw/sh_config.lua |
 | `tw_player_friend` | 0 | 0 - 1 | 1 = players on foot are powerful friends: no side targets or hurts them (a player in a war vehicle follows the usual rules), and nearby squads work around them and back their pushes. 0 = the usual rules (hunt_players, sides, provocation). | lua/tw/sh_config.lua |
-| `tw_player_role` | 1 | 0 - 2 | You in the war: 0 neutral (no side hunts you), 1 fair game (shot on sight), 2 hunted (barely any spawn protection). | lua/tw/sh_config.lua |
-| `tw_preload` | 1 | 0 - 1 | Load the war's models at map load. | lua/tw/sh_config.lua |
-| `tw_reason` | 1 | 0 - 2 | 1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing). | lua/tw/sh_config.lua |
+| `tw_player_role` | 0 | 0 - 2 | You in the war: 0 neutral (no side hunts you), 1 fair game (shot on sight), 2 hunted (barely any spawn protection). | lua/tw/sh_config.lua |
+| `tw_preload` | 0 | 0 - 1 | Load the war's models at map load. | lua/tw/sh_config.lua |
+| `tw_reason` | 0 | 0 - 2 | 1 = each squad leader shows who he is and why he is there, and greets players by name. 2 = greet bots too and log it (testing). | lua/tw/sh_config.lua |
 | `tw_render_trim` | 0 | 0 - 1 | 1 = a TW vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts. | lua/tw/sh_config.lua |
 | `tw_req_cap` | 500 | 50 - 5000 | The most requisition points a side can bank, whatever they came from. | lua/tw/sh_config.lua |
-| `tw_req_drop` | 60 | 0 - 5000 | Requisition points in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/tw/sh_config.lua |
+| `tw_req_drop` | 0 | 0 - 5000 | Requisition points in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/tw/sh_config.lua |
 | `tw_req_income` | 25 | 0 - 600 | Requisition points a minute every side earns before the ground it holds; holding the whole map doubles it. | lua/tw/sh_config.lua |
 | `tw_resupply` | 1 | 0 - 1 | 1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire). | lua/tw/sh_config.lua |
 | `tw_resupply_radius` | 600 | 100 - 5000 | Radius (units) around a base's HQ that counts as its supply depot. | lua/tw/sh_config.lua |
-| `tw_rival` | 1 | 0 - 1 | 1 = the side fighting your war vehicle studies it, builds what beats its weakest armour and hunts you with it, escalating when you win. You see what it learned on your own vehicle. | lua/tw/sh_config.lua |
+| `tw_rival` | 0 | 0 - 1 | 1 = the side fighting your war vehicle studies it, builds what beats its weakest armour and hunts you with it, escalating when you win. You see what it learned on your own vehicle. | lua/tw/sh_config.lua |
 | `tw_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/tw/sh_config.lua |
-| `tw_safe_zone_time` | 20 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/tw/sh_config.lua |
+| `tw_safe_zone_time` | 30 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/tw/sh_config.lua |
 | `tw_soldier_vehicle_damage` | 8 | 0 - 20 | Multiplier on vehicle-weapon damage (rounds, blasts, fragments) dealt to TW infantry. | lua/tw/sh_config.lua |
 | `tw_spawn_exclusion` | 2500 | 500 - 20000 | Default radius (units) around a base that is its safe zone. | lua/tw/sh_config.lua |
 | `tw_spawn_interval` | 12 | 1 - 120 | Seconds between any two vehicle builds (at least 12: each build costs frames). | lua/tw/sh_config.lua |
@@ -100,28 +100,28 @@ when it is out of date).
 | Convar | Default | What it does | File |
 |---|---|---|---|
 | `tw_ambience` | 1 | Hear and see distant TW battles (directional, delayed by the speed of sound). | lua/tw/sh_config.lua |
-| `tw_atlas_banner` | 1 | 1 = a place's name and history are projected ahead of you as you walk into it. | lua/tw/sh_config.lua |
-| `tw_battlecam_dead` | 1 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
+| `tw_atlas_banner` | 0 | 1 = a place's name and history are projected ahead of you as you walk into it. | lua/tw/sh_config.lua |
+| `tw_battlecam_dead` | 0 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
 | `tw_chat_news` | 0 | 1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show. | lua/tw/sh_config.lua |
 | `tw_chat_titles` | 0 | 1 = chat lines show each player's TW career title. Off by default: TW then leaves every chat line to the gamemode and other addons. | lua/tw/sh_config.lua |
 | `tw_hud` | 1 | Show the TW HUD (minimal by default: the scoreboard and kill feed). 0 also keeps the war's news out of your chat; messages about your own actions still show. | lua/tw/sh_config.lua |
 | `tw_hud_calm` | 0 | Reduced motion: the HUD never flickers, tears, drifts or slides. | lua/tw/sh_config.lua |
 | `tw_hud_colorblind` | 0 | Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette). | lua/tw/sh_config.lua |
 | `tw_hud_contrast` | 0 | High contrast: solid backing behind every HUD word, no scanlines or colour fringes. | lua/tw/sh_config.lua |
-| `tw_hud_feed` | 1 | Show the TW kill feed, top left (TW soldier deaths never appear in GMod's own kill feed). | lua/tw/sh_config.lua |
-| `tw_hud_holo` | 1 | Projected HUD: region plates and the aimed-at vehicle's card hang in the world over what they describe; far things are thin marks on the screen. | lua/tw/sh_config.lua |
+| `tw_hud_feed` | 0 | Show the TW kill feed, top left (TW soldier deaths never appear in GMod's own kill feed). | lua/tw/sh_config.lua |
+| `tw_hud_holo` | 0 | Projected HUD: region plates and the aimed-at vehicle's card hang in the world over what they describe; far things are thin marks on the screen. | lua/tw/sh_config.lua |
 | `tw_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/tw/sh_config.lua |
 | `tw_hud_notice_pos` | 0 | Where HUD notices show: 0 bottom right, 1 top right, 2 bottom left, 3 top centre. | lua/tw/sh_config.lua |
 | `tw_hud_notice_time` | 6 | Seconds a HUD notice stays after its thing ends (2 - 20). | lua/tw/sh_config.lua |
 | `tw_hud_scale` | 1 | Size of the TW HUD text and markers (0.75 - 2). | lua/tw/sh_config.lua |
-| `tw_hud_scores` | 1 | Show the TW scoreboard while you hold the scoreboard key. | lua/tw/sh_config.lua |
+| `tw_hud_scores` | 0 | Show the TW scoreboard while you hold the scoreboard key. | lua/tw/sh_config.lua |
 | `tw_hud_screen_text` | 0 | Screen text: the kill feed, radio lines, round clock, alarm and notices also draw flat on your screen. Off by default: the war speaks through the world (the base holograms). | lua/tw/sh_config.lua |
 | `tw_hud_tactics` | 0 | Label every TW vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/tw/sh_config.lua |
 | `tw_hud_units` | 0 | Show TW unit markers and labels. | lua/tw/sh_config.lua |
-| `tw_radio` | 1 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |
-| `tw_reason_tags` | 1 | 1 = squad leaders show who they are and why they are there. | lua/tw/sh_config.lua |
-| `tw_rival_readout` | 1 | The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full | lua/tw/sh_config.lua |
-| `tw_spot_key` | 109 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/tw/sh_config.lua |
+| `tw_radio` | 0 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |
+| `tw_reason_tags` | 0 | 1 = squad leaders show who they are and why they are there. | lua/tw/sh_config.lua |
+| `tw_rival_readout` | 0 | The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full | lua/tw/sh_config.lua |
+| `tw_spot_key` | 0 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/tw/sh_config.lua |
 
 ## Console commands
 
@@ -288,6 +288,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tests/tw/colony.lua` | The seed colony against the engine (lua/tw/sv_colony_run.lua): with tw_colony on, a base founds a settlement, its HQ is placed and spawned as a... |
 | `lua/tests/tw/config.lua` | TW settings as the engine sees them: every Var in sh_config.lua is a registered tw_* convar whose default lies in its own bounds. |
 | `lua/tests/tw/contact.lua` | Two version 2 tanks in the real game: one drives into the other. |
+| `lua/tests/tw/emplace.lua` | Emplacement model checks in the engine: a model with no cached answer is not loaded in the asking tick; the job emplace_models asks the engine and... |
 | `lua/tests/tw/matter.lua` | TW.Matter against the engine: what util.GetSurfaceData, util.GetModelInfo, real traces and (when present) ACF answer. |
 | `lua/tests/tw/paste_mass.lua` | The paste's mass modifier against the installed ACF and CFW (sv_paste.lua ApplyMod): the installed "mass" entity modifier, ACF's PhysObj:SetMass... |
 | `lua/tests/tw/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |

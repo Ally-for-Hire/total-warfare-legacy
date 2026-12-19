@@ -46,7 +46,7 @@ B.Names = { "pace", "lethality", "player_role", "living_world", "spectacle" }
 -- settlements, wreck time) is trimmed to match. Actions and their speed never change with it.
 B.STREAMS = { [1] = { 1, 2 }, [2] = { 2, 4 }, [3] = { 4, 6 } }
 B.MEN_PER_STREAM = 48
-B.LEVELS = { [1] = { living_world = 25, spectacle = 30 }, [2] = { living_world = 50, spectacle = 50 }, [3] = { living_world = 80, spectacle = 75 } }
+B.LEVELS = { [1] = { living_world = 0, spectacle = 30 }, [2] = { living_world = 0, spectacle = 50 }, [3] = { living_world = 0, spectacle = 75 } } -- the living world is opt-in at every level (the Living world dial)
 
 --- Every setting Level stands for ({ setting = value }), each held to its registered range; a bad level is held to 1..3.
 function B.Level(level)

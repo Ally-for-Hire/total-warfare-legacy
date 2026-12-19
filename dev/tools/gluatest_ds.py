@@ -7,7 +7,8 @@ groups, writes data/tw_gluatest/results.json and quits. Swarm's scenario probe i
 server is never written (project rule, CLAUDE.md "Server runs"); the clone is reset by the next swarm run that uses it.
 The server starts minimized without taking focus and is stopped by its own PID (tree) only if it does not quit itself.
 
-Usage: python dev/tools/gluatest_ds.py [--map gm_flatgrass] [--instance 40] [--timeout 400]
+Usage: python dev/tools/gluatest_ds.py [--map gm_flatgrass] [--instance 40] [--timeout 400] [--only emplace,water]
+--only runs just those spec files of lua/tests/tw (names without .lua), for example to get past one that hangs.
 Results and the server log are copied to dev/tools/runs/gluatest-<map>/. Exit code 0 only when every spec file ran as a
 group and every TW case passed (none failed or empty).
 """
@@ -66,6 +67,7 @@ def main():
     args = sys.argv[1:]
     map_name, n = arg(args, "--map", "gm_flatgrass"), int(arg(args, "--instance", "40"))
     timeout = float(arg(args, "--timeout", "400"))
+    only = [s for s in arg(args, "--only", "").split(",") if s]
     gluatest = S.ADDONS / "GLuaTest"
     if not (gluatest / "lua" / "gluatest").is_dir():
         print(f"FAIL GLuaTest is not installed in {S.ADDONS}")
@@ -83,6 +85,10 @@ def main():
     S.make_junction(gm / "addons" / "GLuaTest", W.real_target(gluatest))
     snap = gm / "addons" / S.REPO.name
     shutil.copytree(os.path.join(ROOT, "lua", "tests"), snap / "lua" / "tests")
+    if only:  # just the named spec files
+        for spec in (snap / "lua" / "tests" / "tw").glob("*.lua"):
+            if spec.stem not in only:
+                spec.unlink()
     (snap / "lua" / "autorun" / "server").mkdir(parents=True, exist_ok=True)
     (snap / "lua" / "autorun" / "server" / "tw_gluatest_driver.lua").write_text(DRIVER, encoding="utf-8", newline=chr(10))
 
@@ -143,7 +149,7 @@ def main():
         print(f"TW lines in the server log ({len(errors)}):")
         for line in errors[:30]:
             print("  " + line)
-    specs = sum(1 for _, _, names in os.walk(os.path.join(ROOT, "lua", "tests", "tw")) for n in names if n.endswith(".lua"))
+    specs = len(only) if only else sum(1 for _, _, names in os.walk(os.path.join(ROOT, "lua", "tests", "tw")) for n in names if n.endswith(".lua"))
     if result.get("Groups", 0) != specs:  # every spec file must have been run as a group
         print(f"FAIL {result.get('Groups', 0)} groups ran, {specs} spec files in lua/tests/tw")
     ok = bool(cases) and not bad and result.get("Groups", 0) == specs

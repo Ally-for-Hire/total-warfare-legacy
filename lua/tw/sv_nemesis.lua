@@ -7,7 +7,7 @@ local THINK, SAVE_EVERY = 5, 30
 local FIELD_MAX, AWAY_MIN, AWAY_MAX, HEADLESS_FOR = 3, 90, 240, 90
 local SAY_GAP, SEE_PLAYER, SEE_RIVAL = 150, 1400 ^ 2, 2000 ^ 2
 
-local Enabled = CreateConVar("tw_nemesis", "1", FCVAR_ARCHIVE, "1 = each side is led by remembered commanders whose temperament changes how it fights.", 0, 1)
+local Enabled = CreateConVar("tw_nemesis", "0", FCVAR_ARCHIVE, "1 = each side is led by remembered commanders whose temperament changes how it fights.", 0, 1)
 
 if not N.State then
 	local raw = file.Read(FILE, "DATA")

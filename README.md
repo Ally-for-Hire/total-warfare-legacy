@@ -39,14 +39,25 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 5. Something looks wrong? Type `tw_debug` in the server console (status in one screen), or see `dev/docs/DEBUGGING.md`
    (symptom -> command; `tw_debug_unit look` explains in one sentence why the vehicle you look at is not moving or shooting).
 
-## Someone comes to find you
+## What stays out of your way
 
-Join a map in singleplayer or as a listen host and do nothing. If no war is running, one starts by itself. A side
-sends a patrol of four from somewhere you are not looking. The tag over its leader says they are coming to see who
-walks that ground, and within 600 u he speaks to you by name. Nobody shoots you before he has said it; then the
-usual rules apply. Each side remembers, across maps, that it met you and how many of its men you killed, and says so
-next time (`garrysmod/data/tw_bases/souls.json`). It happens once per map load. Turn it off with `tw_arrive 0`;
-`tw_player_friend 1` keeps soldiers from hurting you while you watch.
+By default Total Warfare does nothing until you start a war, and then only the war runs: two sides field vehicles and
+squads and fight over the map's ground. It does not start wars by itself, hunt you (soldiers leave you alone until you
+attack a side), draw on your screen, bind keys, take over the death camera or scoreboard, post to chat or load its
+models at map load. Everything below is off and one setting away (also in TW Command > Settings):
+
+| Extra | Turn on |
+| --- | --- |
+| A war starts when you join a map, and a patrol comes to greet you | `tw_arrive 1` |
+| Soldiers shoot unaligned players on sight / hunt them | `tw_player_role 1` / `2` |
+| The Rival: the enemy studies your war vehicle and builds a hunter for it | `tw_rival 1` |
+| Squad leaders' name tags and greetings | `tw_reason 1`, `tw_reason_tags 1` |
+| The living world: chronicle, hulks, director, banter, settlements, supply drops | the Living world dial (`tw_living_world 50`) |
+| Remembered commanders; the map's simulated past | `tw_nemesis 1`; `tw_atlas 1` (`dev/docs/ATLAS.md`) |
+| Wounded and dying soldiers, routs, staged scenes | `tw_drama 1` |
+| On-screen: scoreboard, kill feed, projected HUD, place banners, radio | `tw_hud_scores`, `tw_hud_feed`, `tw_hud_holo`, `tw_atlas_banner`, `tw_radio` (each `1`) |
+| Battle cam while dead; middle mouse spots enemies | `tw_battlecam_dead 1`; `tw_spot_key 109` |
+| Background job pop-ups; war models loaded at map load (otherwise the first war start stalls the server for a few seconds while they load) | `tw_task_popups 1`; `tw_preload 1` |
 
 ## Vehicles and types
 
@@ -158,7 +169,7 @@ TW writes only under `data/tw_bases/` (saves, vehicle library, campaign, the deb
 | `tw_status` | perf + nav summary |
 | `tw_nav_rebuild`, `tw_clear_units` | admin maintenance |
 | `tw_enabled`, `tw_max_units`, `tw_spawn_interval`, `tw_engage_range`, `tw_spawn_exclusion`, `tw_safe_zone`, `tw_safe_zone_time`, `tw_wreck_time`, `tw_min_players`, `tw_menu_admin_only`, `tw_debug_draw`, `tw_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
-| `tw_hud`, `tw_hud_units`, `tw_hud_scores`, `tw_hud_feed`, `tw_hud_intel` | client HUD toggles (the scoreboard while Tab is held and the kill feed; no zone markers are drawn). `tw_hud_intel` (off) shows the generals' banter; a faction hunting you gives no warning |
+| `tw_hud`, `tw_hud_units`, `tw_hud_scores`, `tw_hud_feed`, `tw_hud_intel` | client HUD toggles, all off but `tw_hud` itself (the scoreboard while Tab is held, the kill feed, the generals' banter) |
 | `tw_squads_per_base`, `tw_squad_size`, `tw_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 

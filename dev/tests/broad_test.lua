@@ -15,7 +15,7 @@ return function(check, root)
 	end
 	local mid = {}
 	for _, name in ipairs(b.Names) do
-		for key, v in pairs(b.Derive(name, name == "player_role" and 1 or 50)) do
+		for key, v in pairs(b.Derive(name, registry[name] and tonumber(registry[name].Default) or 50)) do
 			check(mid[key] == nil, "broad: tw_" .. key .. " belongs to one dial only")
 			mid[key] = v
 		end
@@ -26,7 +26,7 @@ return function(check, root)
 		if registry[key] and tonumber(registry[key].Default) ~= v then off[#off + 1] = key .. "=" .. tostring(v) end
 	end
 	table.sort(off)
-	check(#off == 0, "broad: every dial in the middle gives the shipped defaults (" .. table.concat(off, " ") .. ")")
+	check(#off == 0, "broad: every dial at its default gives the shipped defaults (" .. table.concat(off, " ") .. ")")
 
 	local bad = {}
 	for _, name in ipairs(b.Names) do
@@ -50,11 +50,13 @@ return function(check, root)
 	local low, medium, high = b.Level(1), b.Level(2), b.Level(3)
 	check(medium.living_world == registry.living_world.Default and medium.spectacle == registry.spectacle.Default,
 		"broad: Medium moves nothing from the shipped defaults")
-	check(low.living_world < medium.living_world and medium.living_world < high.living_world and low.spectacle < medium.spectacle
-		and medium.spectacle < high.spectacle, "broad: each level up keeps more of the world")
+	check(low.living_world == 0 and medium.living_world == 0 and high.living_world == 0 and low.spectacle < medium.spectacle
+		and medium.spectacle < high.spectacle, "broad: no level turns the living world on (it is opt-in); each level up shows more")
 	local bare, full = b.Derive("living_world", low.living_world), b.Derive("living_world", high.living_world)
-	check(bare.memory == 1 and bare.director == 1 and bare.banter == 0 and bare.colony == 0 and full.banter == 1 and full.colony == 1,
-		"broad: Low keeps the memory and the director and trims banter and settlements")
+	local whole = b.Derive("living_world", 100)
+	check(bare.memory == 0 and bare.director == 0 and bare.banter == 0 and bare.colony == 0 and full.colony == 0
+		and whole.memory == 1 and whole.director == 1 and whole.banter == 1 and whole.colony == 1,
+		"broad: the levels keep the world bare; the Living world dial at 100 turns all of it on")
 	check(b.Level("junk").living_world == medium.living_world and b.Level(-4).living_world == low.living_world
 		and b.Level(99).living_world == high.living_world and b.Level(nil).spectacle == medium.spectacle, "broad: a bad level is held to Low..High")
 	-- Every limit is the bare minimum for the level's guaranteed streams.
