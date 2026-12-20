@@ -49,6 +49,29 @@ return function(check, root)
 	check(latest and latest.Id == "p" and seen > 0 and seen < 1, "notice: the newest one is handed to the nearest base's plate, fading in")
 	for i = #h.NoticeList, 1, -1 do h.NoticeList[i] = nil end
 	check(h.NoticeLatest(31) == nil, "notice: no notice, nothing on the plate")
+	-- The preparation notice follows the server's step, and leaves while TW is off: the server pauses its jobs then, so
+	-- the step it last named would otherwise stay on screen for as long as TW stays off.
+	local real = { gs = GetGlobalString, gi = GetGlobalInt, cv = TW.CV, task = TW.Task, L = TW.L, CCV = CCV }
+	local on, step = true, "Soldier navigation"
+	GetGlobalString = function(_, default) return step ~= "" and step or default end
+	GetGlobalInt = function(_, default) return default end
+	TW.CV = { Enabled = { GetBool = function() return on end } }
+	TW.Task, TW.L = { Text = function() return "", nil end }, TW.L or function(_, fmt, ...) return string.format(fmt, ...) end
+	CCV = CCV or {}
+	h.NoticeTick(40)
+	check(#h.NoticeList == 1 and h.NoticeList[1].Id == "preload", "notice: a preparing server shows its step")
+	on = false
+	h.NoticeTick(41)
+	h.NoticeTick(42)
+	check(#h.NoticeList == 0, "notice: with TW off the preparation notice leaves, though the server still names its step")
+	on = true
+	h.NoticeTick(43)
+	check(#h.NoticeList == 1, "notice: turned back on, the preparation shows again")
+	step = ""
+	h.NoticeTick(44)
+	check(h.NoticeList[1].Text == "Ready" and h.NoticeList[1].Ends, "notice: a finished preparation says so, then leaves")
+	for i = #h.NoticeList, 1, -1 do h.NoticeList[i] = nil end
+	GetGlobalString, GetGlobalInt, TW.CV, TW.Task, TW.L, CCV = real.gs, real.gi, real.cv, real.task, real.L, real.CCV
 	TW.ClientCV, CLIENT, TW.Holo = savedCV, savedClient, savedHolo
 
 	-- Nothing is forced flat onto the screen: every HUDPaint hook in the shipped client files draws only when the player

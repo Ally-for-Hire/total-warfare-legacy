@@ -45,6 +45,11 @@ local function Popups() local cv = GetConVar and GetConVar("tw_task_popups") ret
 local Preparing = false
 local function Preload(now)
 	local step = GetGlobalString("TW_PreloadStep", "")
+	local enabled = TW.CV and TW.CV.Enabled
+	if enabled and not enabled:GetBool() then -- TW is off: its jobs are paused, so nothing is being prepared (sv_tick.lua)
+		if Preparing then Preparing = false H.Done("preload", now, 0) end
+		return
+	end
 	if step ~= "" then
 		local done, total = GetGlobalInt("TW_PreloadDone", 0), GetGlobalInt("TW_PreloadTotal", 0)
 		local share = total > 0 and done / total or nil

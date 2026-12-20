@@ -2915,6 +2915,14 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### Stuck preparation notice and 0.4.2, 2026-12-19 (owner: "tw's loading message stays in the bottom right forever")
+
+- Live report (data/tw_live/report.json, gm_bigcity_improved_lite, 1671 s): tw_enabled 0, 6 TW jobs queued, nav 0
+  nodes. TW_Jobs steps only while enabled (sv_tick.lua:97) but TW_PreloadState still published the first queued step,
+  so cl_holo_notice.lua showed "Preparing the war" for as long as TW stayed off.
+- Fix: the client drops the preload notice while tw_enabled is 0 (no "Ready" flash); holo_test has 4 checks; the old
+  code was shown to keep the notice under the same stubs. Not yet seen in the owner's client.
+
 ### Fort tick and 0.4.1, 2026-12-19 (owner: "Yes, chase it")
 
 - lean7's 349 ms `timer TW_Fort` tick: the named fort parts summed to ~2 ms of 321 ms; ents.Create and F.Slot ran but
