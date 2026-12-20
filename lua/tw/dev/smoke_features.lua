@@ -22,11 +22,6 @@ else
 	if IsValid(ply) and not IsValid(mine) then ply.TW_FactionID = bases[1]:GetPersistID() mine = bases[1] end
 	out.Side = IsValid(mine) and mine:GetFactionName() or "none"
 	local now = CurTime()
-	Step("career_award", function()
-		local promo = TW.Campaign.Award(ply, "v")
-		return ply:GetNW2String("TW_Title") .. " score " .. ply:GetNW2Int("TW_Score") .. " next " .. ply:GetNW2Int("TW_NextAt"), promo
-	end)
-	Step("streak", function() for _ = 1, 3 do TW.Campaign.Streak(ply) end return ply:GetNW2Int("TW_Streak"), ply:GetNW2Int("TW_Free") end)
 	Step("strike_smoke", function()
 		local enemy = EnemyOf(mine)
 		return TW.Strike.PlayerCall(ply, "smoke", enemy and enemy.Pos or ply:GetPos() + ply:GetForward() * 1500, now)
@@ -40,7 +35,6 @@ else
 	end)
 	Step("wingman", function() local ok, result = TW.Escort.Wing(ply) return ok, ok and (tostring(result.Role) .. " order " .. tostring(result.Order and result.Order.Type)) or result end)
 	Step("escort", function() return TW.Escort.Request(ply) end)
-	Step("contract_offer", function() TW.Contract.NextAt = 0 return ply:GetNW2Vector("TW_Contract") end)
 	Step("drop", function()
 		local zone = TW.Regions and TW.Regions.All()[1]
 		if not IsValid(zone) then return false, "no zone" end
@@ -94,7 +88,6 @@ else
 		if not enemy then return false, "no enemy unit" end
 		return #TW.Escort.OrdersReveal(TW.Units.All(), enemy.Base, enemy.Pos) .. " forces an officer there would give away"
 	end)
-	Step("report", function() local report = TW.Campaign.Report(TW.Campaign.Today) return report and report.Name, report and report.Score end)
 end
 file.CreateDir("tw_live")
 file.Write("tw_live/features.json", util.TableToJSON(out, true))

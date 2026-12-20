@@ -5,7 +5,7 @@ local CV = TW.ClientCV.ReasonTags
 
 local FAR, TRUE_SIZE, MAX_TAGS = 2600, 450, 5
 local SCAN, SAID_FOR, FADE = 0.25, 9, 3
-local NAMEPLATE = 1100 -- inside this an officer already wears his name (cl_nemesis.lua)
+local NAMEPLATE = 1100 -- inside this distance a name tag would crowd the man
 local WRAP = 46
 
 local Shown = {} -- { Npc, Name, R, G, B, Doing, Why = { lines } }, nearest first

@@ -1,15 +1,10 @@
--- TW Command: the TW menu. An instrument-panel frame (cl_style.lua) with a navigation rail of the areas the
--- cl_menu_<area>.lua files register (cl_menu_kit.lua K.Area), in order:
---   Command      the war on one screen: start or join with one button, alerts with a fix each, the sides, your vehicle
---   Forces       bases: identity, doctrine, production, roster
---   Factions     the faction builder
---   Garage       the vehicle library
---   War map      the war from above, territory and regions on it (cl_warmap.lua)
---   World        the chronicle, the battlefield memory, the director's world and your view of it
+-- The Total Warfare Menu. An instrument-panel frame (cl_style.lua) showing the War page (cl_menu_war.lua): watch,
+-- presets, AI skill, settings. With tw_menu_debug 1 a rail adds the pages the other cl_menu_<area>.lua files register
+-- (cl_menu_kit.lua K.Area):
 --   Settings     every setting, generated from the registry (cl_menu_spec.lua), with a search
 --   Systems      health and cost read-outs
--- Opened from the context menu (hold C: the TW Command icon; right-click a TW base to open it there), the
--- console (tw_menu [area]) or Spawnmenu > Utilities > TW. Nothing behind the Command area is ever required.
+-- Opened from Spawnmenu > Tools > Construction > Total Warfare Menu, the context menu (hold C: the Total Warfare
+-- icon; right-click a TW base) or the console (tw_menu [page]).
 local K = TW.MenuKit
 local LT, UI, C, Px, FindRow, ColorFromVec = K.LT, K.UI, K.C, K.Px, K.FindRow, K.ColorFromVec
 
@@ -60,10 +55,12 @@ end)
 
 local ALIAS = { tuning = "settings" } -- the area the old name now lives in
 
--- The areas the cl_menu_<area>.lua files registered (cl_menu_kit.lua K.Area), in rail order.
-local function Areas()
+-- The areas the cl_menu_<area>.lua files registered (cl_menu_kit.lua K.Area), in rail order; Only: just that one.
+local function Areas(only)
 	local list = {}
-	for _, area in pairs(TW.MenuAreas or {}) do list[#list + 1] = area end
+	for key, area in pairs(TW.MenuAreas or {}) do
+		if not only or key == only then list[#list + 1] = area end
+	end
 	table.sort(list, function(a, b) return a.Order < b.Order end)
 	return list
 end
@@ -117,12 +114,6 @@ local function Open(area, focus)
 		UI.Rect(x, mid - Px(18), Px(4), Px(36), info.SideCol)
 		UI.Text(UI.Upper(info.SideName and LT("Fighting for") or LT("On no side")), "TWUI.Caps", x + Px(14), mid - Px(11), C.Faint, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
 		local nameW = UI.Text(info.SideName or LT("Watching"), "TWUI.H1", x + Px(14), mid + Px(9), C.Bright, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-		x = x + Px(14) + math.max(nameW, Px(110)) + Px(30)
-		if info.Career then
-			UI.Text(info.Career, "TWUI.Caps", x, mid - Px(9), C.Dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-			UI.Rect(x, mid + Px(6), Px(150), Px(4), C.Line)
-			UI.Rect(x, mid + Px(6), Px(150) * (info.CareerFill or 0), Px(4), C.Accent)
-		end
 		local chipX = width - Px(70)
 		for i = #info.Chips, 1, -1 do
 			local chip = info.Chips[i]
@@ -132,39 +123,6 @@ local function Open(area, focus)
 		end
 		return true
 	end
-	-- Performance: the one smoothness setting, always under the header. Low, Medium or High; what it does is written beside it.
-	local levels = { { LT("Low"), LT("1-2 battles at once") }, { LT("Medium"), LT("2-4 battles at once") }, { LT("High"), LT("4-6 battles at once") } }
-	local perfBar = Menu:Add("DPanel")
-	perfBar:Dock(TOP)
-	perfBar:SetTall(Px(46))
-	perfBar.Paint = function(_, width, height)
-		UI.Rect(0, 0, width, height, C.Raised)
-		UI.Rect(0, height - 1, width, 1, C.Line)
-		UI.Text(UI.Upper(LT("Performance")), "TWUI.Caps", Px(20), height / 2, C.Bright, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-		local cv = GetConVar("tw_performance")
-		local now = cv and cv:GetInt() or 2
-		local level = levels[math.Clamp(now, 1, 3)]
-		UI.Text(level[2] .. LT("  ·  same actions, same speed at every level"), "TWUI.Small", Px(20) + Px(130) + 3 * Px(96) + Px(18), height / 2, C.Dim, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-		return true
-	end
-	for i, level in ipairs(levels) do
-		local button = perfBar:Add("DButton")
-		button:SetText("")
-		button:SetPos(Px(20) + Px(130) + (i - 1) * Px(96), Px(7))
-		button:SetSize(Px(92), Px(32))
-		button.Paint = function(panel, width, height)
-			local cv = GetConVar("tw_performance")
-			local on = (cv and cv:GetInt() or 2) == i
-			UI.Rect(0, 0, width, height, on and C.Accent or (panel.Hovered and C.Hover or C.Void))
-			UI.Outline(0, 0, width, height, on and C.Accent or C.Line)
-			UI.Text(UI.Upper(level[1]), "TWUI.Caps", width / 2, height / 2, on and C.Void or C.Bright, TEXT_ALIGN_CENTER, TEXT_ALIGN_CENTER)
-			return true
-		end
-		button.DoClick = function()
-			if info.Edit then TW.Cmd("cvar", { name = "performance", value = i }) end
-		end
-	end
-
 	local close = Menu:Add("DButton")
 	close:SetText("")
 	close:SetSize(Px(40), Px(40))
@@ -197,10 +155,13 @@ local function Open(area, focus)
 		return true
 	end
 
-	-- Navigation: the areas under their group headings.
+	-- Navigation: the areas under their group headings. Without tw_menu_debug only the War page exists, so no rail.
+	local debugCv = GetConVar("tw_menu_debug")
+	local showDebug = debugCv ~= nil and debugCv:GetBool()
 	local rail = Menu:Add("DPanel")
 	rail:Dock(LEFT)
 	rail:SetWide(Px(200))
+	rail:SetVisible(showDebug)
 	rail:DockPadding(0, Px(10), 0, 0)
 	rail.Paint = function(_, width, height)
 		UI.Rect(0, 0, width, height, C.Void)
@@ -223,7 +184,7 @@ local function Open(area, focus)
 		local succeeded, err = pcall(handler, state) -- one broken area must not blank the rest of the menu
 		if not succeeded then ErrorNoHalt("[TW] menu area " .. key .. ": " .. tostring(err) .. "\n") end
 	end
-	for i, entry in ipairs(Areas()) do
+	for i, entry in ipairs(Areas(not showDebug and "war" or nil)) do
 		local key = entry.Key
 		local page = content:Add("DPanel")
 		page:Dock(FILL)
@@ -249,7 +210,7 @@ local function Open(area, focus)
 
 	function Menu:Show(key, focus)
 		key = ALIAS[key] or key
-		local page = pages[key] or pages.orders or pages.command
+		local page = pages[key] or pages.war
 		for areaKey, areaPage in pairs(pages) do
 			local isShown = areaPage == page
 			if isShown and not areaPage:IsVisible() then
@@ -259,7 +220,7 @@ local function Open(area, focus)
 			areaPage:SetVisible(isShown)
 			navs[areaKey].Sel = isShown
 		end
-		self.Area = pages[key] and key or (pages.orders and "orders" or "command")
+		self.Area = pages[key] and key or "war"
 		updateArea(self.Area, TW.MenuState)
 		if focus ~= nil and page.Focus then page.Focus(focus) end
 	end
@@ -277,19 +238,13 @@ local function Open(area, focus)
 		local myBase = state.MyFaction and state.MyFaction ~= "" and FindRow(state.Bases, "ID", state.MyFaction)
 		info.SideName = myBase and (myBase.Name or "?") or nil
 		info.SideCol = myBase and ColorFromVec(myBase.Color) or C.Faint
-		-- The player's career (sv_campaign.lua: NW2 TW_Title, TW_Score, TW_NextAt).
-		local lp = LocalPlayer()
-		local title = IsValid(lp) and lp:GetNW2String("TW_Title", "") or ""
-		local score, nextAt = IsValid(lp) and lp:GetNW2Int("TW_Score", 0) or 0, IsValid(lp) and lp:GetNW2Int("TW_NextAt", 0) or 0
-		info.Career = title ~= "" and UI.Upper(nextAt > 0 and LT("%s  %d / %d", title, score, nextAt) or title) or nil
-		info.CareerFill = nextAt > 0 and score / nextAt or 1
 		local assault = TW.Territory and TW.Territory.AssaultName and TW.Territory.AssaultName()
 		info.Chips = { -- your side's standing; the server tick lives on the Systems page
 			{ UI.Upper(LT("Supply")), myBase and tostring(math.floor(tonumber(myBase.Points) or 0)) or "-" },
 			{ UI.Upper(LT("Regions")), myBase and ((myBase.RegionsHeld or 0) .. " / " .. #(state.Regions or {})) or tostring(#(state.Regions or {})) },
 			{ UI.Upper(LT("Front")), assault and assault ~= "" and LT("Assault on %s", assault) or LT("Quiet"), assault and assault ~= "" and C.Warn or C.Dim },
 		}
-		if navs.command then navs.command.Badge = alertCount end
+		if navs.war then navs.war.Badge = alertCount end
 	end
 
 	-- Keep the server snapshot stream alive while the menu is open.
@@ -301,13 +256,13 @@ local function Open(area, focus)
 		TW.Cmd("sub", { on = false })
 		timer.Remove("TW_MenuSub")
 	end
-	Menu:Show(area or "orders", focus)
+	Menu:Show(area or "war", focus)
 	if next(TW.MenuState) then Menu:OnState(TW.MenuState) end
 end
 TW.OpenMenu = Open
 
 concommand.Add("tw_menu", function(_, _, args) Open(args and args[1]) end, nil,
-	"Open TW Command (optional area: command, forces, factions, garage, battlefield, world, settings, systems).")
+	"Open the Total Warfare Menu (optional page: war; with tw_menu_debug 1 also settings, systems).")
 
 -- Escape closes the TW menu (players expect it) instead of opening the game's pause menu under it, where the frame lost
 -- its mouse focus and stayed on screen (live playtest).
@@ -343,7 +298,7 @@ end)
 hook.Remove("OnPlayerChat", "TW_MenuChat")
 
 list.Set("DesktopWindows", "TWMenu", {
-	title = "TW Command",
+	title = "Total Warfare",
 	icon = "tw/menu.png",
 	init = function(_, window)
 		window:Remove()
@@ -351,10 +306,10 @@ list.Set("DesktopWindows", "TWMenu", {
 	end,
 })
 
--- Right-click (context menu) on a TW base opens its area with it selected.
+-- Right-click (context menu) on a TW base opens the menu.
 if properties and properties.Add then
 	properties.Add("tw_command", {
-		MenuLabel = "TW Command",
+		MenuLabel = "Total Warfare Menu",
 		MenuIcon = "tw/menu.png",
 		Order = 1600,
 		Filter = function(_, ent)
@@ -363,15 +318,15 @@ if properties and properties.Add then
 			return className == "tw_base"
 		end,
 		Action = function(_, ent)
-			Open("forces", ent:GetPersistID())
+			Open("war")
 		end,
 	})
 end
 
 hook.Add("PopulateToolMenu", "TW_Menu", function()
-	spawnmenu.AddToolMenuOption("Utilities", "TW NPC Bases", "TW_Menu", "TW Command", "", "", function(panel)
-		panel:Help("TW Command: hold C and click the TW Command icon, or right-click a TW base.")
-		panel:Button("Open TW Command", "tw_menu")
+	spawnmenu.AddToolMenuOption("Main", "Construction", "TW_Menu", "Total Warfare Menu", "", "", function(panel)
+		panel:Help("Total Warfare: pick a war, set the AI's skill, watch the battle.")
+		panel:Button("Open the Total Warfare Menu", "tw_menu")
 		panel:CheckBox("War HUD", "tw_hud")
 	end)
 end)

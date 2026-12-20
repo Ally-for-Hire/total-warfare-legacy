@@ -196,7 +196,7 @@ function Live.Build(withHooks)
 	report.Brain = TW.Brain and { Stats = TW.Brain.Stats, Last = { unpack(TW.Brain.Log or {}, 1, 10) } } or nil
 	report.Nav = { Source = TW.Nav.Source, Nodes = TW.Nav.Count, Stats = TW.Nav.Stats, Lanes = TW.VNav and TW.VNav.Ready or false, LaneStats = TW.VNav and TW.VNav.Stats }
 	-- The war at a glance, for following a whole match from the report: each side's zones, supply, vehicles and
-	-- soldiers, plus the round clock (sv_campaign.lua RoundTick: who holds the map and for how long).
+	-- soldiers.
 	local war = { Sides = {}, Zones = 0, Neutral = 0 }
 	local sideOf = {}
 	for _, base in ipairs(TW.ActiveBases and TW.ActiveBases() or {}) do
@@ -217,9 +217,6 @@ function Live.Build(withHooks)
 		local side = soldier.TW_Squad and sideOf[soldier.TW_Squad.Base]
 		if side then side.Soldiers = side.Soldiers + 1 end
 	end
-	local round = TW.Campaign and TW.Campaign.Round or {}
-	war.Round = { Holder = IsValid(round.Dom) and round.Dom:GetFactionName() or nil, HoldS = round.Hold and floor(round.Hold) or 0,
-		Over = round.Over == true, Day = TW.Campaign and TW.Campaign.Roster and TW.Campaign.Roster.Day or nil }
 	report.War = war
 	local settings = {} -- every TW server setting that differs from its default, as the server runs it now
 	for name, convar in pairs(TW.Convars) do

@@ -198,6 +198,7 @@ TW.War = { Calls = {}, Problems = function() return {} end, WeakestBase = functi
 function TW.War.Start(ply, a) TW.War.Calls[#TW.War.Calls + 1] = { "start", a } if TW.War.Boom then error("boom") end end
 function TW.War.End() TW.War.Calls[#TW.War.Calls + 1] = { "end" } end
 function TW.War.RunFix(ply, id) TW.War.Calls[#TW.War.Calls + 1] = { "fix", id } end
+function TW.War.Say() end
 local JsonBack, JsonN = {}, 0
 util = {
 	AddNetworkString = function() end, CRC = function(s) return s end,
@@ -216,6 +217,8 @@ dofile(Rel("lua/tw/sv_providers.lua"))
 dofile(Rel("lua/tw/sv_acf_provider.lua"))
 dofile(Rel("lua/tw/sv_acf_netcheck.lua"))
 dofile(Rel("lua/tw/sv_net.lua"))
+dofile(Rel("lua/tw/sh_presets.lua"))
+dofile(Rel("lua/tw/sv_presets.lua"))
 
 -- Hostile packets through the real receiver ----------------------------------------------------------------------------
 local Receive = Recv.tw_cmd
@@ -232,21 +235,25 @@ local function Count(name) local n = 0 for _, m in ipairs(Queue) do if m.name ==
 local function Calls(kind) local n = 0 for _, c in ipairs(TW.War.Calls) do if c[1] == kind then n = n + 1 end end return n end
 
 Now = 1000
-Packet(Admin, "war_start", { sides = 999 })
-Check(Calls("start") == 1 and TW.War.Calls[1][2].sides == 4, "receiver: admin war_start runs and the sides count is clamped to 4")
+local ActiveBefore = TW.ActiveBases
+TW.ActiveBases = function() return {} end -- no war running: a preset starts without ending one first
+Packet(Admin, "preset", { id = "uprising" })
+Check(Calls("start") == 1 and TW.War.Calls[1][2].sides == 3 and TW.War.Calls[1][2].preset == "uprising", "receiver: an admin preset starts its war with its own sides")
 Now = 1010
-Packet(Admin, "war_start", { sides = 2 }, { Len = 99999999 })
+Packet(Admin, "preset", { id = "invasion" }, { Len = 99999999 })
 Check(Calls("start") == 1, "receiver: an oversized packet is dropped before anything runs")
-Packet(Admin, "war_start", { sides = 2 }, { Len = 8 })
+Packet(Admin, "preset", { id = "invasion" }, { Len = 8 })
 Check(Calls("start") == 1, "receiver: a too-short packet is dropped")
+Packet(Admin, "preset", { id = "no_such_preset" })
 Packet(Admin, "not_a_command", { sides = 2 })
 Packet(Admin, string.rep("x", 100), {})
 Packet(Admin, "base_update", { id = "id11", cfg = { Difficulty = 99 } }, {})
-Check(Calls("start") == 1, "receiver: unknown and over-long command names do nothing")
-Packet(Pleb, "war_start", { sides = 2 })
+Check(Calls("start") == 1, "receiver: unknown presets, unknown and over-long command names do nothing")
+Packet(Pleb, "preset", { id = "invasion" })
 Packet(Pleb, "fix", { id = "paused" })
 Packet(Pleb, "war_end", {})
 Check(Calls("start") == 1 and Calls("fix") == 0 and Calls("end") == 0, "receiver: a non-admin cannot start a war, run a fix or end it")
+TW.ActiveBases = ActiveBefore
 Packet(Admin, "war_end", {}, { Size = 0 })
 Packet(Admin, "war_end", {}, { Size = 9000 })
 Check(Calls("end") == 0, "receiver: a zero or over-large size field is dropped")
@@ -266,15 +273,13 @@ Check(Calls("end") == 1, "receiver: the same command inside its cooldown is drop
 
 TW.War.Boom = true
 Now = 1100
-local Ok = pcall(Packet, Admin, "war_start", { sides = 2 })
+local Ok = pcall(Packet, Admin, "preset", { id = "invasion" })
 TW.War.Boom = nil
 Check(Ok, "receiver: a handler that throws is contained (nothing propagates into the game)")
 
 -- Fuzz: every command handler gets random hostile payloads from an admin (past every cooldown); nothing may throw.
 do
-	local Names = { "sub", "base_spawn", "base_update", "base_remove", "base_clear_units", "base_goto", "base_join", "war_start",
-		"war_end", "fix", "veh_reseed", "veh_files", "veh_add", "veh_update", "veh_remove", "veh_test",
-		"nav_rebuild", "cvar", "save" }
+	local Names = { "sub", "base_goto", "base_join", "war_end", "preset", "fix", "nav_rebuild", "cvar", "save", "layer" }
 	local Keys = { "id", "on", "name", "cfg", "sides", "pos", "x", "y", "z", "radius", "value", "path", "file", "enabled", "cost", "role", "kind", "Difficulty", "Color" }
 	local Atoms = { function() return math.random() * 1e12 - 5e11 end, function() return 0 / 0 end, function() return math.huge end,
 		function() return -math.huge end, function() return "" end, function() return string.rep("A", 300) end, function() return "../../x" end,
@@ -312,7 +317,7 @@ do
 	TW.ActiveBases, ents = SavedActive, SavedEnts
 	local Seen = {}
 	for _, E in ipairs(Errs) do local K = E:sub(1, 160) if not Seen[K] then Seen[K] = true print("  fuzz error: " .. K) end end
-	Check(#Errs == 0, "fuzz: 24 commands x 40 hostile payloads, no handler throws (" .. #Errs .. " errors)")
+	Check(#Errs == 0, "fuzz: every command x 40 hostile payloads, no handler throws (" .. #Errs .. " errors)")
 end
 
 -- flood: one non-admin spamming base_join
@@ -324,20 +329,8 @@ TW.FindBaseByID = function(id) Ran = Ran + 1 return OrigJoin(id) end
 for I = 1, 500 do Now = 2000 + I * 0.001 Packet(Pleb, "base_join", { id = "id11" }) end
 TW.FindBaseByID = OrigJoin
 Check(Ran <= 3, "receiver: 500 base_join packets in half a second run at most " .. Ran .. " times")
-for I = 1, 500 do Now = 2100 + I * 0.001 Packet(Admin, "base_goto", { id = "x" }) Packet(Admin, "veh_update", { id = "x" }) end
+for I = 1, 500 do Now = 2100 + I * 0.001 Packet(Admin, "base_goto", { id = "x" }) Packet(Admin, "preset", { id = "x" }) end
 Check(true, "receiver: flooding cheap commands does not throw")
-
--- vehicle paths
-TW.AddCalls = {}
-Now = 3000
-local Bad = { "../etc/passwd.txt", "a/../b.txt", "C:\\x.txt", "/abs.txt", "run.lua", "x.TXT.exe", "", string.rep("a", 400) .. ".txt" }
--- and files outside the dupe folders: another addon's data, a look-alike folder, TW's own saves
-for _, P in ipairs({ "ulx/bans.txt", "tw_vehiclesx/a.txt", "tw_bases/vehicles.txt" }) do Bad[#Bad + 1] = P end
-for _, P in ipairs(Bad) do Now = Now + 2 Packet(Admin, "veh_add", { path = P }) end
-Check(#TW.AddCalls == 0, "receiver: traversal, drive, absolute, wrong-extension and over-long dupe paths are refused")
-Now = Now + 2
-Packet(Admin, "veh_add", { path = "tw_vehicles/mine.txt" })
-Check(#TW.AddCalls == 1, "receiver: a normal dupe path is accepted")
 
 -- cvars
 RunConsoleCommand_Log = {}
@@ -470,10 +463,6 @@ do
 	local h = io.open(Rel("lua/tw/cl_hud.lua"), "rb") local src = h:read("*a") h:close()
 	Check(not src:find('" soldier"', 1, true) and not src:find('return "something"', 1, true) and src:find('TW.L("hud.feed_soldier"', 1, true),
 		"hud: kill feed words go through TW.L like every other HUD label")
-	local p = io.open(Rel("resource/localization/en/tw_total_warfare.properties"), "rb") local props = p:read("*a") p:close()
-	local w = io.open(Rel("lua/tw/cl_warmap.lua"), "rb") local wm = w:read("*a") w:close()
-	Check(props:find("tw.menu.fire_mission_here_d_supply=", 1, true) and not wm:find('AddOption("', 1, true),
-		"warmap: its right-click orders go through LT and its text is in the English file")
 end
 RunTimer("TW_HudFeed", Now + 2)
 Check(Count("tw_feed") == 0, "wire: the feed list is emptied after sending")
@@ -535,22 +524,8 @@ do -- Nothing TW says reaches the chat unless tw_chat_news asks for it (and the 
 	rawset(TW.ClientCV, "Hud", nil)
 	rawset(TW.ClientCV, "ChatNews", nil)
 end
-do -- Chat titles are opt-in (tw_chat_titles): by default TW leaves every chat line to the gamemode and other addons.
-	local on = false
-	rawset(TW.ClientCV, "ChatTitles", { GetBool = function() return on end })
-	local savedTeam = team
-	team = team or { GetColor = function() return {} end }
-	local who = { Valid = true, GetNW2String = function() return "Private" end, Team = function() return 1 end, Nick = function() return "Cy" end }
-	local n = #Chat
-	Check(Hooks.OnPlayerChat.TW_Title(who, "hi", false, false) == nil and #Chat == n, "client: by default a chat line is not replaced or suppressed")
-	on = true
-	Check(Hooks.OnPlayerChat.TW_Title(who, "hi", false, false) == true and #Chat == n + 1, "client: with tw_chat_titles 1 the line carries the title")
-	rawset(TW.ClientCV, "ChatTitles", nil)
-	team = savedTeam
-	local h = io.open(Rel("lua/tw/sh_config.lua"), "rb") local cfg = h:read("*a") h:close()
-	Check(cfg:find('ClientVar("chat_titles", 0,', 1, true) ~= nil,
-		"client: chat titles are off until the player turns them on")
-	h = io.open(Rel("lua/tw/sv_war.lua"), "rb") local war = h:read("*a") h:close()
+do -- The welcome text names no retired chat command.
+	local h = io.open(Rel("lua/tw/sv_war.lua"), "rb") local war = h:read("*a") h:close()
 	h = io.open(Rel("lua/tw/sv_problems.lua"), "rb") local prob = h:read("*a") h:close()
 	Check(not war:find("!pb", 1, true) and not prob:find("!pb", 1, true), "welcome: no mention of the retired !pb chat command")
 end
@@ -614,11 +589,11 @@ end
 -- Only the area on screen follows the state stream; an area is brought up to date when it is shown.
 do
 	local n, real = 0, TW.LT
-	TW.LT = function(text, ...) if text == "disabled" then n = n + 1 end if real then return real(text, ...) end return text end
-	pcall(Concmds.tw_menu, nil, nil, { "command" })
-	State({ Vehicles = { { ID = "v1", Name = "T-1", Enabled = false } } })
+	TW.LT = function(text, ...) if text == "Go there" then n = n + 1 end if real then return real(text, ...) end return text end
+	pcall(Concmds.tw_menu, nil, nil, { "settings" }) -- the harness's convars read as on, so the debug pages are there
+	State({ Bases = { { ID = "b1", Name = "Rebels", Color = { x = 1, y = 0.5, z = 0 } } } })
 	Check(n == 0, "client: a hidden menu area does no work on a state tick (" .. n .. ")")
-	pcall(Concmds.tw_menu, nil, nil, { "garage" })
+	pcall(Concmds.tw_menu, nil, nil, { "war" })
 	Check(n > 0, "client: an area is filled from the latest state when it is shown")
 	pcall(Concmds.tw_menu, nil, nil, { "command" })
 	TW.LT = real

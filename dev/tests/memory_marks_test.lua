@@ -4,7 +4,7 @@
 -- Engine calls are mocked just far enough; every mock is put back at the end.
 return function(check, root)
 	local saved = { Color = Color, cvars = cvars, net = net, file = file, util = util, ents = ents, game = game, Count = table.Count, Notify = TW.Notify,
-		Regions = TW.Regions, Campaign = TW.Campaign, Enabled = rawget(TW.CV, "Memory"), Hulks = rawget(TW.CV, "MemoryHulks"), M = TW.Memory, Debris = COLLISION_GROUP_DEBRIS,
+		Regions = TW.Regions, Enabled = rawget(TW.CV, "Memory"), Hulks = rawget(TW.CV, "MemoryHulks"), M = TW.Memory, Debris = COLLISION_GROUP_DEBRIS,
 		Safe = TW.InAnySafeZone, player = player, timerSimple = timer.Simple, Water = CONTENTS_WATER, Ch = TW.Field.Ch, EffectData = EffectData }
 	Color = Color or function(r, g, b, a) return { r = r, g = g, b = b, a = a or 255 } end
 	cvars = { AddChangeCallback = function() end }
@@ -70,7 +70,6 @@ return function(check, root)
 	TW.CV.MemoryHulks = { GetInt = function() return 10 end }
 	TW.Notify = function() end
 	TW.InAnySafeZone = function() return nil end
-	TW.Campaign = { Roster = { Day = 2 } }
 	local current = "C2"
 	local regionPos = Vector(500, 600, 0)
 	TW.Regions = { At = function() return { GetName = function() return current end, GetPos = function() return regionPos end, IsValid = function() return true end } end }
@@ -338,7 +337,7 @@ return function(check, root)
 	local fieldSrc = io.open(root .. "lua/tw/sv_field.lua"):read("*a")
 	check(fieldSrc:find('"old"', 1, true) and fieldSrc:find("OLD_K", 1, true), "field: the field's header documents the old channel and its price")
 
-	for _, name in ipairs({ "TW_RegionLost", "TW_RegionTaken", "TW_PostFell", "TW_AssaultEnded", "TW_SquadWiped", "TW_Breach", "TW_DayEnded", "ShutDown", "PlayerInitialSpawn", "InitPostEntity",
+	for _, name in ipairs({ "TW_RegionLost", "TW_RegionTaken", "TW_PostFell", "TW_AssaultEnded", "TW_SquadWiped", "TW_Breach", "ShutDown", "PlayerInitialSpawn", "InitPostEntity",
 		"PostCleanupMap", "PreCleanupMap", "EntityTakeDamage", "EntityRemoved", "ACF_PreExplodeAmmo", "ACF_OnDamageEntity", "TW_UnitDied", "TW_WorkLost" }) do hook.Remove(name, "TW_Memory") end
 	hook.Remove("EntityTakeDamage", "TW_MemoryMark")
 	hook.Remove("EntityTakeDamage", "TW_MemoryRuin")
@@ -346,7 +345,7 @@ return function(check, root)
 	for _, name in ipairs({ "TW_MemorySave", "TW_MemoryPublish" }) do timer.Remove(name) end
 	Color, cvars, net, file, util, ents, game, EffectData = saved.Color, saved.cvars, saved.net, saved.file, saved.util, saved.ents, saved.game, saved.EffectData
 	player, COLLISION_GROUP_DEBRIS, CONTENTS_WATER, timer.Simple = saved.player, saved.Debris, saved.Water, saved.timerSimple
-	table.Count, TW.Notify, TW.Regions, TW.Campaign, TW.InAnySafeZone = saved.Count, saved.Notify, saved.Regions, saved.Campaign, saved.Safe
+	table.Count, TW.Notify, TW.Regions, TW.InAnySafeZone = saved.Count, saved.Notify, saved.Regions, saved.Safe
 	TW.CV.Memory, TW.CV.MemoryHulks = saved.Enabled, saved.Hulks
 	TW.Field.Ch = saved.Ch
 	TW.Memory = saved.M

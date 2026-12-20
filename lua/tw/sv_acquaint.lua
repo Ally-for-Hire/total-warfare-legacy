@@ -93,6 +93,6 @@ end
 hook.Add("TW_NPCKilled", "TW_Acquaint", function(npc, attacker)
 	local squad = npc.TW_Squad
 	if not (squad and IsValid(squad.Base) and IsValid(attacker) and attacker:IsPlayer() and not attacker:IsBot()) then return end
-	Q.Killed(attacker, squad.Base:GetFactionName(), TW.Atlas and TW.Atlas.NameOf and TW.Atlas.NameOf(npc:GetPos()))
+	Q.Killed(attacker, squad.Base:GetFactionName())
 end)
 hook.Add("ShutDown", "TW_Acquaint", function() if timer.Exists("TW_Acquaint") then Q.Save() end end)

@@ -48,11 +48,8 @@ M.PROPS = false
 local function SideName(base) return IsValid(base) and base.GetFactionName and base:GetFactionName() or "" end
 M.SideName = SideName
 
---- The campaign's current day (completed days + 1).
-function M.Day()
-	local roster = TW.Campaign and TW.Campaign.Roster
-	return roster and type(roster.Day) == "number" and roster.Day + 1 or 1
-end
+--- The chronicle's day number. Nothing advances it: every entry is day 1 unless its facts carry another.
+function M.Day() return 1 end
 
 -- Saving and publishing ---------------------------------------------------------------------------------------------
 
@@ -547,11 +544,6 @@ hook.Add("TW_Breach", "TW_Memory", Safe(function(soldier, pos)
 	M.Breached[key] = now + M.BREACH_GAP
 	local squad = IsValid(soldier) and soldier.TW_Squad
 	M.Record("event", pos, { Unit = "breach", Side = SideName(squad and squad.Base) })
-end))
-hook.Add("TW_DayEnded", "TW_Memory", Safe(function(winner)
-	local roster = TW.Campaign and TW.Campaign.Roster
-	M.Record("day", vector_origin, { Side = winner, Day = roster and roster.Day })
-	M.Save()
 end))
 hook.Add("ShutDown", "TW_Memory", function()
 	M.Suspended = true

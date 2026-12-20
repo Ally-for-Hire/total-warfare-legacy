@@ -10,13 +10,13 @@ local QUIET_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED)
 -- FCVAR_NOTIFY shows every player.
 local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
-	main = { "performance", "enabled", "max_units", "max_npcs", "war_rounds", "pace", "lethality", "player_role" },
+	main = { "performance", "enabled", "max_units", "max_npcs", "pace", "lethality", "player_role" },
 	war = { "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
-		"bypass_player_check", "hunt_players", "player_friend", "rival", "map_scale", "battle_mass", "vehicle_livery", "req_drop", "req_cap", "req_income", "factions",
+		"bypass_player_check", "hunt_players", "player_friend", "rival", "skill_aim", "skill_detect", "skill_rival", "map_scale", "battle_mass", "vehicle_livery", "req_drop", "req_cap", "req_income", "factions",
 		"arrive" },
 	territory = { "spawn_exclusion", "territory_layer", "territory_layer_z", "safe_zone", "safe_zone_time" },
 	access = { "menu_admin_only", "ai_insert_max" },
-	infantry = { "infantry", "squads_per_base", "squad_size", "legion_cap", "legion_real", "soldier_vehicle_damage", "infantry_damage",
+	infantry = { "infantry", "squads_per_base", "squad_size", "soldier_vehicle_damage", "infantry_damage",
 		"foreign", "infantry_command" },
 	at = { "at_filler", "at_range", "at_cooldown", "at_squads_per_base", "at_squad_size", "at_launchers", "at_squad_price",
 		"at_ammo", "at_pen", "at_speed", "at_turn", "at_aim_error" },
@@ -65,6 +65,9 @@ TW.CV = {
 	MaxNPCs        = Var("max_npcs", 24, "Global cap on live TW infantry NPCs.", 0, 200),
 	HuntPlayers    = Var("hunt_players", 0, "1 = a player who has not joined a side is fair game: every side shoots and hunts them on sight. 0 = such a player is neutral until they attack a side. Joining a side always makes it and its allies friendly.", 0, 1),
 	Rival          = Var("rival", 0, "1 = the side fighting your war vehicle studies it, builds what beats its weakest armour and hunts you with it, escalating when you win. You see what it learned on your own vehicle.", 0, 1),
+	SkillAim       = Var("skill_aim", 4, "AI aim, 1 (raw recruits) to 4 (the best TW's crews can do): how wide gunners, riflemen and missile teams miss.", 1, 4),
+	SkillDetect    = Var("skill_detect", 4, "AI detection speed, 1 (slow) to 4 (instant): how long a crew takes from first seeing a target to opening fire.", 1, 4),
+	SkillRival     = Var("skill_rival", 4, "Rival speed, 1 (slow) to 4 (fastest): how long the Rival studies your vehicle before it orders its counter.", 1, 4),
 	PlayerFriend   = Var("player_friend", 0, "1 = players on foot are powerful friends: no side targets or hurts them (a player in a war vehicle follows the usual rules), and nearby squads work around them and back their pushes. 0 = the usual rules (hunt_players, sides, provocation).", 0, 1),
 	SafeZone       = Var("safe_zone", 1, "1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves.", 0, 1),
 	SafeZoneTime   = Var("safe_zone_time", 30, "Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere.", 0, 300),
@@ -87,8 +90,6 @@ TW.CV = {
 	-- Max 10000: light targets are engaged at 1.5x, and a missile (1900 u/s for 9 s) still reaches 15000 u.
 	ATRange        = Var("at_range", 10000, "Base range (units) at which anti-armour infantry launch missiles; the adaptive range uses 0.55-1x of it, 1.5x against light targets.", 500, 10000),
 	SoldierVehicleDamage = Var("soldier_vehicle_damage", 8, "Multiplier on vehicle-weapon damage (rounds, blasts, fragments) dealt to TW infantry.", 0, 20),
-	LegionCap      = Var("legion_cap", 8, "Units from other mods (spawn-menu NPC packs) each base fields at once. 0 fields none.", 0, 40),
-	LegionReal     = Var("legion_real", 24, "Most units from other mods that exist as real entities at once, all sides together. Past it the ones farthest from players become markers, resolved by measured strength.", 0, 200),
 	InfantryDamage = Var("infantry_damage", 2, "Multiplier on bullet damage TW infantry deal to each other.", 0, 10),
 	ATCooldown     = Var("at_cooldown", 5, "Base seconds between launches from one anti-armour soldier; the adaptive cadence scales it about 0.4-2.4x by results and target value.", 1, 60),
 	-- Anti-tank teams: their own squad type, bought separately while enemy armour is known.
@@ -114,7 +115,6 @@ TW.CV = {
 	SupplyDrop     = Var("req_drop", 0, "Requisition points in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops.", 0, 5000),
 	SupplyCap      = Var("req_cap", 500, "The most requisition points a side can bank, whatever they came from.", 50, 5000),
 	BaseIncome     = Var("req_income", 25, "Requisition points a minute every side earns before the ground it holds; holding the whole map doubles it.", 0, 600),
-	WarRounds      = Var("war_rounds", 1, "A side that holds three quarters of the zones for 3 minutes wins the day; the war then starts over with the campaign's sides. 0 = the war never ends by itself.", 0, 1),
 
 	DebugPrint     = Var("debug_print", 0, "1 = TW writes its notes (startup, navigation, builds, war reports) to the console. Errors always show.", 0, 1),
 	TaskPopups     = Var("task_popups", 0, "1 = a pop-up for every background job while it runs (builds, reloads, measurements), with its time and whether it failed. Off by default: a developer view.", 0, 1),
@@ -186,11 +186,11 @@ TW.ClientCV = {
 	HudScreen     = ClientVar("hud_screen_text", 0, "Screen text: the kill feed, radio lines, round clock, alarm and notices also draw flat on your screen. Off by default: the war speaks through the world (the base holograms).", false),
 	Ambience      = ClientVar("ambience", 1, "Hear and see distant TW battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
 	BattleCamDead = ClientVar("battlecam_dead", 0, "1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays.", false, nil, nil, { Group = "camera" }),
-	ChatTitles    = ClientVar("chat_titles", 0, "1 = chat lines show each player's TW career title. Off by default: TW then leaves every chat line to the gamemode and other addons.", false),
 	ChatNews      = ClientVar("chat_news", 0, "1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show.", true, nil, nil, { Group = "hud" }),
 	Radio         = ClientVar("radio", 0, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
 	ReasonTags    = ClientVar("reason_tags", 0, "1 = squad leaders show who they are and why they are there.", false, 0, 1),
 	RivalReadout  = ClientVar("rival_readout", 0, "The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full", false, 0, 2),
+	MenuDebug     = ClientVar("menu_debug", 0, "1 = the Total Warfare Menu also shows every setting and the Systems read-outs.", false, 0, 1),
 }
 
 -- Vehicle types: the same type names the vehicle mod uses for its bundled public dupes
@@ -232,10 +232,37 @@ function TW.TypeTraits(typeName)
 	return Types[typeName] or Types.MBT
 end
 
--- How every side's crews fight: one standard for all, the best the AI has. No tiers, no automatic difficulty, no
--- comeback income. Aim error is in degrees of cone at full unsettled error.
-TW.Skill = { AimError = 0.35, Settle = 1.2, Reaction = 0.3, Lead = 1.0, Angling = true, Flank = true, Weakspot = true, HullDown = true, Retreat = 0.35 }
+-- How every side's crews fight: one standard for all sides, no automatic difficulty, no comeback income. Aim error is
+-- in degrees of cone at full unsettled error. The skill dials (tw_skill_aim, tw_skill_detect, tw_skill_rival, 1-4)
+-- scale it for every side alike; level 4 is the base values below, unchanged.
+local SKILL_BASE = { AimError = 0.35, Reaction = 0.3 }
+TW.Skill = { AimError = SKILL_BASE.AimError, Settle = 1.2, Reaction = SKILL_BASE.Reaction, Lead = 1.0, Angling = true, Flank = true, Weakspot = true, HullDown = true, Retreat = 0.35 }
 function TW.DiffOf() return TW.Skill end
+
+local AIM_MULT = { 6, 3.5, 2, 1 } -- vehicle gun cone and missile aim error, times the base
+local PROFICIENCY = { -2, -1, -1, 0 } -- added to a squad's weapon proficiency (0 poor .. 4 perfect)
+local REACTION = { 2.0, 1.0, 0.55, SKILL_BASE.Reaction } -- s from acquiring a target to the first shot
+local RIVAL_MULT = { 2.5, 1.8, 1.3, 1 } -- the Rival's study time, times its base
+local function Level(convar)
+	local value = convar and ((convar.GetInt and convar:GetInt()) or (convar.GetFloat and convar:GetFloat()))
+	return tonumber(value) and math.Clamp(math.floor(value), 1, 4) or 4
+end
+TW.SkillScale = {
+	Aim = function() return AIM_MULT[Level(TW.CV.SkillAim)] end,
+	Proficiency = function() return PROFICIENCY[Level(TW.CV.SkillAim)] end,
+	Rival = function() return RIVAL_MULT[Level(TW.CV.SkillRival)] end,
+}
+--- Writes the dials into TW.Skill in place: every crew holds this one table and reads it on each use.
+function TW.ApplySkill()
+	TW.Skill.AimError = SKILL_BASE.AimError * TW.SkillScale.Aim()
+	TW.Skill.Reaction = REACTION[Level(TW.CV.SkillDetect)]
+end
+TW.ApplySkill()
+if cvars and cvars.AddChangeCallback then
+	for _, name in ipairs({ "tw_skill_aim", "tw_skill_detect" }) do
+		cvars.AddChangeCallback(name, function() TW.ApplySkill() end, "TW_Skill")
+	end
+end
 
 TW.Net = {
 	Cmd   = "tw_cmd",    -- client -> server menu commands

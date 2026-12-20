@@ -27,8 +27,8 @@ return function(check, root)
 	end
 	check(d.Spread(2000) <= d.CLAIM_R * 0.7 and d.Spread(300) <= 120, "drop: the crate lands where a unit taking the zone reaches it")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/tw/sv_drop.lua"):find('hook.Add("TW_AssaultLaunched"', 1, true) and not Src("lua/tw/cl_hud.lua"):find('GetGlobal2Vector("TW_Drop"', 1, true)
-		and Src("lua/tw/cl_warmap.lua"):find('GetGlobal2Vector("TW_Drop"', 1, true), "drop: every assault drops one, marked on the war map only (the HUD carries none: its smoke column marks it)")
+	check(Src("lua/tw/sv_drop.lua"):find('hook.Add("TW_AssaultLaunched"', 1, true) and not Src("lua/tw/cl_hud.lua"):find('GetGlobal2Vector("TW_Drop"', 1, true),
+		"drop: every assault drops one, and the HUD carries no marker for it (its smoke column marks it)")
 	-- BF12 follow-up: each side sends its nearest free vehicle for the crate, a cache on the ground (nothing off-map).
 	if not (TW.Escort and TW.Escort.WingPick) then dofile(root .. "lua/tw/sv_escort.lua") end
 	local near, far = { Alive = true, Activated = true, Pos = Vector(100, 0, 0), Base = a, Errand = true }, { Alive = true, Activated = true, Pos = Vector(2000, 0, 0), Base = a }

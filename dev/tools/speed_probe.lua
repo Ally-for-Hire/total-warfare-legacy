@@ -46,7 +46,6 @@ hook.Add("TW_SquadSpawned", "TWSpeed", function(squad) if Start and squad then F
 hook.Add("TW_RegionTaken", "TWSpeed", function(_, base) if Start then Add(Out.takes, Side(base)) end end)
 -- the opening claim of neutral ground happens in the first second; a capture is ground taken from somebody
 hook.Add("TW_RegionLost", "TWSpeed", function() if Start then First("capture") end end)
-hook.Add("TW_DayEnded", "TWSpeed", function(winner) First("end") Out.winner = tostring(winner) end)
 
 local function Shares()
 	local out = {}

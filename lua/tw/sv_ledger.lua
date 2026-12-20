@@ -133,8 +133,8 @@ end
 
 -- The debrief (TOTAL_WARFARE.md section 5): what the ledger gained since the last snapshot, in a few lines: how much was
 -- fielded, lost and killed, the best and the worst equipment by that day's exchange (value destroyed per value lost,
--- with the same prior as prices so one lucky kill does not top it), and the busiest killer. Shown at the day's end
--- (TW_DayEnded) and by `tw_debrief`; then the snapshot moves on.
+-- with the same prior as prices so one lucky kill does not top it), and the busiest killer. Shown by `tw_debrief`;
+-- then the snapshot moves on.
 local FIELDS = { "Fielded", "Lost", "LostValue", "Kills", "KillValue" }
 
 --- A copy of every record's counts.
@@ -197,11 +197,10 @@ function L.ShowDebrief(notify)
 	return lines
 end
 
--- Adapter for legion NPCs: a dead legion or soldier unit is a loss of its key and, when another legion unit or soldier
--- killed it, a kill for that one. Cost is the legion's price (soldiers: their squad price share).
+-- Adapter for soldiers: a dead soldier is a loss of its kind's key and, when another soldier killed it, a kill for that
+-- one.
 local function KeyOf(ent)
 	if not IsValid(ent) then return nil end
-	if ent.TW_Legion and ent.TW_Provider then return ent.TW_Provider .. ":" .. tostring(ent.TW_Entry) end
 	local squad = ent.TW_Squad
 	if squad and squad.Kind then return "soldier:" .. squad.Kind end
 	return nil
@@ -211,18 +210,11 @@ L.KeyOf = KeyOf
 hook.Add("TW_NPCKilled", "TW_Ledger", function(npc, attacker)
 	local victim = KeyOf(npc)
 	if not victim then return end
-	local cost = TW.Legion and TW.Legion.PRICE or 40
-	L.Died(victim, cost, KeyOf(attacker))
-end)
-
-hook.Add("TW_LegionFielded", "TW_Ledger", function(unit)
-	local key = KeyOf(unit)
-	if key then L.Fielded(key) end
+	L.Died(victim, 40, KeyOf(attacker)) -- a soldier's price
 end)
 
 if file and file.Exists then L.Load() end
 L.Since = L.Since or L.Snapshot() -- the first debrief covers this session
-if hook and hook.Add then hook.Add("TW_DayEnded", "TW_Debrief", function() L.ShowDebrief(true) end) end
 if concommand and concommand.Add then
 	concommand.Add("tw_debrief", function(ply)
 		if IsValid(ply) and not ply:IsAdmin() then return end

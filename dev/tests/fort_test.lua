@@ -337,7 +337,7 @@ return function(check, root)
 	check(select(2, F.CanPlace(100, true, F.MINE_COST - 1, 0)):find("supply"), "mines: paid from the side's supply")
 	check(select(2, F.CanPlace(100, true, 999, F.PLAYER_MINES)):find("already"), "mines: a few per player")
 	check(Src("lua/tw/sv_fort.lua"):find("TW.Boom(pos, F.MINE_FILLER, IsValid(m.Ply) and m.Ply or nil)", 1, true), "mines: a player's mine credits its kills to them")
-	check(ft2:find('"tw_mine"', 1, true) and dofile(root .. "dev/tests/menu_source.lua")(root):find('"tw_mine"', 1, true), "mines: tw_mine and a menu button")
+	check(ft2:find('"tw_mine"', 1, true), "mines: tw_mine is a console command anyone can bind")
 	-- A war's cover goes with it: when a base or zone is removed (war end, a zone regenerated), its pieces are removed
 	-- too instead of standing on the map into the next war.
 	local gone = 0

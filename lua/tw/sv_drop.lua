@@ -49,7 +49,7 @@ function drop.Salvage(wrecks, list, now, hostile)
 	return out
 end
 
---- "x,y;x,y" (whole units) for the war map (Global2 TW_Wrecks; cl_warmap.lua WM.Wrecks).
+--- "x,y;x,y" (whole units) for clients (Global2 TW_Wrecks).
 function drop.WreckString(wrecks)
 	local parts = {}
 	for i, wreck in ipairs(wrecks) do parts[i] = math.floor(wreck.Pos.x + 0.5) .. "," .. math.floor(wreck.Pos.y + 0.5) end
@@ -182,10 +182,6 @@ local function Claim()
 	if not side then return end
 	local supply = TW.CV.SupplyDrop:GetInt()
 	side:SetPoints(side:GetPoints() + supply)
-	if IsValid(ply) then
-		local promo = TW.Campaign and TW.Campaign.Award(ply, "c")
-		if promo and TW.NotifyPlayer then TW.NotifyPlayer(ply, TW.L("drop.promoted", "Promoted to %s!", promo), Color(255, 220, 90)) end
-	end
 	if TW.Tell then
 		TW.Tell("drop_claimed", { Side = side, Who = IsValid(ply) and ply:Nick() or nil, Supply = supply, Pos = crate:GetPos(), Color = Color(255, 200, 60) })
 	end
@@ -201,7 +197,6 @@ local function SalvageTick()
 	for _, salvage in ipairs(got) do
 		salvage.Side:SetPoints(salvage.Side:GetPoints() + salvage.Supply)
 		TW.Vehicles.RemoveEnts(salvage.Wreck.Ents)
-		if IsValid(salvage.Ply) and TW.Campaign then TW.Campaign.Award(salvage.Ply, "a") end
 		if TW.Tell then
 			TW.Tell("salvaged", { Side = salvage.Side, Who = IsValid(salvage.Ply) and salvage.Ply:Nick() or nil, Wreck = tostring(salvage.Wreck.Name),
 				Supply = salvage.Supply, Pos = salvage.Wreck.Pos, Color = Color(255, 200, 60) })

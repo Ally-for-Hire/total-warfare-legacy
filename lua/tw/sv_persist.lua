@@ -75,7 +75,7 @@ local function LoadDone()
 	if Persist.SaveWanted then Persist.SaveWanted = nil Persist.SaveSoon() end
 end
 
---- Spawns one base record ({ Pos, Yaw, Cfg }: a save's, or a hand-placed base put back for a new day, sv_campaign.lua).
+--- Spawns one base record ({ Pos, Yaw, Cfg }: a save's).
 function Persist.Restore(rec)
 	local cfg = rec.Cfg
 	local ok, err = pcall(function()

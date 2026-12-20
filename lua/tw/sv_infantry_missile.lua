@@ -171,7 +171,7 @@ function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)
 	local missile = { Ent = ent, Owner = npc, Squad = npc.TW_Squad, Target = t, Born = CurTime(), From = start, Profile = profile, Ctx = ctx, KindKey = kindKey, Speed = speed,
 		RangeKey = rangeKey, Weapon = "guided", Dmg = 0, Value = t.Value or 100, Turn = Inf.ATSpec(kind, "Turn") }
 	-- The gunner's error: a fixed offset of his sight line, up to tw_at_aim_error degrees, so a miss grows with range.
-	local err = Inf.ATSpec(kind, "AimError")
+	local err = Inf.ATSpec(kind, "AimError") * (TW.SkillScale and TW.SkillScale.Aim() or 1) -- tw_skill_aim widens it
 	if err > 0 then
 		local errVec = VectorRand()
 		errVec:Normalize()

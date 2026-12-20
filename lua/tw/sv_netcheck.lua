@@ -114,15 +114,8 @@ function Gate:Forget(key) self.B[key], self.Last[key] = nil, nil end
 --  Public = any player; Tier = "destructive" (TW.Allowed: admin regardless of tw_menu_admin_only); otherwise edit
 --  (TW.CanEdit). Cost = tokens; Cool = seconds between two uses by one player.
 NC.CmdSpec = {
-	sub = { Public = true, Cost = 1 }, base_join = { Public = true, Cost = 2, Cool = 0.5 },
-	base_spawn = { Cost = 3, Cool = 1 }, base_update = { Cost = 2 }, base_remove = { Tier = "destructive", Cost = 3, Cool = 0.5 },
-	base_clear_units = { Tier = "destructive", Cost = 3, Cool = 1 }, base_goto = { Cost = 2, Cool = 1 },
-	base_supply = { Cost = 2, Cool = 0.3 },
-	war_start = { Cost = 8, Cool = 4 }, war_end = { Tier = "destructive", Cost = 6, Cool = 4 }, fix = { Cost = 5, Cool = 2 },
-	speed = { Tier = "destructive", Cost = 3, Cool = 1 },
-	veh_reseed = { Tier = "destructive", Cost = 6, Cool = 10 }, veh_files = { Cost = 4, Cool = 2 }, veh_add = { Cost = 4, Cool = 1 },
-	veh_update = { Cost = 2 }, veh_faction = { Cost = 3, Cool = 0.5 }, veh_remove = { Tier = "destructive", Cost = 2, Cool = 0.5 }, veh_test = { Cost = 8, Cool = 5 },
-	faction_make = { Cost = 4, Cool = 2 }, faction_update = { Cost = 3, Cool = 1 }, faction_row = { Cost = 3, Cool = 0.5 },
+	sub = { Public = true, Cost = 1 }, base_join = { Public = true, Cost = 2, Cool = 0.5 }, base_goto = { Cost = 2, Cool = 1 },
+	war_end = { Tier = "destructive", Cost = 6, Cool = 4 }, preset = { Tier = "destructive", Cost = 8, Cool = 4 }, fix = { Cost = 5, Cool = 2 },
 	nav_rebuild = { Tier = "destructive", Cost = 8, Cool = 10 }, cvar = { Cost = 2 }, save = { Cost = 3, Cool = 2 }, layer = { Cost = 4, Cool = 3 },
 }
 

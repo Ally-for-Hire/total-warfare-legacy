@@ -62,7 +62,6 @@ def build():
         r'\{\s*' + STR + r'\s*,\s*function\b',  # a ButtonRow button: { "text", fn, kind }
         r'\{\s*' + STR + r'\s*(?:,\s*\d+\s*)?\}',  # a List column: { "Name" } or { "Name", width }
     ]
-    src += chr(10) + read("lua/tw/cl_warmap.lua")  # the war map's LT text (its legend, hints and right-click orders)
     for pat in patterns:
         for m in re.finditer(pat, src):
             text = unescape(m.group(1))

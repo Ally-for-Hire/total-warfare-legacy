@@ -3,8 +3,7 @@
 *Formerly PB NPC Bases. Being redesigned into faction-versus-faction wars with units from any mod: see `dev/docs/TOTAL_WARFARE.md`. The names `pb_*` became `tw_*`; settings start at their defaults.*
 
 Faction-versus-faction wars on any map, fought by our own infantry engine (Half-Life 2 looks) and, when installed,
-**ACF-3** vehicles. Other mods plug in through providers: anything in the spawn menu's NPC list can be fielded by a
-faction. Factions are data files; every roster entry keeps a ledger of results and its price follows them, so the war
+**ACF-3** vehicles. Factions are data files; every roster entry keeps a ledger of results and its price follows them, so the war
 shows whose equipment is best. Extending: `dev/docs/CONTRACTS.md` and `dev/docs/EXTENDING.md`.
 
 Persistent NPC faction bases for Garry's Mod + **ACF-3**. Each base fields the **public vehicles that
@@ -29,13 +28,28 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/total_warfare`.
-2. In game hold C and click the **TW Command** icon (or right-click a TW base; console `tw_menu`).
-3. Press **Start war**. TW picks two spots equidistant from the map's centre (at the height you aim at), the ground, names, colours and vehicles, and lays the territory. Nobody shoots you until you attack them, on foot or in a vehicle. Attacking makes that army (and its allies) hostile:
-   a minute per kill, more each time you attack again soon after it ends, up to 5 minutes. The same menu has a one-click
-   **Fight for the side that needs help**. Anything that stops the war shows up on that screen as one sentence with a
-   fix button (for example "Build it now" for navigation, a link to copy for a missing addon).
-4. Everything else (individual bases, the vehicle library, the war map, settings, status) is under **Advanced options** and is
-   never required. Details: `dev/docs/UX.md`.
+2. In game hold Q and open **Tools > Construction > Total Warfare Menu** (also: hold C and click the **Total Warfare**
+   icon, right-click a TW base, or console `tw_menu`).
+3. Pick a war preset. TW places the sides, names, colours and vehicles, lays the territory and switches on what the
+   preset needs (the living world, the Rival, squad leaders' words, drama):
+
+   | Preset | The war |
+   | --- | --- |
+   | Invasion | The Rebels hold the map; the Combine arrive with more money and income. |
+   | Rebellion | The Rebels against The Splinter, a breakaway rebel faction. |
+   | Occupation | The Combine hold the map; a weak resistance with little income. |
+   | Uprising | The Combine and Civil Protection, allied, against the people. |
+   | Pitched Battle | Two equal armies. |
+   | Outbreak | Zombies, Rebels and Combine, each for itself. |
+   | Antlion Hive | Antlions against the Rebels. |
+
+   Nobody shoots you until you attack them. Attacking makes that army (and its allies) hostile: a minute per kill,
+   more each time you attack again soon after it ends, up to 5 minutes. During a war the page shows **Watch Battle**,
+   each side with **Go there** and **Join**, and **Fight for the side that needs help**. Anything that stops the war
+   shows up there as one sentence with a fix button.
+4. **AI skill** has three dials, 1 to 4: Aim (how wide every side misses), Detection speed (how long a crew takes from
+   seeing a target to firing) and Rival speed (how long the Rival studies your vehicle). **Settings** has the
+   performance level (1 to 3) and **Show debug settings**, which adds every setting and the Systems read-outs as pages.
 5. Something looks wrong? Type `tw_debug` in the server console (status in one screen), or see `dev/docs/DEBUGGING.md`
    (symptom -> command; `tw_debug_unit look` explains in one sentence why the vehicle you look at is not moving or shooting).
 
@@ -44,7 +58,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 By default Total Warfare does nothing until you start a war, and then only the war runs: two sides field vehicles and
 squads and fight over the map's ground. It does not start wars by itself, hunt you (soldiers leave you alone until you
 attack a side), draw on your screen, bind keys, take over the death camera or scoreboard or post to chat. Its models
-load with the map, behind the loading screen, so nothing stalls once you are playing. Everything below is off and one setting away (also in TW Command > Settings):
+load with the map, behind the loading screen, so nothing stalls once you are playing. Everything below is off and one setting away (with Show debug settings on, also in the menu); a war preset switches on what its war needs:
 
 | Extra | Turn on |
 | --- | --- |
@@ -53,7 +67,6 @@ load with the map, behind the loading screen, so nothing stalls once you are pla
 | The Rival: the enemy studies your war vehicle and builds a hunter for it | `tw_rival 1` |
 | Squad leaders' name tags and greetings | `tw_reason 1`, `tw_reason_tags 1` |
 | The living world: chronicle, hulks, director, banter, settlements, supply drops | the Living world dial (`tw_living_world 50`) |
-| Remembered commanders; the map's simulated past | `tw_nemesis 1`; `tw_atlas 1` (`dev/docs/ATLAS.md`) |
 | Wounded and dying soldiers, routs, staged scenes | `tw_drama 1` |
 | On-screen: scoreboard, kill feed, radio | `tw_hud_scores`, `tw_hud_feed`, `tw_radio` (each `1`) |
 | Floating markers: base name tags, building beacons, place names | `tw_world_markers 1` |
@@ -92,12 +105,6 @@ Extra dupes from `data/` (e.g. `data/tw_vehicles/`) can still be added; they nee
 - Optional: a turret computer or FCS enabled on the controller - TW detects it and lets ACF do drop
   compensation (it lases automatically); otherwise TW computes lead, drop and own-motion itself.
 
-## The Atlas
-
-Every map has a past. Total Warfare reads the ground itself, finds the places that matter and writes the war that was
-fought over them before you arrived. Open it with `tw_atlas` (or the Map page), play its years, hover a place for its
-story. Then start a war: its commanders remember that past. Details: `dev/docs/ATLAS.md`.
-
 ## The Rival
 
 Drive an ACF war vehicle into the fight and the other side studies it: the armour its units can see, your guns, speed and
@@ -120,8 +127,9 @@ it all as a hologram; in the seat you only get a short card when something chang
 
 ### Skill
 
-Every side fights at the same, full skill. There are no difficulty tiers, no automatic difficulty and no comeback
-income: a side that is behind has to out-think the one ahead.
+Every side fights at the skill the three AI skill dials set (`tw_skill_aim`, `tw_skill_detect`, `tw_skill_rival`, each
+1-4, default 4 = full). There is no automatic difficulty and no comeback income: a side that is behind has to out-think
+the one ahead.
 
 ## Persistence
 
@@ -147,8 +155,8 @@ keeps them off (TW vehicles may then fail to spawn under prop protection, take n
 | `ACF.GenerateLuaSeat` | ACF asks the owner for a seat limit; an owner that is not a player threw an error. | Returns no seat when the owner is not a player; a real player's call is ACF's own. |
 | ACF's `ACF_CheckPlayerContraptionLethals` hook | ACF blocks lethal weapons with no player seated. | Only for entities TW pasted, only with `tw_bypass_player_check 1`. |
 
-TW writes only under `data/tw_bases/` (saves, vehicle library, campaign, the debug recorder's files), `data/tw/`
-(navigation cache, learned choices) and `data/tw_vehicles/enlisted/` (designs players enlist). Clients tell the server one thing: whether their war map is open (so it is sent the map's data).
+TW writes only under `data/tw_bases/` (saves, vehicle library, the debug recorder's files), `data/tw/`
+(navigation cache, learned choices) and `data/tw_vehicles/enlisted/` (designs players enlist).
 
 ## Important behavior notes
 
@@ -170,7 +178,7 @@ TW writes only under `data/tw_bases/` (saves, vehicle library, campaign, the deb
 
 | Command / ConVar | |
 | --- | --- |
-| `tw_menu [area]` | open TW Command (areas: command, forces, garage, battlefield (the war map), tuning, systems) |
+| `tw_menu [area]` | open the Total Warfare Menu (areas: war; with `tw_menu_debug 1` also settings, systems) |
 | `tw_status` | perf + nav summary |
 | `tw_nav_rebuild`, `tw_clear_units` | admin maintenance |
 | `tw_enabled`, `tw_max_units`, `tw_spawn_interval`, `tw_engage_range`, `tw_spawn_exclusion`, `tw_safe_zone`, `tw_safe_zone_time`, `tw_wreck_time`, `tw_min_players`, `tw_menu_admin_only`, `tw_debug_draw`, `tw_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |

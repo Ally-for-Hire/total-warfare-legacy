@@ -14,7 +14,6 @@ Cam.Events = Cam.Events or {}     -- moments that outlive what caused them
 Cam.Ids = Cam.Ids or {}           -- story key -> id on the wire
 Cam.NextId = Cam.NextId or 0
 Cam.Where = Cam.Where or {}       -- story id -> where it is
-Cam.Officers = Cam.Officers or {} -- officer id -> { Npc, Pos, Title, Side, Color }
 Cam.Chiefs = Cam.Chiefs or {}     -- side name -> officer id in command
 Cam.Eyes = Cam.Eyes or {}         -- places on camera now
 
@@ -92,47 +91,6 @@ local function Vehicles(list, now)
 	return plates
 end
 
---- Reads the commanders' roster: who is on the field, who has just fallen, who has just taken command.
-function Cam.WatchOfficers(now)
-	local n = TW.Nemesis
-	if not (n and n.State and n.State.Sides) then return end
-	for id, npc in pairs(n.Field) do
-		if IsValid(npc) and npc:Health() > 0 then
-			local officer, _, side = n.Find(id)
-			if officer then
-				local _, color = SideOf(npc.TW_Base)
-				Cam.Officers[id] = { Npc = npc, Pos = npc:GetPos(), Title = n.Title(officer), Side = side, Color = color }
-			end
-		end
-	end
-	for id, seen in pairs(Cam.Officers) do
-		if n.Field[id] ~= seen.Npc then
-			if (n.Away[id] or 0) > now then
-				Cam.Moment(K.Fall, "fall:" .. id .. ":" .. math.floor(now), 105, seen.Pos, seen.Title .. " is down", "Carried off the field, " .. seen.Side, seen.Color, nil, 20)
-			elseif not n.Find(id) then
-				Cam.Moment(K.Fall, "fall:" .. id, 120, seen.Pos, seen.Title .. " has fallen", seen.Side, seen.Color, nil, 25)
-			end
-			Cam.Officers[id] = nil
-		end
-	end
-	for _, base in ipairs(TW.ActiveBases()) do
-		local name, color = SideOf(base)
-		local side = n.State.Sides[name]
-		local chief = side and side.Chief ~= "" and side.Chief
-		if chief then
-			local before = Cam.Chiefs[name]
-			Cam.Chiefs[name] = chief
-			local officer = before and before ~= chief and n.Find(chief)
-			if officer then
-				local npc = n.Field[chief]
-				npc = IsValid(npc) and npc or nil
-				Cam.Moment(K.Command, "command:" .. chief .. ":" .. math.floor(now), 90, (npc or base):GetPos(),
-					n.Title(officer) .. " takes command", name, color, npc, 25)
-			end
-		end
-	end
-end
-
 --- Everything worth filming now, best first (at most MAX_SEND), and every vehicle (the camera keeps out of them).
 function Cam.Gather(now)
 	local list = {}
@@ -191,22 +149,11 @@ local function CameraSees(cell)
 	return #Cam.Eyes > 0 and TW.Rules.Tier(cell, Cam.Eyes.Viewers) == "Body"
 end
 local function Hook()
-	local r, ff = TW.Rules, TW.FarFight
+	local r = TW.Rules
 	if r and r.IsBody and r.IsBody ~= Cam.IsBodyWrap then
 		local base = r.IsBody
 		Cam.IsBodyWrap = function(cell) return base(cell) or CameraSees(cell) end
 		r.IsBody = Cam.IsBodyWrap
-	end
-	if ff and ff.NearestHuman and ff.NearestHuman ~= Cam.NearestWrap then
-		local base = ff.NearestHuman
-		Cam.NearestWrap = function(pos)
-			local best = base(pos)
-			for _, eye in ipairs(Cam.Eyes) do
-				best = math.min(best, math.sqrt((eye.x - pos.x) ^ 2 + (eye.y - pos.y) ^ 2))
-			end
-			return best
-		end
-		ff.NearestHuman = Cam.NearestWrap
 	end
 end
 
@@ -230,7 +177,6 @@ local function Look(now)
 end
 
 function Cam.Tick(now)
-	Cam.WatchOfficers(now)
 	if not next(Cam.Watchers) then
 		if #Cam.Eyes > 0 then Cam.Eyes = {} end
 		return

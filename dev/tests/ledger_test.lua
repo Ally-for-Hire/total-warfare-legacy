@@ -1,7 +1,7 @@
 -- The equipment ledger (sv_ledger.lua): cost exchange, evidence-weighted prices that settle, an overpowered unit pricing
 -- itself up, ranking with confidence, persistence that distrusts its file and fades old results.
 return function(check, root)
-	local saved = { Ledger = TW.Ledger, hook = hook, timer = timer, file = file, util = util, game = game, IsValid = IsValid, FF = TW.FarFight, Legion = TW.Legion }
+	local saved = { Ledger = TW.Ledger, hook = hook, timer = timer, file = file, util = util, game = game, IsValid = IsValid }
 	hook = { Add = function() end, Run = function() end }
 	timer = nil
 	game = { GetMap = function() return "gm_test" end }
@@ -79,5 +79,5 @@ return function(check, root)
 	check(ledger.NameOf("acf:acf/pack/t.txt") == "Tee" and ledger.NameOf("soldier:combine") == "combine", "debrief: keys read as library names or the entry")
 	TW.Vehicles = savedVehicles
 
-	TW.Ledger, hook, timer, file, util, game, IsValid, TW.FarFight, TW.Legion = saved.Ledger, saved.hook, saved.timer, saved.file, saved.util, saved.game, saved.IsValid, saved.FF, saved.Legion
+	TW.Ledger, hook, timer, file, util, game, IsValid = saved.Ledger, saved.hook, saved.timer, saved.file, saved.util, saved.game, saved.IsValid
 end

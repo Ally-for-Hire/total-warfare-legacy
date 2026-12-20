@@ -25,7 +25,7 @@ S.Pages = {
 S.Choices = { nav_source = { "auto", "navmesh", "ain", "grid" } }
 S.Keys = { spot_key = true }
 -- The main page reads in this order; every other page keeps registry order.
-S.Order = { performance = 0, max_npcs = 1, max_units = 2, pace = 3, lethality = 4, player_role = 5, enabled = 8, war_rounds = 9 }
+S.Order = { performance = 0, max_npcs = 1, max_units = 2, pace = 3, lethality = 4, player_role = 5, enabled = 8 }
 S.Dec = { battle_mass = 1, at_aim_error = 1, soldier_vehicle_damage = 1, infantry_damage = 1, at_filler = 1 }
 
 local L = {}
@@ -47,8 +47,10 @@ L.min_players = { "Players needed before bases produce" }
 L.bypass_player_check = { "Vehicles fire without a seated player", "The vehicle mod's crew rules still apply" }
 L.hunt_players = { "Hunt players on no side", "Every side shoots and hunts a player who has not joined one" }
 L.rival = { "The Rival", "Your enemy studies your war vehicle, builds its counter and hunts you" }
+L.skill_aim = { "AI aim", "1 recruits to 4 elite: how wide every side's gunners, riflemen and missile teams miss" }
+L.skill_detect = { "AI detection speed", "1 slow to 4 instant: how long a crew takes from seeing a target to opening fire" }
+L.skill_rival = { "Rival speed", "1 patient to 4 relentless: how long the Rival studies your vehicle before ordering its counter" }
 L.player_friend = { "Players are friends", "No side targets you on foot; in a war vehicle your side's enemies do. Nearby squads fight beside you and back your pushes" }
-L.war_rounds = { "Days end in a win", "Hold three quarters of the regions for 3 minutes; the war then starts over" }
 L.map_scale = { "War size follows map size", "Fewer units on small maps; up to 3x the infantry and 6 vehicles on big ones" }
 L.battle_mass = { "Battle size (x the usual infantry)" }
 L.vehicle_livery = { "Vehicles wear their side's colour", "Bundled and generated vehicles; your own dupes keep their look" }
@@ -70,8 +72,6 @@ L.squads_per_base = { "Squads per base" }
 L.squad_size = { "Soldiers per squad" }
 L.infantry_engine = { "Lightweight soldiers", "Off: HL2 engine NPCs" }
 L.max_npcs = { "Soldiers at most", "A true ceiling; war size scales inside it" }
-L.legion_cap = { "Units from other mods per base" }
-L.legion_real = { "Units from other mods at once", "All sides together" }
 L.soldier_vehicle_damage = { "Vehicle weapons vs soldiers (x)" }
 L.infantry_damage = { "Soldier bullets vs soldiers (x)" }
 L.ways = { "Soldiers find their own way", "Over floors, ledges, gaps and ladders instead of the navmesh" }
@@ -128,9 +128,9 @@ L.hud_contrast = { "High contrast", "Solid backing behind every word" }
 L.hud_notice_time = { "Notice time", "Seconds a notice stays after it ends" }
 L.hud_notice_pos = { "Notice position", "0 bottom right, 1 top right, 2 bottom left, 3 top centre" }
 L.hud_screen_text = { "Screen text", "Kill feed, radio, clock and notices also flat on screen" }
-L.chat_titles = { "Career titles in chat", "Replaces the chat line; leave off with other chat addons" }
 L.reason_tags = { "Squad leader tags", "Who each squad leader is and why he is there" }
 L.rival_readout = { "The Rival's readout", "0 never, 1 full on foot and a short card in a seat, 2 always full" }
+L.menu_debug = { "Show debug settings", "The menu also shows every setting and the Systems read-outs" }
 L.ambience = { "Distant battles", "Hear and see fighting far away" }
 L.radio = { "Side radio", "Contact, unit down, displacing" }
 L.battlecam_dead = { "Battle cam while dead", "Watch the hottest fight until you respawn" }

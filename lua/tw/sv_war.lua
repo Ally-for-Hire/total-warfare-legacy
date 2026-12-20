@@ -41,7 +41,7 @@ local function BeginBattle(ply)
 	local start = TW.Doctrine and TW.Doctrine.StartOf
 	for _, base in ipairs(all) do base:SetPoints(start and start(base) or War.BATTLE_CHEST) end
 	if TW.Notify then TW.Notify("The Battle of " .. game.GetMap() .. ": " .. Names(all), Color(255, 220, 90)) end
-	Say(ply, "The battle is set: both armies deploy in full. Hold C and open TW Command to join a side; tw_battlecam follows the fight.", false)
+	Say(ply, "The battle is set: both armies deploy in full. Open the Total Warfare Menu (Tools > Construction) to join a side or watch the battle.", false)
 end
 
 function War.Start(ply, args, fromPending)
@@ -77,16 +77,14 @@ function War.Start(ply, args, fromPending)
 		return Say(ply, err, true)
 	end
 
-	if TW.Campaign and not add then TW.Campaign.TerritoryDue = true end -- returning sides get their ground back once the cells are laid
+	if args.preset and TW.Presets then TW.Presets.ApplySides(made, TW.Presets.Find(args.preset)) end -- before the names are announced
 	local all = TW.ActiveBases()
 	if battle then
 		BeginBattle(ply)
 		return made
 	end
 	if TW.Notify then TW.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
-	local camp = TW.Campaign and TW.Campaign.Load()
-	if camp and #camp.Sides > 0 and TW.Notify then TW.Notify(TW.Campaign.Summary(camp), Color(255, 220, 90)) end
-	Say(ply, "War started: " .. Names(all) .. ". Hold C and open TW Command to join a side.", false)
+	Say(ply, "War started: " .. Names(all) .. ". Open the Total Warfare Menu (Tools > Construction) to join a side.", false)
 	return made
 end
 
@@ -115,7 +113,6 @@ end)
 function War.End(ply, all)
 	local n, kept = 0, 0
 	TW.Battle = nil
-	if TW.Campaign then pcall(TW.Campaign.EndDay) end -- the day goes on the campaign record before the bases go
 	for _, base in ipairs(TW.ActiveBases()) do
 		if all or (base.GetWarMade and base:GetWarMade()) then base:Remove() n = n + 1 else kept = kept + 1 end
 	end
@@ -153,7 +150,7 @@ end
 hook.Add("PlayerInitialSpawn", "TW_Welcome", function(ply)
 	timer.Simple(12, function()
 		if not IsValid(ply) or #TW.ActiveBases() < 2 then return end
-		TW.NotifyPlayer(ply, "A war is running on this map. Hold C and open TW Command to pick a side, or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (tw_spot_key). tw_battlecam follows the hottest fight.", Color(255, 220, 90))
+		TW.NotifyPlayer(ply, "A war is running on this map. Open the Total Warfare Menu (Tools > Construction) to pick a side, or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (tw_spot_key). tw_battlecam follows the hottest fight.", Color(255, 220, 90))
 	end)
 end)
 

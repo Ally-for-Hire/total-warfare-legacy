@@ -118,7 +118,7 @@ function S.Call(base, kind, pos, now, free, byPlayer)
 	end
 	if #crew == 0 then return false end
 	if not free then base:SetPoints(base:GetPoints() - k.Cost) end
-	if net and net.Broadcast then -- every player's war map shows it (cl_warmap.lua) until it is over
+	if net and net.Broadcast then -- every player is told of it until it is over
 		net.Start(TW.Net.Strike)
 		net.WriteUInt(kind == "he" and 1 or 2, 2)
 		net.WriteFloat(pos.x) net.WriteFloat(pos.y)
@@ -286,14 +286,9 @@ function S.PlayerCall(ply, kind, pos, now)
 	if not IsValid(ownBase) then return false, "Join a side first (hold C, TW Command)." end
 	now = now or CurTime()
 	if now - (lastCall[ply] or -1e9) < S.PLAYER_COOLDOWN then return false, "The guns are still reloading." end
-	local free = (ply.TW_FreeStrikes or 0) > 0 -- banked by a kill streak (sv_campaign.lua C.Streak)
-	if not free and ownBase:GetPoints() < S.KINDS[kind].Cost then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
-	if not S.Call(ownBase, kind, pos, now, free, true) then
+	if ownBase:GetPoints() < S.KINDS[kind].Cost then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end
+	if not S.Call(ownBase, kind, pos, now, false, true) then
 		return false, kind == "smoke" and "No vehicle with smoke launchers is near enough to screen it." or "None of your side's guns is in range of that spot."
-	end
-	if free then
-		ply.TW_FreeStrikes = ply.TW_FreeStrikes - 1
-		if ply.SetNW2Int then ply:SetNW2Int("TW_Free", ply.TW_FreeStrikes) end
 	end
 	lastCall[ply] = now
 	return true

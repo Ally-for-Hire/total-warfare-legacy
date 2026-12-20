@@ -14,7 +14,7 @@ A.SETTLE, A.NAV_WAIT, A.GIVE_UP = 5, 90, 240 -- s: stand in the world, then wait
 A.PARLEY, A.GRACE, A.STAY = 150, 10, 30     -- s: fire held for the walk over; after the words; the patrol lingers
 A.PATROL, A.REPATH, A.STOP_SHORT = 4, 400, 160 -- men; u he may move before they turn; u short of him they halt
 A.NEAR_MIN, A.NEAR_MAX = 1100, 3200          -- u from him a patrol already in the field may set out from
-A.HOLDS, A.BLOOD, A.TRACE = 1.5, 3, 5       -- see PickBase; s between progress lines in the test log
+A.BLOOD, A.TRACE = 3, 5       -- see PickBase; s between progress lines in the test log
 local RINGS = { 1200, 1600, 2400, 3000 } -- nearest first: a far spot means a long walk round
 local TURNS = { 0, 0.6, -0.6, 1.3, -1.3, 2.2, -2.2, math.pi } -- radians off the line to home, nearest home first
 -- A.Guest = { Ply, Since, Started }; A.Visit = { Ply, Base, Squad, Until, Spoke }; A.Done once this map.
@@ -27,26 +27,16 @@ local function Welcome(ply)
 	return not ply:IsBot() and (game.SinglePlayer() or ply:IsListenServerHost())
 end
 
-local function HolderAt(pos)
-	local atlas = TW.Atlas
-	local history, world = atlas and atlas.History, atlas and atlas.World
-	if not (history and world) then return nil end
-	local cell = atlas.CellOf(world.Grid, pos.x, pos.y)
-	local house = cell and world.Land[cell] and history.Present[world.Land[cell]]
-	return house and history.Houses[house] and history.Houses[house].Name
-end
-
---- The side that sends: the nearest, but one whose ground he stands on counts as HOLDS times nearer and one with blood
---- to settle with him as BLOOD times nearer. Creatures send nobody: they have no words.
+--- The side that sends: the nearest, but one with blood to settle with him counts as BLOOD times nearer. Creatures send nobody: they have no words.
 function A.PickBase(ply)
-	local at, holder = ply:GetPos(), HolderAt(ply:GetPos())
+	local at = ply:GetPos()
 	local best, bestScore
 	for _, base in ipairs(TW.ActiveBases()) do
 		local kind = TW.Infantry.Kinds[TW.Infantry.KindFor(base)]
 		if not (kind and kind.Swarm) then
 			local name = base:GetFactionName()
 			local record = TW.Acquaint and TW.Acquaint.Of(ply, name)
-			local score = base:GetPos():Distance(at) / (record and record.Killed > 0 and A.BLOOD or 1) / (name == holder and A.HOLDS or 1)
+			local score = base:GetPos():Distance(at) / (record and record.Killed > 0 and A.BLOOD or 1)
 			if not bestScore or score < bestScore then best, bestScore = base, score end
 		end
 	end

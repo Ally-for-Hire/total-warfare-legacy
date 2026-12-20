@@ -1,5 +1,9 @@
 # Player experience: menu, HUD, errors, network (owner directive: out-intuit the player)
 
+> **Superseded for the menu (0.6.0).** The menu is now one War page (`lua/tw/cl_menu_war.lua`: presets, AI skill, settings)
+> under Tools > Construction > Total Warfare Menu; the pages described below were removed. See CHANGELOG 0.6.0. The rule in
+> section 1 still holds.
+
 Status: written 2026-11-19 on branch `ws/client`. **No game client has ever connected.** Everything below that touches the
 client realm (menu layout, HUD drawing) is verified only by Lua syntax, the regression guard and API checks against the
 installed GMod Lua source; the server side is covered by headless tests and one dedicated-server load check. The checklist at

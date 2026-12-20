@@ -129,11 +129,7 @@ local function Fought(side)
 end
 
 --- The profile of a side (a base): the doctrine it fights by now (D.Think adapts it), else its faction's, else standard.
---- D.Overlay(side, profile), when set, has the last word (the warlord's temperament, sv_nemesis_tactics.lua).
-function D.Of(side)
-	local profile = Fought(side)
-	return D.Overlay and D.Overlay(side, profile) or profile
-end
+function D.Of(side) return Fought(side) end
 
 -- Army mix (stroke B): how much each doctrine wants each role when it buys. The general's pick of a force
 -- (G:PhasePurchase) and the commander's pick of a vehicle (sv_commander.lua Produce) both multiply by it, so a blitz

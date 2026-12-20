@@ -124,7 +124,6 @@ local function BuildShared(now)
 			Owner = IsValid(owner) and owner:GetFactionName() or "Neutral" }
 	end
 	Section("Regions", regionRows)
-	if TW.Campaign then Section("Campaign", TW.Campaign.View(TW.Campaign.Load())) end
 
 	if now - Shared.Vehicles >= 2 or not Shared.Sec.Vehicles then
 		Shared.Vehicles = now
@@ -217,12 +216,6 @@ end)
 -- Commands ---------------------------------------------------------------------------------------
 
 local function FindBase(args) return NC.Str(args.id, 40) and TW.FindBaseByID(args.id) or nil end
-local function LibEntry(args)
-	local id = NC.Str(args.id, 200)
-	return id and V.Library[id] or nil
-end
-
-local function InfantryKind(kind) return TW.Infantry and TW.Infantry.Kinds[kind] ~= nil end
 
 local Commands = {}
 
@@ -233,51 +226,6 @@ Commands.sub = function(ply, args)
 	else
 		Subs[ply] = nil
 	end
-end
-
--- Args.faction (optional): the Id of the faction the new base fights for; unknown or not ready: the next one in line.
-Commands.base_spawn = function(ply, args)
-	if #TW.ActiveBases() >= NC.MaxBases then return Reply(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. ").", true) end
-	local pos, aimTrace = AimPos(ply)
-	if not aimTrace.Hit then return Reply(ply, "There is no ground in front of you. Face open ground and try again.", true) end
-	local note
-	local moved, near = FreeSpot(pos)
-	if moved then pos, aimTrace, note = moved.HitPos, moved, "The spot was inside " .. near:GetFactionName() .. "'s safe zone, so the base went just outside it. " end
-	if not moved and near then return Reply(ply, "That is inside " .. near:GetFactionName() .. "'s safe zone and there is no flat ground just outside it. Try another spot.", true) end
-	local base = ents.Create("tw_base")
-	if not IsValid(base) then return Reply(ply, "The server could not create a base (entity limit?).", true) end
-	base:SetPos(pos + aimTrace.HitNormal * 2)
-	base:SetAngles(Angle(0, ply:EyeAngles().y + 180, 0))
-	base:Spawn()
-	base:Activate()
-	local chosen = type(args) == "table" and type(args.faction) == "string" and #args.faction <= 40 and args.faction or nil
-	if chosen and TW.FactionData and TW.FactionData.Pick(TW.ActiveBases(), chosen) then base:TakeFaction(true, chosen) end
-	Reply(ply, (note or "") .. "Placed " .. base:GetFactionName() .. ".")
-end
-
-Commands.base_update = function(_, args)
-	local base = FindBase(args)
-	local config = base and NC.CleanConfig(args.cfg, InfantryKind)
-	if not config then return end
-	if config.Color then config.Color = Vector(config.Color.x, config.Color.y, config.Color.z) end
-	base:ApplyConfig(config)
-	TW.Commander.Replan(base)
-end
-
-Commands.base_remove = function(_, args)
-	local base = FindBase(args)
-	if base then base:Remove() end
-end
-
-Commands.base_clear_units = function(_, args)
-	local base = FindBase(args)
-	if base then for _, u in ipairs(Units.ForBase(base)) do u:Despawn(0) end end
-end
-
--- Give a side supply, or take it away (the Bases page's adjust panel): the treasury stays inside [0, a full chest].
-Commands.base_supply = function(_, args)
-	local base = FindBase(args)
-	if base then base:SetPoints(NC.Grant(base:GetPoints(), args.amount, TW.War and TW.War.BATTLE_CHEST or 2500)) end
 end
 
 Commands.base_goto = function(ply, args)
@@ -293,150 +241,11 @@ Commands.base_join = function(ply, args)
 	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or "You left your side.")
 end
 
-Commands.war_start = function(ply, args)
-	TW.War.Start(ply, { sides = NC.Int(args.sides, 2, 4, 2), add = args.add == true, battle = args.battle == true })
-end
-
 Commands.war_end = function(ply) TW.War.End(ply) end
 
-Commands.speed = function(_, args)
-	if TW.Speed then TW.Speed.Set(args.x) end
-end
+Commands.preset = function(ply, args) TW.Presets.Start(ply, NC.Str(args.id, 24)) end
 
 Commands.fix = function(ply, args) TW.War.RunFix(ply, NC.Str(args.id, 32)) end
-
-Commands.veh_reseed = function(ply)
-	V.SeedBundled()
-	Reply(ply, "Reloaded the bundled public vehicles.")
-end
-
-Commands.veh_files = function(ply)
-	SendTable(ply, "files", V.ListFiles())
-end
-
-Commands.veh_add = function(ply, args)
-	local path = NC.DupePath(args.path, V.SEARCH_ROOTS)
-	if not path then return Reply(ply, "That is not a dupe file TW can use. Pick one from the list.", true) end
-	local role = NC.Str(args.role, 12)
-	if role and role ~= "auto" and not TW.Types[role] then role = nil end
-	local ok, err = V.Add(path, NC.Str(args.name, 48), role)
-	if not ok then return Reply(ply, "Could not add it. " .. NC.Humanize(err), true) end
-	local decoded, decodeErr = V.Decode(path)
-	if not decoded then V.Library[path].Error = decodeErr Reply(ply, "Added, but " .. NC.Humanize(decodeErr), true)
-	else Reply(ply, "Added " .. V.Library[path].Name .. ". Use Test Spawn to profile it.") end
-end
-
-Commands.veh_update = function(_, args)
-	local entry = LibEntry(args)
-	if not entry then return end
-	local name = NC.Str(args.name, 48)
-	if name and name ~= "" then entry.Name = name entry.CustomName = name end
-	if type(args.role) == "string" and (args.role == "auto" or TW.Types[args.role]) then entry.Role = args.role end
-	if type(args.enabled) == "boolean" then entry.Enabled = args.enabled end
-	local cost = NC.Int(args.cost, 0, 5000)
-	if cost then entry.CostOverride = cost end
-	if args.clearError == true then entry.Error = nil V.Cache[entry.ID] = nil end
-	V.Save()
-end
-
--- Gives a library vehicle to a faction (its roster), or takes it back when the faction has it; saves the faction and
--- refreshes the vehicles of that faction's bases whose roster came from the faction.
--- Bases whose roster came from Faction take its new roster at once.
-local function RefreshRosters(faction)
-	for _, base in ipairs(TW.ActiveBases()) do
-		local state = base.TWState
-		if state and state.RosterFromFaction and base:GetFactionName() == faction.Name then state.Roster = TW.Providers.Roster(faction) or {} end
-	end
-end
-
-Commands.veh_faction = function(ply, args)
-	local entry, factions = LibEntry(args), TW.FactionData
-	local faction = factions and factions.Get(NC.Str(args.faction, 40) or "")
-	if not (entry and faction and factions.ToggleRow and V.PROVIDER) then return Reply(ply, "Pick a vehicle and a faction.", true) end
-	local made, result = factions.ToggleRow(faction, V.PROVIDER, entry.ID, "armor")
-	if not made then return Reply(ply, "Not changed: " .. tostring(result) .. ".", true) end
-	if factions.Save then factions.Save(made.Id) end
-	RefreshRosters(made)
-	Reply(ply, (result == "added" and "%s now fields %s." or "%s no longer fields %s."):format(made.Name, entry.Name or entry.ID))
-end
-
--- The faction builder (Factions page): make a faction, change its identity, add or take out a roster row. Every
--- change goes through sv_faction_files.lua, which checks it, registers it again and saves its file.
-Commands.faction_make = function(ply, args)
-	local factions = TW.FactionData
-	if not (factions and factions.Make) then return end
-	local made, why = factions.Make(NC.Str(args.id, 40), NC.Str(args.name, 40), NC.Str(args.look, 40), "standard", nil)
-	if not made then return Reply(ply, "No faction made: " .. tostring(why) .. ".", true) end
-	Reply(ply, made.Name .. " made: set it up here, give it vehicles from the Garage.")
-end
-
-Commands.faction_update = function(ply, args)
-	local factions = TW.FactionData
-	local faction = factions and factions.Get(NC.Str(args.id, 40) or "")
-	if not (faction and factions.SetField) then return Reply(ply, "Pick a faction.", true) end
-	local col = type(args.color) == "table" and args.color or {}
-	local fields = { { "name", { NC.Str(args.name, 40) } }, { "look", { NC.Str(args.look, 40) } }, { "doctrine", { NC.Str(args.doctrine, 20) } },
-		{ "color", { NC.Int(col.r, 0, 255), NC.Int(col.g, 0, 255), NC.Int(col.b, 0, 255) } } }
-	for _, field in ipairs(fields) do
-		if field[2][1] ~= nil then
-			local made, why = factions.SetField(faction, field[1], field[2])
-			if not made then return Reply(ply, "Not changed: " .. tostring(why) .. ".", true) end
-			faction = made
-		end
-	end
-	factions.Save(faction.Id)
-	RefreshRosters(faction)
-	Reply(ply, faction.Name .. " saved.")
-end
-
-Commands.faction_row = function(ply, args)
-	local factions = TW.FactionData
-	local faction = factions and factions.Get(NC.Str(args.id, 40) or "")
-	local provider, entry = NC.Str(args.provider, 40), NC.Str(args.entry, 200)
-	if not (faction and provider and entry and factions.AddRow) then return Reply(ply, "Pick a faction and a unit.", true) end
-	local made, why
-	if args.remove == true then
-		if not factions.HasRow(faction, provider, entry) then return Reply(ply, "That row is not in " .. faction.Name .. ".", true) end
-		made, why = factions.ToggleRow(faction, provider, entry)
-		if made then factions.Save(made.Id) end
-	else
-		made, why = factions.AddRow(faction, provider, entry, NC.Str(args.role, 20))
-	end
-	if not made then return Reply(ply, "Not changed: " .. tostring(why) .. ".", true) end
-	RefreshRosters(made)
-	Reply(ply, ("%s: %s %s (%d rows)."):format(made.Name, args.remove == true and "took out" or "added", entry, #made.Roster))
-end
-
-Commands.veh_remove = function(_, args)
-	local id = NC.Str(args.id, 200)
-	if id and V.Library[id] then V.Remove(id) end
-end
-
--- Test spawn: paste in front of the admin, profile it after it settles, then remove it.
-Commands.veh_test = function(ply, args)
-	local entry = LibEntry(args)
-	if not entry then return end
-	local pos, aimTrace = AimPos(ply)
-	if not aimTrace.Hit then return Reply(ply, "Face open ground for the test spawn.", true) end
-	local items, controllers, err = V.Spawn(entry, pos, ply:EyeAngles().y)
-	if not items then return Reply(ply, "The test vehicle could not be built. " .. NC.Humanize(err), true) end
-	Reply(ply, "Test spawned " .. entry.Name .. "; measuring in 3 s, removing in 20 s.")
-	timer.Simple(3, function()
-		local ctrl
-		for _, controller in ipairs(controllers) do if IsValid(controller) and TW.Providers.Any("Mounted", controller) then ctrl = controller break end end
-		if not ctrl then
-			entry.Error = "AIO controller has no baseplate linked"
-			if IsValid(ply) then Reply(ply, entry.Name .. ": " .. NC.Humanize(entry.Error), true) end
-			return
-		end
-		local profile = V.Profile(entry, ctrl)
-		if IsValid(ply) and profile then
-			Reply(ply, string.format("%s: cost %.0f, %.1f t, %dmm, %.1f kW/t, %d crew -> %s (price %d)",
-				entry.Name, profile.Cost, profile.Mass / 1000, profile.Caliber, profile.PW, profile.Crew, V.Role(entry), V.Price(entry)))
-		end
-	end)
-	timer.Simple(20, function() V.RemoveEnts(items) end)
-end
 
 Commands.nav_rebuild = function(ply)
 	TW.Nav.Build(true)
@@ -615,12 +424,11 @@ end
 timer.Create("TW_HudUnits", 0.5, 0, function()
 	if not TW.CV.Enabled:GetBool() then return end
 	-- One message per distinct view, built once and sent to every player who has it: 1 no markers, 2 markers,
-	-- 3 markers and tactic words (the war map shows both).
+	-- 3 markers and tactic words.
 	local groups, any = {}, false
 	for _, ply in ipairs(player.GetHumans()) do
-		local warMapOpen = ply:GetInfoNum("tw_warmap_open", 0) ~= 0
-		if warMapOpen or ply:GetInfoNum("tw_hud", 1) ~= 0 then
-			local viewKind = (warMapOpen or ply:GetInfoNum("tw_hud_units", 0) ~= 0) and ((warMapOpen or ply:GetInfoNum("tw_hud_tactics", 0) ~= 0) and 3 or 2) or 1
+		if ply:GetInfoNum("tw_hud", 1) ~= 0 then
+			local viewKind = ply:GetInfoNum("tw_hud_units", 0) ~= 0 and (ply:GetInfoNum("tw_hud_tactics", 0) ~= 0 and 3 or 2) or 1
 			local group = groups[viewKind] or {}
 			groups[viewKind], any = group, true
 			group[#group + 1] = ply

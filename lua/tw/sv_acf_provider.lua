@@ -208,12 +208,6 @@ hook.Add("TW_UnitDied", "TW_ArsenalDeath", function(unit)
 	if arsenal.RecordDeath(ArsenalRecord, entry.Doctrine, unit.ArsenalHits, (unit.KilledCost or 0) <= 0).Deaths >= arsenal.EVOLVE_DEATHS then EvolveDoctrine(entry.Doctrine) end
 end)
 
-hook.Add("TW_DayEnded", "TW_ArsenalDay", function()
-	local arsenal = TW.Arsenal
-	if not (arsenal and arsenal.DAY_DEATHS) then return end
-	for doctrine, rec in pairs(ArsenalRecord) do if rec.Deaths >= arsenal.DAY_DEATHS then EvolveDoctrine(doctrine) end end
-end)
-
 --- `tw_faction_vehicles <id> <entry> [entry...]`: adds vehicle rows to a faction (an acf row per entry: a pack, a dupe
 --- path or a vehicle name, as the acf provider reads them) and saves it. `tw_faction_vehicles <id> clear` removes them.
 concommand.Add("tw_faction_vehicles", function(ply, _, args)

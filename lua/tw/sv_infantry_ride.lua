@@ -61,8 +61,11 @@ function Inf.TakeCrew(pool)
 	return best and table.remove(pool, best)
 end
 
---- Weapon proficiency (0 poor .. 4 perfect) for a squad's kills: the same start for every side.
-function Inf.Proficiency(kills) return math.min(4, 2 + TW.Units.Veterancy(kills or 0)) end
+--- Weapon proficiency (0 poor .. 4 perfect) for a squad's kills: the same start for every side, lowered by tw_skill_aim.
+function Inf.Proficiency(kills)
+	local dial = TW.SkillScale and TW.SkillScale.Proficiency() or 0
+	return math.Clamp(2 + TW.Units.Veterancy(kills or 0) + dial, 0, 4)
+end
 local function Train(squad)
 	local proficiency = Inf.Proficiency(squad.Kills)
 	for _, member in ipairs(squad.Members) do if IsValid(member) then member:SetCurrentWeaponProficiency(proficiency) end end
@@ -245,7 +248,6 @@ timer.Create("TW_CrewHome", 3, 0, function()
 		if squad and squad.Captive and IsValid(squad.Base) and squad.Pos and squad.Pos:DistToSqr(squad.Base:GetPos()) <= Inf.CREW_HOME_R * Inf.CREW_HOME_R then
 			local got = Inf.PRISONER_SUPPLY * #squad.Members
 			squad.Base:SetPoints(squad.Base:GetPoints() + got)
-			if squad.Captive ~= true and IsValid(squad.Captive) and TW.Campaign then TW.Campaign.Award(squad.Captive, "a") end
 			if TW.NotifySide then TW.NotifySide(squad.Base, "Prisoners brought in: +" .. got .. " supply.", Color(255, 200, 60)) end
 			Inf.RemoveSquad(squad)
 		elseif squad and squad.Bailed and not squad.Captive and IsValid(squad.Base) then

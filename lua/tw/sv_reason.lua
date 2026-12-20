@@ -26,45 +26,26 @@ S.Quiet = S.Quiet or {}   -- [player key] = when the next greeting may reach him
 local function Key(ply) return ply:SteamID64() or ply:Nick() end
 local function Clean(text, max) return (tostring(text or ""):gsub("[%c]", " "):sub(1, max)) end
 
---- The man who speaks for Squad: its named commander when he walks with it, else its officer, else whoever is left.
+--- The man who speaks for Squad: its officer, else whoever is left.
 function S.Leader(squad)
-	local nem = TW.Nemesis
-	local npc = squad.NemId and nem and nem.Field[squad.NemId]
-	if IsValid(npc) and npc.TW_Squad == squad and npc:Health() > 0 then return npc end
 	if IsValid(squad.Officer) and squad.Officer:Health() > 0 then return squad.Officer end
 	for _, member in ipairs(squad.Members) do
 		if IsValid(member) and member:Health() > 0 then return member end
 	end
 end
 
---- His name, and his commander record when he is one of the remembered.
+--- His name.
 local function NameOf(npc)
-	local nem = TW.Nemesis
-	if npc.TW_Nem and nem then
-		local o = nem.Find(npc.TW_Nem)
-		if o then return nem.RankName(o) .. " " .. o.Name, o end
-	end
 	return TW.L("reason.sergeant", "Sergeant %s", TW.Folk.Of(npc).Name)
-end
-
-local function PlaceAt(pos)
-	local atlas = TW.Atlas
-	if not (atlas and atlas.History and atlas.World and pos) then return nil end
-	local cell = atlas.CellOf(atlas.World.Grid, pos.x, pos.y)
-	return cell and atlas.World.Land[cell] or nil
 end
 
 --- The facts of Squad's leader at npc, for the words.
 function S.Facts(squad, npc)
-	local order, atlas = squad.Order, TW.Atlas
+	local order = squad.Order
 	local pos = order and order.Pos
-	local f = {
-		Here = atlas and atlas.NameOf and atlas.NameOf(npc:GetPos()) or nil,
-		Armour = squad.Escort ~= nil,
-	}
+	local f = { Armour = squad.Escort ~= nil }
 	if order then
 		f.Type, f.Rule, f.Wreck, f.Probe = order.Type, order.Rule, order.Wreck ~= nil, order.Probe ~= nil
-		f.Goal = pos and atlas and atlas.NameOf and atlas.NameOf(pos) or nil
 		f.Near = pos ~= nil and npc:GetPos():DistToSqr(pos) < S.NEAR * S.NEAR
 		if order.Type == "escort_player" and IsValid(squad.EscortPly) then f.Who = squad.EscortPly:Nick() end
 		if order.Visit and IsValid(order.Visit) then f.Visit, f.Known, f.Who = true, order.Known, order.Visit:Nick() end
@@ -72,13 +53,9 @@ function S.Facts(squad, npc)
 	return f
 end
 
---- Why Squad is there: what the ground it is bound for (else stands on) means to its side, or what it was sent to do.
-function S.Why(squad, npc)
-	local atlas, side = TW.Atlas, squad.Base:GetFactionName()
-	local order = squad.Order
-	local place = PlaceAt(order and order.Pos) or PlaceAt(npc:GetPos())
-	local past = place and S.Past(atlas.History, atlas.Live, place, side, atlas.World.Places[place].Name)
-	if past then return past end
+--- Why Squad is there: what its side was sent to do.
+function S.Why(squad)
+	local side = squad.Base:GetFactionName()
 	local rules = TW.Rules and TW.Rules.Now
 	return S.Purpose(rules and rules.Purposes[side]) or ""
 end
@@ -93,9 +70,9 @@ local function Untag(npc)
 end
 
 local function Tag(squad, npc)
-	local name, officer = NameOf(npc)
+	local name = NameOf(npc)
 	local facts = S.Facts(squad, npc)
-	local doing, why = S.Doing(facts), S.Why(squad, npc)
+	local doing, why = S.Doing(facts), S.Why(squad)
 	local color = squad.Base:GetColorObj()
 	local tag = table.concat({ Clean(name, 48), color.r .. " " .. color.g .. " " .. color.b, Clean(doing, 90), Clean(why, 120) }, "\n")
 	if S.Tagged[npc] ~= tag then
@@ -103,13 +80,14 @@ local function Tag(squad, npc)
 		npc:SetNW2String("TW_Tag", tag)
 		Log("%s (%s): %s. %s", name, squad.Base:GetFactionName(), doing, why)
 	end
-	return name, officer, doing
+	return name, doing
 end
 
 local function Voice(npc, squad, hostile)
-	local nem, data = TW.Nemesis, TW.FactionData
-	local school = nem and nem.School and nem.School(data and data.OfBase(squad.Base) or squad.Base:GetFactionName())
-	local voice = S.VOICES[school == "combine" and "combine" or string.find(string.lower(npc:GetModel() or ""), "female", 1, true) and "female" or "male"]
+	local data = TW.FactionData
+	local faction = data and data.OfBase(squad.Base)
+	local look = faction and faction.Look
+	local voice = S.VOICES[(look == "combine" or look == "police") and "combine" or string.find(string.lower(npc:GetModel() or ""), "female", 1, true) and "female" or "male"]
 	npc:EmitSound(hostile and voice.hostile or voice.friendly, 75)
 end
 
@@ -135,14 +113,13 @@ local function Greet(ply, leaders)
 	if not best then return end
 	local side, base = best.Squad.Base:GetFactionName(), best.Squad.Base
 	local arrive, book = best.Squad.Visit == ply and TW.Arrive, TW.Acquaint
-	local ground = TW.Atlas and TW.Atlas.NameOf and TW.Atlas.NameOf(at) or nil
 	local hostile
 	if arrive then hostile = arrive.WouldHunt(ply, base) else hostile = TW.PlayerHostileTo(ply, base) end
 	local line = S.Greet({ Nick = Clean(ply:Nick(), 32), Hostile = hostile, Kills = S.Kills[key] and S.Kills[key][side],
-		Grudge = best.Officer and best.Officer.Grudges["player:" .. ply:Nick()], Met = met[best.Name] ~= nil, Doing = best.Doing,
-		Visit = arrive and (ground or TW.L("reason.this_ground", "this ground")) or nil, Known = book and book.Of(ply, side) })
+		Met = met[best.Name] ~= nil, Doing = best.Doing,
+		Visit = arrive and TW.L("reason.this_ground", "this ground") or nil, Known = book and book.Of(ply, side) })
 	if arrive then arrive.Spoke(best.Squad) end
-	if book and (CV:GetInt() >= 2 or not ply:IsBot()) then book.Met(ply, side, ground) end
+	if book and (CV:GetInt() >= 2 or not ply:IsBot()) then book.Met(ply, side) end
 	met[best.Name], S.Quiet[key] = now + GREET_AGAIN, now + GREET_GAP
 	S.Seq = (S.Seq or 0) + 1
 	best.Npc:SetNW2String("TW_Said", S.Seq .. "\n" .. Clean(line, 160))
@@ -161,9 +138,9 @@ function S.Think()
 		if IsValid(squad.Base) and not squad.Swarm and not squad.Captive then
 			local npc = S.Leader(squad)
 			if npc then
-				local name, officer, doing = Tag(squad, npc)
+				local name, doing = Tag(squad, npc)
 				speaking[npc] = true
-				if not npc:GetNoDraw() then leaders[#leaders + 1] = { Npc = npc, Squad = squad, Name = name, Officer = officer, Doing = doing } end
+				if not npc:GetNoDraw() then leaders[#leaders + 1] = { Npc = npc, Squad = squad, Name = name, Doing = doing } end
 			end
 		end
 	end

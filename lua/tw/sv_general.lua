@@ -394,7 +394,7 @@ function G:Utility(z, force, w, mz)
 	local winChance = ratio * ratio / (1 + ratio * ratio)
 	local lossWin = ratio > 1 and commit * (1 - sqrt(1 - 1 / (ratio * ratio))) or commit -- Lanchester square: winner's losses
 	local gain = winChance * (Gen.Stake(cfg, z) + z.Enemy * (z.KillWorth or cfg.KillWorth))
-	local aim = self.WarAim or self.PactAim -- a declared offensive (sv_nemesis_tactics.lua, else sv_warplan.lua): ground toward it is worth more
+	local aim = self.WarAim or self.PactAim -- a declared offensive (sv_warplan.lua): ground toward it is worth more
 	if aim then gain = gain * (1 + Gen.AIM / (1 + sqrt(D2(aim, z.Pos)) / cfg.DistScale)) end
 	local loss = winChance * lossWin + (1 - winChance) * 0.5 * commit
 	local field, zx, zy = TW.Field, z.Pos.x, z.Pos.y
