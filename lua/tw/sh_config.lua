@@ -179,7 +179,6 @@ TW.ClientCV = {
 	HudScale      = ClientVar("hud_scale", 1, "Size of the TW HUD text and markers (0.75 - 2).", false, 0.75, 2),
 	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette).", false),
 	WorldMarkers  = ClientVar("world_markers", 0, "Floating markers in the world: each base's name tag, the beacons over buildings and the place names the memory sets out. Off: nothing hangs over a place.", false),
-	HudHolo       = ClientVar("hud_holo", 0, "Projected HUD: region plates and the aimed-at vehicle's card hang in the world over what they describe; far things are thin marks on the screen.", false),
 	HudCalm       = ClientVar("hud_calm", 0, "Reduced motion: the HUD never flickers, tears, drifts or slides.", false),
 	HudContrast   = ClientVar("hud_contrast", 0, "High contrast: solid backing behind every HUD word, no scanlines or colour fringes.", false),
 	HudNoticeTime = ClientVar("hud_notice_time", 6, "Seconds a HUD notice stays after its thing ends (2 - 20).", false, 2, 20),
@@ -190,7 +189,6 @@ TW.ClientCV = {
 	ChatTitles    = ClientVar("chat_titles", 0, "1 = chat lines show each player's TW career title. Off by default: TW then leaves every chat line to the gamemode and other addons.", false),
 	ChatNews      = ClientVar("chat_news", 0, "1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show.", true, nil, nil, { Group = "hud" }),
 	Radio         = ClientVar("radio", 0, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
-	AtlasBanner   = ClientVar("atlas_banner", 0, "1 = a place's name and history are projected ahead of you as you walk into it.", false, 0, 1),
 	ReasonTags    = ClientVar("reason_tags", 0, "1 = squad leaders show who they are and why they are there.", false, 0, 1),
 	RivalReadout  = ClientVar("rival_readout", 0, "The enemy's readout on your vehicle: 0 never, 1 in full on foot and a short card in the seat, 2 always in full", false, 0, 2),
 }

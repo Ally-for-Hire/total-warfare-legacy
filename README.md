@@ -55,7 +55,7 @@ load with the map, behind the loading screen, so nothing stalls once you are pla
 | The living world: chronicle, hulks, director, banter, settlements, supply drops | the Living world dial (`tw_living_world 50`) |
 | Remembered commanders; the map's simulated past | `tw_nemesis 1`; `tw_atlas 1` (`dev/docs/ATLAS.md`) |
 | Wounded and dying soldiers, routs, staged scenes | `tw_drama 1` |
-| On-screen: scoreboard, kill feed, projected HUD, place banners, radio | `tw_hud_scores`, `tw_hud_feed`, `tw_hud_holo`, `tw_atlas_banner`, `tw_radio` (each `1`) |
+| On-screen: scoreboard, kill feed, radio | `tw_hud_scores`, `tw_hud_feed`, `tw_radio` (each `1`) |
 | Floating markers: base name tags, building beacons, place names | `tw_world_markers 1` |
 | Battle cam while dead; middle mouse spots enemies | `tw_battlecam_dead 1`; `tw_spot_key 109` |
 | Background job pop-ups | `tw_task_popups 1` |

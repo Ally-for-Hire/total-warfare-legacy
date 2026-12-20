@@ -55,7 +55,6 @@ local function Text(text, x, y, red, green, blue, alpha)
 	surface.SetTextPos(x, y)
 	surface.DrawText(text)
 end
-local function Holo() return CCV.HudHolo and CCV.HudHolo:GetBool() end
 -- A pane of projected glass (cl_holo.lua's look on the screen): dark see-through fill, faint scanlines, a thin line of
 -- projector light along the top and corner brackets; solid black in high contrast. Seed gives it its own gentle hum.
 local GLASS = { 8, 14, 18 }
@@ -452,7 +451,7 @@ local function DrawUnits()
 			end
 		end
 	end
-	if pick and not Holo() then DrawCard(pick, pickX, pickY, pickD2) end
+	if pick then DrawCard(pick, pickX, pickY, pickD2) end
 end
 
 -- Top right, where a kill feed is looked for; the toolgun's panel owns the top left (the game's own feed, also top
@@ -559,14 +558,17 @@ hook.Add("HUDPaint", "TW_Hud", function()
 	if now >= NextRefresh then Refresh(now) end
 
 	-- Nothing is forced flat onto the screen: the board shows while the scoreboard key is held (and steps aside for the
-	-- toolgun's own panel); the feed, radio, clock and alarm need tw_hud_screen_text 1. The projected HUD
-	-- (cl_holo_hud.lua) carries the clock and the alarm on the base holograms.
+	-- toolgun's own panel); the feed, radio, clock, alarm and notices need tw_hud_screen_text 1 (background-job pop-ups
+	-- also show with tw_task_popups 1).
 	local lp = LocalPlayer()
 	local weapon = IsValid(lp) and lp:GetActiveWeapon()
 	local scores = HudScores:GetBool() and Bs.N > 0 and IsValid(lp) and lp:KeyDown(IN_SCORE) and not (IsValid(weapon) and weapon:GetClass() == "gmod_tool")
 	if scores then DrawScores() end
-	local holo, screen = Holo(), CCV.HudScreen and CCV.HudScreen:GetBool()
-	if screen and not holo then DrawRound(now) DrawAlarm(now) end
+	local screen = CCV.HudScreen and CCV.HudScreen:GetBool()
+	if screen then DrawRound(now) DrawAlarm(now) end
+	local holo = TW.Holo
+	if holo and holo.NoticeTick then holo.NoticeTick(now) end
+	if holo and holo.Notices then holo.Notices(now, not screen) end
 	if HudUnits:GetBool() then DrawUnits() end
 	if screen and HudFeed:GetBool() then DrawFeed(now) end
 	if screen and HudIntel:GetBool() then DrawRadio(now) end

@@ -6,7 +6,6 @@ if not SERVER then return end
 local A = TW.Atlas
 local N = TW.Nemesis
 
-util.AddNetworkString(A.HERE)
 util.AddNetworkString(A.NET)
 util.AddNetworkString(A.ASK)
 
@@ -292,43 +291,6 @@ net.Receive(A.ASK, function(_, ply)
 	Asked[ply] = CurTime() + ASK_GAP
 	Send(ply)
 end)
-
--- Walking the ground ---------------------------------------------------------------------------------------------------
--- A player who crosses into a place and stays is told its name and what it is remembered for, once in a long while.
-
-local AGAIN = 420
-local Walkers = setmetatable({}, { __mode = "k" })
-
-local function Walk()
-	if not (CV:GetBool() and A.History) then return end
-	for _, ply in ipairs(player.GetHumans()) do
-		if ply:Alive() then
-			local pos = ply:GetPos()
-			local i = A.CellOf(A.World.Grid, pos.x, pos.y)
-			local place = i and A.World.Land[i]
-			local w = Walkers[ply]
-			if not w then w = { Told = {} } Walkers[ply] = w end
-			-- two looks in the same place: a border walked along does not flicker
-			if place and place == w.Last and place ~= w.In then
-				w.In = place
-				if (w.Told[place] or 0) <= CurTime() then
-					w.Told[place] = CurTime() + AGAIN
-					local tale = A.Tale(A.History, A.Live, place)
-					local side = tale.Holder and A.History.Houses[tale.Holder]
-					net.Start(A.HERE)
-					net.WriteString(tale.Name)
-					net.WriteUInt(math.min(255, tale.Fights), 8)
-					net.WriteString(side and side.Name or "")
-					net.WriteColor(side and Color(side.R, side.G, side.B) or color_white)
-					net.WriteString(string.sub(tale.Line, 1, 200))
-					net.Send(ply)
-				end
-			end
-			w.Last = place
-		end
-	end
-end
-timer.Create("TW_AtlasWalk", 1.5, 0, function() if TW.CV.Enabled:GetBool() then Walk() end end)
 
 cvars.AddChangeCallback("tw_atlas", function()
 	if CV:GetBool() then return A.Build() end

@@ -1,6 +1,6 @@
 -- Why a side fortifies a cell (Score mechanism over the Influence field and the general's intel). Sectors.FortCells
 -- ranks a side's frontier cells by worth times exposure; this adds the reasons a real commander digs in for, each a
--- weight on that score and a short line the player reads (on the fort itself, cl_fort.lua, and in the side's voice):
+-- weight on that score and a short line said in the side's voice:
 --   seen      the enemy was seen near it lately (Intel threats within SEEN_R, each halved every SEEN_HALF s of age)
 --   loss      our men died here (the side's loss channel of TW.Field)
 --   narrow    a neck: the passable cells around it fall into two or more separate arcs (ground funnels through it)

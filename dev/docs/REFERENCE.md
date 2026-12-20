@@ -100,7 +100,6 @@ when it is out of date).
 | Convar | Default | What it does | File |
 |---|---|---|---|
 | `tw_ambience` | 1 | Hear and see distant TW battles (directional, delayed by the speed of sound). | lua/tw/sh_config.lua |
-| `tw_atlas_banner` | 0 | 1 = a place's name and history are projected ahead of you as you walk into it. | lua/tw/sh_config.lua |
 | `tw_battlecam_dead` | 0 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
 | `tw_chat_news` | 0 | 1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show. | lua/tw/sh_config.lua |
 | `tw_chat_titles` | 0 | 1 = chat lines show each player's TW career title. Off by default: TW then leaves every chat line to the gamemode and other addons. | lua/tw/sh_config.lua |
@@ -109,7 +108,6 @@ when it is out of date).
 | `tw_hud_colorblind` | 0 | Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette). | lua/tw/sh_config.lua |
 | `tw_hud_contrast` | 0 | High contrast: solid backing behind every HUD word, no scanlines or colour fringes. | lua/tw/sh_config.lua |
 | `tw_hud_feed` | 0 | Show the TW kill feed, top left (TW soldier deaths never appear in GMod's own kill feed). | lua/tw/sh_config.lua |
-| `tw_hud_holo` | 0 | Projected HUD: region plates and the aimed-at vehicle's card hang in the world over what they describe; far things are thin marks on the screen. | lua/tw/sh_config.lua |
 | `tw_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/tw/sh_config.lua |
 | `tw_hud_notice_pos` | 0 | Where HUD notices show: 0 bottom right, 1 top right, 2 bottom left, 3 top centre. | lua/tw/sh_config.lua |
 | `tw_hud_notice_time` | 6 | Seconds a HUD notice stays after its thing ends (2 - 20). | lua/tw/sh_config.lua |
@@ -310,10 +308,8 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/cl_debug.lua` | TW debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (tw_debug_overlay <layers>). |
 | `lua/tw/cl_drama.lua` | What a staged war leaves on screen and in the ears (sv_drama.lua sends it): the bodies that stay where men fell, flying wreckage and sounds from... |
 | `lua/tw/cl_extract.lua` | Resource zones (sv_extract.lua sends them every few seconds): what each is, who holds it, how far its rig stands and why. |
-| `lua/tw/cl_fort.lua` | Why a fort stands where it does (sv_fort_why.lua): over a fort the player looks at, within SHOW_R, a small projected plate in the world... |
-| `lua/tw/cl_holo.lua` | The projected HUD's look (cl_holo_hud.lua draws with it): light thrown into the world by field projectors that only half work. |
-| `lua/tw/cl_holo_hud.lua` | The projected HUD (tw_hud_holo 1), drawn with cl_holo.lua's look. |
-| `lua/tw/cl_holo_notice.lua` | Notices on the projected HUD, one per thing happening, with a line of text that says what (always written out: nothing is told by colour or sound... |
+| `lua/tw/cl_holo.lua` | The projected look (the notices, reason tags and nameplates draw with it): light thrown into the world by field projectors that only half work. |
+| `lua/tw/cl_holo_notice.lua` | Notices, one per thing happening, with a line of text that says what (always written out: nothing is told by colour or sound alone). |
 | `lua/tw/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, regions, kills per army), region ownership, unit markers (pointed-at card),... |
 | `lua/tw/cl_know.lua` | What TW knows, level 2, the client's part (sv_know.lua): this machine tells the server once what content it has, so the server uses a part only if... |
 | `lua/tw/cl_marks.lua` | Markings (FACTIONS.md F8): the client draws the hull numbers and insignia sh_marks.lua found, flat on the plates of every look entity... |
