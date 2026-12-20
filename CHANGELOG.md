@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2 (2026-12-19)
+
+- The "Preparing the war" notice no longer stays in the corner while TW is off. The server pauses its preparation
+  while TW is off, and the notice kept showing the step it stopped on; it now leaves, and comes back with the real
+  progress when TW is turned on.
+
 ## 0.4.1 (2026-12-19)
 
 - The mine model and the supply crate load with the map. The first mine an army laid read its model from disk
