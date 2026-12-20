@@ -1,6 +1,6 @@
 -- Works (dev/docs/REDESIGN.md section 2, phase 3): everything a side builds in the world, in one registry. A work is a
 -- forward post (sv_expand.lua), a piece of cover or a mine (sv_fort.lua), a nest (sv_emplace.lua) or a structure
--- (tw_structure). The registry owns the TW_Fort flag the war map draws by (cl_warmap.lua), fires TW_WorkBuilt(work) and
+-- (tw_structure). The registry owns the TW_Fort flag, fires TW_WorkBuilt(work) and
 -- TW_WorkLost(work, why), and is the one way a blast wrecks works: each kind's builder says how (Works.Kind). The
 -- builders keep their own lists and timers; the registry has no timer.
 TW = TW or {}

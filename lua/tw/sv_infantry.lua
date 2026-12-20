@@ -865,13 +865,10 @@ function Inf.Guerrilla(squad, claimed)
 	local role, order = squad.Guerrilla, squad.Order
 	-- A quiet side (nobody fighting for PROBE_BLIND s) goes to find the enemy: raiders and main squads alike.
 	local blind = role ~= "patrol" and Inf.Blind(base.TWState, Inf.InContact(base), CurTime())
-	-- The warlord's declared target (sv_nemesis_tactics.lua) is the raiders' at once, everyone's on a quiet side.
-	local aim = (role == "raid" or blind) and TW.Nemesis and TW.Nemesis.Objective and TW.Nemesis.Objective(base) or nil
 	-- A march under way carries on until it arrives: a shot fired elsewhere does not turn it round.
-	if aim and not Inf.Walkable(squad.Pos, aim:GetPos()) then aim = nil end
-	if order and order.Probe and IsValid(order.Probe) and Inf.Walkable(squad.Pos, order.Pos) and (not aim or order.Probe == aim) and squad.Pos:DistToSqr(order.Pos) > Inf.MARCHED2 then return true end
-	if aim or blind then
-		local target = aim or order and order.Type == "sweep" and order.Probe
+	if order and order.Probe and IsValid(order.Probe) and Inf.Walkable(squad.Pos, order.Pos) and squad.Pos:DistToSqr(order.Pos) > Inf.MARCHED2 then return true end
+	if blind then
+		local target = order and order.Type == "sweep" and order.Probe
 		if not (IsValid(target) and Inf.Walkable(squad.Pos, target:GetPos())) then target = Inf.ProbeTarget(base, squad.Pos, TW.ActiveBases(), TW.BasesHostile) end
 		if target then
 			if not (order and order.Probe == target) then

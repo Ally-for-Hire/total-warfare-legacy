@@ -1,7 +1,7 @@
--- Everyone has a reason (sv_reason_words.lua, sv_reason.lua): what a leader says is true of his order and of the atlas
--- history, and the server names one man per squad, tags him, greets a player once and clears what it wrote.
+-- Everyone has a reason (sv_reason_words.lua, sv_reason.lua): what a leader says is true of his order and his side's
+-- purpose, and the server names one man per squad, tags him, greets a player once and clears what it wrote.
 return function(check, root)
-	local saved = { Reason = TW.Reason, Atlas = TW.Atlas, Nemesis = TW.Nemesis, Folk = TW.Folk, Infantry = TW.Infantry, Rules = TW.Rules,
+	local saved = { Reason = TW.Reason, Folk = TW.Folk, Infantry = TW.Infantry, Rules = TW.Rules,
 		L = TW.L, Hostile = TW.PlayerHostileTo, FactionData = TW.FactionData, CV = TW.CV }
 	local globals = {}
 	for _, name in ipairs({ "SERVER", "CreateConVar", "IsValid", "CurTime", "timer", "hook", "util", "player", "MsgN",
@@ -9,13 +9,9 @@ return function(check, root)
 	local print_ = TW.MsgN
 	TW.MsgN = function() end
 	TW.L = TW.L or function(_, default, ...) return select("#", ...) > 0 and string.format(default, ...) or default end
-	TW.Reason, TW.Atlas = nil, nil
-	TW.Nemesis = TW.Nemesis or {}
-	if not TW.Nemesis.NewOfficer then dofile(root .. "lua/tw/sh_nemesis.lua") end
-	dofile(root .. "lua/tw/sh_atlas.lua")
-	dofile(root .. "lua/tw/sv_atlas_history.lua")
+	TW.Reason = nil
 	dofile(root .. "lua/tw/sv_reason_words.lua")
-	local w, a = TW.Reason, TW.Atlas
+	local w = TW.Reason
 
 	-- Doing: the order, in words
 	check(w.Doing({ Type = "capture", Goal = "the Iron Gate" }) == "Marching on the Iron Gate", "reason: a capture on the way marches")
@@ -24,46 +20,6 @@ return function(check, root)
 	check(w.Doing({ Type = "retreat", Goal = "home" }) == "Falling back to home", "reason: a retreat falls back")
 	check(w.Doing({ Here = "the Ford" }) == "Standing watch at the Ford", "reason: no order is a watch on the spot")
 	check(w.Doing({ Type = "garrison" }) == "Going to man a building", "reason: a garrison outside the survey goes to a building")
-
-	-- Past: every sentence comes from a recorded event
-	local houses = { { Name = "Combine", Fallen = {} }, { Name = "Rebels", Fallen = { "Captain Vex. Fell at Low Yard." } } }
-	local function History(events, holder) return { Houses = houses, Events = events, Years = 16, Present = { holder }, PlaceNames = { "the Red Yard" } } end
-	local lost = History({ { Y = 3, K = "battle", P = 1, H = 1, F = 2 } }, 1)
-	check(w.Past(lost, {}, 1, "Rebels") == "The Combine took it from us 13 years ago.", "reason: ground lost is remembered by who took it")
-	check(w.Past(lost, {}, 1, "Combine") == "We took it from the Rebels 13 years ago.", "reason: the taker remembers the taking")
-	local died = History({ { Y = 3, K = "battle", P = 1, H = 1, F = 2 }, { Y = 15, K = "death", P = 1, H = 2, F = 1 } }, 1)
-	check(w.Past(died, {}, 1, "Rebels", "Low Yard") == "Captain Vex died there a year ago.", "reason: the dead are named, under the ground's first name")
-	check(w.Past(died, {}, 1, "Combine") == "We took it from the Rebels 13 years ago.", "reason: another side's dead are not mine")
-	houses[2].Fallen[2] = "Captain Ash, the Limper. Fell at Low Yard."
-	check(w.Past(died, {}, 1, "Rebels", "Low Yard") == "Captain Ash, the Limper, died there a year ago.", "reason: a by-name keeps its commas")
-	check(w.Past(lost, { { K = "battle", P = 1, H = 2 } }, 1, "Combine") == "The Rebels took it not long ago.", "reason: this server's war outranks the old")
-	check(w.Past(History({}, 1), {}, 1, "Rebels") == "The Combine held it before this war.", "reason: a stranger knows only who held it")
-	check(w.Past(History({}, nil), {}, 1, "Rebels") == nil, "reason: ground that remembers nothing says nothing")
-	check(w.Past(History({}, 1), {}, 1, "Nobody Heard Of") == "The Combine held it before this war.", "reason: a side outside the history still sees the holder")
-
-	-- A real history: every sentence it can give is whole.
-	local g = a.Grid(60, 60, 100, -3000, -3000)
-	for i = 1, 3600 do
-		local x, y = (i - 1) % 60, math.floor((i - 1) / 60)
-		local d = math.sqrt((x - 14) ^ 2 + (y - 14) ^ 2)
-		g.Z[i], g.Wet[i] = d < 9 and (9 - d) * 55 or 0, x > 40 and y > 42
-	end
-	local atlas = a.Read(g, "gm_reason")
-	local real = a.Write(atlas, { { Name = "Combine", School = "combine", R = 1, G = 2, B = 3 }, { Name = "Rebels", School = "resistance", R = 4, G = 5, B = 6 },
-		{ Name = "Civil Protection", School = "combine", R = 7, G = 8, B = 9 } }, a.Hash("gm_reason"))
-	local said, whole, named = 0, true, 0
-	for place in ipairs(atlas.Places) do
-		for _, house in ipairs(real.Houses) do
-			local line = w.Past(real, {}, place, house.Name, atlas.Places[place].Name)
-			if line then
-				said = said + 1
-				if line:find("died there") and not line:find("One of our") then named = named + 1 end
-				whole = whole and line:sub(-1) == "." and not line:find("%%") and line:sub(1, 1) == line:sub(1, 1):upper()
-			end
-		end
-	end
-	check(said >= #atlas.Places and whole, "reason: a written history gives whole sentences about its ground (" .. said .. ")")
-	check(named > 0, "reason: a written history's dead are found by name")
 
 	check(w.Greet({ Nick = "Ally", Hostile = true, Kills = 3, Doing = "Taking it" }) == "Ally. 3 of mine are dead because of you.", "reason: blood is remembered")
 	check(w.Greet({ Nick = "Ally", Doing = "Marching on the Ford" }) == "Ally. Good timing. We are marching on the Ford.", "reason: a friend is told the errand")
@@ -104,9 +60,8 @@ return function(check, root)
 	officer.TW_Squad, other.TW_Squad = squad, squad
 	TW.Infantry = { Squads = { squad, swarm } }
 	TW.Folk = { Of = function(man) return { Name = man.Name or "Varr" } end }
-	TW.Nemesis = { Field = {}, School = function() return "resistance" end }
 	TW.Rules = { Now = { Purposes = { Rebels = "raid" } } }
-	TW.Atlas, TW.FactionData = nil, nil
+	TW.FactionData = nil
 	TW.CV = { Enabled = { GetBool = function() return true end }, Reason = { GetInt = function() return value end } }
 	TW.PlayerHostileTo = function() return hostile end
 	dofile(root .. "lua/tw/sv_reason.lua")
@@ -207,7 +162,7 @@ return function(check, root)
 
 	for _, name in ipairs({ "SERVER", "CreateConVar", "IsValid", "CurTime", "timer", "hook", "util", "player", "MsgN",
 		"MASK_BLOCKLOS_AND_NPCS", "OBS_MODE_NONE", "FCVAR_ARCHIVE" }) do _G[name] = globals[name] end
-	TW.Reason, TW.Atlas, TW.Nemesis, TW.Folk, TW.Infantry, TW.Rules = saved.Reason, saved.Atlas, saved.Nemesis, saved.Folk, saved.Infantry, saved.Rules
+	TW.Reason, TW.Folk, TW.Infantry, TW.Rules = saved.Reason, saved.Folk, saved.Infantry, saved.Rules
 	TW.L, TW.PlayerHostileTo, TW.FactionData, TW.CV = saved.L, saved.Hostile, saved.FactionData, saved.CV
 	TW.MsgN = print_
 end

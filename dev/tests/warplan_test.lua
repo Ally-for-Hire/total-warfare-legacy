@@ -8,7 +8,7 @@ return function(check, root, module)
 	dofile(module or root .. "lua/tw/sv_warplan.lua")
 	local w = TW.Warplan
 
-	local function C(key, x, value, guard, wanted) return { Key = key, X = x, Y = 0, Value = value, Guard = guard, Wanted = wanted } end
+	local function C(key, x, value, guard) return { Key = key, X = x, Y = 0, Value = value, Guard = guard } end
 	local cands = { C("near", 2000, 1, 0), C("far", 20000, 1, 0), C("held", 2000, 1, 40) }
 	local first, second = w.Targets(cands, 0, 0, 20)
 	check(first.Key == "near" and second.Key ~= "near", "war plan: the near, weakly held place is hit first")

@@ -57,7 +57,7 @@ function B.Level(level)
 	local size = math.Clamp(math.ceil(perBase / 8), 4, 8)
 	local row = B.LEVELS[n]
 	local out = { living_world = row.living_world, spectacle = row.spectacle, max_npcs = npcs, squad_size = size,
-		squads_per_base = math.ceil(perBase / size), max_units = most, legion_cap = 2 * most, legion_real = 2 * most * (n + 1),
+		squads_per_base = math.ceil(perBase / size), max_units = most,
 		at_squads_per_base = math.ceil(least / 2) }
 	for key, v in pairs(out) do
 		local info = TW.CVInfo and TW.CVInfo[key]

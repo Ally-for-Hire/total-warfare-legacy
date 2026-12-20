@@ -1,6 +1,6 @@
 -- Territory on the client: the sector cells as last sent (sv_sectors.lua Publish, only on a change) and the regions
 -- the generals fight over, grouped exactly as the server groups them (sv_regions.lua: BLOCK x BLOCK cells, named by
--- column letter and row number). The HUD (cl_hud.lua), the war map (cl_warmap.lua) and the menu read them from here.
+-- column letter and row number). The HUD (cl_hud.lua) and the menu read them from here.
 -- Each region: Id, Name, X, Y, Z (its heart: the most valuable cell's ground), Bx, By (block), Owner (entity index of the
 -- side holding over half its worth, 0: nobody), Lead and LeadShare (the strongest other side and its share, 0..1).
 

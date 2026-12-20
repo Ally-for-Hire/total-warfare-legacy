@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.5.0"
+TW.Version = "0.6.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -71,13 +71,11 @@ Shared("sh_debuglog.lua")
 Shared("sh_arch.lua") -- creature archetypes on the soldier body
 Shared("sh_doctrine.lua") -- doctrines: how a faction fights, read by every system
 Shared("sh_factions.lua") -- faction data (shipped factions name providers by string; resolved when asked)
+Shared("sh_presets.lua") -- war presets: the sides and settings one menu choice sets up (pure)
 Shared("sh_memory.lua") -- battlefield memory: names, text, validation, the network snapshot (pure)
 
-Shared("sh_nemesis.lua") -- commanders: ranks, scars, grudges, temper and lore (pure)
-Shared("sh_atlas.lua") -- the atlas: a map's places read from its shape (pure)
 
 Server("sv_patches.lua")
-Server("sv_migrate.lua") -- before anything reads data/tw_bases: carries the old PB data over once
 Server("sv_providers.lua") -- before every provider file
 Server("sv_acf_compat.lua")
 Server("sv_acf_provider.lua")
@@ -210,9 +208,6 @@ Server("sv_flow.lua") -- the war's tempo: buildup, strike and lull, read from wh
 Server("sv_faction_files.lua") -- saves and loads faction files (after the providers: files name them)
 Server("sv_soldier_provider.lua") -- registers the soldier engine as a provider
 Server("sv_caps.lua") -- what an unknown mod's unit can be made to do (found by looking, never by knowing the mod)
-Server("sv_spawnmenu_provider.lua") -- any NPC pack in the spawn menu's list
-Server("sv_lvs_provider.lua") -- LVS Framework vehicles (inert without LVS)
-Server("sv_vj_provider.lua") -- VJ Base NPCs, made by the spawn-menu provider above (inert without VJ Base)
 Server("sv_world.lua")
 Server("sv_general.lua")
 Server("sv_general_think.lua") -- the general's think phases, right after sv_general.lua (they extend TW.General.Meta)
@@ -223,12 +218,9 @@ Server("sv_ripple.lua") -- order timing: reaction delays and spacing
 Server("sv_combined.lua") -- infantry, armour, AT and artillery working together
 Server("sv_technicals.lua") -- the rebels' Half-Life 2 buggy
 Server("sv_commander.lua")
-Server("sv_ledger.lua") -- the equipment ledger: results, prices, ranking (before sv_legion.lua, which prices through it)
+Server("sv_ledger.lua") -- the equipment ledger: results, prices, ranking
 Server("sv_acf_ledger.lua") -- vehicles and squads feed the ledger
 Server("sv_trials.lua") -- fair trial schedules and evidence-weighted rankings
-Server("sv_carrier.lua") -- carries units that cannot move (the legion loads it)
-Server("sv_legion.lua") -- after sv_commander.lua: the commander calls it each plan
-Server("sv_farfight.lua") -- after sv_legion.lua: far legion units are markers, resolved by measured strength
 Server("sv_watch.lua") -- the spectator view: tw_watch
 Shared("sv_structure.lua") -- structures as data: pieces, build stages, damage back to a ruin, footprints (tw_structure builds from it; pure, so the client rebuilds the same pieces)
 Server("sv_placer.lua") -- one site score for every placement, and the engine's ground probe (before sv_war_place)
@@ -254,32 +246,26 @@ Server("sv_netcheck.lua")
 Server("sv_acf_netcheck.lua") -- the ACF provider's problems, facts and error text (after sv_netcheck.lua)
 Server("sv_net.lua")
 Server("sv_banter.lua")
-Server("sv_nemesis.lua") -- remembered commanders (after sv_infantry, sv_commander, sv_banter)
-Server("sv_nemesis_tactics.lua") -- their temper laid over doctrine and general
-Server("sv_nemesis_net.lua") -- what clients see of them
-Server("sv_atlas_history.lua") -- the war a map had before anyone came (pure; after sh_atlas, sh_nemesis)
-Server("sv_atlas.lua") -- the survey, the kept history, what live commanders inherit from it
 Server("sv_reason_words.lua") -- why a man is where he is, in words (pure)
-Server("sv_reason.lua") -- every squad leader named, with his reason; players greeted (after sv_infantry, sv_folk, sv_nemesis, sv_atlas)
+Server("sv_reason.lua") -- every squad leader named, with his reason; players greeted (after sv_infantry, sv_folk)
 Server("sv_acquaint.lua") -- what each side remembers of a player, across maps
 Server("sv_arrive.lua") -- a player who arrives finds a war begun and a patrol sent to see him
 Server("sv_ambience.lua")
 Shared("sh_battlecam.lua") -- the battle cam's editorial rules: which story, how long, where the camera stands
-Server("sv_battlecam.lua") -- its news desk (after sv_watch, sv_nemesis, sv_ambience)
+Server("sv_battlecam.lua") -- its news desk (after sv_watch, sv_ambience)
 Server("sv_battlecam_action.lua") -- its war reporter: fights from the shots, hits and deaths
 Server("sv_battlecam_clash.lua") -- and from the men: enemies in reach of each other, timed
 Server("sv_battlecam_acf.lua") -- and from vehicle guns
 Server("sv_air.lua") -- air traffic: dropships and gunships over the war, seen only
 Server("sv_war.lua")
 Server("sv_war_place.lua") -- after sv_war.lua: where a war goes
-Server("sv_campaign.lua") -- the war across map sessions
-Server("sv_contract.lua") -- after sv_campaign.lua: contract targets for players
+Server("sv_presets.lua") -- after sv_war.lua and sv_netcheck.lua: starting a preset
 Server("sv_assault.lua") -- announced assaults (the general's main body launched at a region)
-Server("sv_memory.lua") -- battlefield memory: chronicle, place names, hulks, scars (after sv_campaign, sv_regions, sv_expand, sv_assault)
+Server("sv_memory.lua") -- battlefield memory: chronicle, place names, hulks, scars (after sv_regions, sv_expand, sv_assault)
 Server("sv_memory_ruins.lua") -- ruins: rubble where a work a blast wrecked stood (after sv_memory, sv_works)
 Server("sv_acf_memory.lua") -- the vehicle provider's share of it: wrecks and cook-offs
 Server("sv_director.lua") -- small happenings between battles that leave traces (after sv_memory)
-Server("sv_drop.lua") -- after sv_campaign.lua and sv_assault.lua (TW.Strike is looked up when used): a supply crate in each assaulted region
+Server("sv_drop.lua") -- after sv_assault.lua (TW.Strike is looked up when used): a supply crate in each assaulted region
 Server("sv_problems.lua") -- after sv_war.lua: the problem list and its fixes
 Server("sv_switch.lua") -- tw_enabled 0 removes everything TW spawned and keeps it out (after sv_persist, sv_memory, sv_fort)
 Server("sv_resupply.lua")
@@ -313,8 +299,6 @@ Client("cl_territory.lua")
 Client("cl_memory.lua") -- hulk brackets and the place toast
 Client("cl_scars.lua") -- what the war left on the ground: blood, craters, burns
 Client("cl_chronicle.lua") -- tw_chronicle
-Client("cl_atlas_draw.lua") -- the atlas sheet, painted through a small canvas
-Client("cl_atlas.lua") -- tw_atlas
 Client("cl_hud.lua")
 Client("cl_holo.lua") -- the projected HUD's look: panels in the world, clean marks on the screen, flicker within bounds
 Client("cl_holo_notice.lua") -- notices: the war's preparation and what comes next
@@ -328,23 +312,12 @@ Client("cl_battlecam.lua") -- the battle cam: films the director's stories
 Client("cl_battlecam_screen.lua") -- its captions, and holding back your HUD and body
 Client("cl_tracer.lua")
 Client("cl_structure_life.lua") -- finished buildings glow, smoke and beam: the colony seen from afar
-Client("cl_warmap.lua")
 Client("cl_menu_kit.lua") -- TW Command: helpers and the area registry, then each area, then the frame
 Client("cl_menu_spec.lua") -- the Settings area's plan, from the settings registry
-Client("cl_menu_orders.lua") -- Play: every order a player can give, fire support aimed by click
-Client("cl_menu_adjust.lua")
-Client("cl_menu_bases.lua") -- Play: a base of any faction, placed by click
-Client("cl_menu_command.lua")
-Client("cl_menu_forces.lua")
-Client("cl_menu_factions.lua")
-Client("cl_menu_garage.lua")
-Client("cl_menu_battlefield.lua")
 Client("cl_menu_settings.lua")
-Client("cl_menu_world.lua") -- after Settings: it reuses its rows
-Client("cl_nemesis.lua") -- war banners and the officers' gear
 Client("cl_reason.lua") -- who the man is and why he is here, over his head (after cl_holo.lua)
-Client("cl_nemesis_menu.lua") -- TW Command, Commanders
 Client("cl_menu_systems.lua")
+Client("cl_menu_war.lua") -- the War page: watch, presets, AI skill, settings
 Client("cl_menu.lua")
 Client("cl_debug.lua")
 Client("cl_know.lua") -- tells the server what content this machine has (sv_know.lua)

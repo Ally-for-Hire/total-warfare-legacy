@@ -448,7 +448,7 @@ local function Lay(site, owner, x, y, ground)
 	if IsValid(ph) then ph:EnableMotion(false) end
 	ent:SetNW2Bool("TW_Mine", true)
 	ent.TW_Mine = true
-	ent:SetNW2Entity("TW_MineBase", owner) -- the war map tints it (cl_warmap.lua)
+	ent:SetNW2Entity("TW_MineBase", owner) -- whose mine it is, for clients
 	if TW.Works then TW.Works.Add("mine", ent, site, owner) end
 	owner:SetPoints(owner:GetPoints() - F.MINE_COST)
 	local ply = site.IsPlayer and site:IsPlayer() and site or nil -- tw_mine: its kills are the player's (TW.DamageCredit)

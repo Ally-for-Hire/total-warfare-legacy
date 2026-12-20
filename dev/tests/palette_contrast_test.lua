@@ -31,8 +31,8 @@ return function(check, root)
 	check(worst >= 4.5, string.format("palette: every text colour meets WCAG AA on panel fills (worst %s %.2f)", worstName, worst))
 	check(pal.Ink and pal.Accent and Ratio(pal.Ink, pal.Accent) >= 4.5, "palette: text on an accent button is readable")
 	local stray = 0
-	for _, name in ipairs({ "cl_style.lua", "cl_hud.lua", "cl_menu.lua", "cl_menu_kit.lua", "cl_menu_command.lua", "cl_menu_forces.lua", "cl_menu_factions.lua",
-		"cl_menu_garage.lua", "cl_menu_battlefield.lua", "cl_menu_settings.lua", "cl_menu_world.lua", "cl_menu_systems.lua", "cl_warmap.lua", "sv_resupply.lua" }) do
+	for _, name in ipairs({ "cl_style.lua", "cl_hud.lua", "cl_menu.lua", "cl_menu_kit.lua", "cl_menu_war.lua", "cl_menu_settings.lua",
+		"cl_menu_systems.lua", "sv_resupply.lua" }) do
 		local h = io.open(root .. "lua/tw/" .. name, "rb")
 		if h then
 			local s = h:read("*a") h:close()

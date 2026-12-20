@@ -113,7 +113,6 @@ local Us = { N = 0, X = {}, Y = {}, Z = {}, E = {}, B = {}, HP = {}, Eng = {}, L
 	Role = {}, Tac = {}, Count = {}, Word = {}, Vet = {}, Spot = {} }
 local Feed = {}   -- { Exp, KText, KCol, VText, VCol, Count, W...}
 local NameByEnt = {}
--- The war map (cl_warmap.lua) reads the same received arrays; nothing is copied.
 TW.HudData = { Us = Us, Bs = Bs }
 
 local function BaseName(entIdx)
@@ -500,47 +499,7 @@ local function DrawRadio(now)
 	end
 end
 
--- The round clock (sv_campaign.lua RoundTick): the side holding most of the map and how long until it wins the day.
-local RoundLabel, RoundLabelAt = "", 0
-local function DrawRound(now)
-	local roundEnd = GetGlobal2Float("TW_RoundAt", 0)
-	if roundEnd <= 0 then return end
-	local side = GetGlobal2Entity("TW_RoundSide", NULL)
-	if not IsValid(side) then return end
-	if now >= RoundLabelAt then
-		RoundLabelAt = now + 0.25
-		local left = max(0, roundEnd - now)
-		RoundLabel = TW.L("hud.round", "%s wins the day in %d:%02d", side.GetFactionName and side:GetFactionName() or "?", floor(left / 60), floor(left % 60))
-	end
-	local color = FactionColor(side)
-	local tw = Measure("TW_Score", RoundLabel)
-	local x, y = floor((ScrW() - tw) / 2), 12
-	surface.SetDrawColor(0, 0, 0, 170)
-	surface.DrawRect(x - 10, y - 4, tw + 20, Height("TW_Score") + 8)
-	Text(RoundLabel, x, y, color.r, color.g, color.b, 255)
-end
-
--- Opt-in (tw_chat_titles 1): chat lines from players with a career carry their title, as the default line would read
--- otherwise. This replaces the line, so it is off unless the player asks: other chat addons then see every message.
-local GOLD, DEAD_RED, TEAM_GREEN = Color(255, 200, 60), Color(255, 30, 40), Color(30, 160, 40)
-hook.Add("OnPlayerChat", "TW_Title", function(ply, text, isTeam, dead)
-	if not (CCV.ChatTitles:GetBool() and HudVar:GetBool() and IsValid(ply) and ply.GetNW2String) then return end
-	local title = ply:GetNW2String("TW_Title", "")
-	if title == "" then return end
-	local parts = {}
-	if dead then parts[#parts + 1] = DEAD_RED parts[#parts + 1] = "*DEAD* " end
-	if isTeam then parts[#parts + 1] = TEAM_GREEN parts[#parts + 1] = "(TEAM) " end
-	parts[#parts + 1] = GOLD
-	parts[#parts + 1] = "[" .. title .. "] "
-	parts[#parts + 1] = team.GetColor(ply:Team())
-	parts[#parts + 1] = ply:Nick()
-	parts[#parts + 1] = color_white
-	parts[#parts + 1] = ": " .. text
-	chat.AddText(unpack(parts))
-	return true
-end)
-
--- The base alarm (sv_strike.lua S.Defend, NW2 TW_Alarm = until): a blinking red banner under the round clock.
+-- The base alarm (sv_strike.lua S.Defend, NW2 TW_Alarm = until): a blinking red banner.
 local function DrawAlarm(now)
 	local lp = LocalPlayer()
 	if not IsValid(lp) or now >= lp:GetNW2Float("TW_Alarm", 0) or now * 2 % 1 > 0.65 then return end
@@ -565,7 +524,7 @@ hook.Add("HUDPaint", "TW_Hud", function()
 	local scores = HudScores:GetBool() and Bs.N > 0 and IsValid(lp) and lp:KeyDown(IN_SCORE) and not (IsValid(weapon) and weapon:GetClass() == "gmod_tool")
 	if scores then DrawScores() end
 	local screen = CCV.HudScreen and CCV.HudScreen:GetBool()
-	if screen then DrawRound(now) DrawAlarm(now) end
+	if screen then DrawAlarm(now) end
 	local holo = TW.Holo
 	if holo and holo.NoticeTick then holo.NoticeTick(now) end
 	if holo and holo.Notices then holo.Notices(now, not screen) end

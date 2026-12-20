@@ -415,7 +415,6 @@ function Cmd.Tick(slice)
 					s.WarAT = r and (r.WantCls == "armor" or r.WantCls == "heavy") or false
 					TW.Infantry.Plan(base, mine, focus, huntAt)
 				end
-				if TW.Legion then TW.Legion.Plan(base, focus, huntAt) end -- units of other mods (sv_legion.lua)
 				Reassign(base, s, mine, now, r)
 				if not none and now >= (s.BackoffUntil or 0) then Produce(base, s, focus, #mine, now, r) end
 			end

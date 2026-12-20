@@ -98,10 +98,7 @@ return function(check, root)
 		check(not (text:find("Add(\"PostDrawTranslucentRenderables\", \"TW_RegionRings\"", 1, true) or text:find("hud_zones", 1, true) or text:find("hud_rings", 1, true) or text:find("DrawZones", 1, true)),
 			"zones: " .. path .. " draws no region rings or markers")
 	end
-	-- The war map draws no zones either (no grid, discs or region names; clicking the ground selects the region under it),
-	-- and no radio sting plays when a region changes hands.
-	local warmap = Source("lua/tw/cl_warmap.lua")
-	check(not (warmap:find("playercircle", 1, true) or warmap:find("Zname", 1, true) or warmap:find("Region grid", 1, true)), "zones: the war map draws no region grid, discs or names")
+	-- No radio sting plays when a region changes hands.
 	check(not (Source("lua/tw/sv_ambience.lua"):find("Sting(", 1, true) or Source("lua/tw/cl_ambience.lua"):find("TW.Net.Zone", 1, true)
 		or Source("lua/tw/sh_config.lua"):find("stingers", 1, true)), "zones: no radio sting when a region changes hands")
 	local memory = Source("lua/tw/cl_memory.lua")

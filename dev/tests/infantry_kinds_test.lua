@@ -12,6 +12,4 @@ return function(check, root)
 	end
 	check(ok, "kinds: every listed kind has a label and spawn data (Inf.Kinds)")
 	check(table.concat(inf.KindOrder, " ") == table.concat(order, " "), "kinds: the server's kind order is the list's human kinds (creature kinds are chosen by faction)")
-	local menu = dofile(root .. "dev/tests/menu_source.lua")(root)
-	check(not menu:find('"combine"', 1, true) and menu:find("TW.InfantryKinds", 1, true), "kinds: the menu builds its infantry choices from the list")
 end

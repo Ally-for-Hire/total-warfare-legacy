@@ -35,7 +35,7 @@ return function(check, root)
 	end
 	local main = {}
 	for _, row in ipairs(spec.Rows("main")) do main[#main + 1] = row.Name end
-	check(table.concat(main, " ") == "performance max_npcs max_units pace lethality player_role enabled war_rounds",
+	check(table.concat(main, " ") == "performance max_npcs max_units pace lethality player_role enabled",
 		"menu spec: the first page holds Performance, then the limits and the dials (" .. table.concat(main, " ") .. ")")
 	for name in pairs(TW.CVInfo) do if seen["server:" .. name] then server = server + 1 end end
 	for name in pairs(TW.ClientCVInfo) do if seen["client:" .. name] then client = client + 1 end end
@@ -91,8 +91,8 @@ return function(check, root)
 	check(seen["client:reason_tags"] and seen["client:rival_readout"], "menu spec: the player's own tag and Rival readout settings are rows")
 
 	-- No shipped file creates a tw_ convar of its own: the registry does, so the menu and the server's setting check see it.
-	-- Held out: tw_atlas shares its name with the client command that opens the atlas; tw_nemesis is switched by the Commanders area's own buttons; tw_frame_ms and tw_warmap_open are internal client values.
-	local own = { tw_atlas = true, tw_nemesis = true, tw_frame_ms = true, tw_warmap_open = true }
+	-- Held out: tw_frame_ms is an internal client value.
+	local own = { tw_frame_ms = true }
 	local stray = {}
 	local loader = io.open(root .. "lua/autorun/tw_total_warfare.lua", "rb")
 	local loaderText = loader:read("*a")

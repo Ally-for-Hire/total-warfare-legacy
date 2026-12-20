@@ -37,7 +37,6 @@ return function(check, root)
 	TW.MsgN = function() end
 
 	local attacked, bases, started, order, spawnedParley = false, {}, 0, nil, nil
-	TW.Atlas = nil
 	TW.CV = { Enabled = { GetBool = function() return true end }, Infantry = { GetBool = function() return true end } }
 	TW.JobRunning = function() return false end
 	TW.ActiveBases = function() return bases end

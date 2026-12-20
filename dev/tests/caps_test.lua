@@ -33,29 +33,5 @@ return function(check, root)
 	check(caps.SetHostile(stock, other) and stock.Rel[other] == 1 and other.Rel[stock] == 1 and not caps.SetHostile(bare, { Valid = true }), "caps: hostility is set both ways where the unit allows it")
 	check(caps.Report(caps.Of(stock)) == "spawns yes, moves yes, hostile yes, health yes" and caps.Report(caps.Of(bare)):find("moves no", 1, true) ~= nil, "caps: the compatibility report reads plainly")
 
-	-- the spawnmenu provider
-	local rows = { zed = { Class = "npc_zed", Name = "Zed", KeyValues = { a = 1 }, Weapons = { "w1" } }, junk = { Name = "no class" } }
-	list = { Get = function(name) return name == "NPC" and rows or {} end }
-	local made = {}
-	ents = { Create = function(class)
-		if class == "npc_missing" then return nil end
-		local e = Npc({ Class = class, KV = {}, SetPos = function(self, p) self.Pos = p end, SetKeyValue = function(self, k, v) self.KV[k] = v end,
-			Spawn = function() end, Activate = function() end, Remove = function(self) self.Valid = false end })
-		made[#made + 1] = e
-		return e
-	end }
-	TW.Providers = nil
-	dofile(root .. "lua/tw/sv_providers.lua")
-	dofile(root .. "lua/tw/sv_spawnmenu_provider.lua")
-	local p = TW.Providers.Get("spawnmenu")
-	check(p.Available() and p.Has("zed") and not p.Has("nope") and #p.Catalog() == 1 and p.Catalog()[1].Label == "Zed", "spawnmenu: the NPC list is the catalog (rows with no class are skipped)")
-	local unit = p.Spawn("zed", "POS")
-	check(unit and unit.Class == "npc_zed" and unit.Pos == "POS" and unit.KV.a == "1" and unit.KV.additionalequipment == "w1", "spawnmenu: a row's class, keyvalues and weapon are applied")
-	local probed, text = p.Probe("zed", "POS")
-	check(probed and probed.Hostile and text:find("hostile yes", 1, true) ~= nil and made[#made].Valid == false, "spawnmenu: a probe reports the capabilities and removes the probe unit")
-	rows.junk = nil
-	rows.ghost = { Class = "npc_missing", Name = "Ghost" }
-	check(p.Probe("ghost", "POS") == nil and p.Spawn("nope", "POS") == nil, "spawnmenu: an entry that does not spawn is reported as such, not fielded")
-
 	TW.Providers, TW.Caps, list, ents, IsValid, SCHED_FORCED_GO_RUN, D_HT = saved.P, saved.Caps, saved.list, saved.ents, saved.IsValid, saved.SetSchedule, saved.HT
 end

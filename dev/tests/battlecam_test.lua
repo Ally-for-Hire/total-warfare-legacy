@@ -117,25 +117,12 @@ return function(check, root)
 	a.Target, b.Target = { Unit = b, Visible = true }, { Unit = a, Visible = true }
 	sv.TW.Units = { All = function() return { a, b } end }
 	sv.TW.ActiveBases = function() return { red, blue } end
-	local npc = { Valid = true, Health = function() return 50 end, GetPos = function() return Vector(500, 0, 0) end, TW_Base = red }
-	local officers = { n1 = { Name = "Holm" }, n2 = { Name = "Vara" } }
-	sv.TW.Nemesis = { State = { Sides = { Red = { Chief = "n1" } } }, Field = { n1 = npc }, Away = {},
-		Find = function(id) return officers[id], nil, "Red" end, Title = function(o) return "Commandant " .. o.Name end }
-	news.WatchOfficers(100)
 	local list, plates = news.Gather(100)
 	check(list[1].Kind == k.Duel and #plates == 2, "news: two tanks trading fire are one duel, and top of the bill")
 	local kinds = {}
 	for _, story in ipairs(list) do kinds[story.Kind] = (kinds[story.Kind] or 0) + 1 end
 	check(kinds[k.Duel] == 1 and not kinds[k.Officer] and not kinds[k.Base] and not kinds[k.Fire] and not kinds[k.Move], "news: only the fight is on the list: no officer, no headquarters, no drive-by")
 	check(news.Gather(101)[1].Id == list[1].Id, "news: a story keeps its id from one second to the next")
-	officers.n1, sv.TW.Nemesis.Field.n1 = nil, nil
-	sv.TW.Nemesis.State.Sides.Red.Chief = "n2"
-	news.WatchOfficers(102)
-	list = news.Gather(102)
-	check(list[1].Kind == k.Fall and list[1].Title == "Commandant Holm has fallen", "news: an officer's death leads (" .. tostring(list[1].Title) .. ")")
-	local command
-	for _, story in ipairs(list) do if story.Kind == k.Command then command = story end end
-	check(command and command.Title == "Commandant Vara takes command", "news: the succession is a story")
 	hooks.TW_UnitDied(a, b)
 	list = news.Gather(102)
 	local wreck
@@ -168,10 +155,6 @@ return function(check, root)
 	news.Events[#news.Events] = nil
 	check(wreck and wreck.Cover == 110 and taken and taken.Cover == 0, "news: a story says how high the brush stands over it")
 	sv.TW.Infantry = nil
-	sv.TW.Nemesis.Objective = function(base) if base == red then return blue end end
-	local push
-	for _, story in ipairs(news.Gather(103)) do if story.Kind == k.Assault and story.Title == "Red marches on Blue" then push = story end end
-	check(push == nil, "news: a declared offensive is not a story until there is a fight")
 	-- Firefights come from what is really fired, hit and killed.
 	local function Fired(base, at) return { Valid = true, TW_Squad = { Base = base }, GetPos = function() return at end } end
 	local shooter, victim = Fired(red, Vector(5000, 0, 0)), Fired(blue, Vector(5400, 0, 0))

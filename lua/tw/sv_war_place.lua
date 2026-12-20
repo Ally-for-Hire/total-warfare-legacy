@@ -285,7 +285,6 @@ local function Place(ply, count, add, useNav, mapWide)
 	for _, index in ipairs(picked) do
 		-- A war someone just started should be fighting within a minute: a starting purse and faster income.
 		local config = { Income = WAR_INCOME }
-		if TW.Campaign then config = TW.Campaign.NextCfg(config) end -- a returning side (sv_campaign.lua)
 		local newBase = BaseAt(groundOf[index], center, ply, config)
 		if newBase then newBase:SetPoints(math.max(newBase:GetPoints(), WAR_POINTS)) end
 		if not newBase then

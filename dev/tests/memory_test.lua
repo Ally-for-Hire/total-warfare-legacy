@@ -3,7 +3,7 @@
 -- feed it. Engine calls are mocked just far enough; every mock is put back at the end.
 return function(check, root)
 	local saved = { Color = Color, cvars = cvars, net = net, file = file, util = util, ents = ents, game = game, timerSimple = timer.Simple,
-		Count = table.Count, Notify = TW.Notify, Regions = TW.Regions, Campaign = TW.Campaign, Hulks = rawget(TW.CV, "MemoryHulks"), Memory = rawget(TW.CV, "Memory") }
+		Count = table.Count, Notify = TW.Notify, Regions = TW.Regions, Hulks = rawget(TW.CV, "MemoryHulks"), Memory = rawget(TW.CV, "Memory") }
 	-- The feature under test is on here whatever the shipped default (tw_memory 0, tw_memory_hulks 0).
 	local function On(v) return { GetFloat = function() return v end, GetInt = function() return v end, GetBool = function() return v ~= 0 end } end
 	TW.CV.Memory, TW.CV.MemoryHulks = On(1), On(10)
@@ -122,7 +122,6 @@ return function(check, root)
 	TW.Notify = function(text) notes[#notes + 1] = text end
 	local fakeRegion = { GetName = function() return "C2" end, GetPos = function() return Vector(500, 600, 0) end, IsValid = function() return true end }
 	TW.Regions = { At = function() return fakeRegion end }
-	TW.Campaign = { Roster = { Day = 2 } }
 	local ents0 = ents
 	local made = {}
 	ents = { Create = function()
@@ -208,9 +207,6 @@ return function(check, root)
 	Fire("TW_Breach", soldier, Vector(9, 9, 9))
 	Fire("TW_Breach", soldier, Vector(10, 9, 9))
 	check(Breaches() == 1 and LastOf("event").Side == "Rebels" and mValue.Line(LastOf("event")) ~= "", "memory: a breach is told once per region while its gap runs")
-	Fire("TW_DayEnded", "Rebels")
-	local day = LastOf("day")
-	check(day and day.Day == 2 and day.Side == "Rebels", "memory: a day won is recorded")
 
 	-- The vehicle provider's events ---------------------------------------------------------------------------------
 	dofile(root .. "lua/tw/sv_acf_memory.lua")
@@ -244,10 +240,10 @@ return function(check, root)
 	check(#mValue.Chronicle == before, "memory: housekeeping removals are not history")
 	timer.Simple = timers
 
-	for _, name in ipairs({ "TW_RegionLost", "TW_RegionTaken", "TW_PostFell", "TW_AssaultEnded", "TW_SquadWiped", "TW_Breach", "TW_DayEnded", "ShutDown", "PlayerInitialSpawn", "InitPostEntity",
+	for _, name in ipairs({ "TW_RegionLost", "TW_RegionTaken", "TW_PostFell", "TW_AssaultEnded", "TW_SquadWiped", "TW_Breach", "ShutDown", "PlayerInitialSpawn", "InitPostEntity",
 		"PostCleanupMap", "ACF_PreExplodeAmmo", "TW_UnitDied" }) do hook.Remove(name, "TW_Memory") end
 	for _, name in ipairs({ "TW_MemorySave", "TW_MemoryPublish" }) do timer.Remove(name) end
 	Color, cvars, net, file, util, ents, game, timer.Simple = saved.Color, saved.cvars, saved.net, saved.file, saved.util, saved.ents, saved.game, saved.timerSimple
-	table.Count, TW.Notify, TW.Regions, TW.Campaign = saved.Count, saved.Notify, saved.Regions, saved.Campaign
+	table.Count, TW.Notify, TW.Regions = saved.Count, saved.Notify, saved.Regions
 	TW.CV.MemoryHulks, TW.CV.Memory = saved.Hulks, saved.Memory
 end

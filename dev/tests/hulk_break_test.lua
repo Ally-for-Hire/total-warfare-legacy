@@ -3,7 +3,7 @@
 -- route avoidance. Engine calls are mocked just far enough; every mock is put back at the end.
 return function(check, root)
 	local saved = { Color = Color, cvars = cvars, net = net, file = file, util = util, ents = ents, game = game, EffectData = EffectData,
-		Count = table.Count, Regions = TW.Regions, Campaign = TW.Campaign, Hulks = rawget(TW.CV, "MemoryHulks"), Enabled = rawget(TW.CV, "Memory"),
+		Count = table.Count, Regions = TW.Regions, Hulks = rawget(TW.CV, "MemoryHulks"), Enabled = rawget(TW.CV, "Memory"),
 		M = TW.Memory, timerSimple = timer.Simple }
 	Color = Color or function(r, g, b, a) return { r = r, g = g, b = b, a = a or 255 } end
 	cvars = { AddChangeCallback = function() end }
@@ -25,7 +25,6 @@ return function(check, root)
 	TW.CV.MemoryHulks = capCV
 	TW.CV.Memory = { GetBool = function() return true end }
 	TW.Regions = { At = function() return nil end }
-	TW.Campaign = { Roster = { Day = 2 } }
 	local mass = 4000
 	local ents0 = ents
 	ents = { Create = function()
@@ -199,11 +198,11 @@ return function(check, root)
 	check(mValue.HulkBlocks(Vector(0, 0, 200), Vector(1000, 0, 200)) == false, "hulk sight: a line passing over it is clear")
 	mValue.Hulks = {}
 
-	for _, name in ipairs({ "TW_RegionLost", "TW_RegionTaken", "TW_PostFell", "TW_AssaultEnded", "TW_SquadWiped", "TW_Breach", "TW_DayEnded", "ShutDown", "PlayerInitialSpawn", "InitPostEntity",
+	for _, name in ipairs({ "TW_RegionLost", "TW_RegionTaken", "TW_PostFell", "TW_AssaultEnded", "TW_SquadWiped", "TW_Breach", "ShutDown", "PlayerInitialSpawn", "InitPostEntity",
 		"PostCleanupMap", "PreCleanupMap", "EntityTakeDamage", "EntityRemoved", "ACF_PreExplodeAmmo", "ACF_OnDamageEntity", "TW_UnitDied" }) do hook.Remove(name, "TW_Memory") end
 	for _, name in ipairs({ "TW_MemorySave", "TW_MemoryPublish" }) do timer.Remove(name) end
 	Color, cvars, net, file, util, ents, game, EffectData = saved.Color, saved.cvars, saved.net, saved.file, saved.util, saved.ents, saved.game, saved.EffectData
-	table.Count, TW.Regions, TW.Campaign = saved.Count, saved.Regions, saved.Campaign
+	table.Count, TW.Regions = saved.Count, saved.Regions
 	TW.CV.MemoryHulks, TW.CV.Memory = saved.Hulks, saved.Enabled
 	TW.Memory = saved.M
 end

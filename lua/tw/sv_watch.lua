@@ -1,6 +1,6 @@
 -- Watching the war (TOTAL_WARFARE phase 3, the spectator view): `tw_watch` turns a player into a free camera, `tw_watch
 -- next` follows the busiest fight, then the next one, `tw_watch stop` puts them back where they were. A watcher is the
--- same as a player for what is real (far-fight markers near the camera become entities, sv_farfight.lua) but no side
+-- same as a player for what is real (it counts as a viewer) but no side
 -- fights them (TW.IgnoresPlayer) and they hold no ground (sv_sectors.lua S.Fightable).
 TW = TW or {}
 local W = TW.Watch or {}
@@ -34,7 +34,7 @@ function W.Spots(fighters, hostile)
 	return spots
 end
 
--- Every live TW fighter: vehicles (their baseplate), soldiers and legion units.
+-- Every live TW fighter: vehicles (their baseplate) and soldiers.
 local function Fighters()
 	local out = {}
 	for _, unit in ipairs(TW.Units and TW.Units.All() or {}) do
@@ -44,9 +44,6 @@ local function Fighters()
 		for _, npc in ipairs(squad.Members) do
 			if IsValid(npc) and npc:Health() > 0 then out[#out + 1] = { Ent = npc, Pos = npc:GetPos(), Base = squad.Base } end
 		end
-	end
-	for base, list in pairs(TW.Legion and TW.Legion.Units or {}) do
-		for _, ent in ipairs(list) do if IsValid(ent) then out[#out + 1] = { Ent = ent, Pos = ent:GetPos(), Base = base } end end
 	end
 	return out
 end

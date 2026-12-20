@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.6.0 (2026-12-20)
+
+Minimized around one way to play: open the menu, pick a war, step into it.
+
+- The menu is one page, War, under Tools > Construction > Total Warfare Menu (Q menu): Watch Battle and End war during a
+  war, the alerts with their fix buttons, each side with Go there and Join, seven war presets, three AI skill dials and
+  the settings. The other pages show only with Show debug settings (`tw_menu_debug 1`).
+- War presets (`lua/tw/sh_presets.lua`): Invasion, Rebellion, Occupation, Uprising, Pitched Battle, Outbreak and Antlion
+  Hive. Each sets the sides' factions, names, colours, alliances, supply and income, and turns on what its war needs.
+  Menu command `preset` replaces `war_start`.
+- AI skill dials, 1-4, default 4 (full skill, as before): `tw_skill_aim` scales every miss (vehicle crews, riflemen,
+  missile teams), `tw_skill_detect` how long a vehicle crew takes from seeing a target to firing, `tw_skill_rival` how
+  long the Rival studies your vehicle before ordering its counter.
+- Removed: the Atlas (the map's simulated past), Nemesis (remembered commanders), the campaign (days, round clock,
+  careers, chat titles, kill-streak free strikes, contracts), the war map, the spawn-menu, LVS, VJ, Legion, carrier
+  and far-fight providers, the save migration, and the menu pages Command, Forces, Factions, Garage, Battlefield,
+  World, Orders, Adjust and Bases with their commands. Settings `tw_legion_cap`, `tw_legion_real` and `tw_war_rounds`
+  are gone. The chronicle's day number stays 1.
+- Combine and Civil Protection squad leaders greet in the Combine voice.
+
 ## 0.5.0 (2026-12-19)
 
 Nothing projected over the world.

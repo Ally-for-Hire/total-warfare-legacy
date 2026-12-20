@@ -223,7 +223,8 @@ local function Decide(state, now)
 	if (state.Plan and not late) or not (state.FirstSeen and IsValid(state.Base)) then return end
 	local watched = now - state.FirstSeen
 	local seen = (state.Faces.front and 1 or 0) + (state.Faces.side and 1 or 0) + (state.Faces.rear and 1 or 0)
-	if watched < STUDY_MIN or (seen < 2 and watched < STUDY_MAX) then return end
+	local pace = TW.SkillScale and TW.SkillScale.Rival() or 1 -- tw_skill_rival: below 4 it studies longer
+	if watched < STUDY_MIN * pace or (seen < 2 and watched < STUDY_MAX * pace) then return end
 	state.Plan = TW.Rival.Plan({ Faces = state.Faces, Heat = state.Heat, AntiInfantry = state.Kit.AntiInfantry }, {
 		Level = state.Level, BestPen = BestPen, Loads = Loads, Carrier = Carrier(),
 		Vehicles = TW.Foundry ~= nil and TW.Quota.CapNow(state.Base) > 0 and Faction(state.Base) ~= nil,

@@ -13,6 +13,5 @@ return function(check, root)
 	inf.SetOrder(squad, { Type = "capture", Pos = Vector(0, 0, 0) }, 100 + inf.BROKEN_FOR + 1)
 	check(squad.Order.Type == "capture", "officer: it rallies after a while")
 	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/tw/sv_infantry.lua"):find("squad.Officer = squad.Members[1]", 1, true) and Src("lua/tw/sv_campaign.lua"):find("C.OFFICER_BOUNTY", 1, true),
-		"officer: every squad has one, and killing it pays more")
+	check(Src("lua/tw/sv_infantry.lua"):find("squad.Officer = squad.Members[1]", 1, true), "officer: every squad has one")
 end

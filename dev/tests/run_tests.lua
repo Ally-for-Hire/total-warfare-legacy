@@ -654,8 +654,6 @@ dofile(Root .. "dev/tests/smooth_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/live_world_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/sectors_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/regions_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/migrate_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/warmap_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/structure_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/contact_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/placer_test.lua")(Check, Root)
@@ -678,10 +676,7 @@ dofile(Root .. "dev/tests/fort_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/haul_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fort_why_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/extract_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/campaign_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/warplan_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/newday_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/contract_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/veteran_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/drop_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/officer_test.lua")(Check, Root)
@@ -1047,9 +1042,7 @@ do
 		local Hi = NC.CleanConfig({ Alliance = 1e9, Difficulty = 99, MaxUnits = 1e9, Exclusion = 1e9, Income = 1e9 })
 		local ok = L.Exclusion ~= nil
 		for K, R in pairs(L) do ok = ok and Hi[K] == R[2] end
-		local Src = dofile(Root .. "dev/tests/menu_source.lua")(Root)
-		Check(ok and Src:find("TW.BaseLimits", 1, true) and not Src:find("Slider(500, 12000)", 1, true),
-			"net: base form sliders and CleanConfig share TW.BaseLimits")
+		Check(ok, "net: CleanConfig clamps every base setting to TW.BaseLimits")
 	end
 
 	-- convars
@@ -1082,8 +1075,8 @@ do
 		for Name, S in pairs(NC.CmdSpec) do if S.Public then Pub[#Pub + 1] = Name end end
 		table.sort(Pub)
 		Check(table.concat(Pub, ",") == "base_join,sub", "net: only base_join and sub are open to every player (" .. table.concat(Pub, ",") .. ")")
-		Check(NC.CmdSpec.war_end.Tier == "destructive" and NC.CmdSpec.base_remove.Tier == "destructive"
-			and NC.CmdSpec.base_update.Tier == nil, "net: removing, despawning and ending the war are destructive-tier commands")
+		Check(NC.CmdSpec.war_end.Tier == "destructive" and NC.CmdSpec.preset.Tier == "destructive"
+			and NC.CmdSpec.base_goto.Tier == nil, "net: ending the war and starting a preset are destructive-tier commands")
 	end
 
 	-- placement
@@ -1347,7 +1340,7 @@ do
 		local h = io.open(Root .. "lua/tw/sv_problems.lua", "rb") local s = h:read("*a") h:close()
 		Check(not s:find("nav_generate", 1, true), "problems: TW runs no engine command of its own accord (the unreachable navmesh fix is gone)")
 		h = io.open(Root .. "lua/tw/sv_net.lua", "rb") s = h:read("*a") h:close()
-		Check(s:find("TW.Allowed(ply, NC.CvarTier(name))", 1, true) ~= nil and s:find("NC.DupePath(args.path, V.SEARCH_ROOTS)", 1, true) ~= nil, "net: the commands use both checks")
+		Check(s:find("TW.Allowed(ply, NC.CvarTier(name))", 1, true) ~= nil, "net: the settings command checks each setting's tier")
 	end
 	P = Find(With("HasController", false), "old_vehicle_mod") -- an ACF build without the All-In-One controller: nothing could drive
 	Check(P and P.Sev == 3 and P.Link and P.Text:find("controller") and not Find(With("HasVehicleMod", false), "old_vehicle_mod"), "problems: an ACF without the controller is named, once")
@@ -1709,14 +1702,11 @@ dofile(Root .. "dev/tests/menu_ranges_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/infantry_kinds_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/factions_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/caps_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/legion_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/providers_lvs_vj_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/faction_vehicles_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/infection_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/faction_troops_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/arsenal_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/medic_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/farfight_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/watch_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/battlecam_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/speed_test.lua")(Check, Root)
@@ -1731,7 +1721,6 @@ dofile(Root .. "dev/tests/purse_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/depot_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ledger_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/trials_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/carrier_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/arch_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/missile_spec_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/avoid_test.lua")(Check, Root)
@@ -2076,7 +2065,6 @@ do
 end
 dofile(Root .. "dev/tests/cover_cause_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/nade_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/design_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/bail_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/running_gear_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/acf_driver_test.lua")(Check, Root)
@@ -3162,8 +3150,6 @@ dofile(Root .. "dev/tests/foreign_kin_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/faction_no_vehicles_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/live_reload_test.lua")(Check, Root)
 
-dofile(Root .. "dev/tests/nemesis_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/atlas_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/memory_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/memory_marks_test.lua")(Check, Root)
 

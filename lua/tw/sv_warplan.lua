@@ -31,7 +31,7 @@ end
 function W.Commit(style, melee) return melee and 1 or W.STYLES[style].Commit end
 
 --- The best of Cands ({ Key, X, Y, Value, Guard }) for a force of Own men at X, Y: near and weakly held first, the
---- one that just beat us last, a warlord's chosen enemy (Wanted) first. Returns it and the runner-up.
+--- one that just beat us last. Returns it and the runner-up.
 function W.Targets(cands, x, y, own, failed)
 	local best, bestS, second, secondS
 	for _, c in ipairs(cands) do
@@ -39,7 +39,6 @@ function W.Targets(cands, x, y, own, failed)
 		local score = c.Value / (1 + dist / 6000) / (1 + 2 * c.Guard / math.max(own, 1))
 		local reach = c.Reach or 1 -- the share of the alliance that can walk there
 		score = score * reach * reach
-		if c.Wanted then score = score * 2 end
 		if c.Key == failed then score = score * 0.25 end
 		if not bestS or score > bestS then best, bestS, second, secondS = c, score, best, bestS
 		elseif not secondS or score > secondS then second, secondS = c, score end
@@ -172,11 +171,6 @@ end
 
 local function Candidates(sides, known)
 	local side, out = sides[1], {}
-	local wanted = {}
-	for _, base in ipairs(sides) do
-		local aim = TW.Nemesis and TW.Nemesis.Objective and TW.Nemesis.Objective(base)
-		if aim then wanted[aim] = true end
-	end
 	-- The share of the allied bases that can walk to Pos, each from its base or from any of its first few squads (a base
 	-- may stand on ground the path map joins to nothing).
 	local function Reach(pos)
@@ -197,7 +191,7 @@ local function Candidates(sides, known)
 		extra.Reach = Reach(pos)
 		if extra.Reach == 0 then return end
 		extra.Key, extra.Pos, extra.X, extra.Y, extra.Value, extra.By = key, pos, pos.x, pos.y, value * (TW.Attention and TW.Attention.Weight and TW.Attention.Weight(pos) or 1), side
-		extra.Guard, extra.Wanted, extra.Owner = W.GuardAt(known, pos.x, pos.y), wanted[owner], owner
+		extra.Guard, extra.Owner = W.GuardAt(known, pos.x, pos.y), owner
 		out[#out + 1] = extra
 	end
 	for _, post in ipairs(TW.Expand and TW.Expand.Posts or {}) do
