@@ -7,7 +7,7 @@ TW.Atlas = A
 
 A.VERSION, A.CELLS, A.MIN_PLACES, A.MAX_PLACES = 1, 96, 7, 13
 -- The sheet, the asking for it, and the name of the ground underfoot: both realms read these.
-A.NET, A.ASK, A.HERE = "tw_atlas", "tw_atlas_ask", "tw_atlas_here"
+A.NET, A.ASK = "tw_atlas", "tw_atlas_ask"
 
 local floor, ceil, sqrt, abs, max, min = math.floor, math.ceil, math.sqrt, math.abs, math.max, math.min
 

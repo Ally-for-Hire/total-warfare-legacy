@@ -612,19 +612,9 @@ local function EnemyYaw(owner, pos)
 end
 F.EnemyYaw = EnemyYaw
 
--- Each site's number for the client (NW2 TW_FortSite: cl_fort.lua groups a fort's pieces by it) and its reason line.
-F.SiteIds, F.SiteN = F.SiteIds or setmetatable({}, { __mode = "k" }), F.SiteN or 0
-local function SiteId(site)
-	local id = F.SiteIds[site]
-	if not id then F.SiteN = F.SiteN % 65535 + 1 id = F.SiteN F.SiteIds[site] = id end
-	return id
-end
-
--- The reason a site stands (sv_fort_why.lua) on it and on every piece of it; told to its side when the fort is begun.
+-- The reason a site stands (sv_fort_why.lua); told to its side when the fort is begun.
 local function Mark(site, list, why)
-	if not why or site.Why == why then return end
-	site.Why = why
-	for _, ent in ipairs(list) do if IsValid(ent) then ent:SetNW2String("TW_FortWhy", why) end end
+	if why then site.Why = why end
 end
 
 -- Manning (sv_infantry.lua Inf.Guerrilla "hold"): each walled site's post, HOLD_BACK inside its gate, its side, whether
@@ -799,9 +789,6 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
 	ent:SetModel(plan.Model)
-	ent:SetNW2String("TW_FortWhy", site.Why or "")
-	ent:SetNW2Int("TW_FortSite", SiteId(site))
-	ent:SetNW2Entity("TW_FortBy", owner) -- the side named on the label (cl_fort.lua)
 	ent.TW_Slot, ent.TW_Built, ent.TW_FortOwner = slot, now, owner -- the builder: its cover goes with it (F.BaseRemoved)
 	local fixed = Fixed(site, owner, x, y, ground, pyaw, length)
 	if haul then

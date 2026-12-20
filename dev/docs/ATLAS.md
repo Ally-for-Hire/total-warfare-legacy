@@ -10,10 +10,6 @@ a timeline, and hands what that war left (commanders, grudges, place names) to t
 scroll, or use the arrow keys; hover a place for its story, newest first (what does not fit is counted: "and N more").
 `tw_atlas 0` turns it off at once (the sheet says so, no commander or place name is taken from it); `1` brings it back.
 
-Walking into a place projects its name, how often it was fought over, who holds it and one remembered line into the
-world ahead of you (`cl_holo.lua`, never a screen overlay), once in seven minutes a place. It stands where it was
-thrown and comes round in front again when left behind. `tw_atlas_banner 0` hides it.
-
 ## Pieces
 
 | File | What it does |

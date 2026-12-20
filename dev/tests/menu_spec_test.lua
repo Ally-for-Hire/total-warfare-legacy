@@ -88,7 +88,7 @@ return function(check, root)
 		"menu spec: tw_vehicle_gen, tw_arrive and tw_reason are number rows, tw_preload a toggle")
 	check(Row("builder").Realm == "server" and Row("builder").Info.Apply == "new" and Row("haul").Info.Apply == "new",
 		"menu spec: tw_builder and tw_haul say they apply to what is made next")
-	check(seen["client:atlas_banner"] and seen["client:reason_tags"] and seen["client:rival_readout"], "menu spec: the player's own atlas, tag and Rival readout settings are rows")
+	check(seen["client:reason_tags"] and seen["client:rival_readout"], "menu spec: the player's own tag and Rival readout settings are rows")
 
 	-- No shipped file creates a tw_ convar of its own: the registry does, so the menu and the server's setting check see it.
 	-- Held out: tw_atlas shares its name with the client command that opens the atlas; tw_nemesis is switched by the Commanders area's own buttons; tw_frame_ms and tw_warmap_open are internal client values.

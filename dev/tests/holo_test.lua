@@ -44,11 +44,7 @@ return function(check, root)
 	h.NoticePrune(27)
 	check(#h.NoticeList == 3, "notice: then it is gone")
 	check(h.NoticeAlpha({ Born = 0 }, 0) == 0 and h.NoticeAlpha({ Born = 0 }, 1) == 1, "notice: fades in over its slide")
-	h.Notify("p", "Preparing the war", "Ready", 1, 30)
-	local latest, seen = h.NoticeLatest(30.1)
-	check(latest and latest.Id == "p" and seen > 0 and seen < 1, "notice: the newest one is handed to the nearest base's plate, fading in")
 	for i = #h.NoticeList, 1, -1 do h.NoticeList[i] = nil end
-	check(h.NoticeLatest(31) == nil, "notice: no notice, nothing on the plate")
 	-- The preparation notice follows the server's step, and leaves while TW is off: the server pauses its jobs then, so
 	-- the step it last named would otherwise stay on screen for as long as TW stays off.
 	local real = { gs = GetGlobalString, gi = GetGlobalInt, cv = TW.CV, task = TW.Task, L = TW.L, CCV = CCV }

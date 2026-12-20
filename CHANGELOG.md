@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0 (2026-12-19)
+
+Nothing projected over the world.
+
+- Removed the projected HUD (`tw_hud_holo`): the plate over each base and the card that popped up over the vehicle
+  you aimed at. The screen HUD's own unit card shows instead when unit markers are on.
+- Removed the place banner (`tw_atlas_banner`): a place's name no longer appears ahead of you as you walk into it.
+  The atlas sheet (`tw_atlas`) is unchanged.
+- Removed the label over forts (who dug it and why). Forts still say why in their side's voice.
+- Both settings were already off by default, but a game that had saved them on kept showing them; they are gone,
+  so no saved value brings them back. Notices show only with `tw_hud_screen_text 1` (or `tw_task_popups 1`).
+
 ## 0.4.2 (2026-12-19)
 
 - The "Preparing the war" notice no longer stays in the corner while TW is off. The server pauses its preparation

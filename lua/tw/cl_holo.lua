@@ -1,4 +1,4 @@
--- The projected HUD's look (cl_holo_hud.lua draws with it): light thrown into the world by field projectors that only
+-- The projected look (the notices, reason tags and nameplates draw with it): light thrown into the world by field projectors that only
 -- half work. A panel hangs in space over what it describes, tied to it by its projector's beam; what must be read at any
 -- distance is a faint light where it stands, and the few things read from the screen are thin, clean 2D lines. The
 -- projection is its own light: fog never greys it; a panel fades by distance instead (Handover), its projector's light never does. Everything flickers a little, never more than DIP_HZ dips a second and never

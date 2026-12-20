@@ -14,8 +14,8 @@ local Depot = GetConVar("tw_resupply")
 -- The depot (sv_resupply.lua) and the command stand: client-only props round the HQ, picked by the side's build style
 -- (TW_Build, set by sv_colony_run.lua); nothing is networked but the style and TW_HQ. Depot props sit on the ground
 -- under them (one brush trace each, when the set is made). While the settlement's hq is up or being raised (TW_HQ) the
--- console is replaced by the style's stand, whose top is the console's (65 over the base origin), so the holo projector
--- (cl_holo_hud.lua, anchored on OBBMaxs) still rests on it; the console's collision box is unchanged.
+-- console is replaced by the style's stand, whose top is the console's (65 over the base origin); the console's
+-- collision box is unchanged.
 -- An entry: model, x, y, lift (its base over the ground or origin), yaw, scale.
 local SETS = {
 	field = {
@@ -85,8 +85,6 @@ function ENT:Draw()
 	local now = CurTime()
 	if now >= (self.TW_PropAt or 0) then self.TW_PropAt = now + 1 self:MakeCrates() end
 	if not self.TW_Stand then self:DrawModel() end
-	-- The projected HUD (cl_holo_hud.lua) shows all of this on the base's own plate.
-	if TW.Holo and TW.Holo.On and TW.Holo.On() then return end
 	local markers = TW.ClientCV and TW.ClientCV.WorldMarkers
 	if not (markers and markers:GetBool()) then return end -- tw_world_markers: no name tag over the base
 

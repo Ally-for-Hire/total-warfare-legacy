@@ -203,25 +203,6 @@ Step("every year paints and the controls answer", Drawn.rect > 10000 and Drawn.t
 	("%d rects, %d lines, %d texts"):format(Drawn.rect, Drawn.line, Drawn.text))
 
 panel.Gone = true
-local before = #Sent
-Timers.TW_AtlasWalk()
-Now = Now + 2
-Timers.TW_AtlasWalk()
-local told = Sent[#Sent]
-Step("walking into a place tells it once", #Sent == before + 1 and told.Name == A.HERE, told and (told[1] .. " - " .. told[5]))
-Timers.TW_AtlasWalk()
-Step("standing there is not told again", #Sent == before + 1)
-Deliver(told)
-local Draw = Hooks.PostDrawTranslucentRenderables.TW_AtlasHere
-Now = Now + 2
-Draw(false, false)
-Step("the marker stands in the world ahead", #Signs == 1 and Words >= 2 and Signs[1].x - Player.Pos.x > 40, ("%d lines of light"):format(Words))
-Yaw = 180
-for _ = 1, 30 do Draw(false, false) end
-Step("turned away from, it comes round in front again", Signs[#Signs].x < Player.Pos.x - 40)
-Now = Now + 60
-Draw(false, false)
-Step("the marker leaves", Hooks.PostDrawTranslucentRenderables.TW_AtlasHere == nil)
 
 Values.tw_atlas = "0"
 Changed.tw_atlas()

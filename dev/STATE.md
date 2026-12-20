@@ -2915,6 +2915,15 @@ Unchecked research task: - [ ] **P5 Lua heap floor creeps (found in g3, 2026-11-
   hang; Minds S4 engine rerun (scratch tw-r7-minds-s4 kept); C.Earn vs Inf.Short; H.Lose "timed out" at 300 s; Build B
   census after the post unflag; whether place-driven offensives (415 vs 188) are the wanted strength.
 
+### No world projections, 0.5.0, 2026-12-19 (owner: "remove the stupid palce indicaotr and holo that pops up")
+
+- Owner's client had saved tw_hud_holo 1 and tw_atlas_banner 1 (both default 0 since 0.3.x), so the base plates, the
+  aimed-at vehicle card and the walk-in place banner still showed. Removed outright: cl_holo_hud.lua, cl_fort.lua
+  (fort label), the atlas walk banner (client + server TW_AtlasWalk + net tw_atlas_here), the two ClientVars and menu
+  rows, NW2 TW_FortWhy/TW_FortSite/TW_FortBy and TW_AlarmBase. Notices now draw from cl_hud.lua (screen text or task
+  pop-ups only). Kept: cl_holo.lua look (notices, reason tags, nameplates), the atlas sheet, fort reasons in voice.
+- Not yet seen in the owner's client.
+
 ### Stuck preparation notice and 0.4.2, 2026-12-19 (owner: "tw's loading message stays in the bottom right forever")
 
 - Live report (data/tw_live/report.json, gm_bigcity_improved_lite, 1671 s): tw_enabled 0, 6 TW jobs queued, nav 0

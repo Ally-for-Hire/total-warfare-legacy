@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.4.2"
+TW.Version = "0.5.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -320,7 +320,6 @@ Client("cl_holo.lua") -- the projected HUD's look: panels in the world, clean ma
 Client("cl_holo_notice.lua") -- notices: the war's preparation and what comes next
 Shared("sh_task.lua") -- background work pop-ups: reloads, builds, measurements
 Client("cl_rival.lua") -- what the enemy has learned about your vehicle, hung on it
-Client("cl_holo_hud.lua") -- the projected HUD: region plates, the aimed-at card, round clock (after cl_hud.lua: its data)
 Client("cl_ambience.lua")
 Client("cl_drama.lua")
 Client("cl_air.lua")
@@ -329,7 +328,6 @@ Client("cl_battlecam.lua") -- the battle cam: films the director's stories
 Client("cl_battlecam_screen.lua") -- its captions, and holding back your HUD and body
 Client("cl_tracer.lua")
 Client("cl_structure_life.lua") -- finished buildings glow, smoke and beam: the colony seen from afar
-Client("cl_fort.lua") -- over a fort the player looks at: whose it is and why it stands there
 Client("cl_warmap.lua")
 Client("cl_menu_kit.lua") -- TW Command: helpers and the area registry, then each area, then the frame
 Client("cl_menu_spec.lua") -- the Settings area's plan, from the settings registry

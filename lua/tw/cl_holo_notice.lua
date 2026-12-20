@@ -1,6 +1,6 @@
--- Notices on the projected HUD, one per thing happening, with a line of text that says what (always written out:
--- nothing is told by colour or sound alone). In the world the newest one shows on the nearest base's plate
--- (cl_holo_hud.lua); only with tw_hud_screen_text 1 does a slim card also slide in from the screen edge. The first is the war's
+-- Notices, one per thing happening, with a line of text that says what (always written out: nothing is told by colour
+-- or sound alone). Only with tw_hud_screen_text 1 does a slim card slide in from the screen edge (cl_hud.lua draws
+-- them; background-job pop-ups also show with tw_task_popups 1). The first is the war's
 -- preparation (sv_tick.lua: TW_PreloadStep, TW_PreloadDone, TW_PreloadTotal). The player sets where they show
 -- (tw_hud_notice_pos), how long they stay after their thing ends (tw_hud_notice_time), and tw_hud_calm stops the slide.
 local H = TW.Holo
@@ -81,12 +81,6 @@ function H.NoticeTick(now)
 	end
 	H.NoticePrune(now)
 end
---- The newest notice still showing, and how visible it is (0..1).
-function H.NoticeLatest(now)
-	local notice = List[#List]
-	if notice then return notice, H.NoticeAlpha(notice, now) end
-end
-
 --- Draws the notices; with TasksOnly, just the background jobs' (shown even without screen text: tw_task_popups).
 local Drawn = {}
 function H.Notices(now, tasksOnly)
