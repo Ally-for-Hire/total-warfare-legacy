@@ -35,9 +35,9 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
    | Preset | The war |
    | --- | --- |
-   | Invasion | The Rebels hold the map; the Combine arrive with more money and income. |
-   | Rebellion | The Rebels against The Splinter, a breakaway rebel faction. |
-   | Occupation | The Combine hold the map; a weak resistance with little income. |
+   | Invasion | The Rebels hold the map; the Combine land at its edge or a corner with more money and income. |
+   | Rebellion | The Rebels against The Splinter, whose camp is hidden until someone comes near it and whose squads steal vehicles left standing unguarded. |
+   | Occupation | The Combine hold the map and escalate in three steps (income and supply) as they lose ground; a weak resistance with little income. |
    | Uprising | The Combine and Civil Protection, allied, against the people. |
    | Pitched Battle | Two equal armies. |
    | Outbreak | Zombies, Rebels and Combine, each for itself. |
@@ -47,6 +47,13 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
    more each time you attack again soon after it ends, up to 5 minutes. During a war the page shows **Watch Battle**,
    each side with **Go there** and **Join**, and **Fight for the side that needs help**. Anything that stops the war
    shows up there as one sentence with a fix button.
+
+   A war ends when a side's base falls. Enemies standing in a base's yard with none of its own there wear down its hold
+   (the bar under the side's row); shots at its console do too. At 0 that side withdraws and leaves the map, and when
+   the sides left are at peace the war is won and the page offers the next war (after an Invasion the Rebels won: the
+   Rebellion). Joined players count in a siege; bases you place by hand never fall. Sitting still in a vehicle of your
+   side's, a nearby squad sometimes climbs on, rides with you for a few minutes and points out enemies (a hand signal
+   and a call: which way, how far).
 4. **AI skill** has three dials, 1 to 4: Aim (how wide every side misses), Detection speed (how long a crew takes from
    seeing a target to firing) and Rival speed (how long the Rival studies your vehicle). **Settings** has the
    performance level (1 to 3) and **Show debug settings**, which adds every setting and the Systems read-outs as pages.

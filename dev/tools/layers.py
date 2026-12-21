@@ -27,7 +27,7 @@ BASE = os.path.join(ROOT, "dev", "tools", "layers_baseline.json")
 
 ACF = [
     "licenses", "sv_acf_clans", "sv_foundry", "sv_tankgen", "sv_dress", "sv_dress_skin", "sv_dress_form", "sv_dress_wear", "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_rounds_table", "sv_rounds", "sv_fit_table", "sv_fit", "sv_chassis", "sv_builder", "sv_builder_need", "sv_builder_pack", "sv_builder_shell", "sv_toolkit", "sv_form", "sv_designer", "sv_acf_driver", "sv_counter", "sv_acf_occupant", "sv_running_gear", "sv_vehgen", "sv_vehgen_geom", "sv_vehgen_pack", "sv_pack", "sv_loft", "sv_views", "sv_arrange", "sv_mission", "sv_support", "sv_support_air", "sv_concept_parts", "sv_concept_form", "sv_concept", "sv_score", "sv_detail", "sv_detail_kinds", "sv_detail_air", "sv_concept_vehicle", "sh_marks", "cl_marks", "sh_bare", "sv_acf_compat", "sv_arsenal", "sv_acf_damage", "sv_acf_provider", "sv_battlecam_acf", "sv_acf_guards", "sv_acf_ledger", "sv_acf_netcheck", "sv_acf_memory", "sv_chips", "sv_dupecodec", "sv_paste", "sv_paste_constraints", "sv_packs", "sv_vehicles",
-    "sv_carry", "sv_contact", "sv_insert", "sv_escort", "sv_unit", "sv_unit_drive", "sv_unit_health",
+    "sv_carry", "sv_contact", "sv_insert", "sv_escort", "sv_steal", "sv_unit", "sv_unit_drive", "sv_unit_health",
     "sv_unit_render", "sv_unit_rescue", "sv_unit_route", "sv_unit_sense", "sv_unit_spawn", "sv_unit_stall", "sv_unit_tactics", "sv_matchup", "sv_rival", "sv_rival_plan", "sv_brief", "sv_unit_engage", "sv_unit_brace", "sv_unit_rounds", "sv_alarm",
 ]
 SOLDIER = [
@@ -43,11 +43,11 @@ ENGINE = [
     "sv_emplace_parts", "sv_emplace", "sv_events", "sv_expand", "sv_factions", "sv_foreign", "sv_fort", "sv_haul", "sv_mind", "sv_fort_why", "sv_works", "sv_structure", "sv_kits", "sv_kits_field", "sv_kits_gen", "sv_colony", "sv_colony_site", "sv_colony_road", "sh_ribbon", "sv_colony_run", "sv_general",
     "sv_general_think", "sv_grief", "sv_intel", "sv_ledger", "sv_net", "sv_netcheck", "sv_problems",
     "sv_providers", "sv_quota", "sv_resupply", "sv_strike", "sv_supply", "sv_sound_warm", "sv_extract", "cl_extract", "sv_trials", "sv_war",
-    "sv_war_place", "sh_presets", "sv_presets", "sv_warplan", "sv_switch", "sv_watch", "sv_ripple", "sv_combined",
+    "sv_war_place", "sh_presets", "sv_presets", "sv_siege", "sv_camp", "sv_warplan", "sv_switch", "sv_watch", "sv_ripple", "sv_combined",
 ]
 TERRAIN = ["sv_matter", "sv_signal", "sv_nav", "sv_vnav", "sv_vnav_coarse", "sv_lifts", "sv_graph", "sv_route", "sv_world", "sv_ways", "sv_ways_block", "sv_ways_path", "sv_ways_follow", "sv_ways_ladders", "sv_field",
            "sv_grid", "sv_ground", "sv_sectors", "sv_regions", "sv_placer", "sv_reading"]
-STORY = ["sh_contracts", "sh_memory", "sv_memory", "sv_memory_ruins", "sv_voice", "cl_memory", "cl_scars", "cl_chronicle", "sv_director", "sv_ambience", "sv_drama", "sv_morale", "sv_wounded", "sv_stage_pieces", "sv_stage", "sv_folk", "sv_reason_words", "sv_reason", "sv_acquaint", "sv_arrive", "cl_reason", "sv_tales", "sv_stage_watch", "sv_flow", "cl_drama", "cl_ambience", "sv_air", "cl_air", "cl_tracer", "sv_banter", "sh_battlecam", "sv_battlecam", "sv_battlecam_action", "sv_battlecam_clash", "cl_battlecam_fly", "cl_battlecam", "cl_battlecam_screen"]
+STORY = ["sh_contracts", "sh_memory", "sv_memory", "sv_memory_ruins", "sv_voice", "cl_memory", "cl_scars", "cl_chronicle", "sv_director", "sv_ambience", "sv_drama", "sv_morale", "sv_wounded", "sv_stage_pieces", "sv_stage", "sv_folk", "sv_reason_words", "sv_reason", "sv_acquaint", "sv_arrive", "sv_hitch", "cl_reason", "sv_tales", "sv_stage_watch", "sv_flow", "cl_drama", "cl_ambience", "sv_air", "cl_air", "cl_tracer", "sv_banter", "sh_battlecam", "sv_battlecam", "sv_battlecam_action", "sv_battlecam_clash", "cl_battlecam_fly", "cl_battlecam", "cl_battlecam_screen"]
 UI = ["cl_debug", "cl_hud", "cl_holo", "cl_holo_notice", "cl_rival", "cl_menu", "cl_menu_kit", "cl_menu_spec", "cl_menu_war", 
       "cl_menu_settings", "cl_menu_systems", "cl_plate_debris", "cl_style",
       "cl_territory", "cl_structure_life"]

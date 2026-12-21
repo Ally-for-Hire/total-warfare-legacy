@@ -10,8 +10,9 @@ local function Num(value, lo, hi, default)
 	return math.Clamp(value, lo, hi)
 end
 
---- Gives each base War.Place made, in order, its preset side: faction, name, colour, alliance, income and purse.
---- Bases past the preset's sides keep what they have.
+--- Gives each base War.Place made, in order, its preset side: faction, name, colour, alliance, income and purse, and
+--- the side's index and story flags (base.TW_Preset = { Id, Side, Hidden, Thieves, Escalate }: sv_siege.lua,
+--- sv_camp.lua, sv_steal.lua read them). Bases past the preset's sides keep what they have.
 function P.ApplySides(made, preset)
 	if not (istable(made) and istable(preset) and istable(preset.Sides)) then return end
 	for i, base in ipairs(made) do
@@ -24,6 +25,8 @@ function P.ApplySides(made, preset)
 			if isnumber(side.Alliance) then config.Alliance = side.Alliance end
 			base:ApplyConfig(config)
 			base:SetPoints(Num(side.Points, 0, P.POINTS_MAX, 100))
+			base.TW_Preset = { Id = preset.Id, Side = i, Hidden = side.Hidden == true, Thieves = side.Thieves == true, Escalate = side.Escalate == true }
+			if base.SetNW2Bool then base:SetNW2Bool("TW_Hidden", side.Hidden == true) end
 		end
 	end
 end
@@ -37,11 +40,15 @@ local function ApplySettings(preset)
 	end
 end
 
---- Starts preset Id for Ply. The caller has checked permission and rate.
+--- Starts preset Id for Ply. The caller has checked permission and rate. A war already running is ended first (its
+--- bases leave TW.ActiveBases at once, War.End).
 function P.Start(ply, id)
 	local preset = P.Find(id)
 	if not preset then return TW.War.Say(ply, "There is no such war preset.", true) end
 	ApplySettings(preset)
+	local edge
+	for i, side in ipairs(preset.Sides) do if side.Edge then edge = i break end end
+	local args = { sides = math.min(#preset.Sides, P.SIDES_MAX), battle = preset.Battle == true, preset = preset.Id, edge = edge }
 	if #TW.ActiveBases() > 0 then TW.War.End(ply) end
-	TW.War.Start(ply, { sides = math.min(#preset.Sides, P.SIDES_MAX), battle = preset.Battle == true, preset = preset.Id })
+	TW.War.Start(ply, args)
 end

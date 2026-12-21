@@ -71,19 +71,25 @@ function War.Start(ply, args, fromPending)
 	end
 
 	if battle then TW.Battle = true end -- before placing, so the armies are sized as a battle's from the first plan
-	local made, err = War.Place(ply, need, add, navOk, args.here ~= true)
+	local edge = not add and args.here ~= true and isnumber(args.edge) and args.edge >= 1 and args.edge <= need and math.floor(args.edge) or nil
+	local made, err = War.Place(ply, need, add, navOk, args.here ~= true, edge)
 	if not made then
 		if battle then TW.Battle = nil end
 		return Say(ply, err, true)
 	end
 
 	if args.preset and TW.Presets then TW.Presets.ApplySides(made, TW.Presets.Find(args.preset)) end -- before the names are announced
+	if SetGlobal2String then SetGlobal2String("TW_NextWar", "") end -- a new war: the last one's suggestion is spent
 	local all = TW.ActiveBases()
 	if battle then
 		BeginBattle(ply)
 		return made
 	end
 	if TW.Notify then TW.Notify("War started: " .. Names(all), Color(255, 220, 90)) end
+	local lander = edge and made[edge]
+	if IsValid(lander) and War.Landing and TW.Notify then
+		TW.Notify(lander:GetFactionName() .. " forces are landing on the " .. War.Landing .. " edge of the map.", Color(255, 150, 60))
+	end
 	Say(ply, "War started: " .. Names(all) .. ". Open the Total Warfare Menu (Tools > Construction) to join a side.", false)
 	return made
 end
@@ -114,7 +120,13 @@ function War.End(ply, all)
 	local n, kept = 0, 0
 	TW.Battle = nil
 	for _, base in ipairs(TW.ActiveBases()) do
-		if all or (base.GetWarMade and base:GetWarMade()) then base:Remove() n = n + 1 else kept = kept + 1 end
+		if all or (base.GetWarMade and base:GetWarMade()) then
+			TW.UnregisterBase(base) -- out of TW.ActiveBases now: a removed entity stays valid until the frame ends
+			base:Remove()
+			n = n + 1
+		else
+			kept = kept + 1
+		end
 	end
 	if kept == 0 and TW.Fort and TW.Fort.Clear then TW.Fort.Clear() end -- no side left: the map's cover, mines and posts go too
 	local text = n > 0 and ("War ended: " .. n .. " bases and all their units were removed.") or "There was no war to end."

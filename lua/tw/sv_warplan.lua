@@ -198,7 +198,7 @@ local function Candidates(sides, known)
 		if IsValid(post.Owner) and TW.BasesHostile(side, post.Owner) then Add(post, post.Pos, 1, post.Owner, { Post = post }) end
 	end
 	for _, base in ipairs(TW.ActiveBases()) do
-		if TW.BasesHostile(side, base) and base:GetBaseActive() then Add(base, base:GetPos(), 0.8, base, { Base = base }) end
+		if TW.BasesHostile(side, base) and base:GetBaseActive() and (not TW.Camp or TW.Camp.Known(base, side)) then Add(base, base:GetPos(), 0.8, base, { Base = base }) end -- a hidden camp only once found (sv_camp.lua)
 	end
 	return out
 end

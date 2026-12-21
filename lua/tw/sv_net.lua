@@ -109,6 +109,10 @@ local function BuildShared(now)
 		cfg.Units = base:GetUnitCount()
 		cfg.CapNow = base.GetCapNow and base:GetCapNow() or base:GetMaxUnits()
 		cfg.RegionsHeld = base:GetRegionsHeld()
+		cfg.Hold = TW.Siege and math.floor(TW.Siege.Hold(base) + 0.5) or nil -- a war base's hold, 0 falls (sv_siege.lua)
+		cfg.Fallen = base.TW_FallAt ~= nil or nil
+		cfg.Hidden = TW.Camp and TW.Camp.Hidden(base) or nil -- the menu names a hidden camp, never where it is (sv_camp.lua)
+		cfg.Escalation = base.TW_Escalate and base.TW_Escalate.Level or nil
 		cfg.Stats = base.TWState.Stats
 		cfg.LastError = base.TWState.LastError and NC.Humanize(base.TWState.LastError) or nil
 		local general = base.TWState.General
@@ -230,7 +234,9 @@ end
 
 Commands.base_goto = function(ply, args)
 	local base = FindBase(args)
-	if base and ply:Alive() then ply:SetPos(base:GetPos() + base:GetForward() * 160 + Vector(0, 0, 16)) end
+	if not (base and ply:Alive()) then return end
+	if TW.Camp and not TW.Camp.Known(base, TW.PlayerBase(ply)) then return Reply(ply, "Nobody knows where that camp is yet. Find it.", true) end
+	ply:SetPos(base:GetPos() + base:GetForward() * 160 + Vector(0, 0, 16))
 end
 
 Commands.base_join = function(ply, args)

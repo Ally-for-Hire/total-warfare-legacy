@@ -168,8 +168,10 @@ local function Avoidances(unit)
 	local avoid = {}
 	for _, base in ipairs(TW.ActiveBases()) do
 		if TW.BasesHostile(base, unit.Base) then
-			local r = base:GetExclusion() * 1.1
-			avoid[#avoid + 1] = { base:GetPos(), r * r, 25 }
+			if not TW.Camp or TW.Camp.Known(base, unit.Base) then -- a hidden camp gives itself away by nothing (sv_camp.lua)
+				local r = base:GetExclusion() * 1.1
+				avoid[#avoid + 1] = { base:GetPos(), r * r, 25 }
+			end
 		else
 			-- A friendly base's console is solid and the nav graph does not know it: routes past it wedged hulls side-on
 			-- against it (live, gm_construct: first stalls of 9 vehicles 104-135 u from their own base). Steer wide.
