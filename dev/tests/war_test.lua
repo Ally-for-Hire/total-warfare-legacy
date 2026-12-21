@@ -66,7 +66,8 @@ return function(check, root)
 		function b:Remove() self.Removed = true end
 		return b
 	end
-	local savedAB, savedZones = TW.ActiveBases, TW.Zones
+	local savedAB, savedZones, savedUnreg = TW.ActiveBases, TW.Zones, TW.UnregisterBase
+	TW.UnregisterBase = function(b) b.Unregistered = true end
 	local manual, made = FakeBase(false), FakeBase(false)
 	TW.War.Tag(made)
 	check(made.War == true and made.Persist == false, "war: a war-made base is tagged and never saved with the map")
@@ -74,9 +75,10 @@ return function(check, root)
 	TW.Zones = { ClearAuto = function() end }
 	TW.War.End(nil)
 	check(made.Removed and not manual.Removed, "war: ending the war removes the war's bases and keeps a hand-placed base")
+	check(made.Unregistered and not manual.Unregistered, "war: an ended base leaves the active list at once (a new war started now does not count it)")
 	TW.War.End(nil, true)
 	check(manual.Removed, "war: 'end all' removes every base")
-	TW.ActiveBases, TW.Zones = savedAB, savedZones
+	TW.ActiveBases, TW.Zones, TW.UnregisterBase = savedAB, savedZones, savedUnreg
 
 	-- No ACF-3 (or one without the All-In-One controller): a war could place its bases and announce itself, and no
 	-- vehicle would ever come. Start refuses with the sentence the problems list shows, and places nothing.

@@ -57,14 +57,13 @@ local function SideNames(preset)
 	return table.concat(names, "  vs  ")
 end
 
---- One preset as a tile: name, its line, the sides as colour bars, and what it still lacks.
+--- One preset as a tile: name, its line and the sides as colour bars.
 local function PresetTile(parent, preset, warOn)
 	local tile = parent:Add("DButton")
 	tile:SetText("")
 	tile:SetTooltip(LT(preset.Text))
 	tile.Glow = 0
 	local colors, names = SideColors(preset), SideNames(preset)
-	local coming = preset.Coming and (LT("Still coming: ") .. table.concat(preset.Coming, ", ")) or nil
 	tile.Paint = function(panel, width, height)
 		panel.Glow = UI.Ease(panel.Glow, panel.Hovered and 1 or 0, 14)
 		UI.Rect(0, 0, width, height, C.Raised)
@@ -76,7 +75,6 @@ local function PresetTile(parent, preset, warOn)
 		UI.Text(UI.Upper(LT(preset.Name)), "TWUI.H1", x, Px(16), C.Bright)
 		UI.Text(UI.Fit(LT(preset.Tag), "TWUI.Body", width - Px(32)), "TWUI.Body", x, Px(48), C.Text)
 		UI.Text(UI.Fit(UI.Upper(names), "TWUI.Caps", width - Px(32)), "TWUI.Caps", x, Px(74), C.Dim)
-		if coming then UI.Text(UI.Fit(coming, "TWUI.Small", width - Px(32)), "TWUI.Small", x, height - Px(22), C.Warn) end
 		UI.Rect(0, height - Px(3), width * panel.Glow, Px(3), C.Accent)
 		return true
 	end
@@ -154,13 +152,27 @@ local function BuildWar(page, panels, frame)
 		alerts:InvalidateLayout()
 	end
 
-	-- Sides: who is fighting, and a place for you among them. Only while a war runs.
+	-- Sides: who is fighting, how its base holds, and a place for you among them. Only while a war runs.
 	local sides = Card(scroll, "Sides")
 	sides:SetVisible(false)
 	local sideSig
+	local live = {} -- [side id] = its latest state: the rows paint from it between rebuilds
+	-- What a side's row says on its right: fallen, a hidden camp, its base's hold, its escalation.
+	local function SideStatus(cfg, isMine)
+		if cfg.Fallen then return LT("Base fallen: withdrawing"), C.Bad end
+		if cfg.Hidden and not isMine then return LT("Camp location unknown"), C.Warn end
+		local parts = {}
+		if isMine then parts[#parts + 1] = LT("Your side") end
+		if cfg.Hold and cfg.Hold < 100 then parts[#parts + 1] = LT("Base %d%% held", cfg.Hold) end
+		if (cfg.Escalation or 0) > 0 then parts[#parts + 1] = LT("Escalation %d of 3", cfg.Escalation) end
+		return table.concat(parts, "  |  "), (cfg.Hold or 100) < 50 and C.Warn or (isMine and C.Good or C.Dim)
+	end
 	local function RebuildSides(bases, mine)
 		local sig = {}
-		for _, cfg in ipairs(bases) do sig[#sig + 1] = tostring(cfg.ID) .. "|" .. tostring(cfg.Name) end
+		for _, cfg in ipairs(bases) do
+			live[cfg.ID] = cfg
+			sig[#sig + 1] = tostring(cfg.ID) .. "|" .. tostring(cfg.Name) .. "|" .. tostring(cfg.Hidden) .. "|" .. tostring(cfg.Fallen)
+		end
 		sig = table.concat(sig, "\n") .. "#" .. tostring(mine)
 		if sig == sideSig then return end
 		sideSig = sig
@@ -170,18 +182,23 @@ local function BuildWar(page, panels, frame)
 			row:Dock(TOP)
 			row:SetTall(Px(44))
 			row:DockMargin(0, 0, 0, Px(4))
-			local col, name, isMine = K.ColorFromVec(cfg.Color), tostring(cfg.Name or "?"), cfg.ID == mine
+			local id, col, name, isMine = cfg.ID, K.ColorFromVec(cfg.Color), tostring(cfg.Name or "?"), cfg.ID == mine
 			row.Paint = function(_, width, height)
+				local now = live[id] or cfg
 				UI.Rect(0, 0, width, height, C.Raised)
 				UI.Rect(0, 0, Px(6), height, col)
+				local hold = math.Clamp((now.Hold or 100) / 100, 0, 1)
+				UI.Rect(Px(6), height - Px(3), (width - Px(6)) * hold, Px(3), hold < 0.5 and C.Warn or col) -- the base's hold
 				UI.Text(UI.Upper(name), "TWUI.Big", Px(18), height / 2, C.Bright, TEXT_ALIGN_LEFT, TEXT_ALIGN_CENTER)
-				if isMine then UI.Text(UI.Upper(LT("Your side")), "TWUI.Caps", width - Px(250), height / 2, C.Good, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) end
+				local status, tone = SideStatus(now, isMine)
+				if status ~= "" then UI.Text(UI.Upper(status), "TWUI.Caps", width - Px(250), height / 2, tone, TEXT_ALIGN_RIGHT, TEXT_ALIGN_CENTER) end
 				return true
 			end
 			local go = Btn(row, "Go there", function() TW.Cmd("base_goto", { id = cfg.ID }) end)
 			go:Dock(RIGHT)
 			go:SetWide(Px(110))
 			go:DockMargin(Px(6), Px(5), Px(5), Px(5))
+			go:SetEnabled(not (cfg.Hidden and not isMine))
 			local join = Btn(row, isMine and "Leave" or "Join", function() TW.Cmd("base_join", { id = isMine and "" or cfg.ID }) end, isMine and "ghost" or "primary")
 			join:Dock(RIGHT)
 			join:SetWide(Px(110))
@@ -191,6 +208,26 @@ local function BuildWar(page, panels, frame)
 		help:Dock(TOP)
 		help:DockMargin(0, Px(4), 0, 0)
 		sides:InvalidateLayout()
+	end
+
+	-- The war that follows a won one (sv_siege.lua: the preset's Next for the winner). Only while no war runs.
+	local nextCard = Card(scroll, "The war is won")
+	nextCard:SetAccent(C.Good)
+	nextCard:SetVisible(false)
+	local nextId
+	local nextBtn = Btn(nextCard, "", function() if nextId then TW.Cmd("preset", { id = nextId }) end end, "primary")
+	nextBtn:Dock(TOP)
+	nextBtn:SetTall(Px(48))
+	nextBtn:SetFont("TWUI.H1")
+	local function RebuildNext(on)
+		local id = not on and GetGlobal2String and GetGlobal2String("TW_NextWar", "") or ""
+		local preset = id ~= "" and TW.Presets and TW.Presets.Find(id) or nil
+		nextId = preset and preset.Id or nil
+		if nextCard:IsVisible() ~= (preset ~= nil) then nextCard:SetVisible(preset ~= nil) scroll:InvalidateLayout() end
+		if preset then
+			nextBtn:SetText(LT("Next: %s", LT(preset.Name)))
+			nextBtn:SetTooltip(LT(preset.Text))
+		end
 	end
 
 	-- Presets: two tiles a row.
@@ -245,6 +282,7 @@ local function BuildWar(page, panels, frame)
 		RebuildAlerts(istable(s.Problems) and s.Problems or {})
 		if sides:IsVisible() ~= state.On then sides:SetVisible(state.On) scroll:InvalidateLayout() end
 		if state.On then RebuildSides(s.Bases, s.MyFaction) end
+		RebuildNext(state.On)
 	end
 end
 

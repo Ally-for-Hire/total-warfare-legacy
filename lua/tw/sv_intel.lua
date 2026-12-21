@@ -315,7 +315,7 @@ function Intel.World(base, mine, roles)
 	Intel.ZoneEstimates(zones, threats)
 	local foes, foeR = {}, {} -- enemy bases are fixed, visible structures: every general knows where they are and how big
 	for _, b in ipairs(TW.ActiveBases and TW.ActiveBases() or {}) do
-		if b ~= base and TW.BasesHostile(b, base) then foes[#foes + 1], foeR[#foes + 1] = b:GetPos(), b:GetExclusion() end
+		if b ~= base and TW.BasesHostile(b, base) and (not TW.Camp or TW.Camp.Known(b, base)) then foes[#foes + 1], foeR[#foes + 1] = b:GetPos(), b:GetExclusion() end -- but a hidden camp (sv_camp.lua)
 	end
 	-- At the cap: the commander buys nothing more (TW.Quota.AtCap, the same check it buys through), so waiting will not
 	-- strengthen the army. The base's unit count is the commander's own: live vehicles plus pending purchases.

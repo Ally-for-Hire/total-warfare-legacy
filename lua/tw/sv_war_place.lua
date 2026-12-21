@@ -191,7 +191,10 @@ hook.Add("TW_NavReady", "TW_MapScale", function() War.MeasureMap() end)
 
 --- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases). MapWide
 --- ("Start war"): the player's aim plays no part; the armies stand equidistant from the map's centre on NC.WarAxis.
-local function Place(ply, count, add, useNav, mapWide)
+--- Edge (a side's index, map-wide starts only): that army lands at the far edge or a corner of the open ground and,
+--- in a two-sided war, the other holds the middle; War.Landing names the compass side it landed on.
+local function Place(ply, count, add, useNav, mapWide, edge)
+	War.Landing = nil
 	if useNav and TW.MapExtent == nil then War.MeasureMap() end
 	local existing = TW.ActiveBases()
 	-- "Here" is where the player is aiming (the crosshair's point on the map); the sky or nothing falls back to their feet.
@@ -222,6 +225,15 @@ local function Place(ply, count, add, useNav, mapWide)
 			local centerX, centerY = NC.WarCenter(cands)
 			center = Vector(centerX, centerY, here.z)
 			wantedSpots = NC.WantPoints(centerX, centerY, count == 2 and NC.WarAxis(cands, centerX, centerY, spacing / 2) or math.random(0, 359), count, spacing / 2)
+			local spot = edge and wantedSpots[edge] and NC.EdgePoint(cands, centerX, centerY, math.random(0, 7) * 45)
+			if spot then
+				local outX, outY = spot.x - centerX, spot.y - centerY
+				wantedSpots[edge], War.Landing = spot, NC.Compass(outX, outY)
+				if count == 2 then
+					local len = math.max(1, math.sqrt(outX * outX + outY * outY))
+					wantedSpots[3 - edge] = { x = centerX - outX / len * spacing / 4, y = centerY - outY / len * spacing / 4 }
+				end
+			end
 		else
 			-- Map-wide (owner): the armies stand most of the drivable area apart around its middle; the player's view picks
 			-- the axis (two armies: either side of the line of sight, so the front runs across where they look).

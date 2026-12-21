@@ -194,7 +194,8 @@ function ENT:Use(activator)
 	if IsValid(activator) and activator:IsPlayer() then activator:ConCommand("tw_menu") end
 end
 
-function ENT:OnTakeDamage() end
+-- Shots at the console wear down a war base's hold (sv_siege.lua); a hand-placed base takes none.
+function ENT:OnTakeDamage(dmg) if TW.Siege then TW.Siege.Hit(self, dmg) end end
 
 function ENT:UpdateTransmitState()
 	return TRANSMIT_ALWAYS

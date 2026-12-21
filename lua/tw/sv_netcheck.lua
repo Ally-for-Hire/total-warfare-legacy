@@ -222,7 +222,27 @@ function NC.WantPoints(cx, cy, yawDeg, n, radius)
 	return out
 end
 
---- Distance wanted between two opposing bases, from the size of the playable area (units): most of it (owner: wars
+---- The candidate ({x, y}) farthest out from (Cx, Cy) toward direction YawDeg: where an invader lands, at the edge or
+--- corner of the open ground. Returns a new {x, y}, or nil when there are no candidates.
+function NC.EdgePoint(cands, cx, cy, yawDeg)
+	local dx, dy = math.cos(math.rad(yawDeg)), math.sin(math.rad(yawDeg))
+	local best, bestReach
+	for i = 1, #cands do
+		local cand = cands[i]
+		local reach = (cand.x - cx) * dx + (cand.y - cy) * dy
+		if not bestReach or reach > bestReach then best, bestReach = cand, reach end
+	end
+	return best and { x = best.x, y = best.y } or nil
+end
+
+local COMPASS = { "east", "north-east", "north", "north-west", "west", "south-west", "south", "south-east" }
+--- The compass word for the direction (Dx, Dy) (+x east, +y north, as in the map editor's top view).
+function NC.Compass(dx, dy)
+	local deg = math.deg(math.atan2(dy, dx)) % 360
+	return COMPASS[math.floor((deg + 22.5) / 45) % 8 + 1]
+end
+
+-- Distance wanted between two opposing bases, from the size of the playable area (units): most of it (owner: wars
 --- are map-wide; capped at 8000 u, a war on a 30 000 u city stayed in one district). Small maps keep 3500..85 %.
 function NC.WarSeparation(extent)
 	return min(max(extent * 0.75, 3500), max(extent * 0.85, 400))

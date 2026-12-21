@@ -706,7 +706,50 @@ local function Setup()
 			Tries = Tries + 1
 			if not IsValid(Ply) then if Tries < 20 then return timer.Simple(0.5, Press) end Log("war_start: no bot player appeared") return end
 			Ply:SetPos(A + Vector(0, 0, 16))
-			local Made = TW.War.Start(Ply, { sides = Job.sides or 2, battle = Job.battle and true or nil })
+			local Made
+			if Job.preset and TW.Presets then -- the menu's path: settings, then War.Start with the preset's sides and edge
+				local Notify = TW.NotifyPlayer
+				TW.NotifyPlayer = function(Who, Text, ...) -- what the war tells the player who started it, into the log
+					if Who == Ply then Log("told the starter: %s", tostring(Text)) end
+					return Notify(Who, Text, ...)
+				end
+				TW.Presets.Start(Ply, Job.preset)
+				timer.Simple(3, function()
+					TW.NotifyPlayer = Notify
+					Log("preset: nav ready=%s stale=%s", tostring(TW.Nav.Ready), tostring(TW.Nav.Stale and TW.Nav.Stale()))
+				end)
+				Made = {} -- a war already running ends first and the preset's is placed a tick later
+				timer.Simple(2, function()
+					local Info = {}
+					for _, Base in ipairs(TW.ActiveBases()) do Info[#Info + 1] = string.format("%s at %.0f,%.0f", Base:GetFactionName(), Base:GetPos().x, Base:GetPos().y) end
+					Log("preset %s: landing=%s; bases: %s", Job.preset, tostring(TW.War.Landing), table.concat(Info, "; "))
+				end)
+			else
+				Made = TW.War.Start(Ply, { sides = Job.sides or 2, battle = Job.battle and true or nil })
+			end
+			for _, Name in ipairs({ "TW_BaseFell", "TW_WarWon", "TW_CampFound", "TW_UnitStolen" }) do -- the story's events (sv_siege, sv_camp, sv_steal)
+				hook.Add(Name, "TW_SelftestStory", function(A, B, D)
+					local Who = istable(A) and A[1] or A
+					Log("story: %s %s%s", Name, IsValid(Who) and Who.GetFactionName and Who:GetFactionName() or tostring(Who),
+						IsValid(D) and (" -> " .. D:GetFactionName()) or "")
+					if Name == "TW_WarWon" then Log("story: next war offered = %q", GetGlobal2String("TW_NextWar", "")) end
+				end)
+			end
+			if Job.fall_after and TW.Siege then
+				timer.Simple(Job.fall_after, function()
+					local All = TW.ActiveBases()
+					local Last = All[#All]
+					if not IsValid(Last) then Log("story: no base to fall") return end
+					Log("story: %s hold %.1f before the forced fall; %d vehicles, %d bases", Last:GetFactionName(), TW.Siege.Hold(Last), #TW.Units.ForBase(Last), #All)
+					TW.Siege.Set(Last, 0, CurTime())
+					timer.Simple(5, function()
+						local Back = 0
+						for _, U in ipairs(TW.Units.ForBase(Last)) do if U.Order and U.Order.Withdraw then Back = Back + 1 end end
+						Log("story: 5 s after the fall: active=%s withdrawing vehicles=%d", tostring(IsValid(Last) and Last:GetBaseActive()), Back)
+					end)
+					timer.Simple(TW.Siege.WITHDRAW_S + 4, function() Log("story: after withdrawal the base is %s; %d bases left", IsValid(Last) and "still here" or "gone", #TW.ActiveBases()) end)
+				end)
+			end
 			local Info = {}
 			for _, Base in ipairs(Made or {}) do Info[#Info + 1] = string.format("%s at %.0f,%.0f,%.0f", Base:GetFactionName(), Base:GetPos().x, Base:GetPos().y, Base:GetPos().z) end
 			Log("war_start: %s (%s); %d active bases", Made and "placed" or "FAILED", table.concat(Info, "; "), #TW.ActiveBases())
@@ -1614,7 +1657,7 @@ hook.Add("InitPostEntity", "TWTest", function()
 	if Job.debug then RunConsoleCommand("tw_debug_draw", "1") end
 	if Job.watchdog then RunConsoleCommand("tw_debug_record", "1") StartWatchdog() end
 	if Job.colony then -- one settler base and no army: only the colony moves (dev/docs/COLONY.md); --cvar still overrides
-		for name, value in pairs({ tw_colony = 1, tw_squads_per_base = 0, tw_legion_cap = 0, tw_director = 0 }) do RunConsoleCommand(name, tostring(value)) end
+		for name, value in pairs({ tw_colony = 1, tw_squads_per_base = 0, tw_director = 0 }) do RunConsoleCommand(name, tostring(value)) end
 	end
 	for name, value in pairs(Job.cvars or {}) do
 		if string.match(name, "^tw_[%w_]+$") then RunConsoleCommand(name, tostring(value)) Log("cvar %s %s", name, tostring(value)) end

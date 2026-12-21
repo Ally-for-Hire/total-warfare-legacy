@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.7.0 (2026-12-20)
+
+The presets tell their whole story: wars land, fall, end and lead to the next.
+
+- Invasion: the Combine land at the far edge or a corner of the map's open ground (a random one of eight) and the
+  Rebels hold its middle; everyone hears which side they landed on.
+- Sieges (`lua/tw/sv_siege.lua`): a war base has a hold, 0-100. Enemies in its yard with none of its own drain it (a
+  full push takes about 90 s), shots at its console wear it down, an empty yard mends it. Both sides hear it at 75, 50
+  and 25 %. At 0 the base falls: its army withdraws away from the enemy and the base leaves the map 45 s later. When
+  the war's sides left are at peace the war is won, and the War page offers the preset's next war for that winner
+  (Invasion: Rebels won -> Rebellion, Combine won -> Occupation). Hand-placed bases never fall.
+- Rebellion: The Splinter's camp is hidden (`lua/tw/sv_camp.lua`): enemy generals do not aim at it or route round it
+  and Go there refuses until an enemy comes within 2500 u, then everyone hears roughly where it is. Its squads steal
+  vehicles (`lua/tw/sv_steal.lua`): one squad at a time stalks an enemy vehicle standing still with no guard, and two
+  men at its hatches for 8 s take it over where it stands, repainted, the thieves as its escort.
+- Occupation: the Combine escalate (`lua/tw/sv_camp.lua`) at 20, 40 and 60 % of their peak ground lost: +25 % income
+  and 120 supply a step, never back down.
+- Riders (`lua/tw/sv_hitch.lua`): sitting still in a vehicle as a joined player, the nearest squad of your side within
+  900 u sometimes climbs on (no more than once every 3 minutes after the last ride). Any escort riding with you points
+  out the nearest enemy every 10 s with a hand signal and a call ("enemy tank on our left, 340 m").
+- The War page shows each side's base hold, a fallen base, a hidden camp and the escalation step, and offers the next
+  war once one is won. The presets' "still coming" lines are gone.
+- Fix: starting a preset while a war ran only ended that war. A removed base stayed in the list of active bases until
+  the engine deleted it, so the new war saw a war still running and placed nothing; War.End now takes its bases off
+  the list at once.
+
 ## 0.6.0 (2026-12-20)
 
 Minimized around one way to play: open the menu, pick a war, step into it.

@@ -2,9 +2,13 @@
 -- colour, purse, income, alliance), whether it opens as an event battle, and the settings it turns on. The menu lists
 -- them (cl_menu_war.lua); the server starts one (sv_presets.lua) through TW.War.Start, which places the bases.
 --   { Id, Name, Tag (one line), Text (a short paragraph), Battle (optional), Sides = { side, ... },
---     Settings = { [convar name without tw_] = value }, Coming (optional: what the preset still lacks, shown in the menu) }
+--     Settings = { [convar name without tw_] = value }, Next (optional: { [index of the side that won] = preset id }, the
+--     war the menu offers once this one is won, sv_siege.lua) }
 --   side = { Faction (TW.FactionData id), Name (optional), Color (optional {r,g,b} 0-255), Points (starting purse),
---            Income (income multiplier), Alliance (optional: sides sharing a number do not fight each other) }
+--            Income (income multiplier), Alliance (optional: sides sharing a number do not fight each other),
+--            Edge (optional: lands at the edge of the map, sv_war_place.lua), Hidden (optional: its camp is unknown to
+--            its enemies until they come near, sv_camp.lua), Thieves (optional: its squads steal enemy vehicles,
+--            sv_steal.lua), Escalate (optional: hits back harder as it loses ground, sv_camp.lua) }
 TW = TW or {}
 local P = TW.Presets or {}
 TW.Presets = P
@@ -24,29 +28,26 @@ end
 
 P.List = {
 	{ Id = "invasion", Name = "Invasion", Tag = "The Combine land. The rebels were here first.",
-		Text = "The rebels hold the map and live in it. A Combine force arrives with more of everything and spreads out from where it lands. Fight beside the rebels, learn what kills you, and break the invader's base.",
+		Text = "The rebels hold the map and live in it. A Combine force lands at the map's edge with more of everything and spreads out. Fight beside the rebels, learn what kills you, and take the invader's base: when it falls, the Combine leave.",
 		Sides = {
 			{ Faction = "resistance", Points = 220, Income = 1.0 },
-			{ Faction = "combine", Points = 500, Income = 1.6 },
+			{ Faction = "combine", Points = 500, Income = 1.6, Edge = true },
 		},
-		Settings = With(),
-		Coming = { "landing at the map's edge", "a destroyed base ends the war" } },
+		Settings = With(), Next = { "rebellion", "occupation" } },
 	{ Id = "rebellion", Name = "Rebellion", Tag = "The war is won. Now the winners turn on each other.",
-		Text = "Rebel against rebel. A splinter camp hides somewhere on the map and fights the way the rebels taught it to: raids, ambushes and stolen vehicles.",
+		Text = "Rebel against rebel. A splinter camp hides somewhere on the map until someone stumbles on it, and fights the way the rebels taught it to: raids, ambushes and vehicles stolen while their crews stand still.",
 		Sides = {
 			{ Faction = "resistance", Points = 320, Income = 1.0 },
-			{ Faction = "resistance", Name = "The Splinter", Color = { 170, 60, 60 }, Points = 200, Income = 1.2 },
+			{ Faction = "resistance", Name = "The Splinter", Color = { 170, 60, 60 }, Points = 200, Income = 1.2, Hidden = true, Thieves = true },
 		},
-		Settings = With(),
-		Coming = { "a hidden camp", "stealing the other side's vehicles" } },
+		Settings = With(), Next = { "invasion", "invasion" } },
 	{ Id = "occupation", Name = "Occupation", Tag = "They own the map. You start with a handful.",
-		Text = "The Combine are dug in everywhere with a full treasury. A small rebel cell starts poor. Every piece of ground it takes makes the occupier hit back harder.",
+		Text = "The Combine are dug in everywhere with a full treasury. A small rebel cell starts poor. Every piece of ground it takes makes the occupier hit back harder, in three steps.",
 		Sides = {
-			{ Faction = "combine", Points = 500, Income = 1.4 },
+			{ Faction = "combine", Points = 500, Income = 1.4, Escalate = true },
 			{ Faction = "resistance", Points = 90, Income = 0.8 },
 		},
-		Settings = With(),
-		Coming = { "occupier escalation as it loses ground" } },
+		Settings = With(), Next = { "uprising", "rebellion" } },
 	{ Id = "uprising", Name = "Uprising", Tag = "Civil Protection and Overwatch against the people.",
 		Text = "Civil Protection and the Combine hold together as one side. The rebels rise against both at once.",
 		Sides = {

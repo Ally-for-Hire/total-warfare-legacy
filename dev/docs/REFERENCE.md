@@ -238,8 +238,10 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `TW_AssaultEnded` | lua/tw/sv_assault.lua |
 | `TW_AssaultLaunched` | lua/tw/sv_assault.lua |
 | `TW_BaseChanged` | lua/entities/tw_base/init.lua |
+| `TW_BaseFell` | lua/tw/sv_siege.lua |
 | `TW_BaseRemoved` | lua/entities/tw_base/init.lua |
 | `TW_Breach` | lua/tw/sv_ways_follow.lua |
+| `TW_CampFound` | lua/tw/sv_camp.lua |
 | `TW_ManDown` | lua/tw/sv_wounded.lua |
 | `TW_NPCKilled` | lua/entities/tw_soldier.lua, lua/tw/sv_factions.lua |
 | `TW_NavReady` | lua/tw/sv_nav.lua |
@@ -258,6 +260,8 @@ Other addons can listen with `hook.Add("<name>", ...)`.
 | `TW_UnitDied` | lua/tw/sv_unit.lua |
 | `TW_UnitReady` | lua/tw/sv_unit_spawn.lua |
 | `TW_UnitRecycled` | lua/tw/sv_unit.lua |
+| `TW_UnitStolen` | lua/tw/sv_steal.lua |
+| `TW_WarWon` | lua/tw/sv_siege.lua |
 | `TW_WorkBuilt` | lua/tw/sv_works.lua |
 | `TW_WorkLost` | lua/tw/sv_works.lua |
 
@@ -414,6 +418,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_builder_need.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_builder_pack.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_builder_shell.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
+| `lua/tw/sv_camp.lua` | Two traits a preset can give a side (sh_presets.lua), checked every EVERY s. |
 | `lua/tw/sv_caps.lua` | Capabilities: what a spawned unit of an unknown mod can be made to do, found by looking at the entity, never by knowing the mod. |
 | `lua/tw/sv_carry.lua` | One way TW holds a vehicle still or moves it by hand (righting, the unseen rescue). |
 | `lua/tw/sv_cascade.lua` | Cause and effect: something is raised, handled later under a time budget, and each thing it raises in turn carries its cause. |
@@ -475,6 +480,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_grief.lua` | Griefing props near bases (PLAN Phase 6: "griefing props near a base are reported, not fought"). |
 | `lua/tw/sv_ground.lua` | World queries every vehicle file shares (no Unit state): ground height under a point, water at a point (cached per cell: map water never moves),... |
 | `lua/tw/sv_haul.lua` | Haul (dev/docs/BUILD_PLAN.md F2): a piece of a work is brought and fixed by a man, never raised out of the ground. |
+| `lua/tw/sv_hitch.lua` | Riders: now and then a squad of the player's side climbs on their vehicle uninvited and points the way. |
 | `lua/tw/sv_infantry.lua` | Infantry squads: HL2 engine NPCs (tw_infantry_engine 0) or TW soldiers (1, entities/tw_soldier.lua), grouped into squads that fight alongside the... |
 | `lua/tw/sv_infantry_aim.lua` | Pure maths for infantry anti-armour / anti-air missiles: intercept lead, attack profile waypoints and target choice. |
 | `lua/tw/sv_infantry_armor.lua` | Infantry and vehicles. |
@@ -558,6 +564,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_score.lua` | Score: how well a blueprint solves each problem its specification states, 0 (not at all) to 1 (fully), measured from the geometry and masses and... |
 | `lua/tw/sv_seats.lua` | Where infantry rides on a vehicle (sv_infantry_board.lua). |
 | `lua/tw/sv_sectors.lua` | Sectors: the map as territory. |
+| `lua/tw/sv_siege.lua` | Sieges: a war's base falls when its enemies hold its yard. |
 | `lua/tw/sv_signal.lua` | One signal {kind, place, strength}: it lands on the ground (sv_field.lua: fading weights on map cells), one channel per kind and maker, and... |
 | `lua/tw/sv_slabs.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sv_soldier_provider.lua` | The soldier provider: our own infantry engine (tw_soldier, sv_infantry*.lua) registered with the provider registry (sv_providers.lua). |
@@ -566,6 +573,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_stage.lua` | The stage's helpers: what the watch director (sv_stage_watch.lua) uses to send soldiers already in the war somewhere. |
 | `lua/tw/sv_stage_pieces.lua` | The stage's ground checks, and the one set piece that needs no stage: a dying vehicle burns, its ammunition pops, and sometimes it goes up. |
 | `lua/tw/sv_stage_watch.lua` | The camera directs the war: the battle cam's shot (TW.Cam.Eyes), else the ground the first living player looks at, is its centre of gravity. |
+| `lua/tw/sv_steal.lua` | Vehicle theft (sh_presets.lua side Thieves): such a side's squads steal enemy vehicles that stand still unguarded. |
 | `lua/tw/sv_strike.lua` | Fire support a side buys with supply, fired by its own vehicles (nothing off-map): a barrage is a fire mission for up to TASK_GUNS of its gun... |
 | `lua/tw/sv_structure.lua` | Structures: everything a side builds, as data. |
 | `lua/tw/sv_style.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
