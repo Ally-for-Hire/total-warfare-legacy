@@ -41,6 +41,20 @@ return function(check, root)
 	service(poor)
 	check(points == 0 and poor.Ents[1].Amount == 40, "service: a poor side pays what it has and is not left with a dead vehicle")
 
+	-- The army comes first: what its next squad is saved from is never charged for a top-up.
+	points = 20
+	local savedQuota = TW.Quota
+	TW.Quota = { Free = function() return points - 16 end }
+	local parked = Unit({ Crate(0, 40) })
+	points = 20
+	service(parked)
+	check(points == 16 and parked.Ents[1].Amount == 40, "service: a top-up leaves the price of the next squad in the purse (" .. points .. ")")
+	points = 10
+	parked.Ents[1].Amount = 0
+	service(parked)
+	check(points == 10 and parked.Ents[1].Amount == 40, "service: with nothing to spare it is served and the purse is left alone (" .. points .. ")")
+	TW.Quota = savedQuota
+
 	local damaged = Unit({ Crate(0, 40) })
 	damaged.Health = 0.7
 	check(r.Unit(damaged) == true, "service: a vehicle home with some of it shot off is fixed and sent back, not scrapped")

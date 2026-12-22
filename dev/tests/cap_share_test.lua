@@ -87,12 +87,26 @@ return function(check, root)
 	check(inf.Room ~= nil, "cap room: Inf.Room exists")
 	if inf.Room then
 		TW.ActiveBases = function() return { a } end
-		check(inf.Room(a, size) == inf.NPCCap() - inf.NPCCount(), "cap room: a lone side may use all the room")
+		check(inf.Room(a) == inf.NPCCap() - inf.NPCCount(), "cap room: a lone side may use all the room")
 		TW.CV.MaxNPCs = Num(2)
 		TW.Gov = { MaxNPCs = function() return 2 end, Scale = 1 }
 		TW.ActiveBases = function() return { a, b } end
-		inf.Squads = {}
-		check(inf.Room(b, size) == 0, "cap room: never below zero when the kept room exceeds the cap")
+		inf.Squads = { { Base = b, Members = { {} } } }
+		check(inf.Room(b) == 0, "cap room: never below zero when the kept room exceeds the cap")
+
+		-- Five sides under a cap of 44: the biggest army leaves freed places to the smaller ones that can pay, smallest first.
+		local big, horde, small, broke = Base("big"), Base("horde"), Base("small"), Base("broke")
+		TW.CV.MaxNPCs, TW.Gov = Num(44), { MaxNPCs = function() return 44 end, Scale = 1 }
+		TW.ActiveBases = function() return { big, horde, small, broke } end
+		local function Army(base, count) local men = {} for i = 1, count do men[i] = {} end return { Base = base, Members = men, Role = "rifle" } end
+		inf.Squads = { Army(big, 22), Army(horde, 6), Army(small, 4), Army(broke, 5) }
+		broke.Bank = 0
+		local free = inf.NPCCap() - inf.NPCCount()
+		check(inf.Room(big) == math.max(free - 2 * size, 0), "cap room: the biggest army keeps a squad's room for each smaller side that can pay (" .. inf.Room(big) .. " of " .. free .. ")")
+		check(inf.Room(small) == free, "cap room: the smallest army goes first (" .. inf.Room(small) .. ")")
+		check(inf.Room(horde) == free - size, "cap room: the next waits for the smaller one only (" .. inf.Room(horde) .. ")")
+		horde.Bank, small.Bank = 0, 0
+		check(inf.Room(big) == free, "cap room: sides that cannot pay hold no place back, so the war stays full (" .. inf.Room(big) .. ")")
 	end
 
 	-- Crews: a cap of 26, a side of 10 men, the other of 1, and 11 men in crews. A squad of 6 needs 6 places, the cap leaves 4.
@@ -120,7 +134,7 @@ return function(check, root)
 	local oldest = Put(a, 4, true, 10)
 	Put(b, 4, true, 20) Put(a, 3, true, 30)
 	b.Bank = 500
-	check(inf.NPCCount() == 22 and inf.NPCCap() == 26 and inf.Room(b, 6) == 4, "cap crews: 22 of 26 held, room for 4 against a squad of 6 (" .. inf.Room(b, 6) .. ")")
+	check(inf.NPCCount() == 22 and inf.NPCCap() == 26 and inf.Room(b) == 4, "cap crews: 22 of 26 held, room for 4 against a squad of 6 (" .. inf.Room(b) .. ")")
 	check(inf.SpareRoom ~= nil and inf.MakeRoom ~= nil, "cap crews: Inf.SpareRoom and Inf.MakeRoom exist")
 	TW.CV.SquadSize = Num(6)
 	local menBefore, crewBefore = Men(b), Crewmen()

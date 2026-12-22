@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.2 (2026-12-21)
+
+A long war keeps moving. Found by watching a five-sided war that had stood still for over an hour.
+
+- When soldier places run short, the side with the fewest men recruits first (`Inf.Room`): always up to one squad, and
+  up to an even share of the cap while it can pay. Room used to be kept at the size of the side that asked, so a horde,
+  whose squads are big, stood at one squad with a full purse, or stayed dead.
+- Repairs and rearming at a depot are paid from spare supply only, after the side's next squad and vehicle. One vehicle
+  parked at a depot took its side's whole income, and that side bought nothing for over an hour.
+- Route planning no longer puts up a background-work pop-up: it has no end in a busy war, so its card stayed for good.
+
 ## 0.7.1 (2026-12-21)
 
 The battle cam shows what it says it shows, found by watching a night war on gm_marsh.

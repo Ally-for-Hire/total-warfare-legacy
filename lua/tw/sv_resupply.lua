@@ -44,7 +44,8 @@ function R.Cost(price, tally)
 end
 
 --- Repairs and rearms a TW unit at Depot (a forward post pays from its stock; anywhere else its base pays, as far as it
---- has the supply: a vehicle is never left broken for want of it). Returns how many parts needed work.
+--- has supply to spare: a vehicle is never left broken for want of it, and one that keeps firing at a depot never eats
+--- what the side's next squad or vehicle is saved from, sv_quota.lua Q.Free). Returns how many parts needed work.
 function R.Service(unit, depot)
 	local tally = {}
 	local n = R.Contraption(unit.Ents, tally)
@@ -52,8 +53,8 @@ function R.Service(unit, depot)
 		local cost = R.Cost(unit.Price or 0, tally)
 		if R.IsPost(depot) then R.Charge(depot, cost)
 		else
-			local points = unit.Base:GetPoints()
-			unit.Base:SetPoints(math.max(points - cost, math.min(points, 0)))
+			local spare = TW.Quota and TW.Quota.Free and TW.Quota.Free(unit.Base) or unit.Base:GetPoints()
+			unit.Base:SetPoints(unit.Base:GetPoints() - math.Clamp(spare, 0, cost))
 		end
 	end
 	return n
