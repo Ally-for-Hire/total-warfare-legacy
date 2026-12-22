@@ -497,6 +497,26 @@ return function(check, root)
 		print(string.format("     six squads, spread beliefs, a prop comes: worst hook call %.1f ms of engine traces (at %.2f s); %d squads believe, %d cells", 1000 * worst, worstAt, believing, cells))
 		check(worst < 0.05, "mind: no hook call spends 50 ms or more of traces, however many squads and cells there are")
 		check(believing == 6 and cells > 6 * 3, "mind: under the budget every squad still senses and its beliefs spread")
+		-- One squad is planned at a time. Every squad asks at the same moment, and nothing asks again after that: each of
+		-- them is planned, not only the first.
+		SysTime = function() return 0 end
+		for _, f in pairs(hooks.Think) do Call(f) end -- what is under way ends in this call
+		local plan, sense, planned, n = TW.Choose.Plan, TW.Belief.Spread, {}, 0
+		TW.Belief.Spread = function() end -- the doubt stands still: no new question comes from it
+		TW.Choose.Plan = function(world, list, ...)
+			for _, one in ipairs(list) do if one.Ent and one.Ent.TW_Squad and not planned[one.Ent.TW_Squad] then planned[one.Ent.TW_Squad], n = true, n + 1 break end end
+			return {}, true
+		end
+		for _ = 1, 10 do now = now + 0.05 for _, f in pairs(hooks.Think) do Call(f) end end
+		for _, squad in ipairs(squads) do
+			for _, man in ipairs(squad.Members) do man.TW_MindPath, man.TW_MindAsk, man.Goal = nil, nil, nil end
+			if m.Squads[squad] then m.Squads[squad].Changed, m.Squads[squad].AskAt = true, nil end
+		end
+		planned, n = {}, 0
+		for _ = 1, 40 do now = now + 0.05 for _, f in pairs(hooks.Think) do Call(f) end end
+		TW.Choose.Plan, TW.Belief.Spread, SysTime = plan, sense, savedTime
+		print(string.format("     six squads ask at once: %d of them planned within two seconds", n))
+		check(n == 6, "mind: a squad that asks while another is planned is planned after it (" .. n .. " of 6)")
 	end
 
 	for k in pairs(m.Squads) do m.Squads[k] = nil end
