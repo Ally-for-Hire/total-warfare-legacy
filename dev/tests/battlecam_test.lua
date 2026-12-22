@@ -43,6 +43,19 @@ return function(check, root)
 	cam.Weave(drama, { push, near, march, far }, 100)
 	check(#drama.Arcs == 2 and #drama.Arcs[1].Stories == 3, "director: action close together is one storyline, with the march that joins it")
 	check(drama.Arcs[1].Name == "Red marches on Blue" and drama.Arcs[1].X > 100 and drama.Arcs[1].X < 700, "director: it is named for the offensive and has a middle")
+	-- A name that no longer holds is dropped for what is going on now
+	local names, shots, clash = { Arcs = {} }, At(45, k.Fight, 60, 0, "Red opening fire"), At(46, k.Fight, 70, 300, "Red against Blue")
+	cam.Weave(names, { shots, clash }, 100)
+	local first = names.Arcs[1].Name
+	shots.Title = "Red attacking Blue"
+	cam.Weave(names, { shots, clash }, 101)
+	local second = names.Arcs[1].Name
+	cam.Weave(names, { clash }, 102)
+	check(first == "Red opening fire" and second == "Red attacking Blue" and names.Arcs[1].Name == "Red against Blue",
+		"director: a storyline's name follows its story and passes on when that story ends")
+	check(cam.Exposure(1, 1) == 1 and cam.Exposure(0.2, 0.3) == 1 and cam.Exposure(0.1, 0.2) > 1.5 and cam.Exposure(0.1, 0.2) < 2 and cam.Exposure(0, 0) == cam.OPEN
+		and cam.Exposure(0.1, 0.5) < 1.3 and cam.Exposure(0.1, 0.9) == 1,
+		"director: the lens opens in the dark, up to a limit and never past what a pale sky can take, and never closes in daylight")
 	far.Score = 40
 	local pick = cam.Next(drama, { push, near, march, far }, nil, 0, seen, 101)
 	local main = drama.Main
@@ -239,6 +252,18 @@ return function(check, root)
 	local closing = Clashes(304)
 	check(#closing == 1 and closing[1].Kind == k.Move and closing[1].Title == "Red closing on Blue" and closing[1].Score <= 25 and closing[1].Ent,
 		"news: with no fight, the nearest enemies about to meet are filmed, on a man")
+	local sat1, sat2, sat3 = Still(Soldier(60000, 0)), Still(Soldier(60000, 50)), Still(Soldier(64000))
+	Squads({ sat1, sat2 }, { sat3 })
+	Clashes(304.2)
+	local lull = Clashes(304.4)
+	check(#lull == 1 and lull[1].Title == "All quiet" and lull[1].Sub ~= "" and lull[1].Score <= news.STILL, "news: men who stand still are closing on nobody: it is called a lull")
+	local goer = Soldier(50000)
+	Squads({ sat1, sat2, goer }, { sat3 })
+	local moving = Clashes(304.6)
+	check(#moving == 1 and moving[1].Ent == goer and moving[1].Title == "Red closing on Blue", "news: whoever is on his way is filmed, though others stand nearer the enemy")
+	goer.X = 49000
+	check(Clashes(304.8)[1].Title == "Red on the move", "news: and is not said to close in while he walks away")
+	Squads({ r1, r4, r5 }, { b1, b5 })
 	b1.Hp, b5.Hp = 0, 0
 	check(#Clashes(305) == 0, "news: the dead do not fight, and nothing is filmed when no enemy is left")
 	b1.Hp, b5.Hp = 50, 50
@@ -403,6 +428,29 @@ return function(check, root)
 	check(climbed < 200, "follow: a corner on a short move does not send it climbing (" .. math.floor(climbed) .. ")")
 	cl.util.TraceHull = plain
 
+	-- Leaves stop no trace: a subject nobody could see in the picture is tried from another side, then given up ------------
+	man, eye = Man(), Fresh()
+	Film(eye, man, 4)
+	local shot, blind, gaveUp = {}, eye.Orbit, nil
+	check(fly.Judge(shot, eye, nil, 100) == false and fly.Judge(shot, eye, 0.6, 101) == false and not eye.Shuns, "sight: seen, or not to be told, changes nothing")
+	check(fly.Judge(shot, eye, 0, 101.5) == false and not eye.Shuns, "sight: a trunk passing by for half a second changes nothing")
+	fly.Judge(shot, eye, 0, 102.5)
+	check(eye.Shuns and #eye.Shuns == 1, "sight: hidden for a second, that side is shunned")
+	fly.Pilot(eye, man, nil, {}, 102.5, 0.05, 0, 1, 0)
+	local gap = math.abs((eye.Orbit - blind + math.pi) % (math.pi * 2) - math.pi)
+	check(gap > 0.6 or math.abs(eye.Climb) >= 0.6, "sight: it films from another side or height at once (" .. gap .. ", " .. eye.Climb .. ")")
+	local held = eye.Orbit
+	for i = 1, 40 do fly.Pilot(eye, man, nil, {}, 102.5 + i * 0.05, 0.05, 0, 1, 0) end
+	check(math.abs(eye.Orbit - held) < 0.01, "sight: a side that works is kept")
+	for i = 1, 40 do
+		local t = 102.5 + i * 0.25
+		if fly.Judge(shot, eye, 0, t) then gaveUp = t break end
+		fly.Pilot(eye, man, nil, {}, t, 0.05, 0, 1, 0)
+	end
+	check(gaveUp and gaveUp - 101 > 6.9 and gaveUp - 101 < 7.6 and #eye.Shuns >= 3 and #eye.Shuns <= 6, "sight: tried from several sides, then left (" .. tostring(gaveUp) .. ")")
+	fly.Pilot(eye, man, nil, {}, 130, 0.05, 0, 1, 0)
+	check(#eye.Shuns == 0, "sight: a shunned side is forgiven after a while")
+
 	local function Tick(seconds) now = now + (seconds or 0.25) think() end
 
 	down[33] = true -- held while the cam starts
@@ -456,11 +504,17 @@ return function(check, root)
 		{ __index = function() return function() end end })
 	cl.EyePos, cl.EyeAngles = function() return Vec(0, 0, 500) end, function() return { p = 20, y = 0 } end
 	cl.TW.L = function(_, text, ...) return select("#", ...) > 0 and string.format(text, ...) or text end
-	cl.DrawColorModify = function() end
+	local grade
+	cl.DrawColorModify = function(g) grade = g end
+	cl.GetRenderTarget = function() return {} end
+	local pushed = 0
+	cl.render = setmetatable({ ReadPixel = function() return 5, 5, 5 end, PushRenderTarget = function() pushed = pushed + 1 end,
+		PopRenderTarget = function() pushed = pushed - 1 end }, { __index = function() return function() end end })
 	now = now + 0.6
 	screen.CalcView(me, nil, nil, 75)
 	screen.DrawOverlay()
 	screen.RenderScreenspaceEffects()
+	check(pushed == 0 and grade and grade["$pp_colour_contrast"] > 1.08 and grade["$pp_colour_contrast"] < 1.2, "on screen: in the dark the picture brightens, gradually")
 	check(table.concat(words, "|"):find("Tank vs tank", 1, true) and table.concat(words, "|"):find("ALT", 1, true),
 		"on screen: the story's caption and the drone's readout are drawn")
 	check(not table.concat(words, "|"):find("SCAN", 1, true), "on screen: the scan timer is not drawn unless debug is on")
@@ -479,6 +533,15 @@ return function(check, root)
 	screen.DrawOverlay()
 	check(table.concat(words, "|"):find("Red marches on Blue   1:15   2 lost", 1, true), "on screen: the storyline is named over the shot, with how long and how costly")
 	view.Current().Arc = nil
+	-- The same file loaded again in the middle of a show keeps it running.
+	local asked = view.Asked()
+	Load("cl_battlecam.lua", cl)
+	check(cl.TW.Cam.Watching() and cl.TW.Cam.Asked() == asked, "on screen: loading the file again keeps the show on")
+	think, focus = screen.Think, true
+	queue = { 1, 7, k.Duel, 90, Vec(0, 0, 0), 0, 0, 0, "Tank vs tank", "Red against Blue", 1, 2, 3, 0 }
+	receivers[view.NET_LIST]()
+	Tick() Tick(1)
+	screen.CalcView(me, Vec(-4000, 0, 64), { p = 0, y = 0, r = 0 }, 75)
 	queue = { 2, 8, k.Fall, 120, Vec(0, 0, 0), 0, 0, 0, "Holm has fallen", "Red", 1, 2, 3, 7, k.Duel, 90, Vec(0, 0, 0), 0, 0, 0, "Tank vs tank", "Red against Blue", 1, 2, 3, 0 }
 	receivers[view.NET_LIST]()
 	Tick()

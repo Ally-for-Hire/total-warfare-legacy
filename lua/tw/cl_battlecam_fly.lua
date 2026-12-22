@@ -15,6 +15,9 @@ local HEAD, LOOK_EVERY, ENOUGH = 30, 0.25, 220 -- sight lines start this far ove
 local HOP = 500 -- a move this short goes straight, corner or not: climbing over takes longer than it is worth, and indoors cannot
 local TURNS = { 0, 0.7, -0.7, 1.4, -1.4, 2.3, -2.3, math.pi }
 local CLIMBS = { 0, 1, 2.5, 6 } -- about 19, 35, 51 and 68 degrees down
+local LEAFY = { 0, -0.7, 1, 2.5, 6 } -- and nearly level, under the branches, once leaves have hidden the subject
+local SHUN_S, SHUN_TURN, SHUN_CLIMB, SHUNS = 12, 0.6, 0.6, 6 -- a side that showed nothing is avoided: seconds, how wide, how many
+local BLIND_S, RETRY_S, LOST_S, SHOWN = 1, 1.5, 7, 0.2 -- unseen this long: try another side, again, give up; share that is seen
 local Sizes = setmetatable({}, { __mode = "k" })
 
 -- How far an entity's looks reach from its middle: vehicles are mostly parented props around a small plate.
@@ -118,17 +121,46 @@ local function Open(f, orbit, zoom, climb, subject)
 	return out.Fraction, out.Fraction * sqrt(dx * dx + dy * dy + dz * dz)
 end
 
+-- Whether a side was tried lately and showed nothing.
+local function Shunned(d, orbit, climb)
+	for _, shun in ipairs(d.Shuns or {}) do
+		local gap = math.abs((orbit - shun.Orbit + math.pi) % (math.pi * 2) - math.pi)
+		if gap < SHUN_TURN and math.abs(climb - shun.Climb) < SHUN_CLIMB then return true end
+	end
+	return false
+end
+
+--- Leaves, grass and smoke stop no trace, so what the picture really shows has the last word. share is how much of the
+--- subject was drawn unhidden (nil: cannot be told now, which counts as seen). A side that hides them is shunned and
+--- another is tried; returns true once they have been out of sight too long to stay for.
+function Fly.Judge(shot, d, share, now)
+	if not share or share >= SHOWN then shot.SeenAt = now return false end
+	local unseen = now - (shot.SeenAt or now)
+	shot.SeenAt = shot.SeenAt or now
+	if unseen > BLIND_S and now >= (shot.RetryAt or 0) then
+		shot.RetryAt = now + RETRY_S
+		d.Shuns = d.Shuns or {}
+		if #d.Shuns >= SHUNS then table.remove(d.Shuns, 1) end
+		d.Shuns[#d.Shuns + 1] = { Orbit = d.Orbit, Climb = d.Climb, Until = now + SHUN_S }
+		d.LookAt = 0
+	end
+	return unseen > LOST_S
+end
+
 --- Picks the shot: the wanted side if it is open, else the best open one. Sets d.Orbit, d.Climb and d.Room (the share
 --- of the way out that is open). want: the side to film from (radians), e.g. behind a marching man.
 function Fly.Vantage(f, d, want, zoom, subject)
 	local room, far = Open(f, want, zoom, 0, subject)
-	if room >= 0.99 or far >= ENOUGH * 2 then d.Orbit, d.Climb, d.Room = want, 0, room return end
+	local shy = d.Shuns and #d.Shuns > 0
+	if (room >= 0.99 or far >= ENOUGH * 2) and not (shy and Shunned(d, want, 0)) then d.Orbit, d.Climb, d.Room = want, 0, room return end
 	local best, orbit, climb, share = -1, want, 0, room
-	for c = 1, #CLIMBS do
+	local climbs = shy and LEAFY or CLIMBS
+	for c = 1, #climbs do
 		for t = 1, #TURNS do
-			local open, length = Open(f, want + TURNS[t], zoom, CLIMBS[c], subject)
+			local open, length = Open(f, want + TURNS[t], zoom, climbs[c], subject)
 			local score = min(length / ENOUGH, 1) * 2 + open - math.abs(TURNS[t]) * 0.15 - (c - 1) * 0.25
-			if score > best then best, orbit, climb, share = score, want + TURNS[t], CLIMBS[c], open end
+			if shy and Shunned(d, want + TURNS[t], climbs[c]) then score = score - 2 end
+			if score > best then best, orbit, climb, share = score, want + TURNS[t], climbs[c], open end
 		end
 	end
 	d.Orbit, d.Climb, d.Room = orbit, climb, share
@@ -151,7 +183,9 @@ function Fly.Pilot(d, f, subject, plates, now, dt, heat, zoom, lift)
 	else
 		local want = d.Orbit + d.Spin * (0.05 + 0.05 * heat) * dt
 		local vx, vy = f.VX or 0, f.VY or 0
-		if vx * vx + vy * vy > 60 * 60 then want = Turn(d.Orbit, atan2(-vy, -vx) + 0.45 * d.Spin, 0.9 * dt)
+		while d.Shuns and d.Shuns[1] and d.Shuns[1].Until <= now do table.remove(d.Shuns, 1) end
+		if d.Shuns and d.Shuns[1] then want = d.Orbit -- a side that shows them is kept, whichever way they turn
+		elseif vx * vx + vy * vy > 60 * 60 then want = Turn(d.Orbit, atan2(-vy, -vx) + 0.45 * d.Spin, 0.9 * dt)
 		elseif f.OX then want = Turn(d.Orbit, atan2(f.SY - f.OY, f.SX - f.OX) + 0.5 * d.Spin, 0.5 * dt) end
 		if now >= d.LookAt then
 			d.LookAt = now + LOOK_EVERY

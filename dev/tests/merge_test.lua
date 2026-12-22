@@ -58,6 +58,7 @@ return function(check, root)
 	check(inf.SquadCaptor and inf.SquadCaptor(broke, { broke, friendSq, weak2, strong }, 100, hb) == strong, "surrender: a broken squad gives up to a strong hostile squad close by")
 	check(inf.SquadCaptor(broke, { Sq(blue, 2000, 4, 4) }, 100, hb) == nil and inf.SquadCaptor(broke, { strong }, 200, hb) == nil, "surrender: not to one far off, not once rallied")
 	check(inf.SquadCaptor(broke, { Sq(blue, 300, 4, 4, { Captive = true }) }, 100, hb) == nil, "surrender: never to prisoners")
+	check(inf.SquadCaptor(broke, { Sq(blue, 300, 4, 4, { Swarm = true }) }, 100, hb) == nil, "surrender: never to creatures")
 	local savedRelate, savedOrder2, savedNote = inf.RelateAll, inf.SetOrder, TW.NotifySide
 	TW.NotifySide = nil
 	Color = Color or function() end
@@ -69,7 +70,10 @@ return function(check, root)
 	check(broke.Base == blue and broke.Captive == near and broke.Bailed and broke.Price == 0 and related == 2 and broke.Order.Type == "retreat" and broke.Order.Pos.x == 5000,
 		"surrender: the prisoners change sides, disarmed, and walk to the captor's base")
 	local byAi = Sq(red, 0, 1, 4, { BrokenUntil = 150, Satchel = {}, Launcher = {} })
+	local taken = 0
+	for _, man in ipairs(byAi.Members) do man.Disarm = function() taken = taken + 1 end end
 	inf.Surrender(byAi, nil, blue)
+	check(taken == #byAi.Members and taken > 0, "surrender: every man gives up his gun")
 	check(byAi.Captive == true and byAi.Bailed, "surrender: prisoners of a TW squad are still prisoners (cashed in at the HQ, not kept as infantry)")
 	check(byAi.Satchel == nil and byAi.Launcher == nil, "surrender: a charge run or a launcher pickup under way is dropped (no prisoner plants or re-arms)")
 	inf.RelateAll, inf.SetOrder, TW.NotifySide = savedRelate, savedOrder2, savedNote

@@ -283,6 +283,11 @@ function ENT:ViewRange()
 	local range = self.LookDist or inf and inf.WeaponRange and inf.WeaponRange(self.WeaponClass) or 3200
 	return truth and truth.Sight and math.min(range, truth.Sight()) or range
 end
+--- Takes his gun for good (a prisoner): nothing in his hands, and no shot or covering fire (both wait for NextShot).
+function ENT:Disarm()
+	self.NextShot, self.TW_SupAt, self.TW_SupUntil = math.huge, nil, nil
+	self:NameWeapon("")
+end
 function ENT:Give(class) self.Weapons = self.Weapons or {} self.Weapons[class] = true return NULL end
 function ENT:SelectWeapon(class)
 	local weaponDef = WEAPONS[class] or WEAPONS[DEFAULT_WEAPON]

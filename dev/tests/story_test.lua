@@ -207,9 +207,14 @@ return function(check, root)
 	local St = TW.Steal
 	local owner, thief = Base("Resistance", 0, 0), Base("The Splinter", 9000, 0)
 	thief.TW_Preset = { Thieves = true }
+	thief.GetColorObj = function() return { r = 200, g = 30, b = 40 } end
 	TW.Units.Livery = function(unit) unit.Painted = unit.Base end
+	TW.Units.SetFlag = TW.Units.SetFlag or function(plate, base) -- the core run loads the real one (sv_unit_spawn.lua)
+		plate:SetNW2Entity("TW_FlagBase", base)
+		plate:SetNW2Vector("TW_FlagColor", Vector(200, 30, 40))
+	end
 	local mark = Unit(owner, 4000, 0)
-	local crew = { Valid = true, GetClass = function() return "acf_baseplate" end, SetNW2Entity = function(self, k, v) self[k] = v end }
+	local crew = { Valid = true, GetClass = function() return "acf_baseplate" end, SetNW2Entity = function(self, k, v) self[k] = v end, SetNW2Vector = function(self, k, v) self[k] = v end }
 	mark.Ents = { crew }
 	local h = TW.BasesHostile
 	check(St.Stealable(mark, thief, 100, squads, h), "steal: an enemy vehicle standing alone can be stolen")
@@ -241,6 +246,7 @@ return function(check, root)
 	St.Tick(102 + St.GRAB_S)
 	check(mark.Base == thief and crew.TW_FlagBase == thief and mark.Painted == thief and thieves.Escort == mark and St.Jobs[thief] == nil and thieves.Errand == nil,
 		"steal: it changes sides where it stands, flag and paint, the thieves its escort")
+	check(crew.TW_FlagColor.x == 200 and crew.TW_FlagColor.z == 40, "steal: the flag carries its new colour, for whoever cannot see the thieves' base")
 	check(Said(sideSaid, "stole a") and Said(sideSaid, "Guard the ones that stand still"), "steal: both sides hear of it")
 	local mark2 = Unit(owner, 4000, 500)
 	thieves.Escort = nil

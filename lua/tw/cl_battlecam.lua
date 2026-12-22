@@ -13,6 +13,7 @@ local MINE = 12 -- seconds a view you turned stays yours before it drifts back t
 -- Only these leave (and Escape): tabbing away, the Windows key and everything else leave the show running.
 local EXIT = { KEY_W, KEY_A, KEY_S, KEY_D, KEY_SPACE, KEY_ESCAPE }
 local Fly = Cam.Fly
+local Running, RunningAsked = Cam.Watching and Cam.Watching(), Cam.Asked and Cam.Asked() -- this file loaded again mid-show
 
 local On, Dismissed, LiveUntil, ExitAt, DiedAt = false, false, 0, -9, nil
 local Stories, Plates, History = {}, {}, { Seen = {}, Count = 0, Barren = {} }
@@ -21,6 +22,7 @@ local Shot, Drone, Last, SentAt, DecideAt, ScanAt = nil, nil, 0, 0, 0, 0
 local EMPTY_S, BARREN_S, LOOK_R = 2.5, 25, 1500 -- seconds of nothing alive before a place is dropped, and for how long; the look
 local Probe = Vector()
 local Held, FogEnd = {}, nil
+local Eye, Share, Proven = nil, nil, false -- the occlusion query on the subject, its last answer, and whether it ever saw one
 local View, Origin, Angles = {}, Vector(), Angle(0, 0, 0)
 Cam.Stats = { Frames = 0, Seconds = 0, Worst = 0, Flights = 0 }
 
@@ -171,7 +173,9 @@ local function Switch(story, now)
 	if Drone then -- come at it from the side the drone is already on: the short way there
 		Drone.Orbit = math.atan2(Drone.Y - Shot.Frame.Y, Drone.X - Shot.Frame.X)
 		Drone.Spin, Drone.Climb, Drone.Room, Drone.LookAt = History.Count % 2 == 0 and 1 or -1, 0, 1, 0
+		Drone.Shuns = nil
 	end
+	Share = nil
 	Cam.Stats.Flights = Cam.Stats.Flights + 1
 	Report()
 end
@@ -190,7 +194,19 @@ local function Crowded(shot)
 	return false
 end
 
+-- How much of the subject the last frames really showed, or nil when that cannot be told: nobody to follow, still on
+-- the way there, the viewer is looking elsewhere, or this machine has never answered the query.
+local function Seen(shot)
+	if not (shot.Ent and Drone and Proven) or shot.Story.Air then return nil end
+	local f, user = shot.Frame, Cam.User
+	if user.Yaw ~= 0 or user.Pitch ~= 0 then return nil end
+	local far = math.max(f.Radius * 8, 900) * math.max(user.Zoom, 1)
+	if (Drone.X - f.SX) ^ 2 + (Drone.Y - f.SY) ^ 2 + (Drone.Z - f.SZ) ^ 2 > far * far then return nil end
+	return Share
+end
+
 local function Direct(now)
+	if Shot and Drone and Fly.Judge(Shot, Drone, Seen(Shot), now) then History.Barren[Shot.Story.Id] = now + BARREN_S end
 	if Shot and not Shot.Story.Air and now >= ScanAt then -- a place with nothing alive near it for a while is dropped
 		ScanAt = now + 0.4
 		if Crowded(Shot) then
@@ -312,3 +328,20 @@ hook.Add("PostDrawTranslucentRenderables", "TW_BattleCamFog", function(_, skybox
 	local _, fogEnd = render.GetFogDistances()
 	FogEnd = fogEnd and fogEnd > 0 and fogEnd or nil
 end)
+
+-- Asks the graphics card how much of a small patch just in front of the subject is hidden by what is drawn before it.
+local Patch = Vector()
+hook.Add("PostDrawTranslucentRenderables", "TW_BattleCamSees", function(_, skybox, skybox3D)
+	if skybox or skybox3D or not (On and Shot and Shot.Ent and Drone) then return end
+	if EyePos():DistToSqr(Origin) > 1 then return end -- a mirror's or a monitor's view, not the drone's
+	local f = Shot.Frame
+	local dx, dy, dz = Drone.X - f.SX, Drone.Y - f.SY, Drone.Z - f.SZ
+	local dist = math.sqrt(dx * dx + dy * dy + dz * dz)
+	local out = math.min(f.Radius * 1.1, dist * 0.5) / math.max(dist, 1)
+	Patch:SetUnpacked(f.SX + dx * out, f.SY + dy * out, f.SZ + dz * out)
+	Eye = Eye or util.GetPixelVisibleHandle()
+	Share = util.PixelVisible(Patch, math.Clamp(f.Radius * 0.4, 12, 80), Eye)
+	Proven = Proven or (Share or 0) > 0.5
+end)
+
+if Running then Start(RunningAsked) end

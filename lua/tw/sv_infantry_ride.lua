@@ -88,12 +88,12 @@ local function Ripe(squad, now) -- broken, down to its last men, on foot, not al
 	local memberCount = #squad.Members
 	return (squad.BrokenUntil or 0) > now and not (squad.Bailed or squad.Riding) and (squad.Errand or 0) <= now and memberCount > 0 and memberCount <= Inf.SURRENDER_MAX and squad.Pos ~= nil
 end
---- The hostile TW squad Squad gives up to now, or nil. Hostile(a, b) says bases a and b are at war.
+--- The hostile TW squad Squad gives up to now, or nil (creatures take no prisoners). Hostile(a, b) says bases a and b are at war.
 function Inf.SquadCaptor(squad, squads, now, hostile)
 	if not Ripe(squad, now) then return end
 	local rangeSqr = Inf.SURRENDER_R * Inf.SURRENDER_R
 	for _, other in ipairs(squads) do
-		if other ~= squad and not (other.Bailed or other.Captive) and #other.Members >= Inf.CAPTOR_MIN and other.Pos and hostile(other.Base, squad.Base)
+		if other ~= squad and not (other.Bailed or other.Captive or other.Swarm) and #other.Members >= Inf.CAPTOR_MIN and other.Pos and hostile(other.Base, squad.Base)
 			and other.Pos:DistToSqr(squad.Pos) <= rangeSqr then return other end
 	end
 end
@@ -115,6 +115,7 @@ function Inf.Surrender(squad, ply, captor)
 		if IsValid(member) then
 			local weapon = member:GetActiveWeapon()
 			if IsValid(weapon) then weapon:Remove() end
+			if member.Disarm then member:Disarm() end -- our own soldiers carry no weapon entity
 			if member.CapabilitiesRemove then member:CapabilitiesRemove(CAP_USE_WEAPONS) end -- and none picked up off the ground
 			member.TW_AT, member.TW_Officer = nil, nil
 			member:SetColor(Color(235, 235, 235))

@@ -11,6 +11,13 @@ local Unit = Units.Meta
 --- { BrakeDecel (u/s2), TurnRadius (u), TipKmh }. The corner planner of the next vehicle of that dupe starts from it
 --- (Units.SeedHull).
 Units.Hull = Units.Hull or {}
+--- Flies base's colours over a vehicle's baseplate (drawn by sh_bare.lua).
+function Units.SetFlag(plate, base)
+	plate:SetNW2Entity("TW_FlagBase", base)
+	local c = base.GetColorObj and base:GetColorObj()
+	if c then plate:SetNW2Vector("TW_FlagColor", Vector(c.r, c.g, c.b)) end
+end
+
 function Units.HullFor(entry)
 	local id = entry and entry.ID
 	if id == nil then return nil end
@@ -66,7 +73,7 @@ function Units.Create(base, entry, entList, controllers)
 
 	for _, ent in ipairs(entList) do
 		ent.TW_Unit = unit
-		if IsValid(ent) and ent:GetClass() == "acf_baseplate" then ent:SetNW2Entity("TW_FlagBase", base) end -- the flag's colour (sh_bare.lua)
+		if IsValid(ent) and ent:GetClass() == "acf_baseplate" then Units.SetFlag(ent, base) end -- the flag's colour (sh_bare.lua)
 	end
 	if Units.GuardCrew then Units.GuardCrew(entList) end -- from the paste on: the spawn drop and every TW move
 	Units.List[#Units.List + 1] = unit

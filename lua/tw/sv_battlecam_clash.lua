@@ -36,9 +36,34 @@ local function Root(parent, i)
 	return i
 end
 
--- Each man's nearest enemy in reach (index and squared distance), and the nearest enemy pair anywhere.
+local KEEP2, FOE2 = 1200 * 1200, 2500 * 2500
+local RECENT, WALKED2, BETTER = 6, 50 * 50, 40 -- seconds a shot or hit counts; moved since the last scan; to change men
+Cam.Anchors = Cam.Anchors or {} -- story id -> the man it follows
+Cam.Acted = Cam.Acted or setmetatable({}, { __mode = "k" }) -- entity -> { Shot = when, Hit = when }
+Cam.Was = Cam.Was or setmetatable({}, { __mode = "k" })     -- man -> where the last scan saw him
+
+local function Dist2(man, x, y, z) return (man.X - x) ^ 2 + (man.Y - y) ^ 2 + (man.Z - z) ^ 2 end
+
+--- Notes that ent has just fired ("Shot") or been struck ("Hit"): the war reporter calls it (sv_battlecam_action.lua).
+function Cam.Did(ent, what)
+	if not IsValid(ent) then return end
+	local acted = Cam.Acted[ent] or {}
+	acted[what], Cam.Acted[ent] = CurTime(), acted
+end
+
+-- What there is to see in a man now: fighting, being hit, going somewhere, or (0) nothing.
+local function Doing(man, now)
+	local acted = Cam.Acted and Cam.Acted[man.Ent]
+	if acted and now - (acted.Shot or -99) < RECENT then return 100 end
+	if acted and now - (acted.Hit or -99) < RECENT then return 80 end
+	local was = Cam.Was[man.Ent]
+	if was and Dist2(man, was.x, was.y, was.z) > WALKED2 or man.Ent:GetVelocity():LengthSqr() > 40 * 40 then return 30 end
+	return 0
+end
+
+-- Each man's nearest enemy in reach (index and squared distance), and his nearest enemy anywhere.
 local function Links(men)
-	local link, closest = {}, nil
+	local link, near = {}, {}
 	for i, one in ipairs(men) do
 		local best, bestD = nil, math.huge
 		for j, two in ipairs(men) do
@@ -48,11 +73,45 @@ local function Links(men)
 			end
 		end
 		if best then
-			if not closest or bestD < closest.D then closest = { A = i, B = best, D = bestD } end
+			near[i] = { A = i, B = best, D = bestD }
 			if bestD < REACH2 then link[i] = { To = best, D = bestD } end
 		end
 	end
-	return link, closest
+	return link, near
+end
+
+-- With no fight anywhere: for each two rival sides, the man on his way who is nearest an enemy of the other. A side that
+-- stands still closes on nobody; when nobody anywhere is on his way, the nearest pair is filmed as the lull it is.
+local function Quiet(list, men, near, now)
+	local pairsOf, order, closest = {}, {}, nil
+	for i, pair in pairs(near) do
+		local one, two = men[i], men[pair.B]
+		if not closest or pair.D < closest.D then closest = pair end
+		if Doing(one, now) > 0 then
+			local a, b = one.Base:EntIndex(), two.Base:EntIndex()
+			local key = math.min(a, b) .. ":" .. math.max(a, b)
+			if not pairsOf[key] then order[#order + 1] = key end
+			if not pairsOf[key] or pair.D < pairsOf[key].D then pairsOf[key] = pair end
+		end
+	end
+	table.sort(order, function(a, b)
+		if pairsOf[a].D ~= pairsOf[b].D then return pairsOf[a].D < pairsOf[b].D end
+		return a < b
+	end)
+	for n = 1, math.min(#order, MAX_FIGHTS) do
+		local pair = pairsOf[order[n]]
+		local one, two = men[pair.A], men[pair.B]
+		local side, color = Cam.SideOf(one.Base)
+		local was = Cam.Was[one.Ent]
+		local away = was and math.sqrt(Dist2(two, was.x, was.y, was.z)) < math.sqrt(Dist2(two, one.X, one.Y, one.Z)) - 20
+		Cam.Story(list, K.Move, "closing:" .. order[n], 20, Vector(one.X, one.Y, one.Z),
+			away and (side .. " on the move") or (side .. " closing on " .. Cam.SideOf(two.Base)), "", color, one.Ent, two.Ent)
+	end
+	if #order == 0 and closest then
+		local one, two = men[closest.A], men[closest.B]
+		local side, color = Cam.SideOf(one.Base)
+		Cam.Story(list, K.Move, "quiet", Cam.STILL, Vector(one.X, one.Y, one.Z), "All quiet", side .. " and " .. Cam.SideOf(two.Base), color, one.Ent, two.Ent)
+	end
 end
 
 -- The key an old fight had, if this one is mostly the same men; else a new one.
@@ -75,7 +134,7 @@ function Cam.Clashes(list, now)
 	local t0 = SysTime()
 	local men = Men()
 	Cam.Men = men
-	local link, closest = Links(men)
+	local link, near = Links(men)
 	local parent, groups = {}, {}
 	for i in ipairs(men) do parent[i] = i end
 	for i, to in pairs(link) do parent[Root(parent, i)] = Root(parent, to.To) end
@@ -120,11 +179,7 @@ function Cam.Clashes(list, now)
 		list[#list].Fresh = live or nil
 	end
 	Cam.Clash = kept
-	if #fights == 0 and closest then
-		local one, two = men[closest.A], men[closest.B]
-		local side, color = Cam.SideOf(one.Base)
-		Cam.Story(list, K.Move, "closing", 20, Vector(one.X, one.Y, one.Z), side .. " closing on " .. Cam.SideOf(two.Base), "", color, one.Ent, two.Ent)
-	end
+	if #fights == 0 then Quiet(list, men, near, now) end
 	local took = SysTime() - t0
 	local scan = Cam.Scan
 	scan.Seconds, scan.Worst, scan.Men, scan.Fights = took, math.max(scan.Worst, took), #men, math.min(#fights, MAX_FIGHTS)
@@ -139,31 +194,6 @@ function Cam.Near(pos)
 		if dx * dx + dy * dy < NEAR2 then return true end
 	end
 	return false
-end
-
-local KEEP2, FOE2 = 1200 * 1200, 2500 * 2500
-local RECENT, WALKED2, BETTER = 6, 50 * 50, 40 -- seconds a shot or hit counts; moved since the last scan; to change men
-Cam.Anchors = Cam.Anchors or {} -- story id -> the man it follows
-Cam.Acted = Cam.Acted or setmetatable({}, { __mode = "k" }) -- entity -> { Shot = when, Hit = when }
-Cam.Was = Cam.Was or setmetatable({}, { __mode = "k" })     -- man -> where the last scan saw him
-
-local function Dist2(man, x, y, z) return (man.X - x) ^ 2 + (man.Y - y) ^ 2 + (man.Z - z) ^ 2 end
-
---- Notes that ent has just fired ("Shot") or been struck ("Hit"): the war reporter calls it (sv_battlecam_action.lua).
-function Cam.Did(ent, what)
-	if not IsValid(ent) then return end
-	local acted = Cam.Acted[ent] or {}
-	acted[what], Cam.Acted[ent] = CurTime(), acted
-end
-
--- What there is to see in a man now: fighting, being hit, going somewhere, or (0) nothing.
-local function Doing(man, now)
-	local acted = Cam.Acted and Cam.Acted[man.Ent]
-	if acted and now - (acted.Shot or -99) < RECENT then return 100 end
-	if acted and now - (acted.Hit or -99) < RECENT then return 80 end
-	local was = Cam.Was[man.Ent]
-	if was and Dist2(man, was.x, was.y, was.z) > WALKED2 or man.Ent:GetVelocity():LengthSqr() > 40 * 40 then return 30 end
-	return 0
 end
 
 --- The camera follows somebody, never an average (which can be empty ground or the inside of a wall). They are who the
