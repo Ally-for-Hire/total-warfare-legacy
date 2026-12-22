@@ -53,10 +53,8 @@ return function(check, root)
 	sent = {}
 	TW.Jobs.vnav_solve = true
 	t.Watch(now)
-	Run(3)
-	check(#sent == 0, "task: everyday route planning stays quiet")
-	Run(3)
-	check(#sent == 1, "task: but shows when it backs up")
+	Run(300)
+	check(#sent == 0, "task: route planning, which never ends in a busy war, puts nothing on the screen")
 	TW.Jobs.vnav_solve = nil
 	TW.Paste.Active = {}
 	Run(3)

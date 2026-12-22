@@ -398,7 +398,7 @@ function Inf.SpawnSquad(base, atPos, role, count, work)
 	-- governor-scaled cap plus the war squads, shared fairly between the sides
 	if work then
 		if size > Inf.SpareRoom() then return end
-	elseif size > Inf.Room(base, size) then
+	elseif size > Inf.Room(base) then
 		Inf.MakeRoom(base, size) -- the freed places clear when the engine removes the men: the squad fields on the next try
 		return
 	end
@@ -588,18 +588,20 @@ function Inf.NPCCap()
 	return math.min(cap + math.floor(extra * (gov and gov.Scale or 1) + 0.5), ceiling)
 end
 
---- Soldiers Base may still add (Size: the squad it wants): what the cap leaves, less one squad's room kept for each other
---- side that fields rifle squads and has fewer men than one squad. The cap stays first come, but a side stripped of its men
---- can always requisition (judge, ttt_alstoybarn_night: the Combine at 0 men, a bank of 500, 280 s, the other side holding
---- every freed place under the shared cap).
-function Inf.Room(base, size)
-	local men = {}
+--- Soldiers Base may still add: what the cap leaves, less one squad's room for each side that goes before it. The side with
+--- fewer men goes first: always while it has less than one squad, and up to an even share of the cap while it can pay for
+--- one. What is kept is a squad of the side it is kept for: kept at the asker's size, a horde (big squads) had to find the
+--- most room of all and stood at one squad with a full purse (gm_marsh, five sides).
+function Inf.Room(base)
+	local men, sides = {}, {}
 	for _, squad in ipairs(Inf.Squads) do men[squad.Base] = (men[squad.Base] or 0) + #squad.Members end
-	local kept = 0
-	for _, other in ipairs(TW.ActiveBases()) do
-		if other ~= base and Inf.RifleCap(other) > 0 and (men[other] or 0) < size then kept = kept + size end
+	for _, side in ipairs(TW.ActiveBases()) do if Inf.RifleCap(side) > 0 then sides[#sides + 1] = side end end
+	local cap, own, kept = Inf.NPCCap(), men[base] or 0, 0
+	for _, other in ipairs(sides) do
+		local has, squad = men[other] or 0, SquadSize(other, "rifle")
+		if other ~= base and has < own and (has < squad or has < cap / #sides and other:GetPoints() >= SQUAD_PRICE) then kept = kept + squad end
 	end
-	return math.max(Inf.NPCCap() - Inf.NPCCount() - kept, 0)
+	return math.max(cap - Inf.NPCCount() - kept, 0)
 end
 
 --- Soldiers a squad outside the standing army (Work) may add: what the cap leaves, less one squad's room for every side
@@ -615,7 +617,7 @@ end
 --- Releases the oldest Work squads until a squad of Size fits Base's room, when they hold enough to make it fit (none
 --- otherwise: nobody is sent away for nothing). Returns whether any were released. Army squads are never touched.
 function Inf.MakeRoom(base, size)
-	local need, held, crews = size - Inf.Room(base, size), 0, {}
+	local need, held, crews = size - Inf.Room(base), 0, {}
 	if need <= 0 then return false end
 	for _, squad in ipairs(Inf.Squads) do
 		if squad.Work then crews[#crews + 1], held = squad, held + #squad.Members end
@@ -699,7 +701,7 @@ function Inf.Owed(base)
 	if not price then return 0, false end
 	local size = role and SquadSize(base, role)
 	local ready = role ~= nil and now >= (base.TWState.NextSquad or 0) and not (TW.JobRunning("inf_warmup") or TW.JobRunning("side_preload"))
-		and size <= Inf.Room(base, size)
+		and size <= Inf.Room(base)
 	return price, ready
 end
 

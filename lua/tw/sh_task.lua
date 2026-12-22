@@ -86,12 +86,11 @@ if SERVER or not CLIENT then
 		nav_build = "Building soldier navigation", inf_warmup = "Loading soldiers", veh_warmup = "Loading vehicles",
 		foundry_v2 = "Designing tanks", vnav_build = "Building vehicle routes", vnav_regions = "Mapping vehicle ground",
 		ways_build = "Building climbing routes", veh_prep = "Preparing a vehicle", paste = "Building a vehicle",
-		nav_solve = "Planning soldier routes", vnav_solve = "Planning vehicle routes", ways_path = "Planning climbing routes",
 		concept_vehicle = "Generating a vehicle", concept_publish = "Publishing a vehicle",
 	}
-	-- Routine route planning runs all war long: shown only when it backs up.
-	local DRAIN = { nav_solve = true, vnav_solve = true, ways_path = true }
-	local SHOW_AFTER, DRAIN_AFTER = 1, 5
+	-- Route planning serves requests as long as a war is busy, so it has no end to wait for: never shown.
+	local ENDLESS = { nav_solve = true, vnav_solve = true, ways_path = true }
+	local SHOW_AFTER = 1
 
 	local function Label(name)
 		if LABEL[name] then return LABEL[name] end
@@ -109,7 +108,7 @@ if SERVER or not CLIENT then
 	local Live = {}
 	function T.Watch(now)
 		for name in pairs(Live) do Live[name] = nil end
-		for name in pairs(TW.Jobs or {}) do Live[name] = true end
+		for name in pairs(TW.Jobs or {}) do if not ENDLESS[name] then Live[name] = true end end
 		local paste = TW.Paste
 		if paste and paste.Active then Live.paste = true end
 		for name in pairs(Live) do
@@ -118,9 +117,9 @@ if SERVER or not CLIENT then
 				seen = { At = now }
 				T.Seen[name] = seen
 			end
-			if not seen.Shown and now - seen.At >= (DRAIN[name] and DRAIN_AFTER or SHOW_AFTER) then
+			if not seen.Shown and now - seen.At >= SHOW_AFTER then
 				seen.Shown = true
-				T.Start("job:" .. name, Label(name), { Since = seen.At, Eta = not DRAIN[name] and T.Last[name] or nil })
+				T.Start("job:" .. name, Label(name), { Since = seen.At, Eta = T.Last[name] })
 			end
 		end
 		for name, seen in pairs(T.Seen) do
