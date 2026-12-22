@@ -170,6 +170,20 @@ gm_bigcity_improved_lite (30000 floors, the cap, at 112 u), 200 pairs, seed 1:
 With no expansion cap, weight 1 still finds 124: every miss is a pair no route joins (72 of the 77 lie on different
 pieces of the graph, `W.Pieces`), which `W.Request` now refuses or re-aims before searching.
 
+The table was taken when a finished floor could be searched again; `W.Find` no longer does that and plans over regions first
+(WAYS.md has the numbers).
+
+## A map's floors offline (`dev/tools/bench/ways_build.lua`)
+
+Runs the mod's own flood over a map's real brushes and terrain, with no game:
+
+`python dev/tools/bench/solid.py <map.bsp> <map.solid>`
+`luajit dev/tools/bench/ways_build.lua <map.solid> <ways.txt> [garrysmod/data/tw_bases/ways/<map>.txt]`
+
+`solid.lua` answers `util.TraceLine`, `TraceHull` and `PointContents` from that file (static props are missing). Given the
+graph the game saved, it says how many of its floors came out again: 98.7 to 100% on the eight maps tried.
+A build takes 3 to 40 s. `war.lua --ways <ways.txt>` fights on the result.
+
 ## Whole war offline (`dev/tools/bench/war_runs.py`)
 
 Fights wars with TW's real server files on a stand-in engine (`war_engine.lua` over `mock.lua`) and scores how well they

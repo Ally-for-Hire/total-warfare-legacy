@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.7 (2026-12-22)
+
+Big maps are one battlefield.
+
+- The soldiers' map of a level stopped at 30,000 floors. On a big map that left islands, and an order to go from one to
+  another got no route. The whole level is mapped now (`W.NODES_MAX` is a guard at 200,000; the largest map measured holds
+  137,000, about 70 MB).
+- Hillsides are on the map. A soldier's body was tested so close to the ground that any slope over about 9 degrees counted
+  as blocked (`sv_ways.lua`).
+- Long routes are found, and found sooner. A route is planned over regions first and then searched floor by floor inside
+  them (`sv_ways_far.lua`). A search also no longer goes over the same floors again, which used up its limit.
+- A map saved by an earlier version still serves while the new one is built behind it, once for each level. A level never
+  visited before waits longer for its first map than it did.
+- Measured offline only, without vehicles or props, ten-minute wars. Long marches that get a route the whole way:
+  gm_grandurbanjungle 2% to 99% (eight wars each), gm_genesis 2% to 98% and gm_shorespace 5% to 99% (four each), gm_marsh
+  95% to 99% (six each). Finding routes costs 13 to 26 ms a game second on the three big maps (0.5 to 4 when most requests
+  failed at once) and 17 on gm_marsh (92). Not yet seen in game.
+
 ## 0.7.6 (2026-12-22)
 
 Squads get where they are sent.

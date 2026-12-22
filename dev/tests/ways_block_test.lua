@@ -7,6 +7,7 @@ return function(check, root)
 	game = game or { GetMap = function() return "test" end }
 	dofile(root .. "lua/tw/sv_ways.lua")
 	dofile(root .. "lua/tw/sv_ways_block.lua")
+	dofile(root .. "lua/tw/sv_ways_far.lua")
 	dofile(root .. "lua/tw/sv_ways_path.lua")
 	local w = TW.Ways
 

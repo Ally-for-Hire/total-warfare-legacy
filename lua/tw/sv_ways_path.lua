@@ -9,7 +9,8 @@ if not TW.Graph then include("tw/sv_graph.lua") end
 local Graph = TW.Graph
 local math_floor, math_sqrt, math_abs = math.floor, math.sqrt, math.abs
 
-W.VERSION = 2
+W.VERSION = 3 -- 3: the whole map, hillsides included
+W.VERSION_USED = 2 -- a disk copy this old still routes, until the map is flooded again behind it (W.Old, TW_WaysRetry)
 -- What each move costs on top of its length: a soldier prefers to walk, and climbs or jumps when it saves real distance.
 W.COST = { 0, 40, 90, 140, 120 }
 W.RISE_COST = { 0, 0.2, 1, 1, 1.5 } -- per unit of height climbed (or dropped)
@@ -89,10 +90,12 @@ function W.Adopt(g, source)
 	Stage("pieces")
 	local piece = W.Pieces(g.Count, g.Adj) -- before any field changes, so a pause never shows half a graph
 	local xValue, yValue, zValue = W.Flat(g.Pos)
+	Stage("regions")
+	local region = W.Regions(g.Count, g.Adj, g.Col, xValue, yValue, zValue)
 	Stage("adopt")
 	W.X, W.Y, W.Z, W.FlatOf = xValue, yValue, zValue, g.Pos
 	W.Pos, W.Adj, W.Col, W.Cols, W.Count, W.Spacing, W.Kinds = g.Pos, g.Adj, g.Col, g.Cols, g.Count, g.Spacing, g.Kinds
-	W.Piece = piece
+	W.Piece, W.Region = piece, region
 	W.Source, W.Gen, W.Ready = source, (W.Gen or 0) + 1, g.Count > 0
 	W.Cache, W.CacheN = {}, 0
 	if W.Reblock then W.Reblock() end
@@ -135,10 +138,11 @@ local Push, Pop = Graph.Heap()
 local GScore, Came, CameKind, Stamp, Closed = {}, {}, {}, {}, {}
 local SearchGen = 0
 
---- The cheapest path from node A to node B as steps, or nil. Yield (optional) runs every 256 expansions.
-function W.Find(a, b, yield)
-	if not (a and b and W.Pos[a] and W.Pos[b]) then return nil end
-	if W.Blocked[a] or W.Blocked[b] then return nil end -- asked before a structure went up on one end
+-- A* from node A to node B over the floors, only those in the regions of Allow when it is given. A floor is searched
+-- once: with a weighted estimate a cheaper way to a finished floor can still turn up, and going back for it cost up to
+-- the whole EXPAND_MAX while the route stays within HEURISTIC_W of the shortest either way.
+local function Search(a, b, yield, allow)
+	local region = allow and W.Region.Of
 	SearchGen = SearchGen + 1
 	local gen, pos, adj, cost, rise, blocked = SearchGen, W.Pos, W.Adj, W.COST, W.RISE_COST, W.Blocked
 	local xValue, yValue, zValue = W.X, W.Y, W.Z
@@ -164,8 +168,8 @@ function W.Find(a, b, yield)
 				local qx, qy, qz = xValue[m], yValue[m], zValue[m]
 				local dx, dy, dz = qx - px, qy - py, qz - pz
 				local g = base + math_sqrt(dx * dx + dy * dy + dz * dz) + cost[kind] + math_abs(dz) * rise[kind]
-				if not blocked[m] and (Stamp[m] ~= gen or g < GScore[m]) then
-					Stamp[m], GScore[m], Came[m], CameKind[m], Closed[m] = gen, g, n, kind, nil
+				if not blocked[m] and Closed[m] ~= gen and (not allow or allow[region[m]]) and (Stamp[m] ~= gen or g < GScore[m]) then
+					Stamp[m], GScore[m], Came[m], CameKind[m] = gen, g, n, kind
 					local hx, hy, hz = goalX - qx, goalY - qy, goalZ - qz
 					size = Push(size, m, g + hw * math_sqrt(hx * hx + hy * hy + hz * hz))
 				end
@@ -179,6 +183,18 @@ function W.Find(a, b, yield)
 		n = Came[n]
 	end
 	return steps
+end
+
+--- A path from node A to node B as steps, or nil. Yield (optional) runs every 256 expansions. The regions it crosses are
+--- picked first (sv_ways_far.lua); when structures close that way, every floor is searched.
+function W.Find(a, b, yield)
+	if not (a and b and W.Pos[a] and W.Pos[b]) then return nil end
+	if W.Blocked[a] or W.Blocked[b] then return nil end -- asked before a structure went up on one end
+	local set = W.Region
+	if not set or #set.Of ~= #W.Pos then return Search(a, b, yield) end -- a graph adopted before regions (a code reload)
+	local allow = W.Corridor(set, set.Of[a], set.Of[b])
+	if not allow then return nil end
+	return Search(a, b, yield, allow) or Search(a, b, yield)
 end
 
 -- Requests --------------------------------------------------------------------------------------------------------------
@@ -272,12 +288,13 @@ function W.Decode(text, stamp)
 	if type(text) ~= "string" or #text > 64 * 1024 * 1024 then return nil, "size" end
 	local lineIter = string.gmatch(text, "[^\n]+")
 	local version, fileStamp, spacing, count = string.match(lineIter() or "", "^TWWAYS (%d+) (%d+) (%d+) (%d+)$")
-	if tonumber(version) ~= W.VERSION then return nil, "version" end
+	version = tonumber(version)
+	if not version or version < W.VERSION_USED or version > W.VERSION then return nil, "version" end
 	if fileStamp ~= stamp then return nil, "map changed" end
 	spacing, count = tonumber(spacing), tonumber(count)
 	if spacing < 16 or spacing > 512 or count < 1 or count > W.NODES_MAX then return nil, "header" end
 	local g = W.NewGraph(spacing)
-	g.Scans = nil
+	g.Scans, g.Old = nil, version < W.VERSION
 	for n = 1, count do
 		if n % 256 == 0 then Stage("decode") end
 		local line = lineIter()
@@ -340,7 +357,8 @@ function W.Build(force)
 				if W.JoinLadders then W.JoinLadders(g, W.MapRails()) end
 				W.Bridge(g)
 				W.Adopt(g, "cache")
-				return TW.MsgN(string.format("[TW] Ways: %d floors loaded from the map's cache", g.Count))
+				W.Old = g.Old
+				return TW.MsgN(string.format("[TW] Ways: %d floors loaded from the map's cache%s", g.Count, W.Old and ", an old copy: building a new one" or ""))
 			end
 			TW.MsgN("[TW] Ways: cache refused (" .. tostring(why) .. "), building")
 		end
@@ -351,6 +369,7 @@ function W.Build(force)
 		end
 		local seeds = W.Seeds()
 		if #seeds == 0 then return TW.MsgN("[TW] Ways: nothing to start from yet") end
+		W.Old = false
 		local mins, maxs = TW.Nav.WorldBox()
 		local half = mins and math.max(maxs.x - mins.x, maxs.y - mins.y) * 0.5 or 4000
 		local spacing = W.SpacingFor(half)
@@ -372,8 +391,8 @@ end
 hook.Add("InitPostEntity", "TW_WaysBuild", function() timer.Simple(8, function() W.Build() end) end)
 hook.Add("TW_NavReady", "TW_WaysBuild", function() if not W.Ready then W.Build() end end)
 timer.Create("TW_WaysRetry", 15, 0, function()
-	if W.Ready or TW.JobRunning("ways_build") then return end
-	if #player.GetAll() > 0 or #(TW.ActiveBases and TW.ActiveBases() or {}) > 0 then W.Build() end
+	if W.Ready and not W.Old or TW.JobRunning("ways_build") then return end
+	if #player.GetAll() > 0 or #(TW.ActiveBases and TW.ActiveBases() or {}) > 0 then W.Build(W.Old) end
 end)
 
 -- A base off the graph (spawned after the build, or the map's cache was built with the bases elsewhere) gives its

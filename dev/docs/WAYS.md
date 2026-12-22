@@ -10,6 +10,7 @@ The navmesh (and straight steering) remains only as the fallback for whatever Wa
 | --- | --- |
 | `lua/tw/sv_ways.lua` | the graph: floor scan, move classification, flood build, the engine World |
 | `lua/tw/sv_ways_path.lua` | build job, disk cache, nearest node, A*, request queue, `tw_ways_*` commands |
+| `lua/tw/sv_ways_far.lua` | regions: which parts of the map a route crosses, picked before floors are searched |
 | `lua/tw/sv_ways_follow.lua` | a soldier walking a path: steering, jumps, climbs, doors and glass |
 | `lua/entities/tw_soldier.lua` | `BehaveUpdate` asks `TW.Ways.Follow` first |
 | `dev/tests/ways_test.lua` | headless checks on a world made of boxes |
@@ -21,7 +22,8 @@ The navmesh (and straight steering) remains only as the fallback for whatever Wa
    alone the flood stays in their room (gm_genesis: 135 floors), and that graph would be cached.
 2. **Floors:** a lattice (spacing 48-112 u from the map's size, `W.SpacingFor`). Each column is traced downward again and
    again, restarting just under each surface found, so a building yields its roof, its storeys and the ground under it.
-   A floor is kept when a crouched soldier fits on it (`W.HEAD`).
+   A floor is kept when a crouched soldier fits on it (`W.HEAD`), tested from a step up: tested at his feet, any slope over
+   about 9 degrees was refused.
 3. **Moves** between floors of neighbouring columns (`W.Classify`):
 
    | Move | When | Back |
@@ -32,9 +34,11 @@ The navmesh (and straight steering) remains only as the fallback for whatever Wa
    | drop | down to `W.DROP_MAX` (260 u), clear over the edge and down | (mantle when low) |
    | gap | from an edge over columns with no floor near its height, to a floor up to `W.GAP_MAX` (170 u) away | gap |
 
-4. **Flood:** breadth-first from the seeds, so only floors a soldier can reach are kept (cap `W.NODES_MAX`).
+4. **Flood:** breadth-first from the seeds, so only floors a soldier can reach are kept. The whole map is taken
+   in: `W.NODES_MAX` (200000) is a guard, and the largest map measured holds 137,000 floors (about 70 MB).
 5. The build runs as the `ways_build` job (2 ms a tick) and is written to `data/tw_bases/ways/<map>.txt`, stamped with
-   the map file's size; a changed map or a malformed file is rebuilt (`W.Decode` bounds every number).
+   the map file's size; a changed map or a malformed file is rebuilt (`W.Decode` bounds every number). A copy of the
+   version before (`W.VERSION_USED`) still routes while the map is flooded again behind it (`W.Old`).
 
 ## How it is used
 
@@ -55,15 +59,29 @@ Before adoption `W.Bridge` joins pieces a man can walk between: at most `Graph.B
 (64 u) in height, with a clear line at chest height. `Inf.Bridged` asks the same rule (`Graph.Bridges`) of the squads' nav
 graph, so ground a planner calls walkable has a way to it. A side more than a step higher is a mantle up and a drop down.
 Crossings are made when the graph is loaded or built, never when a structure cuts floors off, and are not in the disk copy.
-It cannot help a map cut by `W.NODES_MAX`: 20 of 30 saved maps reach that cap and lie in islands thousands of units apart.
 
 Searches read node positions from number arrays (`W.Flat`), not from the `Vector`s: in the game a search over jungle's
 73k floors took 60 ms from Vectors and 14 ms from numbers, with the same routes found.
 
-`W.NODES_MAX` (30000) cuts big maps off: gm_grandurbanjungle holds 73k floors, so soldiers in the far parts get the
-engine's search. Raising it alone is worse (measured with `dev/tools/warprof.py`): long routes that were refused at
-once are then computed, the one `ways_path` job falls behind (median wait 11 s) and the war goes quiet. It needs
-cheaper long routes first.
+A search (`W.Find`) has two steps. The map is cut into **regions** when a graph is adopted: floors in one square of
+`W.SECTOR` columns that all reach each other without leaving it, one-way drops counted. A route is planned over the regions
+(`W.Corridor`), then floors are searched only inside the ones it crosses. No plan means no route, known without searching a
+floor. When a structure closes the planned way, every floor is searched, up to `W.EXPAND_MAX`. A floor is searched once:
+with a weighted estimate a finished floor can still be offered a cheaper way in, and going back for it used up `EXPAND_MAX`.
+
+Measured offline on graphs of whole maps (`ways_build.lua`), 300 to 460 random pairs over 10,000 u apart on one piece. Before:
+flat ground only, every floor searched. After: hillsides too, regions first.
+
+| Map | Floors | Long routes found | ms a search | Worst ms |
+| --- | --- | --- | --- | --- |
+| gm_marsh | 15,733 to 22,711 | 55% to 99.7% | 6.4 to 0.7 | 13 to 2 |
+| gm_genesis | 45,869 to 136,761 | 91% to 100% | 2.8 to 1.1 | 17 to 6 |
+| gm_realisticlandscape | 52,863 to 73,378 | 77% to 100% | 3.8 to 0.8 | 18 to 4 |
+| gm_forwardairfield_v1 | 56,537 to 67,760 | 85% to 100% | 3.0 to 0.9 | 16 to 4 |
+| gm_grandurbanjungle | 67,326 to 133,490 | 56% to 99.8% | 6.6 to 1.3 | 17 to 6 |
+| gm_shorespace | 92,675 to 112,422 | 73% to 100% | 5.5 to 0.8 | 24 to 4 |
+
+On one graph, routes planned over regions are 1 to 2% longer than before.
 
 `TW.Ways.Follow(soldier, now, goal, fresh)` returns `"done"`, true (Ways is steering) or false (the caller steers). Walks
 and drops are steered with a short look-ahead (`W.LOOK_AHEAD` steps, only those a body sweep reaches clear over brushes,
@@ -107,7 +125,7 @@ Busy (queue full); Nearer counts goals moved to the nearest floor he can reach, 
 - A soldier Ways routes (`W.Routes`) is sent where his squad is going, not the squad's short legs
   (sv_infantry_brain.lua); about three routes in four still end Abandoned on gm_construct, mostly goals moving under
   500 u near arrival. Ground beyond a narrow doorway may be missed at large lattice spacings (gm_construct: 112 u).
-- gm_bigcity_improved: the graph fills `W.NODES_MAX` (30000 floors at 112 u) and splits into 8 pieces; besides the
+- gm_bigcity_improved (seen on a graph cut at 30000 floors; the whole one has 34,500): 8 pieces; besides the
   streets (24564) there are long strips about 300 u below street level (z -11410, likely canals or underpasses) and a
   sunken north-east quarter (3018 floors). Whether stairs or ramps should join them needs a look in game.
 - Body jams (live gm_bigcity_improved_lite, ~500 StuckBy samples): nothing found 30 %, `prop_physics` 29 % (now walked

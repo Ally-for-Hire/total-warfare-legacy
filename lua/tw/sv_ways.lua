@@ -20,7 +20,7 @@ W.LADDER_MAX = 480   -- the tallest climb a ladder gives
 W.HEAD = 64          -- headroom a floor needs (crouched)
 W.MERGE = 24         -- floors closer than this in one column are one floor
 W.FLOORS_MAX = 8     -- floors looked for in one column
-W.NODES_MAX = 30000
+W.NODES_MAX = 200000 -- a guard, not a budget: the largest map measured holds 137,000 floors (about 70 MB)
 
 --- The floors in column (X, Y) from Top down to Bottom, highest first, each a fresh Vector a soldier can stand on.
 --- World.Ground(x, y, top, bottom) finds the first walkable surface going down (nil when none); scanning restarts just
@@ -181,8 +181,7 @@ function W.Linked(g, a, b)
 	return false
 end
 
---- Lattice spacing for a map whose ground spans HalfExtent u from its centre: fine on small maps, coarser on huge ones
---- so the node cap still covers them.
+--- Lattice spacing for a map whose ground spans HalfExtent u from its centre: fine on small maps, coarser on huge ones.
 function W.SpacingFor(halfExtent)
 	return math_max(48, math_min(112, math_floor((halfExtent or 4000) / 90)))
 end
@@ -192,7 +191,7 @@ end
 -- The game's world ------------------------------------------------------------------------------------------------------
 
 local HULL_MINS, HULL_MAXS = Vector(-13, -13, 0), Vector(13, 13, 40)  -- a soldier's body above his knees
-local STAND_MAXS = Vector(13, 13, W.HEAD)
+local STAND_MAXS = Vector(13, 13, W.HEAD - W.STEP - 2)
 local TrOut = {}
 local Tr = { output = TrOut, mins = HULL_MINS, maxs = HULL_MAXS, mask = MASK_NPCSOLID_BRUSHONLY }
 
@@ -214,7 +213,9 @@ function W.EngineWorld()
 	local up = Vector(0, 0, W.STEP + 2)
 	local world = {}
 	function world.Ground(x, y, top, bottom) return TW.Nav.GridGround(x, y, top, bottom) end
-	function world.Stand(p) local s = p + Vector(0, 0, 2) return Hull(s, s, STAND_MAXS) end
+	--- Stand: the body fits over P. It is tested from a step up, as a walk is: lower, its uphill edge is in the ground on
+	--- any slope over about 9 degrees, and hillsides were left off the map.
+	function world.Stand(p) local s = p + up return Hull(s, s, STAND_MAXS) end
 	--- Walk: the stepped body sweeps from A to B, and the ground between has no hole.
 	function world.Walk(a, b)
 		if not Hull(a + up, b + up) then return false end

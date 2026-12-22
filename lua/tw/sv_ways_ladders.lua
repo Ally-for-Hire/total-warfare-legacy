@@ -160,7 +160,7 @@ local function NewNode(g, p)
 			return n
 		end
 	end
-	if g.Count >= (W.NODES_MAX or 30000) or not W.AddNode then return nil end
+	if g.Count >= W.NODES_MAX or not W.AddNode then return nil end
 	return W.AddNode(g, gx, gy, p)
 end
 

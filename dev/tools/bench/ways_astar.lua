@@ -19,6 +19,7 @@ concommand = concommand or { Add = noop }
 TW = TW or {}
 dofile(root .. "lua/tw/sv_ways.lua")
 dofile(root .. "lua/tw/sv_ways_block.lua")
+dofile(root .. "lua/tw/sv_ways_far.lua")
 dofile(root .. "lua/tw/sv_ways_path.lua")
 local W = TW.Ways
 
