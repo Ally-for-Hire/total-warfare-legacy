@@ -15,6 +15,8 @@ return function(check, root)
 	end
 	sectors.Build(block)
 	local a, b = { TWState = {} }, { TWState = {} }
+	local realHostile = TW.BasesHostile
+	TW.BasesHostile = function(x, y) return x ~= y end
 	local function Cell(gx, gy) return sectors.At(gx * 1500 + 750, gy * 1500 + 750) end
 	for gy = 0, 4 do sectors.Owner[Cell(0, gy)], sectors.Owner[Cell(4, gy)] = a, b end
 	check(sectors.Frontier(Cell(0, 2), a) and not sectors.Frontier(Cell(2, 2), a), "guerrilla: our cells next to other ground are the frontier")
@@ -59,7 +61,91 @@ return function(check, root)
 	check(inf.Guerrilla(s1, {}) and s1.Order ~= order and s1.Order.Sector ~= Cell(1, 0), "guerrilla: a taken cell sends the raiders on")
 	sectors.Build(block)
 	check(inf.Guerrilla(at, {}) == false, "guerrilla: no frontier (all of it nobody's after a rebuild): no patrol")
+
+	-- Rounds: a squad with nothing pressing goes where its side has not looked for longest, and on once it has been seen.
+	local now = CurTime() -- the squads read the suite's own clock: time passes here by making a look older
+	local oldWalk, walkable = inf.Walkable, true -- the graph other tests left is of another ground
+	inf.Walkable = function() return walkable end
+	for i = 1, sectors.N do sectors.Look(i, a, now - 10) end
+	sectors.Looked[a][Cell(4, 4)] = now - 500
+	local walker = Squad()
+	check(inf.Round(walker, {}) and walker.Order.Sector == Cell(4, 4), "rounds: the ground unseen for longest comes first, however far")
+	local round = walker.Order
+	check(inf.Round(walker, {}) and walker.Order == round, "rounds: he keeps to it on the way")
+	sectors.Look(Cell(3, 3), a, now)
+	check(inf.Round(walker, {}) and walker.Order ~= round and walker.Order.Sector ~= Cell(4, 4), "rounds: seen from the next cell, he goes on to another")
+	round = walker.Order
+	round.Round = now - inf.ROUND_S - 1
+	sectors.Looked[a][round.Sector] = round.Round - 1
+	local before = round.Sector
+	check(inf.Round(walker, {}) and walker.Order ~= round and walker.Order.Sector ~= before, "rounds: ground he cannot reach is given up")
+	check(sectors.LookedAt(Cell(4, 4), b) == -math.huge, "rounds: what one side has seen the other has not")
+	sectors.SeenSide[walker.Order.Sector], sectors.SeenW[walker.Order.Sector] = b, 6
+	before = walker.Order.Sector
+	check(inf.Round(walker, {}) and walker.Order.Sector ~= before, "rounds: a strong point is left alone")
+	sectors.SeenSide[before], sectors.SeenW[before] = nil, nil
+	local oldHostile = TW.BasesHostile
+	TW.BasesHostile = function() return false end
+	sectors.SeenSide[Cell(1, 2)], sectors.SeenW[Cell(1, 2)] = b, 6
+	check(sectors.EnemyAround(Cell(1, 2), a) == 0, "guerrilla: an ally standing there is no enemy presence")
+	TW.BasesHostile = oldHostile
+	sectors.SeenSide[Cell(1, 2)], sectors.SeenW[Cell(1, 2)] = nil, nil
+	local oldExpand, oldGarrison = TW.Expand, TW.Garrison
+	TW.Garrison = nil
+	TW.Expand = { GarrisonFor = function() return { Cell = Cell(0, 2), Pos = Vector(750, 3750, 0) } end }
+	local guard, horde = Squad(), Squad()
+	horde.Swarm = true
+	inf.AssignSpare(guard, nil, nil, {})
+	inf.AssignSpare(horde, nil, nil, {})
+	check(guard.Order.Type == "garrison", "rounds: men have work at their post and hold it")
+	check(horde.Order.Round ~= nil, "rounds: creatures hold theirs by roaming")
+	TW.Expand, TW.Garrison = oldExpand, oldGarrison
+	-- allies share what they have seen and draw apart
+	local oldKey, oldSquads = TW.SideKey, inf.Squads
+	TW.SideKey = function(side) return side.Pact end
+	local function Ally() return { Pact = "a1", GetAlliance = function() return 1 end, TWState = {} } end
+	local north, south = Ally(), Ally()
+	sectors.Look(Cell(2, 2), north, now - 1)
+	check(sectors.LookedAt(Cell(2, 2), south) == now - 1, "rounds: allies share what they have seen")
+	sectors.Looked = {}
+	local one, two = Squad(), Squad()
+	one.Base, two.Base = north, south
+	inf.Squads = { one, two }
+	check(inf.Round(one, {}) and inf.Round(two, {}), "rounds: two allied squads set out")
+	local apart = one.Order.Pos:Distance(two.Order.Pos)
+	check(apart > 3000, "rounds: and not to the same ground (" .. math.floor(apart) .. " u apart)")
+	inf.Squads, TW.SideKey = oldSquads, oldKey
+	walkable = false
+	check(not inf.Round(Squad(), {}), "rounds: ground no path joins is not set out for")
+	-- a horde attacks with every other squad and keeps the rest roaming, unless it has to defend
+	local oldEvents = TW.Events
+	walkable = true
+	local first, second, third, man = Squad(), Squad(), Squad(), Squad()
+	first.Swarm, second.Swarm, third.Swarm = true, true, true
+	first.Base, second.Base, third.Base, man.Base = a, a, a, a
+	inf.Squads = { first, man, second, third }
+	TW.Events = { Live = { [a] = { Kind = "offensive" } }, Directive = function() return Vector(4000, 4000, 0), "offensive" end }
+	check(not inf.Roams(first) and inf.Roams(second) and not inf.Roams(third), "roams: every second creature squad stays out of the attack")
+	check(not inf.Roams(man), "roams: soldiers all follow it")
+	inf.AssignSpare(first, nil, nil, {})
+	inf.AssignSpare(second, nil, nil, {})
+	check(first.Order.Type == "offensive" and second.Order.Round ~= nil, "roams: one attacks, the other walks its rounds")
+	TW.Events.Live[a].Kind = "last_stand"
+	check(not inf.Roams(second), "roams: all of them defend")
+	TW.Events, inf.Squads = oldEvents, oldSquads
+	-- a walker cut off from most of the ground says nothing about it to its side, and goes where it can
+	sectors.Looked = {}
+	local shut, open = Squad(), nil
+	inf.Walkable = function(_, spot) return spot == sectors.Spot[Cell(2, 2)] end
+	for _ = 1, 10 do open = inf.Round(shut, {}) if open then break end end
+	check(open and shut.Order.Sector == Cell(2, 2), "rounds: a walker tries on until it finds ground it can walk to")
+	local told = 0
+	for i = 1, sectors.N do if sectors.LookedAt(i, shut.Base) > -math.huge then told = told + 1 end end
+	check(told == 0, "rounds: ground it cannot walk to is still unseen to its side (" .. told .. " cells marked)")
+	check(shut.TW_Shut.Till[Cell(2, 2)] == nil and next(shut.TW_Shut.Till) ~= nil, "rounds: it remembers its own dead ends")
+	inf.Walkable = oldWalk
 	local src = io.open(root .. "lua/tw/sv_general_think.lua", "rb") local text = src:read("*a") src:close()
 	check(text:find("w.Frontier", 1, true) ~= nil, "guerrilla: the general's reserve waits on the frontier when there is one")
+	TW.BasesHostile = realHostile
 	sectors.Build({})
 end

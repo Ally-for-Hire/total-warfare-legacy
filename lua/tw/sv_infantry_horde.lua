@@ -1,7 +1,8 @@
 -- The horde: how creatures that must touch their enemy close on one who shoots them. A squad remembers its prey (seen by
 -- any member, or felt: whoever hurt one of them, however far off), calls the side's other creature squads near it, and
 -- runs the whole pack in. Far off they split into lanes that come at the prey from several sides; under fire they hop
--- between spots the prey cannot see; close in they spread round it. Hooks: tw_soldier.lua (Melee, OnTakeDamage),
+-- between spots the prey cannot see; close in they spread round it. With nothing to hunt and no attack to join, a pack
+-- scatters over the ground (H.Prowl), and gathers again on the first prey one of them meets. Hooks: tw_soldier.lua (Melee, OnTakeDamage),
 -- sv_infantry_brain.lua (squad think).
 local IsValid, Vector, util, math = IsValid, Vector, util, math
 local Inf = TW.Infantry
@@ -11,6 +12,7 @@ local H = TW.Horde
 
 H.REMEMBER = 14 -- s a pack hunts prey nobody has seen or felt again
 H.CALL = 2500 -- u: creature squads of the same base this near a squad with new prey hunt it too
+H.HEAR = 4000 -- u: a scattered creature this near the prey comes running; one farther off prowls on
 H.SURROUND = 450 -- u: inside this they spread round the prey instead of running in lanes
 H.UNDER_FIRE = 4 -- s after a hit a creature still looks for concealment
 local LANES = { 0, -1, 1, -0.5, 0.5 }
@@ -109,6 +111,11 @@ function H.Prey(squad, ent)
 	return false
 end
 
+--- Whether Squad's creatures are each on their own way (a round) and not a pack in one place.
+function H.Scattered(squad)
+	return squad.Order ~= nil and squad.Order.Round ~= nil and TW.Sectors ~= nil and TW.Sectors.N > 0
+end
+
 local function Take(squad, ent, pos, now)
 	squad.Prey, squad.PreyPos, squad.PreyAt = ent, pos, now
 end
@@ -145,13 +152,49 @@ function H.Hurt(npc, attacker, now)
 	H.Mark(squad, attacker, now)
 end
 
-local function Send(npc, pos)
+local function Send(npc, pos, walk)
 	local goal = npc.Goal
 	if goal and goal:DistToSqr(pos) < 150 * 150 then return end
 	if not goal and npc:GetPos():DistToSqr(pos) < 96 * 96 then return end -- there already: it waits
 	npc.TW_Goal = pos
 	npc:SetLastPosition(pos)
-	npc:SetSchedule(SCHED_FORCED_GO_RUN)
+	npc:SetSchedule(walk and SCHED_FORCED_GO or SCHED_FORCED_GO_RUN)
+end
+
+--- Ground for a scattered creature to walk to: the cell its side has not seen for longest, away from where the side's
+--- and its allies' other creatures are going (Sectors.PickQuiet). It keeps one until somebody has seen it.
+function H.Ground(member, squad, now)
+	local sectors, base, mine = TW.Sectors, squad.Base, member.TW_Prowl
+	local late
+	if mine and mine.Gen == sectors.Gen and sectors.LookedAt(mine.Cell, base) < mine.At then
+		if now - mine.At < Inf.ROUND_S then return mine.Pos end
+		late = mine.Cell
+	end
+	local taken, eyes = {}, sectors.Eyes(base)
+	for _, other in ipairs(Inf.Squads) do
+		if other.Swarm and other.Order and other.Order.Round and sectors.Eyes(other.Base) == eyes then
+			for _, mate in ipairs(other.Members) do
+				local going = mate ~= member and IsValid(mate) and mate.TW_Prowl
+				if going and going.Gen == sectors.Gen then taken[#taken + 1] = going.Cell end
+			end
+		end
+	end
+	member.TW_Prowl = nil
+	local cell, spot = Inf.QuietWay(member, base, member:GetPos(), {}, now, taken, late)
+	if not cell then return end
+	member.TW_Prowl = { Cell = cell, Gen = sectors.Gen, At = now, Pos = Vector(spot.x, spot.y, spot.z) }
+	return member.TW_Prowl.Pos
+end
+
+local function Free(member) return IsValid(member) and not member.TW_Ride and not member.TW_Seat and not IsValid(member:GetEnemy()) end
+--- A pack on a round (Inf.Round) scatters: each creature walks ground of its own. False when it is on none.
+function H.Prowl(squad, members, now)
+	if not H.Scattered(squad) then return false end
+	for _, member in ipairs(members) do
+		local ground = Free(member) and H.Ground(member, squad, now)
+		if ground then Send(member, ground, true) end
+	end
+	return true
 end
 
 --- Hides the pack from a hull that hunts it (nothing it carries hurts armour). True when it did.
@@ -180,12 +223,16 @@ function H.Think(squad, members, now)
 	if prey and (now - (squad.PreyAt or -1e9) > H.REMEMBER or not H.Prey(squad, prey)) then
 		squad.Prey, prey = nil, nil
 	end
-	if not prey then return Shelter(squad, members, now) end
-	local to = squad.PreyPos
+	if not prey then return H.Prowl(squad, members, now) or Shelter(squad, members, now) end
+	local to, scattered = squad.PreyPos, H.Scattered(squad)
 	for _, member in ipairs(members) do
 		if IsValid(member) and not member.TW_Ride and not member.TW_Seat and not IsValid(member:GetEnemy()) and now >= (member.TW_ScootUntil or 0) then
 			local from = member:GetPos()
-			if from:DistToSqr(to) > 150 * 150 then Send(member, H.Approach(member, from, to, now)) end
+			local far = scattered and from:DistToSqr(to) > H.HEAR * H.HEAR
+			if far then
+				local ground = H.Ground(member, squad, now)
+				if ground then Send(member, ground, true) end
+			elseif from:DistToSqr(to) > 150 * 150 then Send(member, H.Approach(member, from, to, now)) end
 		end
 	end
 	return true

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.3 (2026-12-22)
+
+Hordes spread over the map.
+
+- A horde squad that keeps a forward post no longer stands on it in a clump. Its creatures scatter, each walking to the
+  ground its side has not seen for longest, away from where the others are going. The first to meet prey calls every
+  creature within 4000 units; the rest prowl on. Men still hold their posts: they work the rigs and guns there.
+- Every second squad of a horde keeps roaming while the others attack. A big attack used to take every creature the side
+  had. When their side defends, all of them answer (`Inf.Roams`).
+- Allies share which ground they have seen, so two allied hordes do not walk to the same place.
+- Ground a walker cannot reach is shut to that walker alone. It used to be marked as seen for its whole alliance.
+- Raiders with no ground left to raid go and look at quiet ground.
+- Creatures no longer follow vehicles, which nothing they carry can hurt. At most two squads of an alliance hunt one.
+- An ally's men near a cell no longer count as enemies there (`Sectors.EnemyAround`).
+- Not measured in game: the roaming squads during attacks and the unreachable-ground fix. An earlier build of this
+  version had a soldier within 3000 units of 67-68% of gm_marsh in a minute, against 65% in the one minute recorded on
+  0.7.2. In an offline rehearsal without fights, 21 roaming creatures covered 95% and 7 covered 84%.
+
 ## 0.7.2 (2026-12-21)
 
 A long war keeps moving. Found by watching a five-sided war that had stood still for over an hour.

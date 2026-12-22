@@ -93,7 +93,7 @@ end
 --- Where a creature of a pack at From runs for prey at To, or nil for a creature that belongs to no pack.
 function H.WaveGoal(npc, from, to, now)
 	local squad = npc.TW_Squad
-	if not (squad and squad.Swarm and squad.Members and TW.Infantry) then return end
+	if not (squad and squad.Swarm and squad.Members and TW.Infantry) or H.Scattered(squad) then return end -- scattered: from all sides already
 	local dist = from:Distance(to)
 	local pack = squad.Pack
 	if pack and (now >= pack.Until or pack.To:DistToSqr(to) > MOVED * MOVED) then pack, squad.Pack = nil, nil end
