@@ -89,12 +89,16 @@ end
 local function Measure(arc, now)
 	local sum, x, y, z, top = 0, 0, 0, 0, 0
 	arc.Ongoing = false
+	local named = false -- the story it is named for is still going on
+	for _, story in ipairs(arc.Live) do named = named or story.Id == arc.By end
 	for _, story in ipairs(arc.Live) do
 		local w, p = story.Score, story.Pos
 		sum, x, y, z, top = sum + w, x + p.x * w, y + p.y * w, z + p.z * w, max(top, w)
 		arc.Ongoing = arc.Ongoing or ONGOING[story.Kind] == true and story.Score > Cam.STILL
 		local rank = TELLS[story.Kind] or 0
-		if rank > arc.Rank then arc.Rank, arc.Name = rank, story.Title end
+		if rank > arc.Rank or story.Id == arc.By or (rank == arc.Rank and not named) then
+			arc.Rank, arc.Name, arc.By, named = rank, story.Title, story.Id, true
+		end
 	end
 	if sum > 0 then
 		arc.X, arc.Y, arc.Z = arc.X + (x / sum - arc.X) * 0.5, arc.Y + (y / sum - arc.Y) * 0.5, arc.Z + (z / sum - arc.Z) * 0.5
@@ -216,6 +220,13 @@ function Cam.Focus(x, y, z, arc, ox, oy, oz)
 		end
 	end
 	return x, y, z, 0
+end
+
+--- How far to open the lens (a gain on the picture) for a picture this bright on average (0 to 1), its brightest
+--- tenth at high: 1 in daylight. A pale sky over dark ground is not burnt out to lift the ground.
+Cam.LIT, Cam.OPEN, Cam.WHITE = 0.18, 3, 0.6 -- a middle grey needs no help; the most gain, so night stays night; the highlights' limit
+function Cam.Exposure(bright, high)
+	return max(min(Cam.LIT / max(bright, 0.001), Cam.WHITE / max(high, 0.001), Cam.OPEN), 1)
 end
 
 local sin = math.sin

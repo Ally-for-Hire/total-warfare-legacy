@@ -505,7 +505,9 @@ local function Decide(state, squad, men)
 			local down = IsValid(d.Ent) and d.Ent.TW_Down
 			kneeling = kneeling or (down and down.Helper == man and down.Kneel)
 		end
-		acts[i] = Acts(world, points, man, pm[i].At, enemies, kneeling and {} or downs)
+		-- planning takes several ticks, and he can die in any of them
+		acts[i] = IsValid(man) and Acts(world, points, man, pm[i].At, enemies, kneeling and {} or downs)
+			or { { To = pm[i].At, Path = { pm[i].At }, Name = "stay" } }
 	end
 	world.Blocked = Cone(points, spots, RIFLE.Spread)
 	-- looking from a spot finds out what no mate's spot already shows: the chance of finding an enemy in a cell, times what

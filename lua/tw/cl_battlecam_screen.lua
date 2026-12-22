@@ -44,7 +44,41 @@ local GRADE = {
 	["$pp_colour_addr"] = 0, ["$pp_colour_addg"] = 0.004, ["$pp_colour_addb"] = 0.012, ["$pp_colour_brightness"] = -0.01,
 	["$pp_colour_contrast"] = 1.08, ["$pp_colour_colour"] = 0.68, ["$pp_colour_mulr"] = 0, ["$pp_colour_mulg"] = 0, ["$pp_colour_mulb"] = 0,
 }
-hook.Add("RenderScreenspaceEffects", "TW_BattleCam", function() if Cam.Live() then DrawColorModify(GRADE) end end)
+-- The feed opens up in the dark, slowly, so a night war can be seen. The meter reads the picture itself (shrunk to a few
+-- pixels, every METER_S), not the map's light: a weather addon or a fog can darken it where no light value shows.
+local METER_S, CELLS = 2, 16
+local CONTRAST, Gain, Want, MeterAt, Small = GRADE["$pp_colour_contrast"], 1, 1, 0, nil
+local function Bright()
+	Small = Small or GetRenderTarget("tw_cam_meter", CELLS, CELLS)
+	render.UpdateScreenEffectTexture()
+	render.PushRenderTarget(Small, 0, 0, CELLS, CELLS)
+	render.DrawTextureToScreenRect(render.GetScreenEffectTexture(), 0, 0, CELLS, CELLS)
+	render.CapturePixels()
+	local sum, cells = 0, {}
+	for x = 0, CELLS - 1 do
+		for y = 0, CELLS - 1 do
+			local r, g, b = render.ReadPixel(x, y)
+			local light = r * 0.3 + g * 0.59 + b * 0.11
+			sum, cells[#cells + 1] = sum + light, light
+		end
+	end
+	render.PopRenderTarget()
+	table.sort(cells)
+	return sum / (#cells * 255), cells[math.ceil(#cells * 0.9)] / 255
+end
+local function Meter(now)
+	if now >= MeterAt then
+		MeterAt = now + METER_S
+		Want = Cam.Exposure(Bright())
+	end
+	Gain = Gain + (Want - Gain) * math.min(RealFrameTime() * 0.8, 1)
+	return Gain
+end
+hook.Add("RenderScreenspaceEffects", "TW_BattleCam", function()
+	if not Cam.Live() then return end
+	GRADE["$pp_colour_contrast"] = CONTRAST * Meter(RealTime())
+	DrawColorModify(GRADE)
+end)
 
 local Edges
 local function Vignette(w, top, h)

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.1 (2026-12-21)
+
+The battle cam shows what it says it shows, found by watching a night war on gm_marsh.
+
+- The drone asks the graphics card whether the man it follows can be seen. Leaves, reeds and smoke stop no trace, so it
+  used to film a tree with a soldier behind it. Hidden for a second, it tries other sides (also low, under branches);
+  hidden for seven, it goes to another story.
+- The picture opens up in the dark (up to 3x, by the picture itself, every 2 s), so a night, a fog or a weather addon no
+  longer leaves it black. Daylight is unchanged.
+- With no fight on, it films men on their way, one story for each two rival sides, and says "on the move" when they are
+  walking away. When nobody moves it says "All quiet". It used to stare at the nearest pair as "closing on".
+- A storyline's name follows its story and passes on when that story ends ("opening fire" stayed up for minutes).
+- Broken squads no longer surrender to creatures, and prisoners really give up their guns: ours kept them and fired for
+  their captor.
+- A vehicle's flag keeps its side's colour when its base is out of your sight (it turned white). Vehicles fielded from
+  now on.
+- Fixed: a squad's planning threw an error when a man died in the middle of it (`sv_mind.lua`, NULL entity).
+
 ## 0.7.0 (2026-12-20)
 
 The presets tell their whole story: wars land, fall, end and lead to the next.

@@ -3,7 +3,8 @@
 -- material of its own), and one thing flies over it: its side's flag, the only colour on it. The flag is drawn by
 -- each client above the baseplate; it is no entity, so it has no collision, no ACF armour and no mass.
 -- The dupe marks both (sv_slabs.lua armour: "tw_bare", sv_chassis.lua baseplate: "tw_flag"); the unit names its side
--- (sv_unit_spawn.lua: TW_FlagBase), whose base colour is the faction's colour (sh_factions.lua Color).
+-- (TW_FlagBase), whose base colour is the faction's colour (sh_factions.lua Color). A base out of a client's sight has no
+-- colour there, so the plate carries a copy (TW_FlagColor). Both are set by sv_unit_spawn.lua Units.SetFlag.
 
 if SERVER then
 	if duplicator and duplicator.RegisterEntityModifier then
@@ -80,6 +81,15 @@ timer.Create("TW_Bare", 0.5, 0, function()
 end)
 
 local WHITE = Color(255, 255, 255)
+local Carried = Color(255, 255, 255)
+local function Colour(plate)
+	local base = plate:GetNW2Entity("TW_FlagBase")
+	if IsValid(base) then return base:GetColor() end
+	local c = plate:GetNW2Vector("TW_FlagColor", vector_origin)
+	if c.x + c.y + c.z <= 0 then return WHITE end
+	Carried.r, Carried.g, Carried.b = c.x, c.y, c.z
+	return Carried
+end
 local function Cloth(top, colour, now, seed)
 	local up = Vector(0, 0, 1)
 	local side = WIND:Cross(up)
@@ -100,8 +110,7 @@ hook.Add("PostDrawTranslucentRenderables", "TW_Flags", function(depth, sky)
 			local foot = plate:GetPos()
 			local top = foot + Vector(0, 0, POLE)
 			render.DrawBeam(foot, top, 1.5, 0, 1, WHITE)
-			local base = plate:GetNW2Entity("TW_FlagBase")
-			Cloth(top, IsValid(base) and base:GetColor() or WHITE, now, plate:EntIndex())
+			Cloth(top, Colour(plate), now, plate:EntIndex())
 		end
 	end
 end)
