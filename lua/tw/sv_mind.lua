@@ -296,12 +296,14 @@ local function Sense(state, men)
 end
 
 -- The world one decision reads: points (a body could stand there), what of a body at one a line from another reaches, and
--- the place value heaven wrote for each (TW.Place, by time).
+-- the place value heaven wrote for each (TW.Place, by time). Heaven writes for a whole side what it wants of the group it
+-- sends: a squad with an order (Goal, its place) is paid only on that place's cell, not for standing where others wait.
 local Seen = {}
 local function Spot(p) return math.floor(p.x / 32) .. "," .. math.floor(p.y / 32) .. "," .. math.floor(p.z / 32) end
-local function World(points, side, rows)
+local function World(points, side, goal)
 	local w = { X = {}, Y = {}, Z = {}, Place = {} }
 	local names, memo = {}, {}
+	local sent = goal and TW.Know and TW.Know.CellAt and TW.Know.CellAt(goal.x, goal.y, goal.z + 8)
 	local function Name(i) local n = names[i] if not n then n = Spot(points[i]) names[i] = n end return n end
 	w.Exposed = function(from, to)
 		local key = from * 65536 + to
@@ -325,7 +327,7 @@ local function World(points, side, rows)
 		points[n], w.X[n], w.Y[n], w.Z[n] = p, p.x, p.y, p.z
 		local know = TW.Know
 		local cell = know and know.CellAt and know.CellAt(p.x, p.y, p.z + 8)
-		local v = cell and side and TW.Place.Value(side, cell, CurTime()) or 0
+		local v = cell and side and (not goal or cell == sent) and TW.Place.Value(side, cell, CurTime()) or 0
 		if v ~= 0 then w.Place[n] = v end
 		return n
 	end
@@ -541,7 +543,7 @@ local function Decide(state, squad, men)
 	local base = squad.Base
 	local side = IsValid(base) and base:GetFactionName() or nil -- place rows are written under the faction name (TW.General.Wish)
 	local points = {}
-	local world = World(points, side)
+	local world = World(points, side, not squad.Escort and not squad.EscortPly and squad.Order and squad.Order.Pos or nil)
 	local enemies = Enemies(state, men, world, points)
 	local now = CurTime()
 	local pm, actors, downs = {}, {}, {}
@@ -679,7 +681,19 @@ local Running
 local function Alive(men)
 	for i = 1, math.min(#men, MEMBERS) do if Living(men[i]) then return true end end
 end
+-- One squad is planned at a time: of those with an open question (AskAt), the one that has waited longest.
+local function Start()
+	local first, state
+	for squad, st in pairs(M.Squads) do
+		if st.AskAt and (not state or st.AskAt < state.AskAt) then first, state = squad, st end
+	end
+	if not first then return end
+	state.AskAt = nil
+	local men = Men(first)
+	Running = { Co = coroutine.create(function() Decide(state, first, men) end), Spent = 0, Men = men }
+end
 local function Step()
+	if not Running then Start() end
 	if not Running then return end
 	Running.Ticks = (Running.Ticks or 0) + 1
 	-- a decision whose men are all gone, or that has taken too many ticks or too long, is dropped
@@ -706,6 +720,7 @@ local function Look(squads)
 			men = Men(squad) -- who still stands, after any pause
 			for _, man in ipairs(men) do Follow(man) end
 			if next(state.Known) == nil then
+				state.AskAt = nil
 				Release(men) -- nothing believed: the war's ordinary orders
 				for _, mate in ipairs(squad.Members) do -- a helper the mind chose goes back to being anyone's to find
 					local down = IsValid(mate) and mate.TW_Down
@@ -722,9 +737,7 @@ local function Look(squads)
 					if IsValid(mate) and mate.TW_Down and not mate.TW_Down.Helper then ask = ask or mate.TW_Down.Wounded end
 				end
 				state.Changed = false
-				if ask and not Running then
-					Running = { Co = coroutine.create(function() Decide(state, squad, men) end), Spent = 0, Men = men }
-				end
+				if ask then state.AskAt = state.AskAt or CurTime() end -- open until it is answered (Start)
 			end
 		end
 	end

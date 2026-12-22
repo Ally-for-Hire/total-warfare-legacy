@@ -76,7 +76,8 @@ holds at most `Place.MAX_ROWS` rows, a value is clamped to `Place.MAX_VALUE`, an
 
 They meet in `Place.Sum(hurtW, harmW, selfRegard, place, knowing)` = `hurtW - selfRegard * harmW + place + knowing`,
 the one scale. A body reads `Place.Value(side, cell, t)` as its `place` term; the larger value moves it, so holding,
-breaking and leaving come out of the sum and never from a mode or a threshold.
+breaking and leaving come out of the sum and never from a mode or a threshold. The squad mind reads it for a squad with an
+order only on the cell that order names: a side's rows say what is wanted of the group sent there, not of everyone.
 
 `Abstract.Resolve(rows, ctx)` resolves rows nobody can see (`R.Tier` says Abstract) as outcomes from the same numbers:
 each step a row weighs staying against each exit on `Place.Sum`, then damage is applied with `R.Hit` semantics. It is

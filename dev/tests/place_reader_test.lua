@@ -93,12 +93,12 @@ return function(check, root)
 	end
 	-- One man of Base's side; a gun heard far off along +x; Write puts heaven's rows down. Returns the cell he ends up in.
 	local wantedValue = Vec(-346, -200, 0) -- a spot he weighs (400 u out, 210 degrees), in a cell no other spot of his lies in
-	local function Run(base, write)
+	local function Run(base, write, goal) -- Goal: where his squad is ordered to
 		for k in pairs(m.Squads) do m.Squads[k] = nil end
 		for k in pairs(place.Rows) do place.Rows[k] = nil end
 		gen.Wish.Of = {}
 		local man, gun = Body(0, 0), Body(2000, 0)
-		local squad = { Members = { man }, Base = base, Id = 1 }
+		local squad = { Members = { man }, Base = base, Id = 1, Pos = Vec(0, 0, 0), Order = goal and { Type = "capture", Pos = goal } or nil }
 		man.TW_Squad, man.Enemy = squad, gun
 		TW.Infantry.Squads = { squad }
 		Tick(0.3)
@@ -132,6 +132,11 @@ return function(check, root)
 	cell = Run(rebels, Wish("Rebels"))
 	place.Write = write
 	check(cell ~= wanted, "place reader: with every place write refused he does not go there (" .. tostring(cell) .. ")")
+	-- the wish is for those it sent: a squad ordered elsewhere is not paid for standing where others wait
+	cell = Run(rebels, Wish("Rebels"), Vec(200, 6000, 0))
+	check(cell ~= wanted, "place reader: a squad ordered elsewhere is not held by a place others are wanted at (" .. tostring(cell) .. ")")
+	cell = Run(rebels, Wish("Rebels"), Vec(wantedValue))
+	check(cell == wanted, "place reader: a squad ordered to the wanted place goes there (" .. tostring(cell) .. ")")
 	check(#errors == 0, "place reader: no error thrown while deciding (" .. tostring(errors[1]) .. ")")
 
 	for k in pairs(m.Squads) do m.Squads[k] = nil end

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.5 (2026-12-22)
+
+Soldiers who ask for orders get an answer.
+
+- One squad is planned at a time, and a squad that asked while another was being planned lost its question: about two of
+  three questions were dropped, and its men stood where they were until something else changed. A question now stays open,
+  and the squad that has waited longest is planned next (`sv_mind.lua`). The 1 ms a tick the planning may take is unchanged.
+- What a general wants held is worth something only to the squads he sends there. Squads ordered elsewhere used to be paid
+  for standing on another group's rally point, and stayed on it.
+- Measured offline only, seven wars of 40 minutes on gm_marsh for each version, without vehicles: soldiers are moving 44%
+  of the time (29% on 0.7.4), and 43.5% of the ground has someone moving within 1500 units in a minute (39.2%). Deaths rose
+  from 426 to 458 a war and the planning costs about a sixth more. How far from home soldiers get did not change. Not yet
+  seen in game.
+
 ## 0.7.4 (2026-12-22)
 
 Orders are worth walking for, so soldiers leave home.
