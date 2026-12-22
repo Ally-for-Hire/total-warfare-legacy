@@ -129,18 +129,30 @@ end)
 --- Leash: a hunt is anchored where it began; a target farther than Radius + HUNT_LEASH from that anchor is let go (a
 --- vehicle that keeps backing off cannot drag the squad across the map one re-centred hunt at a time), and the squad
 --- returns to its escort or capture duty. The first search is unchanged (the anchor is where the squad stands).
+--- Hunters: at most HUNTERS squads of a side and its allies go after one vehicle; the rest keep to their own work.
+--- Creatures hunt none: nothing they carry hurts a hull.
 local HUNT_LEASH = 1500
 Inf.HUNT_LEASH = HUNT_LEASH
+Inf.HUNTERS = 2
+local function Hunters(squad, target)
+	local n, eyes = 0, TW.Sectors and TW.Sectors.Eyes
+	for _, other in ipairs(Inf.Squads or {}) do
+		local ours = other.Base == squad.Base or eyes and other.Base and squad.Base and eyes(other.Base) == eyes(squad.Base)
+		local order = other ~= squad and ours and other.Order
+		if order and order.Type == "hunt" and order.Target and order.Target.Key == target.Key then n = n + 1 end
+	end
+	return n
+end
 function Inf.Hunt(squad, now, radius)
 	local lead = squad.Members and squad.Members[1]
 	local from = squad.Pos or IsValid(lead) and lead:GetPos()
-	if not (from and Inf.ATTargets) then return false end
+	if squad.Swarm or not (from and Inf.ATTargets) then return false end
 	local anchor = squad.HuntAnchor or from
 	local leash2 = (radius + HUNT_LEASH) ^ 2
 	local best, bestScore
 	for _, target in ipairs(Inf.ATTargets(now)) do
 		local escorts = target.Escorts or 0
-		if escorts <= 1 and target.P and target.P:DistToSqr(anchor) < leash2 and Inf.ATHostile(squad, target) then
+		if escorts <= 1 and target.P and target.P:DistToSqr(anchor) < leash2 and Inf.ATHostile(squad, target) and Hunters(squad, target) < Inf.HUNTERS then
 			local dist = target.P:Distance(from)
 			local score = dist < radius and (target.Value or 100) / (1 + escorts) * (1 - 0.5 * dist / radius)
 			if score and (not bestScore or score > bestScore) then best, bestScore = target, score end

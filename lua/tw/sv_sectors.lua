@@ -35,6 +35,11 @@ S.STRONG, S.RAID_ENEMY, S.REACH = 6, 1.25, 6000
 -- A cell an enemy's finished fort holds (TW.Fort.Guarded) is worth 1 / (1 + GUARD_K) as much to a raider per fort: raids
 -- go round dug-in ground and take the soft cells beside it.
 S.GUARD_K = 2
+-- Rounds (sv_infantry.lua Inf.Round): Looked[S.Eyes(side)][cell] is when a side or its allies last had anyone in or next to
+-- a cell. Ground not looked at for QUIET_S or longer (or ever) pulls idle squads the most; ground closer than REACH to
+-- where a friend is already going pulls less, so squads draw apart.
+S.QUIET_S = 600
+S.Looked = S.Looked or setmetatable({}, { __mode = "k" })
 
 -- One layer of ground: the cells are laid over the navigation nodes of ONE level, by default the surface (a node with open sky
 -- over it) of ONE connected piece: the piece a base stands on, else the one with the most ground under open sky (as war
@@ -109,6 +114,7 @@ function S.Build(positions, features)
 	S.ZLo, S.ZHi, S.Parts = {}, {}, {}
 	S.SeenSide, S.SeenW, S.SeenMixed = {}, {}, {}
 	S.Gen = S.Gen + 1
+	S.Looked = setmetatable({}, { __mode = "k" })
 	S.HeldBy, S.Homed = setmetatable({}, { __mode = "k" }), setmetatable({}, { __mode = "k" })
 	S.X0, S.Y0, S.Size = x0 == math.huge and 0 or x0, y0 == math.huge and 0 or y0, size
 	local n, groundZ = 0, {}
@@ -216,7 +222,7 @@ end
 function S.EnemyAround(i, base)
 	local function Seen(j)
 		local side = S.SeenSide[j]
-		return side and (side ~= base or S.SeenMixed[j]) and S.SeenW[j] or 0
+		return side and (Hostile(side, base) or S.SeenMixed[j]) and S.SeenW[j] or 0
 	end
 	local sum = Seen(i)
 	EachAround(i, function(j) sum = sum + Seen(j) end)
@@ -279,6 +285,46 @@ function S.PickPatrol(base, from, claimed)
 			EachAround(i, function(j) local owner = S.Owner[j] if owner and owner ~= base then hostile = hostile + 1 end end)
 			local score = S.Value[i] * (1 + hostile) / Reach(i, from)
 			if not best or score > bestScore then best, bestScore = i, score end
+		end
+	end
+	return best
+end
+
+--- Whose looks count as Side's: its alliance's, else its own.
+function S.Eyes(side) return side.GetAlliance and TW.SideKey and TW.SideKey(side) or side end
+
+--- Side looks at cell I and the cells around it at Now.
+function S.Look(i, side, now)
+	local eyes = S.Eyes(side)
+	local looked = S.Looked[eyes]
+	if not looked then looked = {} S.Looked[eyes] = looked end
+	looked[i] = now
+	EachAround(i, function(j) looked[j] = now end)
+end
+
+--- When Side or an ally last looked at cell I (-math.huge: never).
+function S.LookedAt(i, side)
+	local looked = S.Looked[S.Eyes(side)]
+	return looked and looked[i] or -math.huge
+end
+
+--- The cell for Base's next round from From: unclaimed, no strong point, the longest unseen by its side first, worth and
+--- nearness weighed in as for a raid, away from the cells friends are going to (Taken, a list), none that is shut to the walker (Shut[cell]: until when); nil when there is none.
+function S.PickQuiet(base, from, claimed, now, taken, shut)
+	local best, bestScore
+	local function Apart(i)
+		local cx, cy = S.Center(i)
+		local near = S.REACH * S.REACH
+		for _, j in ipairs(taken or {}) do
+			local x, y = S.Center(j)
+			near = min(near, (cx - x) ^ 2 + (cy - y) ^ 2)
+		end
+		return math.sqrt(near) / S.REACH
+	end
+	for i = 1, S.N do
+		if not claimed[i] and not (shut and (shut[i] or 0) > now) and S.EnemyAround(i, base) < S.STRONG then
+			local score = min(now - S.LookedAt(i, base), S.QUIET_S) * S.Value[i] * Apart(i) / Reach(i, from)
+			if score > 0 and (not best or score > bestScore) then best, bestScore = i, score end
 		end
 	end
 	return best
@@ -398,6 +444,7 @@ function S.Step(dt)
 	for k = 1, TouchedN do
 		local i = Touched[k]
 		SeenList[k], S.SeenSide[i], S.SeenW[i], S.SeenMixed[i] = i, Side[i], Weight[i], Mixed[i]
+		S.Look(i, Side[i], CurTime())
 		if not Mixed[i] and S.Apply(i, Side[i], Weight[i], dt) then changed = true end
 		Side[i] = nil
 	end

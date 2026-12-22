@@ -897,10 +897,66 @@ function Inf.Guerrilla(squad, claimed)
 	if order and order.Type == role and GuerrillaHolds(sectors, order, base) then return true end
 	local pick
 	if role == "raid" then pick = sectors.PickRaid(base, squad.Pos, claimed) else pick = sectors.PickPatrol(base, squad.Pos, claimed) end
-	if not pick then return false end
+	if not pick then return role == "raid" and Inf.Round(squad, claimed) end
 	claimed[pick] = true
 	local spot = sectors.Spot[pick]
 	Inf.SetOrder(squad, { Type = role, Sector = pick, Gen = sectors.Gen, Pos = Vector(spot.x, spot.y, spot.z) })
+	return true
+end
+
+--- The quietest cell Walker (a squad or one creature) can walk to from From, and its spot. Late: the cell it set out for
+--- and did not reach. Ground it cannot reach is shut to that walker alone, for S.QUIET_S: to its side it is still unseen.
+function Inf.QuietWay(walker, base, from, claimed, now, taken, late)
+	local sectors, shut = TW.Sectors, walker.TW_Shut
+	if not shut or shut.Gen ~= sectors.Gen then
+		shut = { Gen = sectors.Gen, Till = {} }
+		walker.TW_Shut = shut
+	end
+	if late then shut.Till[late] = now + sectors.QUIET_S end
+	for _ = 1, Inf.WAY_TRIES do
+		local cell = sectors.PickQuiet(base, from, claimed, now, taken, shut.Till)
+		if not cell then return end
+		if Inf.Walkable(from, sectors.Spot[cell]) then return cell, sectors.Spot[cell] end
+		shut.Till[cell] = now + sectors.QUIET_S
+	end
+end
+
+--- Whether Squad is one of the creature squads its side keeps roaming while the others attack: every second one. When
+--- the side defends (any event but an offensive) they all answer.
+function Inf.Roams(squad)
+	if not squad.Swarm then return false end
+	local event = TW.Events and TW.Events.Live and TW.Events.Live[squad.Base]
+	if event and event.Kind ~= "offensive" then return false end
+	local nth = 0
+	for _, other in ipairs(Inf.Squads) do
+		if other.Swarm and other.Base == squad.Base then nth = nth + 1 end
+		if other == squad then return nth % 2 == 0 end
+	end
+	return false
+end
+
+--- Sends Squad on a round: to the ground its side has not looked at for longest (Sectors.PickQuiet), and on to the next as
+--- soon as anyone of its side has seen it. A cell not reached in ROUND_S is given up. False: nowhere to go.
+Inf.ROUND_S = 180
+Inf.WAY_TRIES = 4 -- cells a walker with no way to the quietest one tries at a time
+function Inf.Round(squad, claimed)
+	local sectors, base, order, now = TW.Sectors, squad.Base, squad.Order, CurTime()
+	if not (sectors and sectors.N > 0 and squad.Pos) then return false end
+	local late
+	if order and order.Round and order.Gen == sectors.Gen and sectors.LookedAt(order.Sector, base) < order.Round
+		and sectors.EnemyAround(order.Sector, base) < sectors.STRONG then
+		if now - order.Round < Inf.ROUND_S then return true end
+		late = order.Sector
+	end
+	local taken, eyes = {}, sectors.Eyes(base)
+	for _, other in ipairs(Inf.Squads) do
+		local going = other ~= squad and other.Order
+		if going and going.Round and going.Gen == sectors.Gen and sectors.Eyes(other.Base) == eyes then taken[#taken + 1] = going.Sector end
+	end
+	local pick, spot = Inf.QuietWay(squad, base, squad.Pos, claimed, now, taken, late)
+	if not pick then return false end
+	claimed[pick] = true
+	Inf.SetOrder(squad, { Type = "sweep", Round = now, Sector = pick, Gen = sectors.Gen, Pos = Vector(spot.x, spot.y, spot.z) })
 	return true
 end
 
@@ -910,6 +966,7 @@ end
 local SWEEP_MOVE2 = 500 * 500
 Inf.SALVAGE_DETOUR = 1500
 function Inf.AssignSpare(squad, zone, huntPos, claimed)
+	if Inf.Roams(squad) and Inf.Round(squad, claimed or {}) then return end
 	local wreck = squad.Pos and TW.Drop and TW.Drop.NearWreck and TW.Drop.NearWreck(TW.Drop.Wrecks, squad.Pos, Inf.SALVAGE_DETOUR)
 	if wreck then -- a wreck close by: strip it first (sv_drop.lua salvage)
 		if not (squad.Order and squad.Order.Wreck == wreck) then Inf.SetOrder(squad, { Type = "sweep", Pos = Vector(wreck.Pos.x, wreck.Pos.y, wreck.Pos.z), Wreck = wreck }) end
@@ -918,6 +975,8 @@ function Inf.AssignSpare(squad, zone, huntPos, claimed)
 	-- A forward post's garrison holds it; a war event (sv_events.lua) sends every other spare squad of the side.
 	local marching = TW.Army and TW.Army.Busy(squad) -- a squad on its way for its general is not peeled off to hold
 	local post = not marching and TW.Expand and TW.Expand.GarrisonFor(squad)
+	-- creatures work no rig and man no gun: they hold a post by roaming the ground (sv_infantry_horde.lua H.Prowl)
+	if post and squad.Swarm and Inf.Round(squad, claimed or {}) then return end
 	if post then
 		if not (squad.Order and squad.Order.Post == post) then Inf.SetOrder(squad, { Type = "garrison", Post = post, Pos = Vector(post.Pos.x, post.Pos.y, post.Pos.z) }) end
 		return

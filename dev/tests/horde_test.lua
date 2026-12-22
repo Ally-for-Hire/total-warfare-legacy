@@ -54,6 +54,48 @@ return function(check, root)
 	h.Think(pack, pack.Members, 10 + h.REMEMBER + 1)
 	check(pack.Prey == nil, "horde: prey nobody has seen or felt for a while is forgotten")
 
+	-- With nothing to hunt a pack on a round scatters, and gathers on the first prey one of them meets.
+	do
+		local sectors, squads = TW.Sectors, inf.Squads
+		local spots, seen = { Vector(8000, 0, 0), Vector(0, 8000, 0), Vector(-8000, 0, 0), Vector(0, -8000, 0) }, {}
+		TW.Sectors = { N = 4, Gen = 1, Spot = spots, Eyes = function(side) return side end,
+			LookedAt = function(i) return seen[i] or -math.huge end, Look = function(i, _, at) seen[i] = at end,
+			PickQuiet = function(_, _, _, _, taken)
+				local used = {}
+				for _, i in ipairs(taken) do used[i] = true end
+				for i = 1, 4 do if not used[i] then return i end end
+			end }
+		inf.ROUND_S, inf.Squads = 180, {}
+		inf.QuietWay = function(_, base, from, claimed, now, taken)
+			local cell = TW.Sectors.PickQuiet(base, from, claimed, now, taken)
+			return cell, cell and spots[cell]
+		end
+		local loose = Squad(horde, 0, { Body(31, 0), Body(32, 40), Body(33, 80), Body(34, 120) })
+		loose.Order = { Type = "sweep", Round = 50, Pos = Vector(0, 0, 0) }
+		check(h.Think(loose, loose.Members, 50) == true, "prowl: a pack on a round is run by the horde")
+		local goals, n = {}, 0
+		for _, m in ipairs(loose.Members) do if m.Goal and not goals[m.Goal.x .. " " .. m.Goal.y] then goals[m.Goal.x .. " " .. m.Goal.y] = true n = n + 1 end end
+		check(n == 4, "prowl: each creature goes its own way (" .. n .. " of 4)")
+		local first = loose.Members[1]
+		local before = first.TW_Prowl
+		h.Think(loose, loose.Members, 52)
+		check(first.TW_Prowl == before, "prowl: and keeps to it")
+		seen[before.Cell] = 53
+		h.Think(loose, loose.Members, 54)
+		check(first.TW_Prowl ~= before, "prowl: ground somebody has seen is left for other ground")
+		local man = Body(40, 1500)
+		man.TW_Squad, man.TW_Base = { Base = army }, army
+		loose.Members[4].P = Vector(0, 9000, 0)
+		first.Enemy = nil
+		h.Mark(loose, man, 60)
+		h.Think(loose, loose.Members, 60)
+		check(loose.Members[2].Goal.x > 40 and math.abs(loose.Members[2].Goal.y) < 1000, "prowl: prey met, those near come running")
+		check(loose.Members[4].Goal:Distance(man.P) > 4000, "prowl: one far off prowls on")
+		loose.Order = nil
+		check(h.Prowl(loose, loose.Members, 90) == false, "prowl: off its round the pack stays together")
+		TW.Sectors, inf.Squads = sectors, squads
+	end
+
 	local to = Vector(2000, 0, 0)
 	local close = h.Point(Vector(1700, 0, 0), to, 1)
 	check(close:Distance(to) < 60 and math.abs(close.y) > 25, "horde: close in they spread round the prey, within reach")

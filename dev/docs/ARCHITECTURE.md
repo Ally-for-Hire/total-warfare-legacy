@@ -103,7 +103,8 @@ group's cost. The old orders still run beside them: bodies do not read place val
   held while nobody contests them, worth more for map objectives, buildings and high ground; each side's share of the
   worth is its income (`TW.BaseIncome`), drives the war's lead (`sv_war.lua`), the HUD and the war map. Its frontier
   (`PickRaid`, `PickPatrol`, `FrontierSpots`) gives spare squads guerrilla orders (`Inf.Guerrilla`) and the general's
-  reserve its post (`W.Frontier`).
+  reserve its post (`W.Frontier`). It also keeps when each alliance last saw every cell (`Look`, `LookedAt`);
+  `PickQuiet` sends rounds (`Inf.Round`) and scattered hordes (`H.Prowl`) to the ground unseen for longest.
 - **Regions** (`sv_regions.lua`): blocks of 3 x 3 cells, the objectives the generals plan over (`W.Zones` in
   `Intel.World`, each aimed at the cell that side takes next, `Region:AimFor`). Plain objects with the objective methods
   (`IsValid`, `GetPos`, `GetRadius`, `GetName`, `GetOwnerBase`, `GetContested`); hooks `TW_RegionTaken`, `TW_RegionLost`.
