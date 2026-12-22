@@ -181,6 +181,18 @@ return function(check, root)
 		print(string.format("     an order 9000 u off: %d of 3 go on under a gun 7000 u away (%d with no order); behind a wall, %d leave it for a gun's front", far, none, covered))
 		check(far == 3 and none == 0, "mind: a gun far off does not keep men from their order, and without an order they do not wander off")
 		check(covered == 0, "mind: men in good cover do not walk out in front of a gun for ground gained")
+		-- a wall right across the way: the route's first leg is over it (a climb), which no straight walk reaches
+		local had = TW.Ways
+		TW.Ways = { Ready = true, Gen = 1, Request = function(from, to, answer)
+			local steps = { { x = from.x, y = from.y, z = from.z } }
+			for x = 300, to.x, 200 do steps[#steps + 1] = { x = x, y = 0, z = 0 } end
+			answer(#steps > 1 and steps or nil)
+		end }
+		local realTime = SysTime
+		SysTime = function() return 0 end -- every decision ends within its slice, whatever the machine's load
+		local over = Scene(east, -500, 7000, { { x0 = 100, x1 = 140, y0 = -3000, y1 = 3000 } })
+		TW.Ways, SysTime = had, realTime
+		check(over == 3, "mind: a route that starts with a climb is marched, though no straight walk reaches its first leg (" .. over .. " of 3)")
 		check(#errors == 0, "mind: no error thrown on the march (" .. tostring(errors[1]) .. ")")
 	end
 

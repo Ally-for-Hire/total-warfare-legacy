@@ -51,6 +51,12 @@ than the soldier's (a roof or a sealed room no link reaches) is tied instead to 
 `W.APART_REACH` columns, so he goes as near as he can (Nearer); with none there the request fails at once (Apart) instead
 of searching his whole piece. On bigcity 72 of the 77 failed random pairs were on different pieces.
 
+Before adoption `W.Bridge` joins pieces a man can walk between: at most `Graph.BRIDGE` (350 u) apart and `Graph.BRIDGE_Z`
+(64 u) in height, with a clear line at chest height. `Inf.Bridged` asks the same rule (`Graph.Bridges`) of the squads' nav
+graph, so ground a planner calls walkable has a way to it. A side more than a step higher is a mantle up and a drop down.
+Crossings are made when the graph is loaded or built, never when a structure cuts floors off, and are not in the disk copy.
+It cannot help a map cut by `W.NODES_MAX`: 20 of 30 saved maps reach that cap and lie in islands thousands of units apart.
+
 Searches read node positions from number arrays (`W.Flat`), not from the `Vector`s: in the game a search over jungle's
 73k floors took 60 ms from Vectors and 14 ms from numbers, with the same routes found.
 
@@ -61,7 +67,8 @@ cheaper long routes first.
 
 `TW.Ways.Follow(soldier, now, goal, fresh)` returns `"done"`, true (Ways is steering) or false (the caller steers). Walks
 and drops are steered with a short look-ahead (`W.LOOK_AHEAD` steps, only those a body sweep reaches clear over brushes,
-`W.Sees`, rechecked every `W.AIM_EVERY` s: a route bending round a wall is not cut into it). A route that arrives is
+`W.Sees`, rechecked every `W.AIM_EVERY` s: a route bending round a wall is not cut into it). Reaching the step he steers at
+passes every step before it. A route that arrives is
 joined after the step nearest the soldier (`W.Join`; another storey counts as far), not at its start; a gap is the NextBot's own `loco:JumpAcrossGap`; a mantle or ladder is a
 timed climb (up at the wall, then over), with `ACT_CLIMB_UP` / `ACT_JUMP` when the model has it. A door ahead is opened,
 `func_breakable` broken, `func_breakable_surf` shattered. A stuck soldier is told apart: brushes between him and where he

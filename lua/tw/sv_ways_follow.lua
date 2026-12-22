@@ -310,19 +310,22 @@ function W.Follow(me, now, goal, fresh)
 	elseif dx * dx + dy * dy < W.ARRIVE2 and dz < 48 and dz > -W.DROP_MAX then
 		st.I, st.Sidesteps = st.I + 1, 0
 		return true
+	elseif st.AimFor == st.I and st.AimI > st.I and (st.Aim.x - pos.x) ^ 2 + (st.Aim.y - pos.y) ^ 2 < W.ARRIVE2 and math.abs(st.Aim.z - pos.z) < 48 then
+		st.I, st.Sidesteps = st.AimI + 1, 0 -- he cut the corner to a later step: the ones he steered past are behind him
+		return true
 	end
 	-- Steer past plain walking steps: aim at the furthest of the next few that are walked and in clear sight, so a route
 	-- that bends round a wall is not cut into the wall. Rechecked when the step changes and every AIM_EVERY.
-	local aim = step
+	local aim, aimI = step, st.I
 	if rail then aim = step
 	elseif st.AimFor == st.I and now < st.AimUntil then aim = st.Aim
 	else
 		local j = st.I
 		while j < st.I + W.LOOK_AHEAD and steps[j + 1] and steps[j + 1].kind == W.WALK and steps[j].kind == W.WALK and W.Sees(pos, steps[j + 1]) do
 			j = j + 1
-			aim = steps[j]
+			aim, aimI = steps[j], j
 		end
-		st.Aim, st.AimFor, st.AimUntil = aim, st.I, now + W.AIM_EVERY
+		st.Aim, st.AimI, st.AimFor, st.AimUntil = aim, aimI, st.I, now + W.AIM_EVERY
 	end
 	local at = Vector(aim.x, aim.y, aim.z)
 	loco:Approach(at, 1)

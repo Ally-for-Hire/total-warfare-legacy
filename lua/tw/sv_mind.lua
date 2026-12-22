@@ -464,7 +464,8 @@ local function Ahead(march, from)
 			local step = last:Distance(leg)
 			if gone + step > STRIDE then break end
 			if step >= LEG * 0.5 and (i > at or march.Left(leg) < march.Left(from)) then
-				if not Walk(last, leg) then break end
+				-- the first leg is taken as the route gives it: his body finds its own way there (a climb, a drop, a gap)
+				if out[1] and not Walk(last, leg) then break end
 				out[#out + 1], last, gone = leg, leg, gone + step
 			end
 		end
