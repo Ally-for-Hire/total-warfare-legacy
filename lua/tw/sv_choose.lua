@@ -178,7 +178,7 @@ function C.Window(world, man, act, horizon)
 end
 
 --- act: { To = cell, Path = { cells walked through, To last }, Info = worth of what it would find out, Stay = seconds he
---- stays there if he leaves after a fixed time }. horizon: how
+--- stays there if he leaves after a fixed time, Gain = what getting there is worth once, however long he stays }. horizon: how
 --- far ahead a man looks (seconds). enemies: { { Belief, Item, Size, HP, W, Facing?, Look?, Arc?, Turn? }, ... }.
 --- field: C.Field (made here when nil). Returns the value in requisition points, the harm he expects to take (shares
 --- of his health) and the first term alone: the worth he takes off the enemy that his mates' planned rounds do not.
@@ -251,7 +251,7 @@ function C.Value(world, man, act, enemies, horizon, field)
 		end
 	end
 	local place = world.Place and world.Place[act.To] or 0
-	return TW.Place.Sum(gain, harmW, regard, place * window / horizon, Knowing(world, man, act, harm)), harm, gain
+	return TW.Place.Sum(gain, harmW, regard, place * window / horizon + (act.Gain or 0), Knowing(world, man, act, harm)), harm, gain
 end
 
 --- The most valuable of `acts`, its value.
@@ -308,7 +308,7 @@ local function Joint(world, men, plan, spot, enemies, horizon)
 			local left
 			arrive[i], left = C.Window(world, m, act, horizon)
 			window[i], shake[i], regard = left, Shake(world, enemies, spot[i], arrive[i] + left / 2), m.SelfRegard
-			sum = sum - regard * m.W * (1 - exp(-harm)) + (world.Place and world.Place[act.To] or 0) * left / horizon + Knowing(world, View(men, spot, i), act, harm)
+			sum = sum - regard * m.W * (1 - exp(-harm)) + (world.Place and world.Place[act.To] or 0) * left / horizon + (act.Gain or 0) + Knowing(world, View(men, spot, i), act, harm)
 		end
 	end
 	for _, d in ipairs(men) do
