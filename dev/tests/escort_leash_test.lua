@@ -51,6 +51,8 @@ return function(check, root)
 	-- When every squad escorts a parked vehicle, the forts' dig jobs must still be taken. An escort
 	-- whose vehicle is parked digs (Inf.Dig) and keeps digging while the job stands; a moving vehicle keeps its escort.
 	check(inf.Parked and inf.Dig, "escort dig: Inf.Parked and Inf.Dig exist")
+	if not TW.FortWhy then dofile(root .. "lua/tw/sv_fort_why.lua") end
+	check(TW.FortWhy.PickHold, "escort dig: the fort rules are loaded")
 	if inf.Parked and inf.Dig and TW.FortWhy and TW.FortWhy.PickHold then
 		local savedFort = TW.Fort
 		local side = { IsValid = function() return true end }
@@ -88,6 +90,12 @@ return function(check, root)
 		inf.AssignEscorts(base, { g }, {}, nil, 401)
 		check(g.Order.Type == "garrison", "hold dig: but leaves its post for nothing further off")
 		near.Pos = Vector(900, 0, 0)
+		g.Order = { Type = "garrison", Pos = Vector(inf.DIG_NEAR + 100, 0, 0) }
+		inf.AssignEscorts(base, { g }, {}, nil, 402)
+		check(g.Order.Type == "garrison", "hold dig: a garrison still on its way to its post walks past the works")
+		g.Order = { Type = "garrison", Pos = Vector(inf.DIG_NEAR - 100, 0, 0) }
+		inf.AssignEscorts(base, { g }, {}, nil, 402)
+		check(g.Order.Type == "dig", "hold dig: and digs once it is there")
 		g.Order = { Type = "defend", Pos = Vector(0, 0, 0), Stage = true }
 		inf.AssignEscorts(base, { g }, {}, nil, 402)
 		check(g.Order.Type == "defend", "hold dig: a squad held off the stage does not dig")
