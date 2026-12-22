@@ -1,7 +1,7 @@
 -- One squad on the algorithm (BUILD_PLAN.md section 4): what its men sense becomes a belief per enemy (sv_belief.lua), the
 -- squad's men are planned together by value (sv_choose.lua: harm done, harm taken weighted by self-regard, what the place
--- is worth, what going there would find out), and each man walks his act. Heaven's wish reaches him only as place value
--- (TW.Place). tw_mind (default 64) says how many squads run it; their men take no other movement order (tw_soldier.lua
+-- is worth, what going there would find out, what the way it makes toward his squad's order is worth), and each man walks
+-- his act. Heaven's wish reaches him only as place value (TW.Place) and as that order. tw_mind (default 64) says how many squads run it; their men take no other movement order (tw_soldier.lua
 -- ENT:SetSchedule leaves a TW_Mind man alone).
 if not SERVER then return end
 
@@ -19,6 +19,7 @@ local SPEED, ENEMY_SPEED, SIGHT = 200, 200, 3000 -- u/s a man walks; an enemy is
 local SIZE, RIFLE = { W = 26, H = 72 }, { Rate = 4, Spread = 0.03, Damage = 12 } -- an enemy nobody has heard fire
 local CELL, PLACES, ENEMIES = 192, 4, 3 -- u a belief cell spans; likeliest cells weighed; enemies weighed (the likeliest)
 local RINGS, DIRS, AWAY, TURNS = { 160, 400 }, 6, { 400, 900 }, { -90, 90 } -- where else a man could be; u from an enemy, degrees off our line
+local MARCH, STRIDE, NEARBY = 4000, 1200, 300 -- u of way toward the squad's order worth as much as a man (at 2000 men left good cover for it, mind_test 2); u of it one act covers; u from the order that count as there
 local CLOSE, MOVED, EAR, WINDOW = 96, 128, 3000, 3 -- u a round passes and counts as fire on a man; u an enemy must move to be news; u a shot is heard; s of shots that make a rate
 local GIVE, LEG, ROUTES, FLOORS = 2, 192, 2000, 20000 -- s without 32 u of headway before a spot is given up; u between route points; routes and ground cells kept
 local HEIGHTS, EYE = { 30, 64 }, Vector(0, 0, 64)
@@ -417,9 +418,70 @@ local function Way(world, points, from, p, open)
 	end
 end
 
+-- The way left to the squad's order: Left(p) is u from p to it along the squad's route (straight when there is none), and
+-- Legs(i) the route's points. The route is asked for once and kept until the order moves or ROUTE_S pass. nil: no order,
+-- a vehicle to stay with, or the squad is there.
+local ROUTE_S = 30
+local function March(state, squad)
+	local order = squad.Order
+	local goal = order and not squad.Escort and not squad.EscortPly and order.Pos
+	if not (goal and squad.Pos) or squad.Pos:DistToSqr(goal) < NEARBY * NEARBY then state.March = nil return nil end
+	local now, kept = CurTime(), state.March
+	if not kept or now >= kept.Till or kept.Goal:DistToSqr(goal) > NEARBY * NEARBY then
+		kept = { Goal = Vector(goal), From = Vector(squad.Pos), Till = now + ROUTE_S }
+		state.March = kept
+	end
+	if not kept.Legs then
+		local legs = Route(kept.From, kept.Goal)
+		if legs then
+			local rest = { [#legs] = legs[#legs]:Distance(kept.Goal) }
+			for i = #legs - 1, 1, -1 do rest[i] = rest[i + 1] + legs[i]:Distance(legs[i + 1]) end
+			kept.Legs, kept.Rest = legs, rest
+		end
+	end
+	local legs, rest = kept.Legs, kept.Rest
+	local function Left(p)
+		local best, at = nil, nil
+		for i = 1, legs and #legs or 0 do
+			local d = legs[i]:Distance(p)
+			if not best or d < best then best, at = d, i end
+		end
+		-- the leg after the nearest: a man between two of them is not sent back to the first
+		return math.max(at and (at < #legs and math.min(rest[at] + best, rest[at + 1] + legs[at + 1]:Distance(p)) or rest[at] + best) or kept.Goal:Distance(p), NEARBY), at
+	end
+	return { Left = Left, Legs = legs, Goal = kept.Goal }
+end
+
+-- The points of the next STRIDE u toward the order from `from`, each walked to straight from the one before.
+local function Ahead(march, from)
+	local out, last, gone = {}, from, 0
+	local _, at = march.Left(from)
+	if at then
+		for i = at, #march.Legs do
+			local leg = march.Legs[i]
+			local step = last:Distance(leg)
+			if gone + step > STRIDE then break end
+			if step >= LEG * 0.5 and (i > at or march.Left(leg) < march.Left(from)) then
+				if not Walk(last, leg) then break end
+				out[#out + 1], last, gone = leg, leg, gone + step
+			end
+		end
+	else
+		local dir = march.Goal - from
+		dir.z = 0
+		dir = dir:GetNormalized()
+		for _ = 1, 3 do
+			local p = Ground(last + dir * (STRIDE / 3))
+			if not (p and Walk(last, p)) then break end
+			out[#out + 1], last = p, p
+		end
+	end
+	return out
+end
+
 -- What one man could do: stay, walk to a spot on a ring round him or round where an enemy likely is, or go to a mate
--- who is down.
-local function Acts(world, points, man, at, enemies, downs)
+-- who is down, or on toward his squad's order.
+local function Acts(world, points, man, at, enemies, downs, march)
 	local from, acts, open = man:GetPos(), { { To = at, Path = { at }, Name = "stay" } }, {}
 	local spots = {}
 	for _, r in ipairs(RINGS) do
@@ -457,6 +519,13 @@ local function Acts(world, points, man, at, enemies, downs)
 	for _, d in ipairs(downs) do
 		local path = Way(world, points, from, d.Pos, open)
 		if path then acts[#acts + 1] = { To = d.At, Path = path, Stay = KNEEL, Mate = d.Ent, Name = "rescue" } end
+	end
+	if march then
+		local path = {}
+		for k, p in ipairs(Ahead(march, from)) do path[k] = world.Add(p) end
+		if path[1] then acts[#acts + 1] = { To = path[#path], Path = path, Name = "march" } end
+		local left = march.Left(from)
+		for i = 2, #acts do acts[i].Gain = WORTH * (left - march.Left(points[acts[i].To])) / MARCH end
 	end
 	return acts
 end
@@ -498,7 +567,7 @@ local function Decide(state, squad, men)
 		actors[#pm + 1] = man
 		pm[#pm + 1] = { At = at, Speed = SPEED, HP = man:GetMaxHealth(), W = WORTH, SelfRegard = man.SelfRegard or REGARD, Size = SIZE, Item = Item(man), Ent = man }
 	end
-	local acts = {}
+	local acts, march = {}, March(state, squad)
 	for i, man in pairs(actors) do
 		local kneeling = false
 		for _, d in ipairs(downs) do
@@ -506,7 +575,7 @@ local function Decide(state, squad, men)
 			kneeling = kneeling or (down and down.Helper == man and down.Kneel)
 		end
 		-- planning takes several ticks, and he can die in any of them
-		acts[i] = IsValid(man) and Acts(world, points, man, pm[i].At, enemies, kneeling and {} or downs)
+		acts[i] = IsValid(man) and Acts(world, points, man, pm[i].At, enemies, kneeling and {} or downs, march)
 			or { { To = pm[i].At, Path = { pm[i].At }, Name = "stay" } }
 	end
 	world.Blocked = Cone(points, spots, RIFLE.Spread)

@@ -170,6 +170,34 @@ gm_bigcity_improved_lite (30000 floors, the cap, at 112 u), 200 pairs, seed 1:
 With no expansion cap, weight 1 still finds 124: every miss is a pair no route joins (72 of the 77 lie on different
 pieces of the graph, `W.Pieces`), which `W.Request` now refuses or re-aims before searching.
 
+## Whole war offline (`dev/tools/bench/war_runs.py`)
+
+Fights wars with TW's real server files on a stand-in engine (`war_engine.lua` over `mock.lua`) and scores how well they
+spread. Use it before any live test of where soldiers go.
+
+1. Prepare the map once, from its .bsp and .nav or the installed Workshop packages (.gma) that hold them:
+   `python dev/tools/bench/war_map.py <map.bsp> <package.gma> <map folder>`
+   The war also reads the saved war and ways TW wrote for that map in game (`garrysmod/data/tw_bases`).
+2. Keep the version to compare with: `git worktree add <old folder> <commit>`
+3. Fight and score:
+   `python dev/tools/bench/war_runs.py --mapdir <map folder> --out <runs folder> --html <page.html> old=<old folder> new=.`
+
+Seven wars of 40 game minutes for each of three builds, all at once: about 16 minutes on 24 threads. One war alone:
+`luajit dev/tools/bench/war.lua --mapdir <map folder> --out war.json --minutes 20 --seed 1`. `--probe <file.lua>` runs a
+file inside the war, to count or change something. `spread.py` scores finished runs again.
+
+Scores, as a share of the ground in each minute: **near** someone within 3000 u; **close** someone moving within 1500 u;
+**lonely** spots that are mostly without anyone near. Brackets are 95% intervals over the runs. The mean of seven runs
+is known to within 2-4 points: believe a difference only when its interval leaves out 0. Tune on some seeds and
+judge on others (`--first 101`).
+
+Checked against live recordings on gm_marsh: soldiers' mean distance from home 1590-1700 u offline, 1650-2290 u live;
+**near** 54-57% offline and 64% live for 0.7.2, 72% offline and 52-68% live for builds on the way to 0.7.3. Compare builds
+with it; do not read its numbers as what a live server shows.
+
+Left out: vehicles, players, and props in sight lines. Its navmesh has 12% more areas than the game reports. Decisions wait
+less for their turn than on a busy server.
+
 ## Whole war on a server (`dev/tools/warprof.py`)
 
 `swarm.py` with a profiler added to each clone (`warprof.lua`); every swarm option works, and each run folder gets

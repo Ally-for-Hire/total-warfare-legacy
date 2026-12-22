@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.4 (2026-12-22)
+
+Orders are worth walking for, so soldiers leave home.
+
+- A soldier who knows of an enemy weighs the way he makes toward his squad's order against the harm of walking it, and can
+  choose to march on (`sv_mind.lua`). Until now an order was worth nothing to him from the moment his squad knew of any
+  enemy, however far: squads sent 8000 units out stood about 2000 from home, held by men seen across the marsh.
+- Every creature squad roams while its side has no attack under way; every second one while it has (`Inf.Roams`).
+- A side makes its last stand only while enemies are at its headquarters, and ends it after a quiet minute. It used to call
+  every squad home and hold them there until it owned 30% of the map again, which it could not do from home.
+- Whole wars can be fought and scored without the game (`dev/docs/BENCH.md`, "Whole war offline").
+- Measured offline only, seven wars of 40 minutes on gm_marsh for each version, soldiers and creatures without vehicles:
+  ground with someone within 3000 units in a minute 57% on 0.7.2, 71% on 0.7.3, 78% now. Not yet seen in game.
+
 ## 0.7.3 (2026-12-22)
 
 Hordes spread over the map.

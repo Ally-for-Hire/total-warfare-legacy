@@ -22,6 +22,16 @@ return function(check, root)
 	local stand = { Kind = "last_stand" }
 	check(decide(stand, 0.12, 0.4, 0.1, 0) == "last_stand" and decide(stand, 0.2, 0.4, 0.1, 0) == nil,
 		"events: the last stand holds until the side has a third of the contested ground back (no flicker at the line)")
+	check(decide(nil, 0.08, 0.5, 0.1, 0, nil, nil, true) == nil and decide(stand, 0.08, 0.5, 0.1, 0, nil, nil, true) == nil,
+		"events: with no enemy at its HQ a side makes no last stand, and ends the one it makes")
+	local savedSectors, near, memo = TW.Sectors, 3, {}
+	TW.Sectors = { At = function() return 1 end, EnemyAround = function() return near end }
+	local home = { GetPos = function() return { x = 0, y = 0 } end }
+	local pressed = not events.QuietHome(home, memo, 100)
+	near = 0
+	check(pressed and not events.QuietHome(home, memo, 130) and events.QuietHome(home, memo, 160) and events.QuietHome(home, {}, 0),
+		"events: the HQ is quiet once no enemy has been near it for a while")
+	TW.Sectors = savedSectors
 	local counter = { Kind = "counter", Until = 90 }
 	check(decide(counter, 0.5, 0.2, 0.45, 30) == "counter" and decide(counter, 0.3, 0.3, 0.3, 120) == nil, "events: a counter-attack outranks an offensive and ends on time")
 	check(decide(counter, 0.05, 0.5, 0.1, 30) == "last_stand", "events: a last stand outranks a counter-attack")

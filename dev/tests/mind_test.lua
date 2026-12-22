@@ -161,6 +161,29 @@ return function(check, root)
 		print(string.format("     headless cost: %d men decided, %.3f ms per man (worst tick %.3f ms)", stats.Turns, 1000 * stats.Cost / math.max(stats.Turns, 1), 1000 * stats.Worst))
 	end
 
+	do -- 2. The squad's order is worth going to: a gun far off does not hold men in the open, but they do not leave good cover for it
+		local function Scene(order, gx, gy, extra)
+			local men = { Body(0, 0), Body(40, 40), Body(0, -40) }
+			local gun = Body(gx, gy)
+			local squad = Reset(men, gun, extra, nil, true)
+			squad.Pos, squad.Order = Vec(0, 0, 0), order
+			Tick(3, function() if math.floor(now * 20) % 5 == 0 then Fire(gun, -gx, -gy) end end)
+			local on = 0
+			for _, man in ipairs(men) do
+				local last = man.TW_MindPath and man.TW_MindPath[#man.TW_MindPath] or man.Goal
+				if last and last:Distance(Vec(0, 0, 0)) > 600 then on = on + 1 end
+			end
+			return on
+		end
+		local east = { Type = "capture", Pos = Vec(9000, 0, 0) }
+		local far, none = Scene(east, 500, 7000), Scene(nil, 500, 7000)
+		local covered = Scene({ Type = "capture", Pos = Vec(0, 9000, 0) }, 1500, 0, { { x0 = 80, x1 = 120, y0 = -400, y1 = 400 } })
+		print(string.format("     an order 9000 u off: %d of 3 go on under a gun 7000 u away (%d with no order); behind a wall, %d leave it for a gun's front", far, none, covered))
+		check(far == 3 and none == 0, "mind: a gun far off does not keep men from their order, and without an order they do not wander off")
+		check(covered == 0, "mind: men in good cover do not walk out in front of a gun for ground gained")
+		check(#errors == 0, "mind: no error thrown on the march (" .. tostring(errors[1]) .. ")")
+	end
+
 	do -- 4. A mate is down; a wall hides everything from the gun; exactly one man goes to him and is named his helper
 		local men = { Body(0, 0), Body(40, 40), Body(0, -40) }
 		local gun = Body(1200, 0)

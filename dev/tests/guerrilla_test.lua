@@ -130,7 +130,9 @@ return function(check, root)
 	inf.AssignSpare(first, nil, nil, {})
 	inf.AssignSpare(second, nil, nil, {})
 	check(first.Order.Type == "offensive" and second.Order.Round ~= nil, "roams: one attacks, the other walks its rounds")
-	TW.Events.Live[a].Kind = "last_stand"
+	TW.Events.Live[a] = nil
+	check(inf.Roams(first) and inf.Roams(second) and not inf.Roams(man), "roams: with no attack under way every creature squad roams")
+	TW.Events.Live[a] = { Kind = "last_stand" }
 	check(not inf.Roams(second), "roams: all of them defend")
 	TW.Events, inf.Squads = oldEvents, oldSquads
 	-- a walker cut off from most of the ground says nothing about it to its side, and goes where it can

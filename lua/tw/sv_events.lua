@@ -5,8 +5,9 @@
 --   offensive   the side holds PUSH_SHARE of the map, PUSH_LEAD of what it and its strongest enemy hold together, and
 --               is still gaining: spare squads march on the enemy's nearest post, else its HQ, until the lead drops
 --               below PUSH_END or PUSH_FOR s pass (then PUSH_REST s of rest)
---   last_stand  the enemy holds LAST_ENEMY of the map and the side only LAST_LEAD of the two's ground: every spare squad
---               falls back to the HQ until its lead is LAST_END again
+--   last_stand  the enemy holds LAST_ENEMY of the map, the side only LAST_LEAD of the two's ground, and enemies are at its
+--               HQ: every spare squad falls back there until its lead is LAST_END again, or no enemy has been near for
+--               LAST_QUIET s. (With every squad at home a side wins no ground back, so waiting for the lead alone never ends.)
 -- Leads, not raw shares: at the start of a war every side holds a sliver of the map, and that is not a last stand.
 -- Each side's doctrine (sh_doctrine.lua) moves the offensive's thresholds, the counter-attack's length and whether it ever
 -- makes a last stand. A last stand overrides everything, a counter-attack overrides an offensive. Squads read the event through
@@ -17,20 +18,20 @@ TW.Events = Ev
 Ev.EVERY = 15
 Ev.COUNTER_FOR = 90
 Ev.PUSH_SHARE, Ev.PUSH_LEAD, Ev.PUSH_END, Ev.PUSH_FOR, Ev.PUSH_REST = 0.25, 0.65, 0.55, 180, 120
-Ev.LAST_ENEMY, Ev.LAST_LEAD, Ev.LAST_END = 0.25, 0.2, 0.3
+Ev.LAST_ENEMY, Ev.LAST_LEAD, Ev.LAST_END, Ev.LAST_QUIET = 0.25, 0.2, 0.3, 60
 Ev.TREND = 0.3 -- weight of the newest share in the side's running share (gaining: share above it)
 Ev.Live = Ev.Live or setmetatable({}, { __mode = "k" })  -- side -> { Kind, Pos, Until }
-Ev.Memo = Ev.Memo or setmetatable({}, { __mode = "k" })  -- side -> { Running, RestUntil }
+Ev.Memo = Ev.Memo or setmetatable({}, { __mode = "k" })  -- side -> { Running, RestUntil, Pressed }
 
 --- The event a side should have now. Current: its event or nil; Share and Enemy: its and its strongest enemy's share
 --- of the map's worth; Running: its running share before this one; RestUntil: no offensive before it; Profile: its
---- doctrine (sh_doctrine.lua; nil: these defaults). A kind or nil.
-function Ev.Decide(current, share, enemy, running, now, restUntil, profile)
+--- doctrine (sh_doctrine.lua; nil: these defaults); Quiet: no enemy at its HQ. A kind or nil.
+function Ev.Decide(current, share, enemy, running, now, restUntil, profile, quiet)
 	local kind = current and current.Kind
 	local lead = share + enemy > 0 and share / (share + enemy) or 0.5
 	local pushShare, pushLead = profile and profile.PushShare or Ev.PUSH_SHARE, profile and profile.PushLead or Ev.PUSH_LEAD
 	local pushEnd = pushLead - (Ev.PUSH_LEAD - Ev.PUSH_END)
-	local stands = not (profile and profile.LastStand == false)
+	local stands = not (quiet or profile and profile.LastStand == false)
 	if stands and enemy >= Ev.LAST_ENEMY and (lead <= Ev.LAST_LEAD or (kind == "last_stand" and lead < Ev.LAST_END)) then return "last_stand" end
 	if kind == "counter" and now < current.Until then return "counter" end
 	if kind == "offensive" and lead >= pushEnd and now < current.Until then return "offensive" end
@@ -69,6 +70,14 @@ local function Set(side, kind, pos, untilTime)
 end
 Ev.Set = Set
 
+--- Whether no enemy of Side has been in the cells at its HQ for LAST_QUIET s.
+function Ev.QuietHome(side, memo, now)
+	local sectors, pos = TW.Sectors, side:GetPos()
+	local cell = sectors.At(pos.x, pos.y)
+	if cell and sectors.EnemyAround(cell, side) > 0 then memo.Pressed = now end
+	return now - (memo.Pressed or -math.huge) >= Ev.LAST_QUIET
+end
+
 function Ev.Think(now)
 	local sectors = TW.Sectors
 	if not (sectors and sectors.Total and sectors.Total > 0) then return end
@@ -81,7 +90,8 @@ function Ev.Think(now)
 		end
 		local memo = Ev.Memo[side] or { Running = share }
 		Ev.Memo[side] = memo
-		local kind = Ev.Decide(current, share, enemy, memo.Running, now, memo.RestUntil, TW.Doctrine and TW.Doctrine.Of(side))
+		local kind = Ev.Decide(current, share, enemy, memo.Running, now, memo.RestUntil, TW.Doctrine and TW.Doctrine.Of(side),
+			Ev.QuietHome(side, memo, now))
 		memo.Running = memo.Running + (share - memo.Running) * Ev.TREND
 		if kind == "last_stand" then
 			Set(side, kind, side:GetPos(), math.huge)

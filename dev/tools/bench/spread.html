@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stand anywhere: a war replayed</title>
+<style>
+:root{--page:#f1f1ec;--card:#fff;--ink:#191919;--soft:#5f5f5b;--line:#d9d9d2;--men:#257de0;--dead:#f47230;--land:#dcd9c4;--dark:#8d8f83;--water:#b9d3df;--you:#191919;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:where(:not([data-theme=light])){--page:#121312;--card:#191919;--ink:#efefef;--soft:#a3a39e;--line:#33342f;--men:#338ced;--dead:#e76624;--land:#7d8270;--dark:#2c2f26;--water:#3d5d6b;--you:#fff;color-scheme:dark}}
+:root[data-theme=dark]{--page:#121312;--card:#191919;--ink:#efefef;--soft:#a3a39e;--line:#33342f;--men:#338ced;--dead:#e76624;--land:#7d8270;--dark:#2c2f26;--water:#3d5d6b;--you:#fff;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);color:var(--ink);font:16px/1.5 system-ui,"Segoe UI",sans-serif}
+main{max-width:1240px;margin:0 auto;padding:28px 20px 56px}
+h1{font-size:clamp(26px,4vw,40px);line-height:1.1;margin:0 0 8px;letter-spacing:-.02em;text-wrap:balance}
+.lead{max-width:66ch;color:var(--soft);margin:0 0 20px}
+.maps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px}
+.map h2{font-size:17px;margin:0 0 6px}
+canvas{display:block;width:100%;background:var(--card);border-radius:6px}
+.map canvas{cursor:crosshair;touch-action:manipulation}
+.fact{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:10px}
+.fact b{display:block;font-size:24px;line-height:1.2;font-variant-numeric:tabular-nums}
+.fact span{color:var(--soft);font-size:14px}
+.bar{display:flex;gap:14px;align-items:center;margin:0 0 16px;position:sticky;top:0;background:var(--page);padding:10px 0;z-index:2;flex-wrap:wrap}
+.bar input{flex:1 1 200px;accent-color:var(--men);min-width:0}
+button,select{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 14px;min-height:38px;cursor:pointer}
+button{min-width:84px}
+:focus-visible{outline:2px solid var(--men);outline-offset:2px}
+output{font-variant-numeric:tabular-nums;min-width:52px}
+.key{display:flex;gap:18px;flex-wrap:wrap;color:var(--soft);font-size:14px;margin:14px 0 32px}
+.key i{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.chart{position:relative;margin-top:10px}
+#tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:14px;display:none;white-space:nowrap}
+h2.s{font-size:20px;margin:0 0 2px}
+details{margin-top:14px;color:var(--soft)}table{border-collapse:collapse;color:var(--ink);font-size:14px;font-variant-numeric:tabular-nums}td,th{padding:3px 14px 3px 0;text-align:right;border-bottom:1px solid var(--line)}
+.wide{overflow-x:auto}
+</style>
+</head>
+<body>
+<main>
+<h1>Stand anywhere. Does the war find you?</h1>
+<p class="lead">Offline wars from the mod's own files, one map for each build. Click a map to stand there in all of them. Lit ground had someone within 3000 units in the last minute; dark ground was empty.</p>
+<div class="bar"><button id="play">Pause</button><input id="time" type="range" min="0" step="1" value="0" aria-label="Time in the war"><output id="clock"></output>
+<select id="speed" aria-label="Playback speed"><option value="20">20x</option><option value="60" selected>60x</option><option value="150">150x</option></select></div>
+<div class="maps" id="maps"></div>
+<div class="key"><span><i style="background:var(--men)"></i>Soldiers</span><span><i style="background:var(--dead)"></i>Zombies</span><span>&#9632; Headquarters</span><span>Ring: 3000 units around you</span></div>
+<h2 class="s">Ground with someone near, minute by minute</h2>
+<p class="lead" id="chartnote" style="margin-bottom:0"></p>
+<div class="chart"><canvas id="chart" height="280"></canvas><div id="tip"></div></div>
+<details><summary>The same numbers as a table</summary><div class="wide" id="table"></div></details>
+</main>
+<script>
+const D = /*DATA*/null
+const $ = id => document.getElementById(id), css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
+const X1 = D.x0 + D.w * D.cell, Y1 = D.y0 + D.h * D.cell
+const shade = Uint8Array.from(atob(D.shade), c => c.charCodeAt(0))
+const undead = n => /zombie|antlion|horde/i.test(n)
+const end = Math.min(...D.films.map(f => f.frames.at(-1)[0]))
+let now = Math.min(600, end / 2), playing = !matchMedia("(prefers-reduced-motion: reduce)").matches, you = [5815, 2925]
+$("time").max = end
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))
+const views = D.films.map(f => {
+  const box = document.createElement("section"); box.className = "map"
+  box.innerHTML = `<h2></h2><canvas></canvas><div class="fact"><div><b></b><span>since you had company</span></div><div><b></b><span>of minutes so far with company</span></div><div><b></b><span>of the map lit now</span></div></div>`
+  box.querySelector("h2").textContent = f.name
+  $("maps").append(box)
+  const c = box.querySelector("canvas"); c.setAttribute("aria-label", "Map of the war: " + f.name)
+  c.onclick = e => { const r = c.getBoundingClientRect(); you = [D.x0 + (e.clientX - r.left) / r.width * (X1 - D.x0), Y1 - (e.clientY - r.top) / r.height * (Y1 - D.y0)]; meet(); draw() }
+  const at = f.frames.map(([t, m]) => [t, m, new Map(m.map(s => [s[0], s]))])
+  return { f, c, at, facts: box.querySelectorAll("b"), base: document.createElement("canvas"), lit: document.createElement("canvas"), key: -1 }
+})
+const near2 = D.near ** 2
+function meet() { for (const v of views) v.met = v.at.map(([t, m]) => m.some(s => (s[1] - you[0]) ** 2 + (s[2] - you[1]) ** 2 < near2)) }
+function ground() {
+  const land = rgb(css("--land")), dark = rgb(css("--dark")), water = rgb(css("--water")), card = rgb(css("--card"))
+  for (const v of views) for (const [cv, lit] of [[v.base, 0], [v.lit, 1]]) {
+    cv.width = D.w; cv.height = D.h
+    const g = cv.getContext("2d"), im = g.createImageData(D.w, D.h)
+    for (let y = 0; y < D.h; y++) for (let x = 0; x < D.w; x++) {
+      const s = shade[y * D.w + x], o = ((D.h - 1 - y) * D.w + x) * 4
+      const west = shade[y * D.w + Math.max(0, x - 1)], slope = s && west && s < 255 && west < 255 ? Math.max(-30, Math.min(30, (s - west) * 1.2)) : 0
+      const c = !s ? card : s === 255 ? (lit ? water : water.map(v => v * .42)) : lit ? land : dark
+      for (let k = 0; k < 3; k++) im.data[o + k] = c[k] + slope * (lit ? 1 : .5)
+      im.data[o + 3] = 255
+    }
+    g.putImageData(im, 0, 0)
+  }
+}
+const frameAt = (v, t) => { let i = 0; while (i + 1 < v.at.length && v.at[i + 1][0] <= t) i++; return i }
+function span(s) { return s < 5 ? "now" : s < 60 ? Math.round(s) + " s" : Math.floor(s / 60) + " min " + String(Math.floor(s % 60)).padStart(2, "0") + " s" }
+function draw() {
+  for (const v of views) {
+    const w = v.c.clientWidth, h = w * D.h / D.w, d = devicePixelRatio || 1
+    if (v.c.width !== Math.round(w * d)) { v.c.width = Math.round(w * d); v.c.height = Math.round(h * d) }
+    const g = v.c.getContext("2d"), sx = x => (x - D.x0) / (X1 - D.x0) * w, sy = y => (Y1 - y) / (Y1 - D.y0) * h, r = D.near / (X1 - D.x0) * w
+    g.setTransform(d, 0, 0, d, 0, 0); g.imageSmoothingEnabled = true
+    g.drawImage(v.base, 0, 0, w, h)
+    const i = frameAt(v, now), recent = []
+    for (let k = i; k >= 0 && v.at[k][0] > now - 60; k--) recent.push(...v.at[k][1])
+    g.save(); g.beginPath()
+    for (const s of recent) { const x = sx(s[1]), y = sy(s[2]); g.moveTo(x + r, y); g.arc(x, y, r, 0, 7) }
+    g.clip(); g.drawImage(v.lit, 0, 0, w, h); g.restore()
+    const [t0, men] = v.at[i], next = v.at[i + 1], a = next ? Math.min(1, (now - t0) / (next[0] - t0)) : 0
+    const cm = css("--men"), cd = css("--dead"), card = css("--card"), ink = css("--ink")
+    g.font = "600 12px system-ui,sans-serif"; g.textAlign = "center"
+    for (const [name, x, y] of v.f.bases) {
+      g.fillStyle = undead(name) ? cd : cm; g.strokeStyle = card; g.lineWidth = 2
+      g.fillRect(sx(x) - 6, sy(y) - 6, 12, 12); g.strokeRect(sx(x) - 7, sy(y) - 7, 14, 14)
+    }
+    for (const s of men) {
+      const n = next && next[2].get(s[0]), far = n && Math.hypot(n[1] - s[1], n[2] - s[2]) > 6000
+      const x = sx(n && !far ? s[1] + (n[1] - s[1]) * a : s[1]), y = sy(n && !far ? s[2] + (n[2] - s[2]) * a : s[2])
+      g.beginPath(); g.arc(x, y, 4.5, 0, 7); g.fillStyle = undead(v.f.sides[s[3]]) ? cd : cm; g.fill(); g.lineWidth = 1.5; g.strokeStyle = card; g.stroke()
+    }
+    for (const [name, x, y] of v.f.bases) {
+      const tw = g.measureText(name).width / 2 + 4, tx = Math.min(w - tw, Math.max(tw, sx(x))), ty = sy(y) > 34 ? sy(y) - 12 : sy(y) + 22
+      g.lineWidth = 4; g.strokeStyle = card; g.strokeText(name, tx, ty); g.fillStyle = ink; g.fillText(name, tx, ty)
+    }
+    const x = sx(you[0]), y = sy(you[1]), yc = css("--you")
+    g.strokeStyle = yc; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.stroke()
+    g.beginPath(); g.moveTo(x - 8, y); g.lineTo(x + 8, y); g.moveTo(x, y - 8); g.lineTo(x, y + 8); g.stroke()
+    let last = i; while (last >= 0 && !v.met[last]) last--
+    v.facts[0].textContent = last < 0 ? "nobody yet" : span(last === i ? 0 : now - v.at[last][0])
+    const mins = new Map(); for (let k = 0; k <= i; k++) { const m = Math.floor(v.at[k][0] / 60); mins.set(m, mins.get(m) || v.met[k]) }
+    v.facts[1].textContent = Math.round(100 * [...mins.values()].filter(Boolean).length / mins.size) + "%"
+    v.facts[2].textContent = Math.round(100 * D.spots.filter(p => recent.some(s => (s[1] - p[0]) ** 2 + (s[2] - p[1]) ** 2 < near2)).length / D.spots.length) + "%"
+  }
+  $("time").value = now; $("clock").textContent = Math.floor(now / 60) + ":" + String(Math.floor(now % 60)).padStart(2, "0")
+  chart()
+}
+let hover = null
+function chart() {
+  const c = $("chart"), w = c.clientWidth, h = 280, d = devicePixelRatio || 1
+  c.width = w * d; c.height = h * d; c.style.height = h + "px"
+  const g = c.getContext("2d"), R = Math.min(170, w * .3), L = 44, T = 14, B = 34, last = Math.max(...D.films.map(f => f.curve.at(-1)[0]))
+  const px = m => L + (w - L - R) * m / Math.max(last, 1), py = p => T + (h - T - B) * (1 - p / 100)
+  g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h); g.fillStyle = css("--card"); g.fillRect(0, 0, w, h)
+  g.font = "13px system-ui,sans-serif"; g.lineWidth = 1
+  for (const p of [0, 25, 50, 75, 100]) { g.strokeStyle = css("--line"); g.beginPath(); g.moveTo(L, py(p)); g.lineTo(w - R, py(p)); g.stroke(); g.fillStyle = css("--soft"); g.textAlign = "right"; g.fillText(p + "%", L - 8, py(p) + 4) }
+  g.textAlign = "center"; for (let m = 0; m <= last; m += 10) g.fillText(m + " min", px(m), h - 12)
+  g.strokeStyle = css("--soft"); g.beginPath(); g.moveTo(px(Math.min(last, now / 60)), T); g.lineTo(px(Math.min(last, now / 60)), h - B); g.stroke()
+  const ends = []
+  D.films.forEach((f, i) => {
+    const col = i === D.films.length - 1 ? css("--men") : css("--soft")
+    g.strokeStyle = col; g.lineWidth = 2; g.lineJoin = "round"; g.beginPath(); f.curve.forEach(([m, p], k) => k ? g.lineTo(px(m), py(p)) : g.moveTo(px(m), py(p))); g.stroke()
+    ends.push([py(f.curve.at(-1)[1]), f.name, col, px(f.curve.at(-1)[0])])
+  })
+  ends.sort((a, b) => a[0] - b[0])
+  let y0 = -99; g.textAlign = "left"
+  for (const [y, name, col, x] of ends) { const ty = Math.max(y, y0 + 18); y0 = ty; g.fillStyle = col; g.beginPath(); g.arc(x, y, 4, 0, 7); g.fill(); g.fillStyle = css("--ink"); g.fillText(name, x + 12, ty + 4, R - 14) }
+  c.onpointermove = e => { const m = Math.round((e.offsetX - L) / (w - L - R) * last); hover = m >= 0 && m <= last ? m : null; tip(px) }
+  c.onpointerleave = () => { hover = null; tip(px) }
+  c.onclick = e => { now = Math.max(0, Math.min(end, (e.offsetX - L) / (w - L - R) * last * 60)); draw() }
+}
+function tip(px) {
+  const t = $("tip"); if (hover === null) { t.style.display = "none"; return }
+  t.replaceChildren(...[["Minute " + hover]].concat(D.films.map(f => [f.name + ": " + ((f.curve.find(p => p[0] === hover) || [])[1] ?? "-") + "%"])).map(([s]) => { const e = document.createElement("div"); e.textContent = s; return e }))
+  t.style.display = "block"; t.style.left = Math.min(px(hover) + 12, $("chart").clientWidth - t.offsetWidth) + "px"; t.style.top = "20px"
+}
+$("chartnote").textContent = "Mean over " + [...new Set(D.films.map(f => f.runs))].join(" and ") + " wars of each build. The maps above replay the first of them."
+{
+  const t = document.createElement("table"), row = (cells, tag) => { const r = t.insertRow(); for (const c of cells) { const e = document.createElement(tag); e.textContent = c; r.append(e) } }
+  row(["Minute", ...D.films.map(f => f.name)], "th")
+  for (const [m] of D.films[0].curve) row([m, ...D.films.map(f => ((f.curve.find(p => p[0] === m) || [])[1] ?? "-") + "%")], "td")
+  $("table").append(t)
+}
+const label = () => $("play").textContent = playing ? "Pause" : "Play"
+$("play").onclick = () => { playing = !playing; if (playing && now >= end) now = 0; label() }
+$("time").oninput = e => { now = +e.target.value; draw() }
+let before = 0
+function loop(t) { if (playing) { now += Math.min(.1, (t - before) / 1000) * $("speed").value; if (now >= end) { now = end; playing = false; label() } draw() } before = t; requestAnimationFrame(loop) }
+const repaint = () => { ground(); draw() }
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", repaint); new MutationObserver(repaint).observe(document.documentElement, { attributeFilter: ["data-theme"] }); addEventListener("resize", draw)
+meet(); ground(); label(); draw(); requestAnimationFrame(loop)
+</script>
+</body>
+</html>

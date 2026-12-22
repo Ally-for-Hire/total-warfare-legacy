@@ -921,12 +921,13 @@ function Inf.QuietWay(walker, base, from, claimed, now, taken, late)
 	end
 end
 
---- Whether Squad is one of the creature squads its side keeps roaming while the others attack: every second one. When
---- the side defends (any event but an offensive) they all answer.
+--- Whether Squad is one of the creature squads its side keeps roaming: all of them while it has no attack under way,
+--- every second one while it has (sv_events.lua). When the side defends (any other event) they all answer.
 function Inf.Roams(squad)
 	if not squad.Swarm then return false end
 	local event = TW.Events and TW.Events.Live and TW.Events.Live[squad.Base]
-	if event and event.Kind ~= "offensive" then return false end
+	if not event then return true end
+	if event.Kind ~= "offensive" then return false end
 	local nth = 0
 	for _, other in ipairs(Inf.Squads) do
 		if other.Swarm and other.Base == squad.Base then nth = nth + 1 end
