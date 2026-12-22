@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.8 (2026-12-22)
+
+A garrison walks to its post before it digs.
+
+- A squad sent to hold a place dug any works within 1200 units of where it stood, so one that was still marching stopped at
+  its own side's works and lost its order. It now digs only once it is within 1200 units of the place it holds
+  (`Inf.DigReach` in `sv_infantry.lua`).
+- Measured offline only, gm_marsh, six wars of ten minutes for each version, without vehicles: garrisons that began to dig
+  away from their post fell from 45 of 138 to 0 of 85, and as many works were standing at the end (42 and 46 on average).
+  No other change in the war was larger than chance. Not yet seen in game.
+
 ## 0.7.7 (2026-12-22)
 
 Big maps are one battlefield.

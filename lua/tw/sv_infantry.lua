@@ -821,11 +821,13 @@ function Inf.Dig(squad, claimed, reach)
 end
 
 --- How far Squad goes for a new dig job from where it stands: an escort only while its vehicle is parked (DIG_REACH), a
---- squad holding a place DIG_NEAR; nil when it takes none.
+--- squad holding a place DIG_NEAR, once it is that near the place (one still on its way walks on); nil when it takes none.
 function Inf.DigReach(squad)
 	local order, fort = squad.Order, TW.Fort
 	if squad.Escort then return Inf.Parked(squad.Escort) and fort and fort.DIG_REACH or nil end
-	return order and Inf.HOLD_DIG[order.Type] and not order.Stage and Inf.DIG_NEAR or nil
+	if not (order and Inf.HOLD_DIG[order.Type]) or order.Stage then return nil end
+	local there = not (order.Pos and squad.Pos) or order.Pos:DistToSqr(squad.Pos) <= Inf.DIG_NEAR * Inf.DIG_NEAR
+	return there and Inf.DIG_NEAR or nil
 end
 
 --- Squad (guerrilla Role) digs or mans its side's forts (sv_fort.lua): first a dig job (Inf.Dig), else one finished
