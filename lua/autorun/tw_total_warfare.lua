@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.7.6"
+TW.Version = "0.7.7"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -104,6 +104,7 @@ Server("sv_nav.lua")
 Server("sv_ways.lua") -- the soldiers' own map of every floor, ledge, gap and ladder (after sv_nav, sv_graph)
 Server("sv_ways_block.lua") -- structures taking floors out of its routes
 Server("sv_ways_ladders.lua") -- the map's own ladders joined into it
+Server("sv_ways_far.lua") -- which parts of the map a long route crosses
 Server("sv_ways_path.lua") -- its build, disk cache and path search
 Server("sv_ways_follow.lua") -- a soldier walking it
 Server("sv_lifts.lua") -- map platforms vehicles ride between lane floors

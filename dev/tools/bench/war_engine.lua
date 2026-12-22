@@ -209,7 +209,10 @@ util.SharedRandom = function(_, a, b) return a + (b - a) * math.random() end
 sound = { Play = Nop, GetProperties = function() return nil end, EmitHint = Nop, Add = Nop }
 file = {}
 local Disk = {} -- what the war writes stays here
-local function Real(path, where) return (where == "DATA" and Opt.game .. "data/" or where == "LUA" and Opt.root .. "lua/" or Opt.game) .. path end
+local function Real(path, where)
+	if where == "DATA" and path == "tw_bases/ways/" .. Opt.map .. ".txt" then return Opt.ways end
+	return (where == "DATA" and Opt.game .. "data/" or where == "LUA" and Opt.root .. "lua/" or Opt.game) .. path
+end
 local function Slurp(path, where)
 	if where == nil or where == false then where = "DATA" end
 	if where == "DATA" and Disk[path] ~= nil then return Disk[path] or nil end
@@ -307,7 +310,7 @@ MASK_NPCWORLDSTATIC, FL_NOTARGET = 131083, 128
 local Map = { Cols = {}, S = 112 }
 M.Map = Map
 do
-	local text = assert(io.open(Opt.game .. "data/tw_bases/ways/" .. Opt.map .. ".txt", "rb"), "no ways file for the map"):read("*a")
+	local text = assert(io.open(Opt.floors or Opt.ways, "rb"), "no ways file for the map"):read("*a")
 	local head = text:match("^[^\n]+")
 	Opt.stamp = tonumber(head:match("^TWWAYS %d+ (%d+)"))
 	Map.S = tonumber(head:match("^TWWAYS %d+ %d+ (%d+)"))

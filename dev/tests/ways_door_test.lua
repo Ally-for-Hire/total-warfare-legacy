@@ -20,6 +20,7 @@ return function(check, root)
 	dofile(root .. "lua/tw/sv_kits_gen.lua")
 	dofile(root .. "lua/tw/sv_ways.lua")
 	dofile(root .. "lua/tw/sv_ways_block.lua")
+	dofile(root .. "lua/tw/sv_ways_far.lua")
 	dofile(root .. "lua/tw/sv_ways_path.lua")
 	dofile(root .. "lua/tw/sv_ways_ladders.lua")
 	local s, k, w = TW.Structure, TW.Kits, TW.Ways

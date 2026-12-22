@@ -8,6 +8,7 @@ return function(check, root)
 	dofile(root .. "lua/tw/sv_ways.lua")
 	dofile(root .. "lua/tw/sv_ways_block.lua")
 	dofile(root .. "lua/tw/sv_graph.lua")
+	dofile(root .. "lua/tw/sv_ways_far.lua")
 	dofile(root .. "lua/tw/sv_ways_path.lua")
 	local wValue = TW.Ways
 
@@ -143,6 +144,149 @@ return function(check, root)
 	util.TraceLine = traceLine
 	wValue.Adopt(flat, "test")
 	wValue.Stats = nil
+
+	-- Long routes (sv_ways_far.lua): on random ground of holes, pits and one-way drops, a route is found exactly when a plain
+	-- walk over the links reaches the goal, over real links only, and not much longer than the shortest.
+	local function Ground(seed, side)
+		local rand = seed
+		local function Rand() rand = (rand * 16807) % 2147483647 return rand / 2147483647 end
+		local grid, at = wValue.NewGraph(64), {}
+		for x = 0, side - 1 do
+			for y = 0, side - 1 do
+				if Rand() > 0.3 then at[x * 1000 + y] = wValue.AddNode(grid, x, y, Vector(x * 64, y * 64, Rand() < 0.12 and -150 or 0)) end
+			end
+		end
+		for x = 0, side - 1 do
+			for y = 0, side - 1 do
+				local n = at[x * 1000 + y]
+				for _, m in pairs({ at[(x + 1) * 1000 + y], at[(x - 1) * 1000 + y], at[x * 1000 + y + 1], at[x * 1000 + y - 1] }) do
+					if n then
+						local dz = grid.Pos[m].z - grid.Pos[n].z
+						if dz <= 0 then wValue.Link(grid, n, m, dz < 0 and wValue.DROP or wValue.WALK) end
+					end
+				end
+			end
+		end
+		return grid
+	end
+	local function Shortest(grid, a) -- the cost to every floor from A, by relaxing until nothing improves
+		local cost, queue, head = { [a] = 0 }, { a }, 1
+		while queue[head] do
+			local n = queue[head]
+			head = head + 1
+			for i = 1, #grid.Adj[n], 2 do
+				local m, kind = grid.Adj[n][i], grid.Adj[n][i + 1]
+				local dz = math.abs(grid.Pos[m].z - grid.Pos[n].z)
+				local c = cost[n] + grid.Pos[n]:Distance(grid.Pos[m]) + wValue.COST[kind] + dz * wValue.RISE_COST[kind]
+				if c < (cost[m] or math.huge) - 1e-6 then cost[m], queue[#queue + 1] = c, m end
+			end
+		end
+		return cost
+	end
+	local agree, linked, refused, sum, best = true, true, 0, 0, 0
+	for seed = 1, 4 do
+		local grid = Ground(seed * 7919, 40)
+		wValue.Adopt(grid, "test")
+		for a = 1, grid.Count, 97 do
+			local cost = Shortest(grid, a)
+			for b = 5, grid.Count, 61 do
+				local steps = wValue.Find(a, b)
+				if (steps ~= nil) ~= (cost[b] ~= nil) then agree = false end
+				if not steps then refused = refused + 1 end
+				local n = a
+				for i = 2, #(steps or {}) do
+					local s, m = steps[i], nil
+					for k = 1, #grid.Adj[n], 2 do
+						local q = grid.Pos[grid.Adj[n][k]]
+						if q.x == s.x and q.y == s.y and q.z == s.z and grid.Adj[n][k + 1] == s.kind then m = grid.Adj[n][k] end
+					end
+					if not m then linked = false break end
+					sum = sum + grid.Pos[n]:Distance(grid.Pos[m]) + wValue.COST[s.kind] + math.abs(grid.Pos[m].z - grid.Pos[n].z) * wValue.RISE_COST[s.kind]
+					n = m
+				end
+				best = best + (steps and cost[b] or 0)
+			end
+		end
+	end
+	local function LinkAll(grid) -- every floor to its eight neighbours
+		for n = 1, grid.Count do
+			local p = grid.Pos[n]
+			for dx = -1, 1 do for dy = -1, 1 do
+				local m = (dx ~= 0 or dy ~= 0) and wValue.NodeAt(grid, p.x / 64 + dx, p.y / 64 + dy, 0)
+				if m then wValue.Link(grid, n, m, wValue.WALK) end
+			end end
+		end
+	end
+	do -- the search over every floor (no regions): each is searched at most once
+		local rough = wValue.NewGraph(64)
+		for x = 0, 59 do for y = 0, 59 do if (x * 7919 + y * 104729 + x * y * 31) % 100 >= 30 then wValue.AddNode(rough, x, y, Vector(x * 64, y * 64, 0)) end end end
+		LinkAll(rough)
+		wValue.Adopt(rough, "test")
+		local real, regions, twice = wValue.Adj, wValue.Region, false
+		local reads
+		wValue.Region = nil
+		wValue.Adj = setmetatable({}, { __index = function(_, n)
+			reads[n] = (reads[n] or 0) + 1
+			if reads[n] > 1 then twice = true end
+			return real[n]
+		end })
+		for b = 5, #real, 61 do
+			reads = {}
+			wValue.Find(1, b)
+		end
+		wValue.Adj, wValue.Region = real, regions
+		check(not twice, "ways: a search never goes back over a floor it has finished")
+	end
+	check(agree and refused > 20, "ways: a long route is found exactly when the goal can be reached, one-way drops counted (" .. refused .. " refused)")
+	check(linked, "ways: a long route only takes moves the map has")
+	check(sum <= best * 1.15, string.format("ways: long routes stay near the shortest (x%.3f)", sum / best))
+
+	-- A search spends each floor once: on open ground with a wall round the goal it used to go back over them until it gave up.
+	local open = Ground(1, 1)
+	for x = 0, 159 do for y = 0, 159 do if x + y > 0 and not (x == 120 and y > 8) then wValue.AddNode(open, x, y, Vector(x * 64, y * 64, 0)) end end end
+	LinkAll(open)
+	wValue.Adopt(open, "test")
+	local from, to = wValue.Nearest(Vector(0, 150 * 64, 0)), wValue.Nearest(Vector(150 * 64, 150 * 64, 0))
+	local rests = 0
+	local round = wValue.Find(from, to, function() rests = rests + 1 end)
+	check(round ~= nil and rests * 256 < open.Count / 2, "ways: round a long wall, searching under half of the floors (" .. rests * 256 .. " of " .. open.Count .. ")")
+	check(wValue.Region.Count < open.Count / 30, "ways: open ground makes a few large regions (" .. wValue.Region.Count .. " of " .. open.Count .. " floors)")
+	-- A structure across the only planned way: every floor is searched instead.
+	local allow = wValue.Corridor(wValue.Region, wValue.Region.Of[from], wValue.Region.Of[to])
+	for n = 1, open.Count do
+		if allow[wValue.Region.Of[n]] and open.Pos[n].x == 60 * 64 then wValue.Blocked[n] = 1 end
+	end
+	check(wValue.Find(from, to) ~= nil, "ways: with the planned way built over, another is found")
+	wValue.Blocked = {}
+	wValue.Adopt(flat, "test")
+
+	-- A disk copy from the version before serves, and asks for a new one.
+	local realFile, realJob, realRunningNow, realMsgN, realRails = file, TW.Job, TW.JobRunning, TW.MsgN, wValue.MapRails
+	local copy = string.gsub(text, "^TWWAYS %d+", "TWWAYS " .. wValue.VERSION_USED)
+	wValue.MapRails = function() return {} end
+	file = { Exists = function() return true end, Read = function() return copy end, Size = function() return 123 end }
+	TW.Job, TW.JobRunning, TW.MsgN = function(name, fn) if name == "ways_build" then fn() end end, function() return false end, function() end
+	wValue.Build()
+	local old, count = wValue.Old, wValue.Count
+	copy = text
+	wValue.Build()
+	check(old and count == g.Count and not wValue.Old, "ways: an older disk copy is used and asks for a rebuild, a new one does not")
+	file, TW.Job, TW.JobRunning, TW.MsgN, wValue.MapRails = realFile, realJob, realRunningNow, realMsgN, realRails
+	wValue.Old = nil
+
+	-- The engine's world: a body stands on a hillside. The hull test is a plane rising along x at 35 degrees.
+	local realHull, tan = util.TraceHull, math.tan(math.rad(35))
+	util.TraceHull = function(t)
+		local uphill = (t.start.x + t.maxs.x) * tan
+		local low, high = t.start.z + t.mins.z, t.start.z + t.maxs.z
+		t.output.Hit, t.output.StartSolid = low < uphill or high > 100 + 64, low < uphill
+		return t.output
+	end
+	local engine = wValue.EngineWorld()
+	check(engine.Stand(Vector(0, 0, 0)), "ways: a man stands on a 35 degree slope")
+	check(engine.Stand(Vector(0, 0, 100)) and not engine.Stand(Vector(0, 0, 102)), "ways: a floor still needs its headroom")
+	util.TraceHull = realHull
+	wValue.Adopt(flat, "test")
 
 	check(wValue.Nearest(Vector(-950, 0, 230)) == nil and wValue.Nearest(Vector(-950, 0, 230), wValue.LOOSE_REACH, true) ~= nil,
 		"ways: a goal on something the map does not hold is tied to the floor under it")

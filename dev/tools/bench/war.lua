@@ -2,7 +2,9 @@
 -- and ground, from the map's saved war. Writes the same pictures as the live channel's world.json, so one scorer
 -- (spread.py) reads both.
 --   luajit dev/tools/bench/war.lua --mapdir <folder from war_map.py> --out <file.json> [--map gm_marsh] [--minutes 20] [--seed 1]
---     [--root <addon>] [tw_<setting>=<value> ...] [--probe <file.lua>] [--trace]
+--     [--root <addon>] [tw_<setting>=<value> ...] [--probe <file.lua>] [--trace] [--ways <file>] [--floors <file>]
+-- --ways: the ways file TW reads in place of the game's own (ways_build.lua makes one). --floors: the one the bodies walk on,
+-- when it is not the same (a build that knows only part of a map, on the whole map).
 local Opt = { map = "gm_marsh", minutes = 20, seed = 1, every = 10, dt = 1 / 20, game = "C:/Program Files (x86)/Steam/steamapps/common/GarrysMod/garrysmod/" }
 local Args = { ... }
 require("jit.opt").start("maxmcode=65536", "maxtrace=20000", "maxrecord=16000", "maxside=400", "maxsnap=2000", "sizemcode=128") -- the default code cache is far too small for all of TW: it is flushed and rebuilt all run long
@@ -21,6 +23,7 @@ for i = 1, #Args do
 	local name, value = Args[i]:match("^tw_([%w_]+)=(.*)$")
 	if name then Set[name] = value end
 end
+Opt.ways = Opt.ways or Opt.game .. "data/tw_bases/ways/" .. Opt.map .. ".txt"
 Opt.reads = { ["tw_bases/maps/" .. Opt.map .. ".json"] = true, ["tw_bases/ways/" .. Opt.map .. ".txt"] = true }
 if Opt.mapdir then
 	for key, ext in pairs({ ground = ".txt", nav = ".nav", bsp = ".bsp" }) do Opt[key] = Opt[key] or tostring(Opt.mapdir):gsub("[/\\]+$", "") .. "/" .. Opt.map .. ext end
