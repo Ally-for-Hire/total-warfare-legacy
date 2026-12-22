@@ -175,7 +175,8 @@ Numbers and their history: [BENCH.md](BENCH.md), [PERF.md](PERF.md); the task qu
 ## Living world
 
 - **Ways** (`sv_ways.lua`, `sv_ways_path.lua`, `sv_ways_follow.lua`; design [WAYS.md](WAYS.md)): the soldiers' own map
-  of every floor, ledge, gap and ladder, built per map and cached; soldiers follow it before any engine path.
+  of every floor, ledge, gap and ladder, built per map and cached; soldiers follow it before any engine path. What a man
+  can cross between two pieces of a graph is one rule for soldiers and planners, `Graph.Bridges` (`sv_graph.lua`).
 - **Structures and the seed colony** (`sv_structure.lua`, `sv_placer.lua`, `sv_kits.lua`, `tw_structure`; design and
   decisions [COLONY.md](COLONY.md)): staged buildings as one entity each, one site score, and settlements that grow
   under `tw_colony 1`.

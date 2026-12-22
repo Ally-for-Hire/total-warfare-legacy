@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.6 (2026-12-22)
+
+Squads get where they are sent.
+
+- A soldier who cut a corner of his route stopped at the far side of it. He steers straight at a later step when he can see
+  it, but only reaching the very next step counted, so he stood on the later one until something gave the route up
+  (`sv_ways_follow.lua`). Reaching the step he steers at now counts.
+- The soldiers' map and the planners' map disagree no longer about what can be walked to. Planners already joined ground
+  split by a short level gap with nothing solid across it; soldiers did not, and 35% of far orders on gm_marsh went to
+  ground they had no way to. Both now use one rule (`Graph.Bridges` in `sv_graph.lua`).
+- A soldier marches on a route that begins with a climb, a drop or a gap (`sv_mind.lua`).
+- Measured offline only, on gm_marsh, without vehicles. Seven wars of 40 minutes for each version: 50.6% of the ground has
+  someone moving within 1500 units in a minute (43.4% on 0.7.5), 84.1% has someone within 3000 (80.2%), and ground mostly
+  without anyone fell from 5.1% to 1.6%. Soldiers of the human sides move 69% of the time (42%). Far marches that arrive:
+  6.1% (2.0%), six wars of 14 minutes. Deaths rose from 490 to 705 a war, and finding routes costs about 52 ms a game
+  second (20). Not yet seen in game.
+
 ## 0.7.5 (2026-12-22)
 
 Soldiers who ask for orders get an answer.

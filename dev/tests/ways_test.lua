@@ -7,6 +7,7 @@ return function(check, root)
 	game = game or { GetMap = function() return "test" end }
 	dofile(root .. "lua/tw/sv_ways.lua")
 	dofile(root .. "lua/tw/sv_ways_block.lua")
+	dofile(root .. "lua/tw/sv_graph.lua")
 	dofile(root .. "lua/tw/sv_ways_path.lua")
 	local wValue = TW.Ways
 
@@ -117,6 +118,29 @@ return function(check, root)
 	wValue.Request(Vector(-300, 0, 0), Vector(380, 0, 0), function(steps) answers[3] = steps == nil end)
 	check(stats.Apart == 1 and answers[3] and #wValue.Queue == 1, "ways: with none of his floors near, it fails at once as Apart")
 	TW.JobRunning, wValue.Queue, wValue.APART_REACH = realRunning, realQueue, realReach
+	-- A gap with nothing solid across it joins the pieces (Graph.Bridges, the planners' rule); a wall in it does not.
+	local traceLine, blocked = util.TraceLine, false
+	util.TraceLine = function(t) t.output.Hit = blocked return t.output end
+	local function Slabs(x, z) return wValue.Flood(World({ Box(-400, -200, -10, 0), Box(x, x + 200, z - 10, z) }), { Vector(-300, 0, 0), Vector(x + 100, 0, z) }, 40) end
+	local function Kinds(x, z)
+		local cut = Slabs(x, z)
+		wValue.Bridge(cut)
+		wValue.Adopt(cut, "test")
+		local a, b = wValue.Nearest(Vector(-300, 0, 0)), wValue.Nearest(Vector(x + 100, 0, z))
+		local there, back, out = wValue.Find(a, b), wValue.Find(b, a), {}
+		for _, s in ipairs(there or {}) do out[s.kind] = true end
+		for _, s in ipairs(back or {}) do out[-s.kind] = true end
+		return there ~= nil and back ~= nil and wValue.Piece[a] == wValue.Piece[b], out
+	end
+	local joined, kinds = Kinds(50, 0)
+	check(joined and not kinds[wValue.MANTLE], "ways: a level gap 250 u wide with nothing across it is walked, both ways")
+	joined, kinds = Kinds(50, 50)
+	check(joined and kinds[wValue.MANTLE] and kinds[-wValue.DROP], "ways: a far side higher than a step is climbed onto, and dropped from")
+	check(not Kinds(300, 0), "ways: a gap wider than the rule's reach stays a gap")
+	check(not Kinds(50, 90), "ways: a far side higher than the rule's reach stays apart")
+	blocked = true
+	check(not Kinds(50, 0), "ways: a wall across the gap keeps the pieces apart")
+	util.TraceLine = traceLine
 	wValue.Adopt(flat, "test")
 	wValue.Stats = nil
 
@@ -185,6 +209,30 @@ return function(check, root)
 	me.TW_WayRest = 5
 	check(not wValue.Routes(me, 2) and wValue.Routes(me, 6), "ways: a resting soldier is left to his own steering until the rest ends")
 	me.TW_WayRest = nil
+
+	-- A bend he can see across: he walks straight to the far side of it, and the route goes on from there.
+	do
+		local bend = {}
+		for _, p in ipairs({ { -900, 0 }, { -800, 100 }, { -700, 100 }, { -600, 0 }, { -500, 0 }, { -400, 0 }, { -300, 0 } }) do
+			bend[#bend + 1] = { x = p[1], y = p[2], z = 0, kind = wValue.WALK }
+		end
+		local walker, at, sees = { loco = {}, GetForward = me.GetForward }, Vector(-900, 0, 0), wValue.Sees
+		for k, v in pairs(loco) do walker.loco[k] = v end
+		walker.loco.Approach = function(_, to)
+			local d = to - at
+			local len = d:Length()
+			at = len <= 20 and Vector(to.x, to.y, to.z) or at + d * (20 / len)
+		end
+		function walker:GetPos() return at end
+		wValue.Sees = function() return true end
+		wValue.Request = function(_, _, cb) cb(bend) end
+		local done
+		for i = 1, 80 do
+			if wValue.Follow(walker, 10 + i * 0.1, Vector(-300, 0, 0), i == 1) == "done" then done = i break end
+		end
+		check(done, "ways: a soldier who cuts a corner of his route goes on from there (stopped at " .. math.floor(at.x) .. ")")
+		wValue.Sees = sees
+	end
 
 	-- A route answered late is joined where he stands, not at its start; steering cuts only past steps in clear sight.
 	local line = {}

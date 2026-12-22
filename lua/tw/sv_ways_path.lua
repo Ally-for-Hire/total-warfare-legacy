@@ -60,13 +60,31 @@ function W.Flat(pos)
 	return xValue, yValue, zValue
 end
 
---- Makes G the live graph.
 -- Lets the tick go inside a job (nothing outside one), naming the step for a long slice's report.
 local function Stage(name)
 	if TW.Yield then TW.Yield() end
 	if TW.JobNote then TW.JobNote("ways " .. name) end
 end
 
+--- Joins the pieces of G (Piece, W.Pieces) that a man walks between, by the rule the planners use (Graph.Bridges). A side
+--- more than a step higher is climbed onto and dropped from (he walks up to it first); else the gap is walked. Returns
+--- how many crossings it made. Done once, when the map's graph is loaded or built: a structure raised later cuts floors
+--- off on purpose (sv_ways_block.lua). The disk copy holds the graph without them.
+function W.Bridge(g)
+	local piece = W.Pieces(g.Count, g.Adj)
+	local function Edge(n) return #g.Adj[n] < 16 end -- a floor with all eight neighbours linked borders no gap
+	local pairsFound = Graph.Bridges(g.Count, g.Pos, piece, Edge, true, TW.Yield)
+	for _, pair in ipairs(pairsFound) do
+		local a, b = pair[1], pair[2]
+		if g.Pos[a].z > g.Pos[b].z then a, b = b, a end -- a: the lower
+		local climb = g.Pos[b].z - g.Pos[a].z > W.STEP
+		W.Link(g, a, b, climb and W.MANTLE or W.WALK)
+		W.Link(g, b, a, climb and W.DROP or W.WALK)
+	end
+	return #pairsFound
+end
+
+--- Makes G the live graph.
 function W.Adopt(g, source)
 	Stage("pieces")
 	local piece = W.Pieces(g.Count, g.Adj) -- before any field changes, so a pause never shows half a graph
@@ -320,6 +338,7 @@ function W.Build(force)
 			local g, why = W.Decode(file.Read(path, "DATA"), stamp)
 			if g then
 				if W.JoinLadders then W.JoinLadders(g, W.MapRails()) end
+				W.Bridge(g)
 				W.Adopt(g, "cache")
 				return TW.MsgN(string.format("[TW] Ways: %d floors loaded from the map's cache", g.Count))
 			end
@@ -339,9 +358,11 @@ function W.Build(force)
 		local started = SysTime()
 		local g = W.Flood(W.EngineWorld(), seeds, spacing, TW.Yield)
 		if W.JoinLadders then W.JoinLadders(g, W.MapRails()) end
+		local text = W.Encode(g, stamp)
+		W.Bridge(g)
 		W.Adopt(g, "built")
 		file.CreateDir("tw_bases/ways")
-		file.Write(path, W.Encode(g, stamp))
+		file.Write(path, text)
 		local k = g.Kinds
 		TW.MsgN(string.format("[TW] Ways: %d floors at %d u in %.1f s; walk %d, drop %d, mantle %d, gap %d, ladder %d",
 			g.Count, spacing, SysTime() - started, k[1], k[2], k[3], k[4], k[5]))
