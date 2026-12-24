@@ -73,6 +73,15 @@ return function(check, root)
 	check(wide and not through and row4, "vnav: a wide hull takes the detour instead of the gap it cannot pass")
 	check(vn.Search(s, g, 4) == nil, "vnav: no lane at all for a hull wider than every edge")
 
+	-- Ground this side pays for sends the same hull the long way round.
+	TW.Field.Reset()
+	TW.Field.Deposit("loss:1", 550, 250, 20, 0, CurTime())
+	local paid, free = vn.Search(s, g, 1, nil, nil, "loss:1"), vn.Search(s, g, 1, nil, nil, "loss:2")
+	local round = false
+	for _, c in ipairs(paid or {}) do if c == Node(5, 4) then round = true end end
+	check(round and #free == #narrow, "vnav: a side's losses on the road send its vehicle round, and no other side's")
+	TW.Field.Reset()
+
 	-- A search pauses between slices; another one run meanwhile must not touch its working tables (live: a shared path
 	-- chain looped until "table overflow" and froze the game 50 s). The other search runs from inside the first here.
 	local ran = false

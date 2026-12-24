@@ -737,12 +737,10 @@ local function Run(scratch, startNode, goalNode, need, avoid, maxIter, loss)
 	local gen, genAtStart = SGen, VN.Gen
 	-- Pinned for this search: the lattice can be rebuilt while a search is paused between slices.
 	local width, step, heights, trust, edgeCls, edgeFloors, nodeCol, start, off = VN.W, VN.Step, VN.Z, VN.Trust, VN.E, VN.L, VN.Col, VN.Start, VN.Off
-	local fValue, now = TW.Field, CurTime()
-	local stuck, lossC, fRead, lossK = fValue.Ch.stuck, loss and fValue.Ch[loss], fValue.Read, fValue.LOSS_K
-	local trap = fValue.Ch.trap
+	local now = CurTime()
+	local tolls, tollAt = TW.Field.Tolls(loss, now), TW.Field.Toll
 	local portals = Portals()
 	local penalty = avoid and #avoid > 0 and VN.AvoidScorer(avoid)
-	local oldC, oldK = fValue.Ch.old, fValue.OLD_K -- remembered killing ground (sv_memory.lua), the same for every side
 	local gc = nodeCol[goalNode]
 	local gx, gy = (gc - 1) % width, math_floor((gc - 1) / width)
 	-- The block graph's driving distance (sv_vnav_coarse.lua) leads to the ramp or lift; it also knows at once that no
@@ -792,13 +790,10 @@ local function Run(scratch, startNode, goalNode, need, avoid, maxIter, loss)
 					if trustVal and trustVal <= DROP_AT then mul = mul + DROPPED_K end
 					mul = mul + math_abs(heights[nb] - curZ) / len * STEEP_K
 					-- the field reads cost the most: only for a step that could still be the best (they only add)
-					if (penalty or stuck or trap or lossC or oldC) and (stamp[nb] ~= gen or gCost + len * mul < gs[nb]) then
+					if (penalty or tolls[1]) and (stamp[nb] ~= gen or gCost + len * mul < gs[nb]) then
 						local x, y = Center(nb)
 						if penalty then mul = mul + penalty(x, y) end
-						if stuck then mul = mul + fRead(stuck, x, y, now) end
-						if trap then mul = mul + fRead(trap, x, y, now) end
-						if lossC then mul = mul + lossK * fRead(lossC, x, y, now) end
-						if oldC then mul = mul + oldK * fRead(oldC, x, y, now) end
+						mul = mul + tollAt(tolls, x, y, now)
 					end
 					local newG = gCost + len * mul
 					if stamp[nb] ~= gen or newG < gs[nb] then

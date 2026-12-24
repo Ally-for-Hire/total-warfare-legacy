@@ -66,7 +66,8 @@ end)
 ```
 
 The fields are listed above `S.Kind` in `lua/tw/sv_signal.lua`; TW's own rows are `lua/tw/sv_senses.lua`. `Worth` changes
-where men stand, `Pull` makes them fetch it, `Call` brings squads that have nothing to do (hordes too). A bad row is
+where men stand, `Pull` makes them fetch it, `Call` brings squads that have nothing to do (hordes too) and the general's
+reserve, `Toll` makes vehicles drive round it. A bad row is
 refused: `Kind` returns nil and the reason. `tw_feel` in the console lists what each side feels where you stand.
 
 ## Add a vehicle behaviour

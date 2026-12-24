@@ -752,6 +752,24 @@ do
 	Check(R.Target and R.Target.Id == 3, "general: chooses the weakly held zone (" .. tostring(R.Target and R.Target.Id) .. ")")
 	Check(G.Reserve.Cost >= 0.25 * 1200 and G.Reserve.Cost <= 1.5 * 0.25 * 1200, "general: keeps a quarter of the army in reserve (" .. G.Reserve.Cost .. ")")
 
+	-- The reserve stands behind the ground nearest home, goes where the war is loud, does not dither, and comes back.
+	do
+		local Held, Near, Far, Loud = Gen.New(), Pt(3000, 1000), Pt(3600, -1000), {}
+		local function Stand(K)
+			local W = World(K * 4, { Zn(1, 4000, 0, 1), Zn(2, 12000, 0, -1, 300) }, Army(8, 150, "MBT", 3100, 0))
+			W.Frontier, W.Call = { Near, Far }, function(P) return Loud[P] or 0 end
+			Held:Think(W)
+			return Held.ResAt
+		end
+		Check(Stand(1) == Near, "general: with nothing heard the reserve covers the ground nearest home")
+		Loud[Far] = 1
+		Check(Stand(2) == Far, "general: it goes to the ground where the war is loud")
+		Loud[Near] = 1.1
+		Check(Stand(3) == Far, "general: a little more noise elsewhere does not turn it round")
+		Loud = {}
+		Check(Stand(4) == Near, "general: when it is quiet it goes back")
+	end
+
 	-- A small threat is answered locally; a hopeless one is let go and no unit is fed into it.
 	G = Gen.New()
 	R = G:Think(World(4, { Zn(1, 4000, 0, 1, 100, "light"), Zn(3, 4000, 8000, 1, 5000, "heavy"), Zn(4, 14000, 0, -1, 200) }, Army(8, 150, "IFV", 3500, 0)))

@@ -328,12 +328,13 @@ return function(check, root)
 	mValue.Load()
 	check(field.At("old", 5000, 5000, now) > 0, "field: a load lays the saved heat from minute one")
 
-	-- The planners pay for it
-	local nav = io.open(root .. "lua/tw/sv_nav.lua"):read("*a")
-	local vnav = io.open(root .. "lua/tw/sv_vnav.lua"):read("*a")
-	check(nav:find("oldK * fRead(oldC", 1, true) and vnav:find("oldK * fRead(oldC", 1, true) and nav:find("Field.OLD_K", 1, true) and vnav:find("fValue.OLD_K", 1, true),
-		"field: both route planners pay for the old channel at OLD_K")
-	check(nav:find("loss and TW.Field.Ch[loss]", 1, true) and vnav:find("loss and fValue.Ch[loss]", 1, true), "field: the planners still pay for their side's own losses")
+	-- Every route pays for it (vnav_test and run_tests drive both planners round paid ground)
+	field.Reset()
+	field.Deposit("old", 5000, 5000, 8, 0, now)
+	check(math.abs(field.Toll(field.Tolls(nil, now), 5000, 5000, now) - 8 * field.OLD_K) < 1e-9, "field: a route pays for the old channel at OLD_K")
+	field.Deposit("loss:1", 5000, 5000, 4, 0, now)
+	check(math.abs(field.Toll(field.Tolls("loss:1", now), 5000, 5000, now) - 8 * field.OLD_K - 4 * field.LOSS_K) < 1e-9
+		and math.abs(field.Toll(field.Tolls("loss:2", now), 5000, 5000, now) - 8 * field.OLD_K) < 1e-9, "field: and for its own side's losses, no other's")
 	local fieldSrc = io.open(root .. "lua/tw/sv_field.lua"):read("*a")
 	check(fieldSrc:find('"old"', 1, true) and fieldSrc:find("OLD_K", 1, true), "field: the field's header documents the old channel and its price")
 

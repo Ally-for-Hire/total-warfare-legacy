@@ -325,7 +325,8 @@ function Intel.World(base, mine, roles)
 	local world = { Now = now, Home = home, Zones = zones, Units = units, Threats = threats, Roles = roles, Income = Income(base), Foes = foes, FoeR = foeR,
 		Supply = base.GetPoints and base:GetPoints() or nil, Mix = TW.Doctrine and TW.Doctrine.Of(base).Mix or nil, -- the doctrine's army mix
 		AtCap = atCap, Geo = vn and vn.Ready and vn.RoomyFrac and vn.RoomyFrac() or nil,
-		Frontier = TW.Sectors and TW.Sectors.FrontierSpots and TW.Sectors.FrontierSpots(base) or nil } -- sv_sectors.lua
+		Frontier = TW.Sectors and TW.Sectors.FrontierSpots and TW.Sectors.FrontierSpots(base) or nil, -- sv_sectors.lua
+		Call = TW.Signal and function(pos) return TW.Signal.Value("Call", pos, base, now) end or nil } -- how loud the war is there (sv_signal.lua)
 	if army then army.Brief(base, world, obs, now, scale) end
 	return world
 end

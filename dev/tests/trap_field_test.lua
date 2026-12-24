@@ -34,7 +34,10 @@ return function(check, root)
 	check(TW.War and TW.War.TrapNear and TW.War.TrapNear(Vector(1000, 1000, 0), now) and not TW.War.TrapNear(Vector(9000, 9000, 0), now),
 		"trap: a base yard near a trap is refused, one far from it is not")
 	local function src(p) return io.open(root .. "lua/tw/" .. p):read("*a") end
-	check(src("sv_nav.lua"):find('Chan("trap")', 1, true) and src("sv_vnav.lua"):find("Ch.trap", 1, true), "trap: both planners pay for it")
+	local whole = f.At("trap", 1000, 1000, now)
+	local other = f.At("stuck", 1000, 1000, now) + f.OLD_K * f.At("old", 1000, 1000, now)
+	check(whole > 0 and math.abs(f.Toll(f.Tolls(nil, now), 1000, 1000, now) - whole - other) < 1e-9,
+		"trap: every route pays its whole weight (vnav_test and run_tests drive both planners round paid ground)")
 	check(src("sv_unit.lua"):find("Units.Trapped(self.Pos)", 1, true) and src("sv_unit.lua"):find('"trap")', 1, true), "trap: the watchdog marks it and a unit's clean passage lightens it")
 	check(src("sv_war_place.lua"):find("War.TrapNear(g", 1, true) ~= nil, "trap: war placement asks it")
 	f.Reset()
