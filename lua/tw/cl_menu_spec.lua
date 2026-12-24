@@ -109,7 +109,6 @@ L.debug_record = { "Flight recorder", "Invariant checks and black-box dumps" }
 L.task_popups = { "Background work in console", "Builds, reloads and measurements, with time and result" }
 L.debug_print = { "Console notes", "TW's startup, navigation and war notes in the console; errors always show" }
 L.hud = { "War news", "Radio lines in your console" }
-L.chat_news = { "War news in chat", "Debug: zone, offensive and supply lines also go to chat" }
 L.spot_key = { "Spot key", "Marks the enemy in your sights for your side" }
 L.hud_intel = { "Faction intel", "Generals' banter in your console" }
 L.menu_debug = { "Show debug settings", "The menu also shows every setting and the Systems read-outs" }

@@ -99,11 +99,9 @@ function Driver.Plate()
 	return out
 end
 
---- One of ACF's global numbers (ACF.EngineKwPerPoint, ACF.KwToHp ...): live when ACF has it, else the snapshot's.
+--- One of ACF's global numbers (ACF.InchToMm, ACF.HEPower ...), or nil without ACF.
 function Driver.Global(name)
-	local live = ACF and ACF[name]
-	if Number(live) then return live end
-
+	return Number(ACF and ACF[name])
 end
 
 --- Where the numbers come from: "live" or "snapshot".

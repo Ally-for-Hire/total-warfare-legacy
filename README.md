@@ -66,9 +66,9 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 By default Total Warfare does nothing until you start a war, and then only the war runs: two sides field vehicles and
 squads and fight over the map's ground. It does not start wars by itself, hunt you (soldiers leave you alone until you
-attack a side), draw on your screen, bind keys, take over the death camera or scoreboard or hang text in the world. Two lines reach your chat: a base
-was destroyed, and who won the war. Its models
-load with the map, behind the loading screen, so nothing stalls once you are playing. Everything below is off and one setting away (with Show debug settings on, also in the menu); a war preset switches on what its war needs:
+attack a side), draw on your screen, bind keys, take over the death camera or scoreboard, hang text in
+the world or write in your chat. Its models load with the map, behind the loading screen, so nothing stalls once you are
+playing. Everything below is off and one setting away (with Show debug settings on, also in the menu); a war preset switches on what its war needs:
 
 | Extra | Turn on |
 | --- | --- |

@@ -15,7 +15,7 @@ local function StartNote(text, col, broadcast)
 	net.WriteBool(broadcast)
 end
 
---- A chat line for everyone, or for every editor (AdminOnly).
+--- A console note (tw_debug_print 1) for everyone, or for every editor (AdminOnly).
 function TW.Notify(text, col, adminOnly)
 	StartNote(text, col, not adminOnly)
 	if adminOnly then

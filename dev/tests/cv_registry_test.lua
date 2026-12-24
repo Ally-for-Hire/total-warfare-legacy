@@ -1,6 +1,6 @@
 -- One settings registry (review P2-1, owner STATE 156): every server setting is a Var in sh_config.lua, with its
--- metadata in TW.CVInfo (default, help, bounds, Group, Apply = live|new|rebuild). FCVAR_NOTIFY (the chat line every
--- player sees on a change) only for settings that change the game; perf and debug switches change quietly.
+-- metadata in TW.CVInfo (default, help, bounds, Group, Apply = live|new|rebuild). No setting carries FCVAR_NOTIFY: the engine
+-- would announce each change in chat.
 return function(check, root)
 	local savedPB, savedCreate = TW, CreateConVar
 	local flagsOf = {}
@@ -24,21 +24,16 @@ return function(check, root)
 	local bad = {}
 	for name, i in pairs(info or {}) do
 		if not groups[i.Group] or not apply[i.Apply] then bad[#bad + 1] = name end
-		local quiet = i.Group == "perf" or i.Group == "debug" or i.Group == "maintenance"
-		if flagsOf["tw_" .. name] and (bit.band(flagsOf["tw_" .. name], 4) == 0) ~= quiet then bad[#bad + 1] = name .. "(notify)" end
+		if bit.band(flagsOf["tw_" .. name] or 0, 4) ~= 0 then bad[#bad + 1] = name .. "(notify)" end -- 4: the harness's FCVAR_NOTIFY
 	end
 	table.sort(bad)
-	check(#bad == 0, "registry: every setting has a group and an apply mode; perf, debug and maintenance change quietly (" .. table.concat(bad, " ") .. ")")
+	check(#bad == 0, "registry: every setting has a group and an apply mode, and none is announced in chat (" .. table.concat(bad, " ") .. ")")
 	check(info and info.nav_source.Apply == "rebuild" and info.squad_size.Apply == "new" and info.spawn_exclusion.Apply == "new",
 		"registry: a setting that needs a rebuild or applies to what is made next says so")
-	local notify = 4 -- the harness's FCVAR_NOTIFY
-	check(flagsOf.tw_max_units and bit.band(flagsOf.tw_max_units, notify) ~= 0, "registry: a gameplay setting announces its change")
-	check(bit.band(flagsOf.tw_debug_record, notify) == 0,
-		"registry: perf and debug switches change quietly")
 	-- Client settings (each player's own HUD and sound): ClientVar in sh_config.lua, metadata on both realms (the
 	-- server's menu spec can list them), the convar itself only on the client (TW.ClientCV).
 	local cinfo = savedInfo
-	for _, name in ipairs({ "hud", "hud_intel", "ambience", "radio", "chat_news" }) do
+	for _, name in ipairs({ "hud", "hud_intel", "ambience", "radio" }) do
 		check(cinfo and cinfo[name], "registry: tw_" .. name .. " is a ClientVar in sh_config.lua")
 	end
 	for _, f in ipairs({ "cl_hud", "cl_ambience" }) do

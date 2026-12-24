@@ -401,27 +401,14 @@ do -- One writer for the chat note (review P3 "one WriteNote"): Notify, NotifyPl
 	for _ in s:gmatch("net%.Start%(TW%.Net%.Note%)") do n = n + 1 end
 	Check(n == 1, "wire: the chat note is written in one place (" .. n .. ")")
 end
-do -- Nothing TW says reaches the chat unless tw_chat_news asks for it (and the HUD is on); the console keeps it.
-	local hudOn, newsOn = true, false
-	rawset(TW.ClientCV, "Hud", { GetBool = function() return hudOn end })
-	rawset(TW.ClientCV, "ChatNews", { GetBool = function() return newsOn end })
+do -- Nothing TW says reaches the chat.
 	for i = #Queue, 1, -1 do if Queue[i].name == "tw_note" then table.remove(Queue, i) end end -- notes of earlier sections
 	local n = #Chat
 	TW.Notify("Red holds the map.")
 	Deliver("tw_note")
 	TW.NotifyPlayer(Admin, "Mine buried.")
 	Deliver("tw_note")
-	Check(#Chat == n, "client: by default no war broadcast and no personal note is printed to chat")
-	newsOn, hudOn = true, false
-	TW.Notify("Red holds the map.")
-	Deliver("tw_note")
-	Check(#Chat == n, "client: with tw_hud 0 nothing reaches chat even when tw_chat_news is on")
-	hudOn = true
-	TW.Notify("Red holds the map.")
-	Deliver("tw_note")
-	Check(#Chat == n + 1, "client: tw_chat_news with the HUD on shows broadcasts")
-	rawset(TW.ClientCV, "Hud", nil)
-	rawset(TW.ClientCV, "ChatNews", nil)
+	Check(#Chat == n, "client: no war broadcast and no personal note is printed to chat")
 end
 do -- The welcome text names no retired chat command.
 	local h = io.open(Rel("lua/tw/sv_war.lua"), "rb") local war = h:read("*a") h:close()

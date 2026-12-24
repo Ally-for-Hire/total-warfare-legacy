@@ -103,9 +103,6 @@ function S.InSight(unit, range)
 	end, range * range, function(base) return (unit:CanSee(S.AimAt(base), IsBase, base)) end))
 end
 
--- The two moments everybody hears of: a line in the chat.
-local function Tell(text) if PrintMessage then PrintMessage(HUD_PRINTTALK, text) end end
-
 --- Sends every vehicle and squad of a fallen Base toward its withdrawal point, again each pass (an order something
 --- else gave meanwhile is taken back).
 function S.Withdraw(base, now)
@@ -129,16 +126,13 @@ function S.Withdraw(base, now)
 	end
 end
 
---- The war is won when the standing bases are at peace with each other: says so, offers the next war, runs
+--- The war is won when the standing bases are at peace with each other: offers the next war, runs
 --- TW_WarWon. Returns the winners or nil.
 function S.CheckWon()
 	local left = {}
 	for _, base in ipairs(TW.ActiveBases()) do if not base.TW_FallAt then left[#left + 1] = base end end
 	local winners = S.Winners(left, TW.BasesHostile)
 	if not winners then return nil end
-	local names = {}
-	for i, base in ipairs(winners) do names[i] = base:GetFactionName() end
-	Tell(table.concat(names, " and ") .. " won the war.")
 	local preset = winners[1].TW_Preset
 	local nextId = preset and S.NextWar(preset.Id, preset.Side)
 	if SetGlobal2String then SetGlobal2String("TW_NextWar", nextId or "") end
@@ -180,7 +174,6 @@ function S.Fall(base, now)
 	base.TW_Withdraw = out and Vector(out.x, out.y, out.z) or Vector(home.x, home.y, home.z)
 	S.Withdraw(base, now)
 	Blow(base)
-	Tell("The " .. base:GetFactionName() .. " base has been destroyed.")
 	hook.Run("TW_BaseFell", base)
 end
 

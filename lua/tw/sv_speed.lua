@@ -104,7 +104,7 @@ end
 concommand.Add("tw_speed", function(ply, _, args)
 	if not TW.Allowed(ply, "destructive") then return end
 	local function Reply(text)
-		if IsValid(ply) then ply:ChatPrint(text) else print(text) end
+		if IsValid(ply) then ply:PrintMessage(HUD_PRINTCONSOLE, text) else print(text) end
 	end
 	if args[1] == nil then
 		local want, now = Speed.Get()

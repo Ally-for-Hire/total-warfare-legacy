@@ -1,13 +1,11 @@
 -- Shared configuration: convars, roles, difficulty tables, net message names.
 
-local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED, FCVAR_NOTIFY)
-local QUIET_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED)
+local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED) -- no FCVAR_NOTIFY: the engine would announce each change in chat
 
 -- The settings registry (review P2-1): every server setting is a Var here. TW.CVInfo[name] holds its metadata for the
 -- menu and the docs: Default, Help, Min, Max, Group (GROUP_OF: its page in the menu's Settings area, sh_menu_spec.lua),
 -- Apply (APPLY_OF; "live": read on use; "new": applies to what is created next; "rebuild": needs a rebuild) and Order
--- (registry order, the menu's row order). A perf, debug or maintenance setting changes without the chat line
--- FCVAR_NOTIFY shows every player.
+-- (registry order, the menu's row order).
 local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
 	main = { "performance", "enabled", "max_units", "max_npcs", "pace", "lethality", "player_role" },
@@ -29,7 +27,6 @@ for _, name in ipairs({ "spawn_exclusion", "squad_size", "at_squad_size", "at_la
 	"infantry_engine", "haul" }) do APPLY_OF[name] = "new" end
 APPLY_OF.nav_source = "rebuild"
 APPLY_OF.territory_layer, APPLY_OF.territory_layer_z = "rebuild", "rebuild"
-local QUIET = { perf = true, debug = true, maintenance = true }
 
 TW.Convars = TW.Convars or {}
 TW.CVInfo = TW.CVInfo or {}
@@ -37,7 +34,7 @@ local Count = 0
 local function Var(name, default, help, min, max)
 	local group = GROUP_OF[name]
 	Count = Count + 1
-	local convar = CreateConVar("tw_" .. name, tostring(default), QUIET[group] and QUIET_FLAGS or SHARED_FLAGS, help, min, max)
+	local convar = CreateConVar("tw_" .. name, tostring(default), SHARED_FLAGS, help, min, max)
 	TW.Convars[name] = convar
 	TW.CVInfo[name] = { Default = default, Help = help, Min = min, Max = max, Group = group, Apply = APPLY_OF[name] or "live", Order = Count }
 	return convar
@@ -163,12 +160,11 @@ local function ClientVar(name, default, help, userInfo, min, max, opts)
 end
 
 TW.ClientCV = {
-	Hud           = ClientVar("hud", 1, "The war's notes and radio lines in your console. 0 also keeps the war's news out of your chat.", true),
+	Hud           = ClientVar("hud", 1, "The war's notes and radio lines in your console.", true),
 	SpotKey       = ClientVar("spot_key", 0, "Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off).", true, 0, 512),
 	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided).", true),
 	Ambience      = ClientVar("ambience", 1, "Hear and see distant TW battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
 	BattleCamDead = ClientVar("battlecam_dead", 0, "1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays.", false, nil, nil, { Group = "camera" }),
-	ChatNews      = ClientVar("chat_news", 0, "1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show.", true, nil, nil, { Group = "hud" }),
 	Radio         = ClientVar("radio", 0, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
 	MenuDebug     = ClientVar("menu_debug", 0, "1 = the Total Warfare Menu also shows every setting and the Systems read-outs.", false, 0, 1),
 }

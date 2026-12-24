@@ -99,8 +99,8 @@ only if the numbers say so, and log the result in dev/docs/GENERAL.md's tuning l
 Server convars: `Var("name", default, "one-line help", min, max)` in `sh_config.lua` (it becomes `tw_name`, never a
 `CreateConVar` in the system's own file), and its name in `GROUP_OF` above it (war, zones, players, infantry, perf, debug,
 maintenance: the menu's Rules tab; cv_registry_test fails on a setting with none) and, if it does not apply on use, in
-`APPLY_OF` ("new": what is created next; "rebuild"). Perf, debug and maintenance settings change without the chat line
-every player sees; metadata lands in `TW.CVInfo`. Client
+`APPLY_OF` ("new": what is created next; "rebuild"). No setting carries FCVAR_NOTIFY (the engine would announce each
+change in chat); metadata lands in `TW.CVInfo`. Client
 ones (each player's own): `Key = ClientVar("name", default, "help", userInfo, min, max)` in the `TW.ClientCV` table of
 `sh_config.lua` (metadata in `TW.ClientCVInfo` on both realms; the convar exists only on the client). A `CreateClientConVar`
 whose help starts with "Internal:" is engine state, kept out of REFERENCE.md. Run `python dev/tools/docs_ref.py` to update REFERENCE.md (`check.py --internal`

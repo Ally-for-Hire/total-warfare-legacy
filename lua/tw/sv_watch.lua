@@ -53,7 +53,7 @@ function W.Start(ply)
 	if W.State[ply] then return end
 	W.State[ply] = { Pos = ply:GetPos(), Ang = ply:EyeAngles(), Spot = 0 }
 	ply:Spectate(OBS_MODE_ROAMING)
-	ply:ChatPrint("[TW] Watching. tw_watch next follows a fight, tw_watch stop returns you here.")
+	ply:PrintMessage(HUD_PRINTCONSOLE, "[TW] Watching. tw_watch next follows a fight, tw_watch stop returns you here.")
 end
 
 function W.Stop(ply)
@@ -73,14 +73,14 @@ function W.Next(ply)
 	local spots = W.Spots(Fighters(), Hostile)
 	if #spots == 0 then
 		ply:Spectate(OBS_MODE_ROAMING)
-		ply:ChatPrint("[TW] No fighting right now: free camera.")
+		ply:PrintMessage(HUD_PRINTCONSOLE, "[TW] No fighting right now: free camera.")
 		return
 	end
 	state.Spot = state.Spot % #spots + 1
 	local spot = spots[state.Spot]
 	ply:Spectate(OBS_MODE_CHASE)
 	ply:SpectateEntity(spot.Ent)
-	ply:ChatPrint(string.format("[TW] Fight %d of %d: %d enemies close.", state.Spot, #spots, spot.Score))
+	ply:PrintMessage(HUD_PRINTCONSOLE, string.format("[TW] Fight %d of %d: %d enemies close.", state.Spot, #spots, spot.Score))
 end
 
 -- Any spawn ends watching (the gamemode's own respawn too), so no stale watch puts a player back somewhere later.

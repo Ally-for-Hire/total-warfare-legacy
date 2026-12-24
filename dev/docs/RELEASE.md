@@ -67,7 +67,6 @@ Ordered so the first session finds the most. Tools: `python dev/tools/live.py` (
 - [ ] With Nadmod (or another prop protection) installed: vehicles spawn complete and are world-owned.
 - [ ] Paste a dupe holding a `pb_base`, as admin and as a plain player, with AdvDupe2 and with the sandbox duplicator: only the admin gets a base.
 - [ ] With `pb_menu_admin_only 0`, a plain player can edit armies and war rules, not performance, debug or maintenance settings.
-- [ ] `pb_hud 0`: no war news in chat; your own action messages still show.
 - [ ] `pb_dev 1` at boot loads the dev tools (profiler, `pb_debug_timescale`); without it they do not exist.
 
 ### 4. Missing dependencies (a second, bare server)
@@ -79,7 +78,7 @@ Ordered so the first session finds the most. Tools: `python dev/tools/live.py` (
 
 ### 5. Multiplayer (two or more real clients, dedicated server)
 
-- [ ] Both clients see the HUD, zones, markers; joining sides; side chat lines reach the right players.
+- [ ] Both clients see the HUD, zones, markers; joining sides; nothing appears in chat.
 - [ ] A plain player cannot open admin-only actions; `pb_live_focus` is not reported by dedicated-server clients.
 - [ ] One client alt-tabbed does not change the lag governor.
 
