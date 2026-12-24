@@ -40,7 +40,7 @@ CORE = ["sh_config", "sh_broad", "sh_debuglog", "sh_arch", "sh_factions", "sv_fa
         "sv_truth", "sv_know", "sv_know_grid", "sv_know_players", "cl_know", "sv_rules", "sv_place", "sv_abstract", "sv_apply"]  # the foundations, levels 1-6 (dev/FOUNDATIONS.md)
 ENGINE = [
     "sh_doctrine", "sv_army", "sv_assault", "sv_commander", "sv_drop",
-    "sv_emplace_parts", "sv_emplace", "sv_events", "sv_expand", "sv_factions", "sv_foreign", "sv_fort", "sv_haul", "sv_mind", "sv_fort_why", "sv_works", "sv_structure", "sv_kits", "sv_kits_field", "sv_kits_gen", "sv_colony", "sv_colony_site", "sv_colony_road", "sv_colony_run", "sv_general",
+    "sv_emplace_parts", "sv_emplace", "sv_events", "sv_expand", "sv_factions", "sv_foreign", "sv_fort", "sv_haul", "sv_mind", "sv_senses", "sv_fort_why", "sv_works", "sv_structure", "sv_kits", "sv_kits_field", "sv_kits_gen", "sv_colony", "sv_colony_site", "sv_colony_road", "sv_colony_run", "sv_general",
     "sv_general_think", "sv_grief", "sv_intel", "sv_ledger", "sv_net", "sv_netcheck", "sv_problems",
     "sv_providers", "sv_quota", "sv_resupply", "sv_strike", "sv_supply", "sv_sound_warm", "sv_extract", "cl_extract", "sv_trials", "sv_war",
     "sv_war_place", "sh_presets", "sv_presets", "sv_siege", "sv_camp", "sv_warplan", "sv_switch", "sv_watch", "sv_ripple", "sv_combined",

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0 (2026-12-24)
+
+Soldiers feel the ground they stand on.
+
+- What happens at a place is a signal that lands on the ground and fades, and a kind of signal is now one row
+  (`TW.Signal.Kind`): how far, how long, who feels it, what makes it and what it is worth. A soldier's mind weighs it with
+  everything else, so no row says what to do. New rows (`sv_senses.lua`):
+  - men keep off ground where their own just died, burnt-out wrecks and open flames;
+  - a live grenade (`npc_grenade_frag`) clears the ground round it, also with no enemy about;
+  - an engine drives off men with no launcher, and the man with one works from a distance;
+  - a wounded soldier walks to a healthkit or vial within 1200 units and is healed by it: found, or put there by a player;
+  - patrols and hordes with nothing to do go toward gunfire, and toward a man of their own calling for help.
+- Other addons can add rows (`dev/docs/EXTENDING.md`, "Add something soldiers feel").
+- `tw_feel` (console, needs the debug permission) lists what each side feels where you stand.
+- The worths are first guesses. Tested offline on the real mind; not yet seen in game.
+
 ## 0.8.0 (2026-12-23)
 
 The same war from a fifth less code.

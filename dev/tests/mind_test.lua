@@ -4,7 +4,7 @@
 -- heard from out of sight (the doubt spreads, men go to look, ground seen empty is cleared, nothing is forgotten by a clock).
 return function(check, root)
 	local names = { "TW", "SERVER", "Vector", "IsValid", "CurTime", "hook", "MASK_SHOT", "MASK_NPCSOLID", "util", "timer", "SysTime", "engine", "player",
-		"CreateConVar", "FCVAR_ARCHIVE", "D_HT", "ErrorNoHaltWithStack" }
+		"CreateConVar", "FCVAR_ARCHIVE", "D_HT", "ErrorNoHaltWithStack", "ErrorNoHalt", "ents", "concommand" }
 	local saved = {}
 	for _, name in ipairs(names) do saved[name] = _G[name] end
 	local now, hooks, errors, walls = 0, {}, {}, {}
@@ -26,8 +26,11 @@ return function(check, root)
 	CurTime = function() return now end
 	SysTime = os.clock
 	hook = { Add = function(event, id, f) hooks[event] = hooks[event] or {} hooks[event][id] = f end, Remove = function() end }
-	timer, engine, player = { Create = function() end, Remove = function() end }, { TickInterval = function() return 1 / 66 end }, { GetHumans = function() return {} end }
+	local timers = {}
+	timer, engine, player = { Create = function(id, every, _, f) timers[id] = { Every = every, F = f, At = 0 } end, Remove = function() end }, { TickInterval = function() return 1 / 66 end }, { GetHumans = function() return {} end }
 	ErrorNoHaltWithStack = function(text) errors[#errors + 1] = text end
+	local lying = {} -- [class] = the entities of it on the map
+	ents, concommand = { FindByClass = function(class) return lying[class] or {} end }, { Add = function() end }
 	-- a wall blocks a segment that crosses its box (every wall is taller than a man); a hull is a segment fattened by 16
 	local function Blocked(a, b, fat)
 		for _, w in ipairs(walls) do
@@ -79,7 +82,7 @@ return function(check, root)
 	TW.Infantry.Alarm, TW.Infantry.ATVisible = function() end, function() return true end
 	local traceLevel = 0
 	TW.CV = { Mind = { GetInt = function() return 2 end }, MindTrace = { GetInt = function() return traceLevel end } }
-	for _, f in ipairs({ "sv_cascade", "sv_field", "sv_signal", "sv_infantry_heat", "sv_infantry_hear", "sv_place", "sv_choose", "sv_belief", "sv_mind" }) do
+	for _, f in ipairs({ "sv_cascade", "sv_field", "sv_signal", "sv_infantry_heat", "sv_infantry_hear", "sv_infantry_nerve", "sv_senses", "sv_place", "sv_choose", "sv_belief", "sv_mind" }) do
 		dofile(root .. "lua/tw/" .. f .. ".lua")
 	end
 	local m = TW.Mind
@@ -529,6 +532,118 @@ return function(check, root)
 		TW.Choose.Plan, TW.Belief.Spread, SysTime = plan, sense, savedTime
 		print(string.format("     six squads ask at once: %d of them planned within two seconds", n))
 		check(n == 6, "mind: a squad that asks while another is planned is planned after it (" .. n .. " of 6)")
+	end
+
+	do -- What the ground makes men feel (sv_senses.lua): no row says what to do, the men walk where their own sums take them
+		local realTime, realHas = SysTime, table.HasValue
+		ErrorNoHalt = ErrorNoHaltWithStack
+		table.HasValue = function(list, value) for _, v in ipairs(list) do if v == value then return true end end return false end
+		SysTime = function() return 0 end -- every decision ends within its slice, whatever the machine's load
+		local function Thing(x, y) return { GetPos = function() return Vec(x, y, 0) end, Remove = function(e) e.Gone = true end } end
+		-- Seconds of play: sources are asked, signals handled, men walk at 200 u/s; each step sees the men where they are.
+		local function Play(squad, seconds)
+			Tick(seconds, function()
+				local sum = Vec(0, 0, 0)
+				for _, man in ipairs(squad.Members) do
+					local way = man.Goal and man.Goal - man.Pos
+					local left = way and way:Distance(Vec(0, 0, 0)) or 0
+					if left > 0 then man.Pos = man.Pos + way * math.min(1, 10 / left) end
+					sum = sum + man.Pos
+				end
+				squad.Pos = sum * (1 / #squad.Members)
+				for id, held in pairs(timers) do
+					if id:sub(1, 10) == "TW_Signal_" and now >= held.At then held.At = now + held.Every held.F() end
+				end
+				TW.Cascade.Run(now, 1)
+			end)
+		end
+		local function Calm(...) -- a squad with no enemy known, on clean ground
+			TW.Field.Reset()
+			TW.Signal.Makers, lying, TW.Units = {}, {}, nil
+			for _, held in pairs(timers) do held.At = 0 end
+			local squad = Reset({ ... }, nil, nil, nil, true)
+			squad.Pos = squad.Members[1].Pos
+			for _, man in ipairs(squad.Members) do
+				function man:SetHealth(hp) self.HP = hp end
+				function man:EmitSound() end
+			end
+			return squad
+		end
+		local function From(man, x, y) return man.Pos:Distance(Vec(x, y, 0)) end
+
+		local a, b, d = Body(0, 0), Body(60, 0), Body(0, 60)
+		local squad = Calm(a, b, d)
+		Play(squad, 3)
+		check(From(a, 0, 0) == 0 and not a.TW_Mind, "senses: on clean ground with no enemy known the mind leaves men to their orders")
+
+		lying = { npc_grenade_frag = { Thing(20, 20) } }
+		Play(squad, 2.5)
+		local near = math.min(From(a, 20, 20), From(b, 20, 20), From(d, 20, 20))
+		check(near > 250, string.format("senses: a live grenade at their feet clears the ground round it (nearest man %.0f u off after 2.5 s)", near))
+		lying = {}
+		Play(squad, 8)
+		check(not a.TW_Mind, "senses: when it is over they go back to their orders")
+
+		a, b = Body(0, 0), Body(60, 0)
+		squad = Calm(a, b)
+		a.HP = 40
+		local kit = Thing(500, 100)
+		lying = { item_healthkit = { kit } }
+		for _ = 1, 12 do Play(squad, 0.5) if kit.Gone then lying = {} end end
+		check(kit.Gone and a.HP == 65, "senses: a wounded man walks to a healthkit and is healed by it (" .. a.HP .. " of 100)")
+		check(From(b, 60, 0) < 200, string.format("senses: his healthy mate has no use for it (went %.0f u)", From(b, 60, 0)))
+
+		-- a kit nobody can reach does not keep a squad from its orders for good
+		a = Body(0, 0)
+		squad = Calm(a)
+		a.HP = 40
+		walls = { { x0 = 300, x1 = 340, y0 = -6000, y1 = 6000 } }
+		lying = { item_healthkit = { Thing(500, 0) } }
+		Play(squad, 5)
+		local woken = a.TW_Mind
+		Play(squad, 20)
+		check(woken and not a.TW_Mind, "senses: a kit out of reach is given up, and the squad goes back to its orders")
+
+		-- a vehicle and a rifleman hidden from the squad behind a wall: known enemy, so the mind decides; the engine is heard
+		local function Armour(launcher)
+			local man, gun = Body(0, 0), Body(2500, 0)
+			local own = Calm(man)
+			man.TW_AT = launcher
+			walls = { { x0 = 1600, x1 = 1640, y0 = -6000, y1 = 6000 } }
+			local other = { GetFactionName = function() return "other" end }
+			TW.BasesHostile = function(x, y) return x ~= y end
+			local unit = { Alive = true, Pos = Vec(700, 0, 0), Base = other }
+			unit.Baseplate = { TW_Unit = unit }
+			TW.Units = { List = { unit } }
+			Play(own, 0.3)
+			Fire(gun, -1, 0) -- heard: an enemy is known, somewhere behind the wall
+			Play(own, 7)
+			check(m.Squads[own] and next(m.Squads[own].Known) ~= nil, "senses: the mind is deciding in the vehicle's scene")
+			return From(man, 700, 0)
+		end
+		local rifle, tube = Armour(nil), Armour(true)
+		print(string.format("     a vehicle 700 u off: the rifleman ends %.0f u from it, the man with a launcher %.0f u", rifle, tube))
+		check(rifle > 1000 and tube > 300 and tube < rifle, string.format("senses: armour drives a rifleman off, the man with a launcher stays in range but not under it (%.0f, %.0f)", rifle, tube))
+
+		-- a shot is heard far off, louder the nearer it was, by both sides; a man of ours calling is heard by his own only
+		local ours, theirs = Calm(Body(0, 0)), { GetFactionName = function() return "other" end }
+		local gunner = Body(3000, 0)
+		gunner.TW_Squad = { Base = theirs }
+		Fire(gunner, 1, 0)
+		for _, f in pairs(hooks.TW_ManDown) do f(ours.Members[1]) end
+		local function Heard(x, side) return TW.Signal.Value("Call", Vec(x, 0, 0), side, now) end
+		check(Heard(2600, theirs) > Heard(1000, theirs) and Heard(1000, theirs) > 0, "senses: gunfire calls, more the nearer it was")
+		check(Heard(0, base) > Heard(0, theirs) + 0.4, "senses: a wounded man's call is for his own side")
+
+		local before = #errors
+		check(TW.Signal.Kind("stuck", { Reach = 100, Half = 1 }) == nil and TW.Signal.Kind("far", { Reach = 1e9, Half = 1 }) == nil
+			and TW.Signal.Kind("bad", { Reach = 0 / 0, Half = 1 }) == nil, "senses: a row that would take a field channel or reach past the bound is refused")
+		TW.Signal.Kind("broken", { Reach = 100, Half = 1, On = { TW_Test = function() error("boom") end } })
+		hooks.TW_Test.TW_Signal_broken()
+		check(#errors == before + 1, "senses: a row that throws is reported and stops nothing")
+		check(TW.Signal.Of({ Worth = function() error("boom") end }, "Worth", nil, 1) == 0 and #errors == before + 2,
+			"senses: a worth that throws is worth nothing, and is reported")
+		SysTime, table.HasValue = realTime, realHas
 	end
 
 	for k in pairs(m.Squads) do m.Squads[k] = nil end

@@ -160,6 +160,7 @@ when it is out of date).
 | `tw_faction_set` | Dev: change a faction: tw_faction_set <id> <name\|look\|doctrine\|color> <value> (name with underscores; color r g b) | lua/tw/sv_faction_files.lua |
 | `tw_faction_show` | Dev: show a faction's roster: tw_faction_show <id> | lua/tw/sv_faction_files.lua |
 | `tw_faction_vehicles` | Dev: give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... \| clear | lua/tw/sv_acf_provider.lua |
+| `tw_feel` | What the ground you stand on makes each side feel (console). | lua/tw/sv_senses.lua |
 | `tw_live_aim` | Dev: count why war vehicles are not firing. | lua/tw/dev/sv_probe_aim.lua |
 | `tw_live_at` | Dev: what stands at a spot. | lua/tw/dev/sv_probe_trip.lua |
 | `tw_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/tw_live/cl_classab.json). | lua/tw/dev/cl_live.lua |
@@ -508,6 +509,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_rules.lua` | The rules, level 3 (dev/FOUNDATIONS.md): what each pillar decides from what TW knows (sv_know.lua). |
 | `lua/tw/sv_seats.lua` | Where infantry rides on a vehicle (sv_infantry_board.lua). |
 | `lua/tw/sv_sectors.lua` | Sectors: the map as territory. |
+| `lua/tw/sv_senses.lua` | What the world makes men feel, one row a kind (S.Kind, sv_signal.lua). |
 | `lua/tw/sv_siege.lua` | Sieges: a war's base falls when its enemies hold its yard. |
 | `lua/tw/sv_signal.lua` | One signal {kind, place, strength}: it lands on the ground (sv_field.lua: fading weights on map cells), one channel per kind and maker, and... |
 | `lua/tw/sv_slabs.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |

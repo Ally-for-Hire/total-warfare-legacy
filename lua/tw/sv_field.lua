@@ -41,7 +41,8 @@ end
 function F.At(ch, x, y, now) local chan = F.Ch[ch] return chan and F.Read(chan, x, y, now) or 0 end
 
 --- Adds Weight on channel Ch to every cell whose centre is within Radius of (X, Y) (at least the cell holding it).
-function F.Deposit(ch, x, y, w, radius, now)
+--- Slope: the weight falls to nothing at Radius, so the ground tells which way the source lies.
+function F.Deposit(ch, x, y, w, radius, now, slope)
 	local chan = Chan(ch)
 	local r = radius or 0
 	local x0, x1, y0, y1 = math_floor((x - r) / CELL), math_floor((x + r) / CELL), math_floor((y - r) / CELL), math_floor((y + r) / CELL)
@@ -54,7 +55,8 @@ function F.Deposit(ch, x, y, w, radius, now)
 			if k == own or dx * dx + dy * dy <= r2 then
 				local stamp = chan.T[k]
 				local left = stamp and chan.W[k] * math_exp(chan.K * (now - stamp)) or 0
-				chan.W[k], chan.T[k] = math_min(F.MAX, left + w), now
+				local add = slope and w * math.max(k == own and 0.5 or 0, 1 - math.sqrt(dx * dx + dy * dy) / r) or w
+				chan.W[k], chan.T[k] = math_min(F.MAX, left + add), now
 			end
 		end
 	end

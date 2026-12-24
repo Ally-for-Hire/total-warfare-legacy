@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.8.0"
+TW.Version = "0.9.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -92,7 +92,7 @@ Server("sv_factions.lua")
 Server("sv_acf_damage.lua") -- the ACF provider's damage rules (after sv_factions.lua: it calls TW.MarkHeavyHit)
 Server("sv_graph.lua")
 Server("sv_field.lua")
-Server("sv_signal.lua") -- {kind, place, strength} on the ground: fire now; noise or blast are a row each
+Server("sv_signal.lua") -- {kind, place, strength} on the ground; a kind is a row
 Server("sv_predict.lua") -- the chance a shot hits, before it is fired; no hooks, decides nothing yet
 Server("sv_matter.lua") -- what lies on a line and what it stops; what an object does (burns, blasts, moves); decides nothing yet
 Server("sv_nav.lua")
@@ -182,6 +182,7 @@ Server("sv_infantry_posts.lua") -- knowing the ground: a spot for every gun, hel
 Server("sv_infantry_idle.lua") -- nothing to do: watch, rest, talk, stroll
 Server("sv_infantry_heat.lua") -- under fire: shout, cover, pin, return fire, flank
 Server("sv_infantry_hear.lua") -- what a squad hears of fire: walls, weapon weight, where it thinks it came from
+Server("sv_senses.lua") -- what the world makes men feel, a row each: guns, cries, armour, wrecks, grenades, healthkits
 Server("sv_infantry_occupy.lua") -- a holding squad sweeps, improves its posts, scouts and calls what it finds
 Server("sv_choose.lua") -- what an act is worth to one man or a squad: four terms on TW.Place.Sum (after sv_predict, sv_infantry_heat)
 Server("sv_belief.lua") -- what a side believes about an enemy it sensed: chance per cell, cut by what is seen empty
