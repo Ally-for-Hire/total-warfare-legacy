@@ -88,7 +88,8 @@ order only on the cell that order names: a side's rows say what is wanted of the
 
 `Abstract.Resolve(rows, ctx)` resolves rows nobody can see (`R.Tier` says Abstract) as outcomes from the same numbers:
 each step a row weighs staying against each exit on `Place.Sum`, then damage is applied with `R.Hit` semantics. It is
-pure (no engine, no input edits, randomness only from `ctx.Seed`), so heaven also uses it to forecast its options.
+pure (no engine, no input edits, randomness only from `ctx.Seed`), so heaven could forecast its options with it.
+Nothing calls it yet: a general who rehearsed his attacks with it did no better in the headless war (dev/STATE.md row 884).
 `out.Steps` and `out.Cut` say whether a run was cut at `Abstract.MAX_STEPS`; a row with bad Hp or Cell comes back
 `Refused` (never alive: no event, not in `Lost`).
 
