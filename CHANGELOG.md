@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1 (2026-12-24)
+
+- Nothing is written to the chat any more: not a destroyed base, not a won war, not a changed setting. `tw_chat_news` is
+  gone, and the commands that answered in chat answer in the console.
+
 ## 0.13.0 (2026-12-24)
 
 - **Wars are won by destroying bases.** Bullets, shells, rockets and satchel charges from a base's enemies all break it

@@ -95,8 +95,7 @@ when it is out of date).
 |---|---|---|---|
 | `tw_ambience` | 1 | Hear and see distant TW battles (directional, delayed by the speed of sound). | lua/tw/sh_config.lua |
 | `tw_battlecam_dead` | 0 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
-| `tw_chat_news` | 0 | 1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show. | lua/tw/sh_config.lua |
-| `tw_hud` | 1 | The war's notes and radio lines in your console. 0 also keeps the war's news out of your chat. | lua/tw/sh_config.lua |
+| `tw_hud` | 1 | The war's notes and radio lines in your console. | lua/tw/sh_config.lua |
 | `tw_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/tw/sh_config.lua |
 | `tw_menu_debug` | 0 | 1 = the Total Warfare Menu also shows every setting and the Systems read-outs. | lua/tw/sh_config.lua |
 | `tw_radio` | 0 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |

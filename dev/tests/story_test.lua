@@ -144,7 +144,7 @@ return function(check, root)
 	TW.TWOwner = function(ent) return ent and ent.TW_Squad and ent.TW_Squad.Base end
 	TW.DamageCredit = function(ent) return ent and ent.IsPlayer and ent:IsPlayer() and ent or nil end
 	TW.Provoke = function() end
-	PrintMessage = function(_, text) said[#said + 1] = text end
+	PrintMessage = function(_, text) error("a siege wrote to the chat: " .. text) end
 	local stranger = { Valid = true, IsPlayer = function() return true end }
 	local ally = { Valid = true, IsPlayer = function() return false end, TW_Squad = { Base = combine } }
 	S.Hit(combine, 200, By(ally))
@@ -163,15 +163,15 @@ return function(check, root)
 	S.Set(combine, 30, 10)
 	check(Said(sideSaid, "under attack: 50%") and Said(sideSaid, "base is breaking"), "siege: both sides hear when the hold falls through a mark")
 	S.Set(combine, 0, 10)
-	check(combine.TW_FallAt == 10 + S.WITHDRAW_S and combine.active == false and combine.nw.TW_Fallen == true and Said(said, "has been destroyed"),
-		"siege: at 0 the base is destroyed, stops buying and says so")
+	check(combine.TW_FallAt == 10 + S.WITHDRAW_S and combine.active == false and combine.nw.TW_Fallen == true,
+		"siege: at 0 the base is destroyed, stops buying")
 	check(comTank.Order.Type == "retreat" and comTank.Order.Pos.x == 9000 and comTank.Errand == true and comSquad.Order.Withdraw and (comSquad.Errand or 0) > 10,
 		"siege: its army withdraws away from the enemy, on an errand its general leaves alone")
 	check(rebelTank.Order == nil, "siege: the winner's army is not touched")
 	S.Tick(10 + S.WITHDRAW_S - 1)
 	check(combine.Valid ~= false, "siege: the fallen base stays while its army withdraws")
 	S.Tick(10 + S.WITHDRAW_S)
-	check(combine.Unregistered and combine.Valid == false and Said(said, "Resistance won the war") and globals.TW_NextWar == "rebellion", "siege: then it leaves, the war is won, and the rebellion is offered next")
+	check(combine.Unregistered and combine.Valid == false and globals.TW_NextWar == "rebellion", "siege: then it leaves, the war is won, and the rebellion is offered next")
 	check(S.NextWar("invasion", 2) == "occupation" and S.NextWar("battle", 1) == nil and S.NextWar("nope", 1) == nil, "siege: the next war follows who won, and only presets that name one")
 	local stay = Base("Hand placed", 0, 9000)
 	stay.war = false

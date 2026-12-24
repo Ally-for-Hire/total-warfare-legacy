@@ -1,9 +1,8 @@
 -- What the server tells a player outside the menu: war notes and the generals' radio lines. Total Warfare draws nothing
--- flat on the screen; these go to the console (notes also to chat with tw_chat_news 1).
+-- flat on the screen; these go to the console (with tw_debug_print 1), never to the chat.
 
 TW = TW or {}
 
-local CCV = TW.ClientCV -- the player's own settings (sh_config.lua ClientVar)
 local WHITE = Color(255, 255, 255)
 
 hook.Remove("HUDPaint", "TW_Hud") -- a reload drops what an earlier copy of this file drew
@@ -17,11 +16,5 @@ end)
 net.Receive(TW.Net.Note, function()
 	local message, col = net.ReadString(), net.ReadColor(false)
 	net.ReadBool() -- the war's news
-	-- Nothing TW says reaches the chat unless asked for (tw_chat_news, a debug aid): the console keeps it, and no
-	-- "[TW]" tone ever reaches a player.
-	if not (CCV.ChatNews and CCV.ChatNews:GetBool() and CCV.Hud:GetBool()) then
-		TW.MsgC(col, "[TW] ", WHITE, message, "\n")
-		return
-	end
-	chat.AddText(col, message)
+	TW.MsgC(col, "[TW] ", WHITE, message, "\n")
 end)

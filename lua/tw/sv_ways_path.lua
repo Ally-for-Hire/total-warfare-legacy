@@ -419,7 +419,7 @@ end, nil, "Rebuild the soldiers' map of every floor, ledge, gap and ladder (slow
 local KIND_COLOR = { Color(255, 208, 64), Color(255, 120, 40), Color(255, 255, 255), Color(80, 200, 255), Color(140, 255, 120) }
 concommand.Add("tw_ways_show", function(ply, _, args)
 	if not (IsValid(ply) and TW.Allowed(ply, "info")) then return end
-	if not W.Ready then return ply:ChatPrint("Ways not built yet") end
+	if not W.Ready then return ply:PrintMessage(HUD_PRINTCONSOLE, "Ways not built yet") end
 	local radius, at, shown = math.Clamp(tonumber(args[1]) or 1200, 200, 4000), ply:GetPos(), 0
 	local r2 = radius * radius
 	for n = 1, W.Count do
@@ -433,5 +433,5 @@ concommand.Add("tw_ways_show", function(ply, _, args)
 			end
 		end
 	end
-	ply:ChatPrint(string.format("Ways: %d moves near you for 20 s (amber walk, orange drop, white mantle, blue gap, green ladder; needs developer 1)", shown))
+	ply:PrintMessage(HUD_PRINTCONSOLE, string.format("Ways: %d moves near you for 20 s (amber walk, orange drop, white mantle, blue gap, green ladder; needs developer 1)", shown))
 end, nil, "Dev: draw the soldiers' moves around you for 20 s (singleplayer or listen host with developer 1).")
