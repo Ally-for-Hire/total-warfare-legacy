@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.16.0 (2026-12-24)
+
+- **Ordinary hits hurt ACF vehicles.** A soldier's bullet, a creature's claw or your HL2 gun used to do nothing to one. On a
+  war vehicle such a hit is now a small ACF round: it is spent on the plates in its way and wounds the crew if anything is
+  left. Falls, crushing and fire do not count, a side's stray rounds do not hurt its own vehicles, and builds outside the war
+  are hurt only by war soldiers.
+- **Creatures hunt vehicles.** Zombies and antlions could not even notice one. They go for the side where the crew is least
+  covered, and leave alone what they cannot get through.
+- **Even sides, with walls and vehicles.** The offline wars are fought on the ground of nine real maps, with ACF's public
+  vehicles, missiles and satchel charges, and the number of men each side brings was set again by them.In quick wars every
+  faction wins 46-53 %, with vehicles or without; in long ones 42-57 %. If a vehicle's guns hit far more often than
+  assumed, the armies come out ahead of the creatures.
+
 ## 0.15.1 (2026-12-24)
 
 - **Even sides.** Each side brings its own number of men, few Combine or many zombies, and whoever comes second brings what

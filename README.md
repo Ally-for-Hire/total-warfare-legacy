@@ -110,6 +110,10 @@ Vehicles are an ACF-3 extra. With ACF-3 installed, factions field the public veh
 made them, and any packs you give them. Which ones is each faction's roster (`lua/tw/sh_factions.lua`,
 `lua/tw/sv_acf_clans.lua`). Every vehicle flies its side's flag.
 
+Ordinary hits count on them too. A war soldier's bullet, a creature's claw or your own HL2 gun strikes a war vehicle as a
+small ACF round: armour stops it, an open truck does not. Creatures leave alone what they cannot get through. Vehicles
+outside the war are hurt this way only by war soldiers.
+
 The library is built from each ACF pack's own index (`pack.json`, or `pack.txt` in older ACF). TW uses
 ACF's own type names, and each type fights differently:
 

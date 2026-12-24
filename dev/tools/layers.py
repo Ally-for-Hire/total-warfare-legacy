@@ -26,7 +26,7 @@ SRC = os.path.join(ROOT, "lua", "tw")
 BASE = os.path.join(ROOT, "dev", "tools", "layers_baseline.json")
 
 ACF = [
-    "licenses", "sv_acf_clans", "sv_acf_driver", "sv_acf_occupant", "sv_acf_compat", "sv_acf_damage", "sv_acf_provider", "sv_battlecam_acf", "sv_acf_guards", "sv_acf_ledger", "sv_acf_netcheck", "sv_acf_memory", "sv_chips", "sv_dupecodec", "sv_paste", "sv_paste_constraints", "sv_packs", "sv_vehicles",
+    "licenses", "sv_acf_clans", "sv_acf_driver", "sv_acf_occupant", "sv_acf_compat", "sv_acf_damage", "sv_acf_blows", "sv_acf_provider", "sv_battlecam_acf", "sv_acf_guards", "sv_acf_ledger", "sv_acf_netcheck", "sv_acf_memory", "sv_chips", "sv_dupecodec", "sv_paste", "sv_paste_constraints", "sv_packs", "sv_vehicles",
     "sv_carry", "sv_contact", "sv_insert", "sv_escort", "sv_steal", "sv_unit", "sv_unit_drive", "sv_unit_health",
     "sv_unit_render", "sv_unit_rescue", "sv_unit_route", "sv_unit_sense", "sv_unit_spawn", "sv_unit_stall", "sv_unit_tactics", "sv_matchup", "sv_rival", "sv_rival_plan", "sv_unit_engage", "sv_unit_brace", "sv_unit_rounds", "sv_alarm",
 ]

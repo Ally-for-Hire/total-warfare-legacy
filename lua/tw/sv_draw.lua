@@ -20,20 +20,21 @@ TW = TW or {}
 TW.Draw = TW.Draw or {}
 local D = TW.Draw
 
--- All three tables were set together on some thousands of offline wars (the real placing, squads, guns, claws and rising dead;
--- no vehicles, no walls), until every faction, part and pairing won about half. To be set again from wars played.
+-- All three tables were set together on some thousands of offline wars (dev/tools/evenwar.py: the real placing, squads, guns,
+-- claws and rising dead on real maps' ground, with no vehicles and with a few that hit seldom), until every faction, part and
+-- pairing won about half. How often a vehicle's guns really hit is not known; the more, the better for the armies.
 D.Parts = { -- [part] = { [id] = men it leaves of a plain side's }
-	Come = { march = 0.9, raid = 1.2, canister = 1.1, burrow = 1.1, woodwork = 1.35 },
-	Men = { brought = 1.35, dead = 0.9, wide = 1, ground = 1.1 },
-	Nature = { thieves = 1.05, splits = 1.25, stubborn = 1.05, hoards = 0.87 },
+	Come = { march = 0.9, raid = 1.2, canister = 1.1, burrow = 1.1, woodwork = 1.45 },
+	Men = { brought = 1.35, dead = 0.95, wide = 0.93, ground = 1.1 },
+	Nature = { thieves = 1, splits = 1.22, stubborn = 1.05, hoards = 0.94 },
 }
 -- Men a kind (sv_infantry.lua Inf.Kinds) brings of a plain side's, few good ones or many poor ones: to a quick war,
 -- and to a longer one, where good men outlast many. A kind not here: its SquadMult.
-D.Kinds = { combine = { 0.6, 0.39 }, rebels = { 1.04, 0.95 }, police = { 1.75, 3.4 }, zombies = { 2.35, 2.05 }, antlions = { 1.64, 1.8 } }
+D.Kinds = { combine = { 0.58, 0.32 }, rebels = { 1.04, 0.77 }, police = { 1.75, 3.1 }, zombies = { 2.35, 2.5 }, antlions = { 1.64, 2.1 } }
 -- [kind][foe]: how many times as many it brings when that foe is here already; the foe, coming second, that many times fewer.
 D.Against = {
-	zombies = { combine = 1.9, rebels = 1.45, police = 1.15 }, rebels = { antlions = 1.15 },
-	combine = { rebels = 1.1, antlions = 1.25 }, antlions = { zombies = 1.35, police = 1.25 },
+	zombies = { combine = 1.85, rebels = 1.75, police = 2.6 }, rebels = {},
+	combine = { rebels = 1.15, antlions = 1.2 }, antlions = { zombies = 1.35, police = 1.4, rebels = 1.1 },
 }
 D.Lengths = { quick = true, long = true, endless = true }
 -- What a kind (sv_infantry.lua Inf.Kinds; its Arrive is its usual Come) usually is; LEAN of the draws take it.

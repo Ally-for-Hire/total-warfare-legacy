@@ -355,6 +355,11 @@ local function AddXYZ(cand, x, y, z)
 	if distSqr < ViewR2 then N = N + 1 Cands[N], CandD[cand] = cand, distSqr end
 end
 
+--- Whether a creature's blow gets through to the crew of a vehicle (TW.Blows): it leaves the others alone.
+local function Prey(me, unit) return TW.Blows ~= nil and TW.Blows.Bites(unit, me.Arch.Dmg, CurTime()) end
+--- Where a creature goes to strike Enemy: a vehicle's soft side, else the enemy itself.
+function ENT:StrikeAt(enemy) return enemy.TW_Unit and TW.Blows and TW.Blows.Spot(enemy.TW_Unit) or enemy:GetPos() end
+
 local ScanNear, GridPos = {}, Vector()
 local function SPosOf(grid, slot) GridPos:SetUnpacked(grid.X[slot], grid.Y[slot], grid.Z[slot]) return GridPos end
 function ENT:Scan()
@@ -380,8 +385,8 @@ function ENT:Scan()
 			if not (entry.Burrowed or entry.TW_Down) and TW.BasesHostile(soldierBase, base) and (entry.Enemy or not (camp and TW.InSafeZone(soldierBase, SPosOf(grid, slot)))) then AddXYZ(entry, grid.X[slot], grid.Y[slot], grid.Z[slot]) end
 		elseif kindOf == 1 then
 			local unit = entry
-			if not self.Arch and unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
-				and not (camp and unit.AtHome and not (unit.Target and unit.Target.Visible)) then Add(unit.Baseplate, unit.Pos) end
+			if unit.Alive and unit.Activated and unit.Pos and TW.BasesHostile(unit.Base, base) and IsValid(unit.Baseplate) and not unit.InSafe
+				and not (camp and unit.AtHome and not (unit.Target and unit.Target.Visible)) and (not self.Arch or Prey(self, unit)) then Add(unit.Baseplate, unit.Pos) end
 		elseif kindOf == 4 then
 			if IsValid(entry) and TW.Foreign.HostileTo(entry, self.TW_Squad and self.TW_Squad.Kind) then Add(entry, entry:GetPos()) end -- sv_foreign.lua: never its own kin
 		elseif IsValid(entry) and entry:Alive() and (self.Rel[entry] == D_HT and not TW.IgnoresPlayer(entry) or TW.PlayerHostileTo(entry, base)) then
@@ -393,7 +398,7 @@ function ENT:Scan()
 	if known then
 		for who, untilAt in pairs(known) do
 			local e = who.KeyParts and who.Baseplate or who
-			if untilAt > CurTime() and IsValid(e) and (not self.Arch or not who.KeyParts) and (not e:IsPlayer() or e:Alive() and TW.PlayerHostileTo(e, base)) then
+			if untilAt > CurTime() and IsValid(e) and (not self.Arch or not who.KeyParts or Prey(self, who)) and (not e:IsPlayer() or e:Alive() and TW.PlayerHostileTo(e, base)) then
 				if not CandD[e] then N = N + 1 Cands[N] = e end
 				CandD[e] = Here:DistToSqr(e:GetPos()) * 0.1
 			end
@@ -688,7 +693,7 @@ end
 function ENT:Melee(now)
 	local enemy, arch = self.Enemy, self.Arch
 	if not IsValid(enemy) or self.Burrowed then return end
-	local from, to = self:GetPos(), enemy:GetPos()
+	local from, to = self:GetPos(), self:StrikeAt(enemy)
 	local burrow = arch.Burrow
 	if burrow and now >= (self.BurrowAt or 0) and from:DistToSqr(to) > burrow.Min * burrow.Min then return self:Burrow(to, now) end
 	local reach = arch.Range
@@ -734,7 +739,7 @@ function ENT:Land(enemy)
 	local arch = self.Arch
 	self.HitDue, self.HitOn = nil, nil
 	if not IsValid(enemy) then return end
-	local from, to = self:GetPos(), enemy:GetPos()
+	local from, to = self:GetPos(), self:StrikeAt(enemy)
 	if from:DistToSqr(to) > (arch.Range * 1.35) ^ 2 then return end -- it got away during the swing
 	Strike:SetAttacker(self)
 	Strike:SetInflictor(self)
@@ -742,7 +747,7 @@ function ENT:Land(enemy)
 	Strike:SetDamageType(DMG_SLASH)
 	Strike:SetDamageForce((to - from):GetNormalized() * arch.Dmg * 30)
 	Strike:SetDamagePosition(enemy:WorldSpaceCenter())
-	enemy:TakeDamageInfo(Strike)
+	if enemy.TW_Unit and TW.Blows then TW.Blows.Land(enemy.TW_Unit, Strike) else enemy:TakeDamageInfo(Strike) end
 	if (arch.Tracer or arch.Impact) and not self.TW_Far then self:Shot(arch, enemy) end
 	if arch.Sound and arch.Sound.charge then Emit(self, arch.Sound.attack) end
 end
