@@ -14,7 +14,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 NAME = os.path.basename(ROOT)  # the addon's folder name ("Total Warfare"); the package keeps it
 
 # Top-level entries that ship, and the ones that never do. Every top-level entry must be in one of them (check.py).
-SHIP = ("addon.json", "lua", "materials", "resource", "README.md", "CHANGELOG.md", "NOTICE.md", "LICENSE")
+SHIP = ("addon.json", "lua", "materials", "resource", "README.md", "GUIDE.md", "CHANGELOG.md", "NOTICE.md", "LICENSE")
 DEV = ("dev", "dist", "CLAUDE.md", ".gitignore", ".gitattributes", ".git", ".codegraph")
 # Inside shipped folders: GLuaTest specs and its extension must sit under lua/ to be found, but are dev-only.
 DEV_INSIDE = ("lua/tests", "lua/gluatest", "lua/tw/dev")

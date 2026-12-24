@@ -1,5 +1,5 @@
 {
-	"title": "Total Warfare",
+	"title": "Total Warfare Legacy",
 	"type": "npc",
 	"tags": ["fun", "realism"],
 	"ignore": ["*.md", "LICENSE", ".git/*", ".gitignore", ".gitattributes", "dev/*", "dist/*", "lua/tests/*", "lua/gluatest/*", "lua/tw/dev/*", ".codegraph/*"]

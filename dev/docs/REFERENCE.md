@@ -27,7 +27,7 @@ when it is out of date).
 | `tw_bypass_player_check` | 1 | 0 - 1 | 1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply). | lua/tw/sh_config.lua |
 | `tw_choice_log` | 0 |  | Log each shot's predicted and actual hit to data/tw_live/choices.txt. | lua/tw/dev/sv_choice_log.lua |
 | `tw_colony` | 0 | 0 - 1 | Factions found settlements and build them up (the seed colony; dev/docs/COLONY.md). Off by default (on from Living world 60, the High level): its building ticks cost up to a second of server time. | lua/tw/sh_config.lua |
-| `tw_compat_patches` | 1 | 0 - 1 | 1 = TW's compatibility patches over the vehicle mod and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage. | lua/tw/sh_config.lua |
+| `tw_compat_patches` | 1 | 0 - 1 | 1 = TW's compatibility patches over the vehicle mod and prop protection are active (GUIDE.md: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage. | lua/tw/sh_config.lua |
 | `tw_debug_draw` | 0 | 0 - 1 | Draw TW paths/targets with debugoverlay (listen/singleplayer). (tw_debug is the debug status command.) | lua/tw/sh_config.lua |
 | `tw_debug_print` | 0 | 0 - 1 | 1 = TW writes its notes (startup, navigation, builds, war reports) to the console. Errors always show. | lua/tw/sh_config.lua |
 | `tw_debug_record` | 0 | 0 - 1 | 1 = TW flight recorder, invariant checks and black-box dumps (see tw_debug_status). | lua/tw/sh_config.lua |

@@ -102,7 +102,7 @@ TW.CV = {
 	SideMen        = Var("side_men", 40, "Men a side thrown in with the tool brings, before what it is made of adds or takes some. More men, longer wars.", 4, 400),
 	MapScale       = Var("map_scale", 1, "1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than tw_max_units. 0 = exactly as set.", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply).", 0, 1),
-	CompatPatches  = Var("compat_patches", 1, "1 = TW's compatibility patches over the vehicle mod and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage.", 0, 1),
+	CompatPatches  = Var("compat_patches", 1, "1 = TW's compatibility patches over the vehicle mod and prop protection are active (GUIDE.md: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage.", 0, 1),
 	NavSource      = Var("nav_source", "auto", "Navigation source: auto, navmesh, ain or grid (rebuild with tw_nav_rebuild)."),
 	VNav           = Var("vnav", 1, "1 = vehicles route on TW's own vehicle lanes (built once per map, cached).", 0, 1),
 	Banter         = Var("banter", 0, "1 = the generals trash-talk each other on the HUD radio feed; each line signals what that general just decided.", 0, 1),

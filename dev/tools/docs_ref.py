@@ -134,8 +134,8 @@ KNOWN = {}
 
 
 def readme_drift():
-    """`tw_...` names README.md uses that are no convar or command (a `tw_war_*` family is fine when one exists)."""
-    text = open(os.path.join(ROOT, "README.md"), encoding="utf-8").read()
+    """`tw_...` names README.md and GUIDE.md use that are no convar or command (a `tw_war_*` family is fine when one exists)."""
+    text = "".join(open(os.path.join(ROOT, f), encoding="utf-8").read() for f in ("README.md", "GUIDE.md"))
     ents = {f.split(".")[0] for f in os.listdir(os.path.join(ROOT, "lua", "entities"))}  # entity classes
     bad = []
     for m in re.finditer(r'`(tw_[a-z0-9_]+)(\*?)', text):
@@ -151,7 +151,7 @@ def main():
     if "--check" in sys.argv:
         bad = readme_drift()
         if bad:
-            print("README.md names unknown settings/commands: " + ", ".join(bad))
+            print("README.md or GUIDE.md names unknown settings/commands: " + ", ".join(bad))
             return 1
         cur = open(OUT, encoding="utf-8").read() if os.path.exists(OUT) else ""
         if cur.replace("\r\n", "\n") != text:
