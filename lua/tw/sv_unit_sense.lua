@@ -494,6 +494,15 @@ function Unit:Sense(now)
 	-- A fire mission (TW.Strike.Call): with no live target of its own the vehicle shells the marked point; its guns fire
 	-- only where the muzzle sees it (UpdateFire's line and splash vetoes), and a real enemy always comes first.
 	local mission = self.Mission
+	if not self.Target then -- nobody to fight and an enemy base in sight: break it
+		local base = TW.Siege and TW.Siege.InSight(self, big)
+		if base then
+			local was = cur and cur.Siege == base and cur
+			self.Target = was or { Mission = true, Siege = base, Point = TW.Siege.AimAt(base), Acquired = now, Power = 0 }
+			self.Target.Visible, self.Target.LastSeen, self.Target.D = true, now, myPos:Distance(base:GetPos())
+			return
+		end
+	end
 	if mission then
 		if now >= mission.Until then
 			self.Mission = nil
@@ -896,16 +905,10 @@ function Unit:UpdateFire(now)
 		end
 		-- Splash veto: the line can be clear while an ally stands next to the target (escorts, a brawl at a zone); HE
 		-- and near misses kill them. Only on frames we would fire; a few vehicles and squads to scan.
-		-- Patience (s, set by whoever wants the kill enough; nil = endless): how long its own foot soldiers can hold a shot.
-		-- Friendly vehicles and players always do.
 		if can and self.AimPoint then
-			local spend = self.Patience ~= nil and self.HeldSince ~= nil and now - self.HeldSince >= self.Patience
-			if self:FriendNear(self.AimPoint, tgt, spend) or self:AllyInLine(TrData.start, self.AimPoint, tgt, spend) then
+			if self:FriendNear(self.AimPoint, tgt) or self:AllyInLine(TrData.start, self.AimPoint, tgt) then
 				can = false
 				self.FFHeld = (self.FFHeld or 0) + 1
-				self.HeldSince = self.HeldSince or now
-			elseif not spend then
-				self.HeldSince = nil
 			end
 		end
 	end
@@ -934,7 +937,6 @@ function Unit:UpdateFire(now)
 		if Aligned(self.Gun3, 5, aim, dist) and now >= self.NextMissile and (tgt.Power or 0) >= 1 and not tgt.Npc then
 			fire3 = true
 			self.NextMissile = now + 5
-			self.HeldSince = nil -- the next missile waits its turn again
 		end
 		if fire1 and self.Traits.StopToShoot and IsValid(self.Gun1) and self.Gun1.State == "Loaded" and self.Diff.Angling then
 			self.HaltUntil = now + 0.5 -- brief stop for an accurate shot

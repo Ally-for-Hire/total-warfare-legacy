@@ -49,23 +49,29 @@ function Persist.Save()
 	if not TW.CV.Enabled:GetBool() then return false end -- off: nothing is written over the saves (sv_switch.lua)
 	if Persist.Loading then return false end
 	if not Persist.Loaded then Persist.SaveWanted = true return false end
-	local data = { Version = 1, Bases = {} }
+	local data, saved = { Version = 1, Bases = {} }, {}
 	for _, base in ipairs(TW.ActiveBases()) do
 		if base:GetPersistent() then
 			local cfg = base:GetConfig()
 			cfg.Color = VecT(cfg.Color)
 			data.Bases[#data.Bases + 1] = { Pos = VecT(base:GetPos()), Yaw = base:GetAngles().y, Cfg = cfg }
+			if base:GetNW2Bool("TW_Fallen", false) then cfg.Active, Persist.Fallen[cfg.ID] = true, data.Bases[#data.Bases] end
+			saved[cfg.ID] = true
 		end
 	end
+	for id, rec in pairs(Persist.Fallen) do if not saved[id] then data.Bases[#data.Bases + 1] = rec end end
 	TW.SaveFile(MapFile(), data, true)
 	return true
 end
+
+Persist.Fallen = Persist.Fallen or {} -- [id] = record: a hand-placed base destroyed in a war stands again when the map next loads
 
 function Persist.SaveSoon()
 	timer.Create("TW_PersistSave", 2, 1, Persist.Save)
 end
 
 hook.Add("TW_BaseChanged", "TW_Persist", function() Persist.SaveSoon() end)
+hook.Add("TW_BaseFell", "TW_Persist", Persist.Save) -- recorded while it still stands
 hook.Add("ShutDown", "TW_Persist", function() timer.Remove("TW_PersistSave") Persist.Save() end)
 
 -- After the first read (file or not) saving is allowed, and a save deferred until now is written.
@@ -97,7 +103,7 @@ function Persist.Load()
 	local data = #raw < 4e6 and Persist.Clean(util.JSONToTable(raw)) or nil
 	if not data then Quarantine(MapFile(), #raw >= 4e6 and "too large" or "not a TW save") return LoadDone() end
 
-	Persist.Loading = true
+	Persist.Loading, Persist.Fallen = true, {}
 	for _, rec in ipairs(data.Bases) do
 		if not (rec.Cfg.ID and TW.FindBaseByID(rec.Cfg.ID)) then Persist.Restore(rec) end
 	end

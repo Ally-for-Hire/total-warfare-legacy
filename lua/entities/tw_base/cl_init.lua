@@ -4,13 +4,6 @@ TW = TW or {}
 -- Every base the client knows about (the HUD scoreboard reads this instead of scanning all entities).
 TW.ClientBases = TW.ClientBases or {}
 
-local cam_Start3D2D, cam_End3D2D, draw_SimpleTextOutlined = cam.Start3D2D, cam.End3D2D, draw.SimpleTextOutlined
-local BLACK, WHITE = Color(0, 0, 0, 220), Color(255, 255, 255)
-local Tmp, Ang = Vector(), Angle()
-local LABEL_DIST = 3000 -- u: the label fades out before this (H.Handover), so the limit is never seen
-local DEPOT_COL = Color(0, 208, 255)
-local Depot = GetConVar("tw_resupply")
-
 -- The depot (sv_resupply.lua) and the command stand: client-only props round the HQ, picked by the side's build style
 -- (TW_Build, set by sv_colony_run.lua); nothing is networked but the style and TW_HQ. Depot props sit on the ground
 -- under them (one brush trace each, when the set is made). While the settlement's hq is up or being raised (TW_HQ) the
@@ -85,34 +78,4 @@ function ENT:Draw()
 	local now = CurTime()
 	if now >= (self.TW_PropAt or 0) then self.TW_PropAt = now + 1 self:MakeCrates() end
 	if not self.TW_Stand then self:DrawModel() end
-	local markers = TW.ClientCV and TW.ClientCV.WorldMarkers
-	if not (markers and markers:GetBool()) then return end -- tw_world_markers: no name tag over the base
-
-	local eye = EyePos()
-	local pos = self:GetPos()
-	local h = TW.Holo
-	local shown = h and h.Handover and h.Handover(eye:Distance(pos), LABEL_DIST) or 1
-	if shown <= 0 then return end
-
-	-- The text changes a few times a minute: rebuild it twice a second, not every frame.
-	if now >= (self.TW_LabelAt or 0) then
-		self.TW_LabelAt = now + 0.5
-		self.TW_Label = string.format("%d/%d vehicles  |  %d supply  |  %d regions", self:GetUnitCount(), self:GetMaxUnits(), self:GetPoints(), self:GetRegionsHeld())
-		self.TW_Name = self:GetFactionName()
-		local col = self:GetColorObj()
-		self.TW_NameCol = Color(col.r, col.g, col.b) -- our own copy: its alpha is the fade
-		self.TW_Depot = TW.L("base.depot", "SUPPLY DEPOT - park here to repair, rearm and refuel")
-	end
-
-	Tmp:Set(pos)
-	Tmp.z = Tmp.z + 90
-	Ang:SetUnpacked(0, math.deg(math.atan2(eye.y - Tmp.y, eye.x - Tmp.x)) + 90, 90)
-
-	local a = 255 * shown
-	self.TW_NameCol.a, WHITE.a, DEPOT_COL.a, BLACK.a = a, a, a, 220 * shown
-	cam_Start3D2D(Tmp, Ang, 0.25)
-		draw_SimpleTextOutlined(self.TW_Name, "Trebuchet18", 0, 0, self.TW_NameCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, BLACK)
-		draw_SimpleTextOutlined(self.TW_Label, "DermaDefault", 0, 4, WHITE, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, BLACK)
-		if not Depot or Depot:GetBool() then draw_SimpleTextOutlined(self.TW_Depot, "DermaDefault", 0, 22, DEPOT_COL, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, BLACK) end
-	cam_End3D2D()
 end

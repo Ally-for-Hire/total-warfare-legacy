@@ -30,7 +30,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 1. Install: put this folder in `garrysmod/addons/total_warfare`.
 2. In game hold Q and open **Tools > Construction > Total Warfare Menu** (also: a TW base's Use key, or console `tw_menu`).
 3. Pick a war preset. TW places the sides, names, colours and vehicles, lays the territory and switches on what the
-   preset needs (the living world, the Rival, squad leaders' words, drama):
+   preset needs (the living world, the Rival, drama):
 
    | Preset | The war |
    | --- | --- |
@@ -47,11 +47,14 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
    each side with **Go there** and **Join**, and **Fight for the side that needs help**. Anything that stops the war
    shows up there as one sentence with a fix button.
 
-   A war ends when a side's base falls. Enemies standing in a base's yard with none of its own there wear down its hold
-   (the bar under the side's row); shots at its console do too. At 0 that side withdraws and leaves the map, and when
-   the sides left are at peace the war is won and the page offers the next war (after an Invasion the Rebels won: the
-   Rebellion). Joined players count in a siege; bases you place by hand never fall. Sitting still in a vehicle of your
-   side's, a nearby squad sometimes climbs on, rides with you for a few minutes and points out enemies (a hand signal
+   **You win by destroying the enemy's bases.** A base is the console under the tall flag. Shoot it, shell it or stick a
+   satchel charge on it (`tw_satchel`); its army does the same to yours, and enemies left alone in a base's yard take it
+   apart. The flag sinks down its pole as the base is broken; near the end it smokes, then burns. When it is destroyed
+   that side withdraws and leaves the map, and the last side standing wins. `tw_base_health` sets how much damage a base
+   takes (3000; 0 = none can be destroyed). Bases you placed by hand can be destroyed too; they stand again when the map
+   next loads. After a win the page offers the next war (after an Invasion the Rebels won: the Rebellion).
+
+   Sitting still in a vehicle of your side's, a nearby squad sometimes climbs on, rides with you for a few minutes and points out enemies (a hand signal
    and a call: which way, how far).
 4. **AI skill** has three dials, 1 to 4: Aim (how wide every side misses), Detection speed (how long a crew takes from
    seeing a target to firing) and Rival speed (how long the Rival studies your vehicle). **Settings** has the
@@ -63,27 +66,25 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
 By default Total Warfare does nothing until you start a war, and then only the war runs: two sides field vehicles and
 squads and fight over the map's ground. It does not start wars by itself, hunt you (soldiers leave you alone until you
-attack a side), draw on your screen, bind keys, take over the death camera or scoreboard or post to chat. Its models
+attack a side), draw on your screen, bind keys, take over the death camera or scoreboard or hang text in the world. Two lines reach your chat: a base
+was destroyed, and who won the war. Its models
 load with the map, behind the loading screen, so nothing stalls once you are playing. Everything below is off and one setting away (with Show debug settings on, also in the menu); a war preset switches on what its war needs:
 
 | Extra | Turn on |
 | --- | --- |
-| A war starts when you join a map, and a patrol comes to greet you | `tw_arrive 1` |
 | Soldiers shoot unaligned players on sight / hunt them | `tw_player_role 1` / `2` |
-| The Rival: the enemy studies your war vehicle and builds a hunter for it | `tw_rival 1` |
-| Squad leaders' name tags and greetings | `tw_reason 1`, `tw_reason_tags 1` |
+| The Rival: the enemy studies your war vehicle and sends a hunter for it | `tw_rival 1` |
 | The living world: chronicle, hulks, director, banter, settlements, supply drops | the Living world dial (`tw_living_world 50`) |
 | Wounded and dying soldiers, routs, staged scenes | `tw_drama 1` |
 | Your side's radio, heard | `tw_radio 1` |
-| Floating markers: base name tags, building beacons, place names | `tw_world_markers 1` |
 | Battle cam while dead; middle mouse spots enemies | `tw_battlecam_dead 1`; `tw_spot_key 109` |
 | Background jobs printed to the console | `tw_task_popups 1` |
 
 ## Vehicles and types
 
-Vehicles are an ACF-3 extra. With ACF-3 installed, factions field ACF vehicles: the public dupes it ships, packs you
-give them, or designs from TW's procedural generator. The generator is ACF support only, not a headline feature
-(`dev/docs/VEHICLE_GEN.md`, "Scope").
+Vehicles are an ACF-3 extra. With ACF-3 installed, factions field the public vehicles it ships, exactly as their builders
+made them, and any packs you give them. Which ones is each faction's roster (`lua/tw/sh_factions.lua`,
+`lua/tw/sv_acf_clans.lua`). Every vehicle flies its side's flag.
 
 The library is built from each ACF pack's own index (`pack.json`, or `pack.txt` in older ACF). TW uses
 ACF's own type names, and each type fights differently:
@@ -114,11 +115,9 @@ Extra dupes from `data/` (e.g. `data/tw_vehicles/`) can still be added; they nee
 ## The Rival
 
 Drive an ACF war vehicle into the fight and the other side studies it: the armour its units can see, your guns, speed and
-crew. It then builds what beats your weakest face (a vehicle or a missile team), out of your sight, and hunts you with it.
-Beat the hunter and the next one is built to do better. A face's figure is what a shot has to get through to reach your
-crew or ammunition, with a separate HEAT figure where that is much higher. Step out and walk round your vehicle to read
-it all as a hologram; in the seat you only get a short card when something changes, so it stays out of your sights
-(`tw_rival_readout`: 0 never, 1 as described, 2 always in full). Turn the Rival off with `tw_rival 0`.
+crew. It then sends what beats your weakest face, the cheapest of its own vehicles whose gun does or a missile team, out of
+your sight, and hunts you with it. Beat the hunter and the next one is worse. It knows a vehicle's gun once one of that kind
+has been fielded on the server. On with `tw_rival 1`, and in the presets that need it.
 
 ## How it works
 
@@ -188,7 +187,7 @@ TW writes only under `data/tw_bases/` (saves, vehicle library, the debug recorde
 | `tw_status` | perf + nav summary |
 | `tw_nav_rebuild`, `tw_clear_units` | admin maintenance |
 | `tw_enabled`, `tw_max_units`, `tw_spawn_interval`, `tw_engage_range`, `tw_spawn_exclusion`, `tw_safe_zone`, `tw_safe_zone_time`, `tw_wreck_time`, `tw_min_players`, `tw_menu_admin_only`, `tw_debug_draw`, `tw_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |
-| `tw_hud`, `tw_hud_intel`, `tw_hud_scale` | client: the war's console lines and memory plates, the generals' banter in the console, the size of TW's world text. TW draws no screen HUD |
+| `tw_hud`, `tw_hud_intel` | client: the war's console lines, the generals' banter in the console. TW draws no HUD and no text in the world |
 | `tw_squads_per_base`, `tw_squad_size`, `tw_max_npcs` | infantry load (defaults 3, 4, 24) |
 | everything else | every convar, command and hook, generated from the source: [`dev/docs/REFERENCE.md`](dev/docs/REFERENCE.md) |
 
@@ -233,8 +232,8 @@ Hooks for other addons: `TW_NavReady`, `TW_RegionTaken(region, base)`, `TW_Regio
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
   side's AI" in TW Command > Tuning (or `tw_ai_insert`); get in or `tw_ai_recall` to take it back. TW never deletes it.
 - **Mines:** "Bury a mine where I aim" (or `tw_mine`): an anti-tank mine for your side, 10 supply, 4 each.
-- **Satchel charges:** "Plant a charge on the enemy vehicle I touch" (or `tw_satchel`): on foot against a hostile vehicle,
-  15 supply, one per 30 s; it goes off 5 s later. A charge on your own vehicle: get out and press Use on it to tear it off.
+- **Satchel charges:** "Plant a charge on the enemy vehicle I touch" (or `tw_satchel`): on foot against a hostile vehicle
+  or base, 8 supply, one per 30 s; it goes off 5 s later. A charge on your own vehicle: get out and press Use on it to tear it off.
 - **Enlist your design:** same aim, "Enlist my design" (or `tw_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
 - **Weighing little:** stuck vehicles nobody can see are carried on to the next clear spot of their

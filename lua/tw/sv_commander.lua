@@ -64,8 +64,10 @@ end
 local function Roster(base)
 	local out = {}
 	local allowed = base.TWState.Roster
-	if hook and hook.Run and hook.Run("TW_StaleRoster", base, allowed) then
-		allowed, base.TWState.Roster = {}, {} -- a saved list its faction no longer fields: the faction's own now
+	if V.Seeded and next(allowed) ~= nil then -- a saved list naming only vehicles the library no longer has: the faction's own now
+		local known = false
+		for id in pairs(allowed) do if V.Library[id] then known = true break end end
+		if not known then allowed, base.TWState.Roster = {}, {} end
 	end
 	-- A faction that fields no vehicles (Vehicles = false: the creature hordes) buys none unless its base was given a
 	-- roster of its own; starved, its slots go to squads (Inf.WarSlots).
@@ -75,33 +77,19 @@ local function Roster(base)
 		allowed = FactionRoster(base) or allowed
 	end
 	local restricted = next(allowed) ~= nil
-	local general = base.TWState.General
-	local doctrine = general and general.Doctrine
 	for id, entry in pairs(V.Library) do
-		-- A design (sv_arsenal.lua) is one doctrine's edit of a chassis: only that doctrine's general buys it, and only
-		-- where the chassis itself may be bought.
-		local key, chassis = id, entry
-		if entry.Designed then key, chassis = entry.Chassis, entry.Doctrine == doctrine and V.Library[entry.Chassis] or nil end
 		-- A faction's own vehicles (its roster) are bought even when switched off in the vehicle menu: naming them is the
-		-- choice. Ones TW cannot drive (Unsupported) stay out.
-		local chosen = chassis and restricted and allowed[key] and not chassis.Unsupported
-		-- Generated works belong to their faction (its roster names them): a base without a roster never fields another
-		-- side's (a horde fielding Civil Protection tanks); with nothing else to buy its slots become squads.
-		if chassis and chassis.Generated and not restricted then chassis = nil end
-		if chassis and (chassis.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and V.Role(entry) ~= "Logistics" and (not restricted or allowed[key]) then out[#out + 1] = entry end -- logistics vehicles carry supply, they are not bought to fight
-	end
-	-- The doctrine's design stands in for its chassis: the general fields its own edit, not the stock vehicle.
-	local designed = {}
-	for _, entry in ipairs(out) do if entry.Designed then designed[entry.Chassis] = true end end
-	if next(designed) then
-		for i = #out, 1, -1 do if not out[i].Designed and designed[out[i].ID] then table.remove(out, i) end end
+		-- choice. Ones TW cannot drive (Unsupported) stay out, and logistics vehicles are not bought to fight.
+		local chosen = restricted and allowed[id] and not entry.Unsupported
+		if (entry.Enabled or chosen) and not entry.Error and not entry.Paper and not V.Immobile(entry) and not PoorMover(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft"
+			and V.Role(entry) ~= "Logistics" and (not restricted or allowed[id]) then out[#out + 1] = entry end
 	end
 	-- Entries with an error from an earlier attempt get another chance only when nothing else exists; a struck type
 	-- (never moved or wedged twice here) does not: its slots go to infantry (Inf.WarSlots). Second result: no usable type.
 	local starved = #out == 0
 	if starved then
 		for id, entry in pairs(V.Library) do
-			if not entry.Designed and (entry.Enabled or restricted and allowed[id] and not entry.Unsupported) and not V.Immobile(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
+			if (entry.Enabled or restricted and allowed[id] and not entry.Unsupported) and not V.Immobile(entry) and not Units.Struck(entry) and entry.Mobility ~= "Aircraft" and (not restricted or allowed[id]) then out[#out + 1] = entry end
 		end
 	end
 	return out, starved
@@ -183,8 +171,8 @@ local function Produce(base, s, focus, live, now, r)
 		local tally, allowed = {}, base.TWState.Roster
 		local restricted = next(allowed) ~= nil
 		for id, entry in pairs(V.Library) do
-			local why = entry.Designed and "another doctrine's design" or restricted and not allowed[id] and "not its faction's"
-				or not restricted and entry.Generated and "another faction's works" or entry.Unsupported and "unsupported" or not entry.Enabled and not restricted and "disabled" or entry.Error and "errored"
+			local why = restricted and not allowed[id] and "not its faction's"
+				or entry.Unsupported and "unsupported" or not entry.Enabled and not restricted and "disabled" or entry.Error and "errored"
 				or entry.Paper and "paper" or V.Immobile(entry) and "immobile" or PoorMover(entry) and "poor mover" or Units.Struck(entry) and "struck"
 				or entry.Mobility == "Aircraft" and "aircraft" or s.UpgradeMin and "below the upgrade floor" or "?"
 			tally[why] = (tally[why] or 0) + 1

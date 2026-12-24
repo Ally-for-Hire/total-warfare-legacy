@@ -117,6 +117,7 @@ end)
 function War.End(ply, all)
 	local n, kept = 0, 0
 	TW.Battle = nil
+	if all and TW.Persist then TW.Persist.Fallen = {} end -- every base, the destroyed ones too
 	for _, base in ipairs(TW.ActiveBases()) do
 		if all or (base.GetWarMade and base:GetWarMade()) then
 			TW.UnregisterBase(base) -- out of TW.ActiveBases now: a removed entity stays valid until the frame ends

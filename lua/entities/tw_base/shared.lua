@@ -7,7 +7,6 @@ ENT.Spawnable      = true
 ENT.AdminOnly      = true
 ENT.RenderGroup    = RENDERGROUP_OPAQUE
 ENT.TW_IsBase      = true
-ENT.ACF_InvisibleToBallistics = true -- shells pass through the HQ; it is never a target
 
 -- Config lives in NetworkVars so the duplicator, sandbox "Make Persistent" and perma-prop addons that
 -- restore DT vars all carry it automatically. The roster (a list) rides a duplicator modifier instead.

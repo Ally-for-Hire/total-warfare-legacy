@@ -255,8 +255,8 @@ function Inf.Pickup(squad, now)
 	best.TW_ScootUntil = now + 2 -- the squad brain leaves him to it
 	return "going"
 end
--- Satchel charges: a squad (not a crew going home, not prisoners, not riding) within SATCHEL_REACH of a hostile vehicle
--- moving slower than SATCHEL_STILL sends one rifleman, at most once per SATCHEL_EVERY s; he runs to it and, within
+-- Satchel charges: a squad (not a crew going home, not prisoners, not riding) within SATCHEL_REACH of a hostile base or a
+-- hostile vehicle moving slower than SATCHEL_STILL sends one rifleman, at most once per SATCHEL_EVERY s; he runs to it and, within
 -- SATCHEL_PLANT_R, plants a real charge parented to it that goes off SATCHEL_FUSE s later as a SATCHEL_FILLER kg blast
 -- credited to him. He gives up after SATCHEL_LIFE s or when the vehicle is gone. A player who uses a planted charge
 -- tears it off (Inf.TearOff), and so does the nearest soldier of the vehicle's side within CLEAR_REACH (he runs to it and
@@ -281,7 +281,7 @@ end
 --- Whether a player can plant a charge: Dist to the vehicle, whether it is hostile, side Points, Now, ReadyAt.
 function Inf.CanSatchel(dist, hostile, points, now, readyAt)
 	if now < readyAt then return false, "You are still rigging the last charge." end
-	if dist > Inf.PLAYER_SATCHEL_R or not hostile then return false, "Get right up against an enemy vehicle." end
+	if dist > Inf.PLAYER_SATCHEL_R or not hostile then return false, "Get right up against an enemy vehicle or base." end
 	if points < Inf.SATCHEL_COST then return false, "Your side needs " .. Inf.SATCHEL_COST .. " supply for a charge." end
 	return true
 end
@@ -292,10 +292,11 @@ function Inf.PlayerSatchel(ply)
 	if ply:InVehicle() then return false, "Get out to plant a charge." end
 	local trace = ply:GetEyeTrace()
 	local ent = trace.Entity
-	if not IsValid(ent) or ent:IsWorld() then return false, "Get right up against an enemy vehicle." end
+	if not IsValid(ent) or ent:IsWorld() then return false, "Get right up against an enemy vehicle or base." end
 	local unit, owner = ent.TW_Unit, ent.CPPIGetOwner and ent:CPPIGetOwner()
-	local victim = unit and unit.Base or IsValid(owner) and TW.PlayerBase(owner) or nil
-	local hostile = (unit and unit.Alive and IsValid(unit.Base) and TW.BasesHostile(side, unit.Base)) or (not unit and IsValid(owner) and owner ~= ply and TW.PlayerHostileTo(owner, side)) or false
+	local seat = ent.TW_IsBase and ent or unit and unit.Alive and unit.Base -- the side it belongs to
+	local victim = seat or IsValid(owner) and TW.PlayerBase(owner) or nil
+	local hostile = (IsValid(seat) and TW.BasesHostile(side, seat)) or (not unit and not ent.TW_IsBase and IsValid(owner) and owner ~= ply and TW.PlayerHostileTo(owner, side)) or false
 	local now = CurTime()
 	local ok, why = Inf.CanSatchel(trace.HitPos:Distance(ply:GetShootPos()), hostile, side:GetPoints(), now, ply.TW_SatchelAt or 0)
 	if not ok then return false, why end
@@ -370,7 +371,7 @@ local function SatchelHostile(base, target)
 end
 
 if hook and hook.Add then
-	TW.Ask("tw_satchel", "Plant a satchel charge on the enemy vehicle you are touching (costs your side supply).", function(ply)
+	TW.Ask("tw_satchel", "Plant a satchel charge on the enemy vehicle or base you are touching (costs your side supply).", function(ply)
 		local ok, why = Inf.PlayerSatchel(ply)
 		return ok, ok and "Charge planted: it goes in " .. Inf.SATCHEL_FUSE .. " s. Get clear." or why
 	end)
@@ -394,6 +395,7 @@ TW.Every("TW_Satchel", 1, function()
 	for _, unit in ipairs(TW.Units and TW.Units.List or {}) do
 		if unit.Alive and IsValid(unit.Baseplate) and IsValid(unit.Base) then AddTarget(unit.Baseplate, unit.Vel and unit.Vel:Length() or 0, unit.Base, nil) end
 	end
+	for _, base in ipairs(TW.ActiveBases()) do if TW.Siege.Standing(base) then AddTarget(base, 0, base, nil) end end
 	for _, ply in ipairs(player.GetHumans()) do
 		local vehicleRoot = ply:InVehicle() and ply:GetVehicle()
 		while IsValid(vehicleRoot) and IsValid(vehicleRoot:GetParent()) do vehicleRoot = vehicleRoot:GetParent() end

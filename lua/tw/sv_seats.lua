@@ -1,7 +1,7 @@
 -- Where infantry rides on a vehicle (sv_infantry_board.lua). First the vehicle's own seats (prisoner pods, the seat any
 -- player puts on a build), then deck seats on a bare hull (tank riders). A seat is { At, Yaw, Inside, Pod, Door, Face }
 -- in the baseplate's frame: Door is where a soldier stands to get on (x, y; the rear for a seat under a roof, the side
--- for one outside), Face the hull there. Generated APCs and IFVs carry their troop seats in the dupe (Seats.AddTroops).
+-- for one outside), Face the hull there.
 
 TW.Infantry = TW.Infantry or {}
 TW.Seats = TW.Seats or {}
@@ -148,30 +148,6 @@ function Seats.Of(unit)
 	for i, seat in ipairs(seats) do Doored(baseplate, seat, i) end
 	unit.TW_Seats, unit.TW_SeatsOf = seats, baseplate
 	return seats
-end
-
---- Adds a seat entity for every troop place of the layout's troop compartment (sv_layout.lua part "troops": two rows
---- back to back, facing out) to Dupe, parented to its baseplate (entity 1). The dupe's frame is x right, y forward.
-function Seats.AddTroops(dupe, parts, count)
-	local box
-	for _, part in ipairs(parts or {}) do if part.name == "troops" then box = part end end
-	if not box or not count or count < 1 then return dupe end
-	local rows = math.ceil(count / 2)
-	local depth, middle = (box.max.z - box.min.z) / rows, (box.min.x + box.max.x) / 2
-	local out = (box.max.x - box.min.x) / 4
-	for i = 0, math.min(count, Seats.MAX) - 1 do
-		local side = i % 2 == 0 and -1 or 1
-		local at = TW.Slabs.ToDupe({ x = middle + side * out, y = box.min.y, z = box.min.z + (math.floor(i / 2) + 0.5) * depth })
-		local pos = Vector(at.x, at.y, at.z)
-		dupe.Entities[#dupe.Entities + 1] = {
-			Class = "prop_vehicle_prisoner_pod", Model = Seats.POD_MODEL, VehicleName = Seats.POD_NAME,
-			VehicleTable = { KeyValues = { vehiclescript = Seats.POD_SCRIPT, limitview = "0" } },
-			Pos = pos, Angle = Angle(0, -90 * side, 0),
-			PhysicsObjects = { [0] = { Pos = pos, Angle = Angle(0, -90 * side, 0) } },
-			BuildDupeInfo = { DupeParentID = 1 },
-		}
-	end
-	return dupe
 end
 
 -- No player takes a seat a soldier sits in.

@@ -33,10 +33,8 @@ end
 if timer and timer.Remove then timer.Remove("TW_WrapLethalWatch") end -- replaced by the registry's watch
 
 -- Spawn protection: a TW vehicle or soldier just spawned inside its own base radius takes no ACF damage (unit.InSafe,
--- TW.SoldierShielded; the engine's EntityTakeDamage hook covers the rest). Bases themselves are always immune.
+-- TW.SoldierShielded; the engine's EntityTakeDamage hook covers the rest).
 hook.Add("ACF_PreDamageEntity", "TW_SafeZones", function(ent)
-	if ent.TW_Indestructible then return false end
-
 	local unit = ent.TW_Unit
 	if unit and TW.CV.SafeZone:GetBool() and unit.InSafe then return false end
 	local sq = ent.TW_Squad

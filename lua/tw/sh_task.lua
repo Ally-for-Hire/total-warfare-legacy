@@ -84,8 +84,8 @@ if SERVER or not CLIENT then
 
 	local LABEL = {
 		nav_build = "Building soldier navigation", inf_warmup = "Loading soldiers", veh_warmup = "Loading vehicles",
-		foundry_v2 = "Designing tanks", vnav_build = "Building vehicle routes", vnav_regions = "Mapping vehicle ground",
-		ways_build = "Building climbing routes", veh_prep = "Preparing a vehicle", paste = "Building a vehicle",
+		vnav_build = "Building vehicle routes", vnav_regions = "Mapping vehicle ground",
+		ways_build = "Building climbing routes", paste = "Building a vehicle",
 	}
 	-- Route planning serves requests as long as a war is busy, so it has no end to wait for: never shown.
 	local ENDLESS = { nav_solve = true, vnav_solve = true, ways_path = true }

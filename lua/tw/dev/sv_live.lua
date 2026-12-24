@@ -536,18 +536,8 @@ end
 Probes.libremove = function(ply, args)
 	local id = tostring(args[2] or "")
 	local known = TW.Vehicles.Library[id] ~= nil
-	if known then TW.Vehicles.Remove(id) TW.Vehicles.PublishDesigns() end
+	if known then TW.Vehicles.Remove(id) end
 	MsgN("[TW-live] libremove: " .. id .. " -> " .. (known and "removed" or "not in the library"))
-end
-
--- livery: every live vehicle, its side and how many visual-mesh controllers its livery tinted (sv_unit_render.lua).
-Probes.livery = function()
-	for _, unit in ipairs(TW.Units.List) do
-		if unit.Alive then
-			local base = unit.Base
-			MsgN(string.format("[TW-live] livery: %s (%s) tinted %s", tostring(unit.Entry and unit.Entry.Name), IsValid(base) and base:GetFactionName() or "?", tostring(unit.Livery)))
-		end
-	end
 end
 
 Probes.expand = function()
@@ -815,172 +805,6 @@ Probes.ambush = function()
 	timer.Simple(20, function()
 		MsgN(string.format("[TW-live] ambush: after 20 s: order %s, squad %.0f u from its spot", ambusher.Order and ambusher.Order.Type or "none",
 			ambusher.Pos and ambusher.Pos:Distance(spot) or -1))
-	end)
-end
-
-Probes.works = function(_, args)
-	-- Each styled faction's generated vehicle of one class (args[2], default tank) pasted in a row by the spawn, and the
-	-- first player's view moved to a front three-quarter view and captured to the client's data/tw_shots/works_<class>.jpg.
-	-- `tw_live_report works clean` removes them.
-	local foundry = TW.Foundry
-	local reshoot = args[2] == "shot"
-	if reshoot then
-		local ply = player.GetHumans()[1]
-		if IsValid(ply) then ply:SendLua([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") file.Write("tw_shots/works_again.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=92})) end)]]) end
-		return
-	end
-	for _, e in ipairs(foundry.ProbeEnts or {}) do SafeRemoveEntity(e) end
-	foundry.ProbeEnts = {}
-	if args[2] == "clean" then return end
-	local class = args[2] or "tank"
-	local spawn = ents.FindByClass("info_player_start")[1]
-	local base = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(600, 0, 60)
-	local row, i = {}, 0
-	for _, faction in ipairs(TW.FactionData.List) do
-		local style = foundry.StyleOf(faction)
-		local entry = style and foundry.Entries(faction, style)["gen:" .. faction.Id .. "/" .. class]
-		local dupe = entry and foundry.Dupe(entry.Generated)
-		if dupe then
-			local from = base + Vector(0, (i - 1) * 320, 0)
-			i = i + 1
-			local hit = util.TraceLine({ start = from, endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
-			local made = hit.Hit and TW.Paste.Run(dupe, hit.HitPos + Vector(0, 0, dupe.HeadEnt.Z), Angle(0, 180, 0))
-			for _, e in ipairs(made or {}) do foundry.ProbeEnts[#foundry.ProbeEnts + 1] = e end
-			row[#row + 1] = string.format("%s %s", faction.Name, made and ("pasted " .. #made) or "failed")
-		end
-	end
-	MsgN("[TW-live] works: " .. class .. ": " .. table.concat(row, "; "))
-	local ply = player.GetHumans()[1]
-	if not IsValid(ply) or i == 0 then return end
-	local centre = base + Vector(0, (i - 1) * 160 - 160, -10)
-	local eye = centre + Vector(-520, -360, 150)
-	ply:SetMoveType(MOVETYPE_NOCLIP)
-	ply:DrawViewModel(false)
-	ply:SetPos(eye - Vector(0, 0, 64))
-	ply:SetEyeAngles((centre - eye):Angle())
-	timer.Simple(3, function()
-		if not IsValid(ply) then return end
-		ply:SendLua(string.format([[hook.Add("PostRender","tw_shot",function() hook.Remove("PostRender","tw_shot") file.CreateDir("tw_shots") file.Write("tw_shots/works_%s.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=92})) end)]], class))
-		MsgN("[TW-live] works: captured works_" .. class)
-	end)
-end
-
--- Why a requirement is unmet, short: bent shafts (angle, from > to), idle aimers' reasons, and its plain values.
-local function AuditDetail(data)
-	if type(data) ~= "table" then return "" end
-	local bits = {}
-	for _, link in ipairs(data.Links or {}) do
-		bits[#bits + 1] = link.Angle .. "deg " .. (IsValid(link.From) and link.From:GetClass() or "?") .. ">" .. (IsValid(link.To) and link.To:GetClass() or "?")
-	end
-	for _, idle in ipairs(data.Crews or {}) do bits[#bits + 1] = tostring(idle.Reason) end
-	if IsValid(data.Blocker) then
-		local blocker = data.Blocker
-		bits[#bits + 1] = "blocked by " .. blocker:GetClass() .. " " .. (blocker.TW_Part and ("part " .. tostring(blocker.TW_Part)) or tostring(blocker:GetModel()))
-	end
-	for key, value in SortedPairs(data) do
-		if type(value) ~= "table" and not isentity(value) then bits[#bits + 1] = key .. "=" .. tostring(value) end
-	end
-	return #bits > 0 and " (" .. table.concat(bits, "; ") .. ")" or ""
-end
-
--- Whether two entities' bounding boxes intersect (separating axis test on the two oriented boxes, shrunk by inset), and
--- how deep along the shallowest axis. ACF's overlap check samples inside the parts' meshes, which lie inside these boxes.
-local AUDIT_INSET = 0.5
-local function BoxesOverlap(a, b)
-	local function Box(e)
-		local mins, maxs = e:OBBMins(), e:OBBMaxs()
-		local half = (maxs - mins) / 2 - Vector(AUDIT_INSET, AUDIT_INSET, AUDIT_INSET)
-		local ang = e:GetAngles()
-		return e:LocalToWorld((mins + maxs) / 2), { ang:Forward(), -ang:Right(), ang:Up() }, { half.x, half.y, half.z }
-	end
-	local ca, ua, ha = Box(a)
-	local cb, ub, hb = Box(b)
-	if ha[1] <= 0 or ha[2] <= 0 or ha[3] <= 0 or hb[1] <= 0 or hb[2] <= 0 or hb[3] <= 0 then return false end
-	local d = cb - ca
-	local axes = { ua[1], ua[2], ua[3], ub[1], ub[2], ub[3] }
-	for i = 1, 3 do for j = 1, 3 do local c = ua[i]:Cross(ub[j]) if c:LengthSqr() > 1e-6 then axes[#axes + 1] = c:GetNormalized() end end end
-	local shallowest = math.huge
-	for _, axis in ipairs(axes) do
-		local ra = ha[1] * math.abs(ua[1]:Dot(axis)) + ha[2] * math.abs(ua[2]:Dot(axis)) + ha[3] * math.abs(ua[3]:Dot(axis))
-		local rb = hb[1] * math.abs(ub[1]:Dot(axis)) + hb[2] * math.abs(ub[2]:Dot(axis)) + hb[3] * math.abs(ub[3]:Dot(axis))
-		local gap = math.abs(d:Dot(axis)) - ra - rb
-		if gap >= 0 then return false end
-		shallowest = math.min(shallowest, -gap)
-	end
-	return true, shallowest
-end
-local AUDIT_SOLID = { acf_crew = true, acf_gun = true, acf_ammo = true, acf_autoloader = true, acf_turret_motor = true, acf_turret_gyro = true,
-	acf_engine = true, acf_gearbox = true, acf_fueltank = true, acf_turret_controller = true }
-
-Probes.audit = function()
-	-- Every styled faction's generated vehicles of every class pasted in a grid by the spawn, then after AUDIT_WAIT s ACF's
-	-- own verdict on each entity, as on a player's build: its build hints (ent.ACF_Hints), unmet requirements
-	-- (ent.ACF_UnmetRequirements) and disable reason. One line per vehicle, a tally per id, then the vehicles are removed.
-	local foundry, AUDIT_WAIT = TW.Foundry, 50 -- ACF samples overlaps a few parts per 0.1 s across every contraption
-	for _, e in ipairs(foundry.AuditEnts or {}) do SafeRemoveEntity(e) end
-	foundry.AuditEnts = {}
-	local spawn = ents.FindByClass("info_player_start")[1]
-	local origin = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(900, -1200, 60)
-	local built, i = {}, 0
-	for _, faction in ipairs(TW.FactionData.List) do
-		local style = foundry.StyleOf(faction)
-		for _, entry in SortedPairs(style and foundry.Entries(faction, style) or {}) do
-			local dupe = foundry.Dupe(entry.Generated)
-			local from = origin + Vector((i % 5) * 450, math.floor(i / 5) * 450, 0)
-			i = i + 1
-			local hit = util.TraceLine({ start = from + Vector(0, 0, 2000), endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
-			local made = dupe and hit.Hit and TW.Paste.Run(dupe, hit.HitPos + Vector(0, 0, dupe.HeadEnt.Z), Angle(0, 0, 0))
-			for _, e in ipairs(made or {}) do foundry.AuditEnts[#foundry.AuditEnts + 1] = e end
-			built[#built + 1] = { Name = entry.ID, Made = made or {} }
-		end
-	end
-	MsgN(string.format("[TW-live] audit: pasted %d generated vehicles, reading ACF in %d s", #built, AUDIT_WAIT))
-	timer.Simple(AUDIT_WAIT, function()
-		local tally = {}
-		for _, vehicle in ipairs(built) do
-			local found = {}
-			for _, e in ipairs(vehicle.Made) do
-				if IsValid(e) then
-					local cls = e:GetClass()
-					for id in pairs(e.ACF_Hints or {}) do found[#found + 1] = cls .. ":hint:" .. id end
-					for id, data in pairs(e.ACF_UnmetRequirements or {}) do found[#found + 1] = cls .. ":needs:" .. id .. AuditDetail(data) end
-					local off = e.Disabled
-					local overlap = e.ACF_Violations and e.ACF_Violations.overlap
-					local blocker = overlap and overlap.Data and overlap.Data.Blocker
-					local by = IsValid(blocker) and string.format(" by %s at %s", blocker:GetClass(), tostring(e:WorldToLocal(blocker:GetPos()))) or ""
-					if off then found[#found + 1] = cls .. ":disabled:" .. (istable(off) and tostring(off.Reason) .. " - " .. tostring(off.Message) or tostring(off)) .. by end
-					if cls == "acf_turret_controller" and e.ACF_Hints and e.ACF_Hints.turret_controller_no_crew and e.Link then
-						local near, best = nil, math.huge -- why ACF would not link it to the nearest crew member
-						for _, other in ipairs(vehicle.Made) do
-							if IsValid(other) and other:GetClass() == "acf_crew" and other:GetPos():Distance(e:GetPos()) < best then near, best = other, other:GetPos():Distance(e:GetPos()) end
-						end
-						if near then
-							local ok, linked, reason = pcall(e.Link, e, near)
-							found[#found + 1] = "screen link to " .. tostring(near.CrewTypeID) .. " " .. math.Round(best) .. " u: " .. tostring(ok and (linked and "ok" or reason) or linked)
-						end
-					end
-				end
-			end
-			local solid = {}
-			for _, e in ipairs(vehicle.Made) do if IsValid(e) and AUDIT_SOLID[e:GetClass()] then solid[#solid + 1] = e end end
-			for i = 1, #solid do
-				for j = i + 1, #solid do
-					local hit, depth = BoxesOverlap(solid[i], solid[j])
-					if hit then found[#found + 1] = string.format("boxes %s x %s %.1f", solid[i]:GetClass(), solid[j]:GetClass(), depth) end
-				end
-			end
-			for _, f in ipairs(found) do tally[f] = (tally[f] or 0) + 1 end
-			local plate, total = vehicle.Made[1], 0
-			for _, e in ipairs(vehicle.Made) do local phys = IsValid(e) and e:GetPhysicsObject() if IsValid(phys) then total = total + phys:GetMass() end end
-			local plateMass = IsValid(plate) and IsValid(plate:GetPhysicsObject()) and plate:GetPhysicsObject():GetMass() or 0
-			MsgN(string.format("[TW-live] audit: %s (%d ents, plate %d kg, %.1f t): %s", vehicle.Name, #vehicle.Made, plateMass, total / 1000,
-				#found > 0 and table.concat(found, ", ") or "clean"))
-		end
-		local lines = {}
-		for f, n in SortedPairs(tally) do lines[#lines + 1] = f .. " x" .. n end
-		MsgN("[TW-live] audit: totals: " .. (#lines > 0 and table.concat(lines, "; ") or "every vehicle clean"))
-		for _, e in ipairs(foundry.AuditEnts) do SafeRemoveEntity(e) end
-		foundry.AuditEnts = {}
 	end)
 end
 
@@ -1646,62 +1470,6 @@ Probes.pastetest = function(ply, args)
 		end
 		file.Write("tw_live/pastetest" .. (bare and "_bare" or "") .. ".json", util.TableToJSON(report, true))
 		timer.Simple(30, function() for _, ent in pairs(created or {}) do if IsValid(ent) then ent:Remove() end end end)
-	end)
-end
-
-Probes.design = function(ply, args)
-	-- A chassis design on paste (ARSENAL.md A5/A7): pastes (TW's paster) T-85M and a design of it (Front x1.6) side by side and reports
-	-- one front plate of each: its primitive size, its live volumetric mesh (convexes, Default ones) and its mass.
-	local host = IsValid(ply) and ply or player.GetHumans()[1]
-	if not (IsValid(host) and TW.Paste and TW.Arsenal) then MsgN("[TW-live] design: no player, paster or arsenal") return end
-	local pick
-	local want = string.gsub(args[2] or "T-85M", "_", " ") -- '_' for a space: the live channel sends plain tokens
-	for _, libEntry in pairs(TW.Vehicles.Library or {}) do if libEntry.Name == want and not libEntry.Designed then pick = libEntry end end
-	local chassis = pick and TW.Vehicles.Decode(pick)
-	if not chassis then MsgN("[TW-live] design: no chassis") return end
-	local factor = tonumber(args[3]) or 1.6
-	-- args[4]: the kinetic share (A6), else stages untouched; args[5]: a front material (A5), e.g. NERA
-	local design = TW.Arsenal.Design(chassis, { Front = factor, Ammo = tonumber(args[4]), Mat = args[5] and { Front = args[5] } or nil })
-	local front
-	for _, plate in ipairs(TW.Arsenal.Plates(chassis.Dupe)) do if plate.External and plate.Facing == "Front" then front = plate break end end
-	if not front or design.Fallback then MsgN("[TW-live] design: no front plate or fallback " .. tostring(design.Fallback)) return end
-	local yaw = Angle(0, host:EyeAngles().y, 0)
-	local base = host:GetPos() + host:GetForward() * 900 + Vector(0, 0, 80)
-	local made = {}
-	for i, which in ipairs({ { "chassis", chassis.Dupe }, { "design", design.Dupe } }) do
-		local list, err, job = TW.Paste.Run(which[2], base + host:GetRight() * (i * 500 - 750), yaw)
-		if not list then MsgN("[TW-live] design: paste error " .. tostring(err)) return end
-		made[which[1]] = job.Created
-	end
-	timer.Simple(4, function()
-		for name, created in pairs(made) do
-			local ent = created and created[front.Id]
-			if IsValid(ent) then
-				local mesh, convexes, default, material = ent.ACF_Volumetric_Mesh, 0, 0, "?"
-				for _, convex in ipairs(mesh and mesh.Convexes or {}) do
-					convexes = convexes + 1
-					material = tostring(convex.Material)
-					if convex.Material == nil or convex.Material == "Default" then default = default + 1 end
-				end
-				local size = ent.GetPrimSIZE and ent:GetPrimSIZE()
-				local phys = ent:GetPhysicsObject()
-				local mins, maxs = ent:OBBMins(), ent:OBBMaxs()
-				MsgN(string.format("[TW-live] design %s: front plate size %s, obb %.1f x %.1f x %.1f, convexes %d (%d Default, last %s), mass %.1f", name,
-					tostring(size), maxs.x - mins.x, maxs.y - mins.y, maxs.z - mins.z, convexes, default, material, IsValid(phys) and phys:GetMass() or -1))
-			else
-				MsgN("[TW-live] design " .. name .. ": front plate did not paste")
-			end
-			local stages = {}
-			for _, other in pairs(created or {}) do
-				if IsValid(other) and other:GetClass() == "acf_ammo" then
-					local typeName = istable(other.AmmoType) and other.AmmoType.ID or tostring(other.AmmoType)
-					stages[#stages + 1] = tostring(typeName):match("([%w_]+)$") .. "@" .. tostring(other.AmmoStage)
-				end
-			end
-			table.sort(stages)
-			MsgN("[TW-live] design " .. name .. ": crates " .. (#stages > 0 and table.concat(stages, " ") or "none"))
-			for _, other in pairs(created or {}) do if IsValid(other) then SafeRemoveEntityDelayed(other, 20) end end
-		end
 	end)
 end
 
@@ -2692,7 +2460,7 @@ Probes.gunnery = function(_, args)
 	-- `gunnery live`: no arena, the running war's shots for 55 s, hits by target kind and by whether the target moved.
 	local live = args[2] == "live"
 	if live then GUNNERY_WAIT = 55 end
-	local idA, idB = live and "war" or args[2] or "gen:combine/tank", live and "war" or args[3] or "gen:resistance/tank"
+	local idA, idB = live and "war" or args[2] or "acf:pack-a-punch/t-85m", live and "war" or args[3] or "acf:y-2_series/y-266_g"
 	local spawn = ents.FindByClass("info_player_start")[1]
 	local from = (IsValid(spawn) and spawn:GetPos() or vector_origin) + Vector(1500, 0, 0)
 	local ground = util.TraceLine({ start = from + Vector(0, 0, 2000), endpos = from - Vector(0, 0, 4000), mask = MASK_SOLID_BRUSHONLY })
@@ -2912,7 +2680,7 @@ Probes.ledger = function()
 		-- H22: generated vehicles' baseplates at most 1060 kg
 		local heavy, plates = {}, 0
 		for _, unit in ipairs(TW.Units.All()) do
-			local phys = unit.Alive and unit.Entry and unit.Entry.Generated and IsValid(unit.Baseplate) and unit.Baseplate:GetPhysicsObject()
+			local phys = unit.Alive and unit.Entry and IsValid(unit.Baseplate) and unit.Baseplate:GetPhysicsObject()
 			if IsValid(phys) then
 				plates = plates + 1
 				if phys:GetMass() > 1060 then heavy[#heavy + 1] = tostring(unit.Entry.ID) .. " " .. math.floor(phys:GetMass()) end
@@ -3479,22 +3247,6 @@ Probes.forts = function() include("tw/dev/probe_forts.lua") end -- why each side
 Probes.groundgap = function() include("tw/dev/probe_groundgap.lua") end
 Probes.ford = function() include("tw/dev/probe_ford.lua") end
 Probes.engines = function() include("tw/dev/probe_engines.lua") end
--- `tw_live_report restyle`: the version 2 tanks built again (Foundry.Prebuild's job) with the dress as it is now; once the
--- job is done, the generated tanks' cached builds are dropped so the next paste of each uses the new one.
-Probes.restyle = function()
-	if not (TW.Foundry and TW.Vehicles) or TW.JobRunning("foundry_v2") then return end
-	TW.Foundry.Prebuild(TW.Vehicles.Library)
-	timer.Create("TW_LiveRestyle", 2, 60, function()
-		if TW.JobRunning("foundry_v2") then return end
-		timer.Remove("TW_LiveRestyle")
-		local dropped = 0
-		for id, entry in pairs(TW.Vehicles.Library) do
-			if istable(entry) and entry.Generated and entry.Generated.Class == "tank" and TW.Vehicles.Cache[id] then TW.Vehicles.Cache[id], dropped = nil, dropped + 1 end
-		end
-		MsgN("[TW-live] restyle: v2 tanks rebuilt, " .. dropped .. " cached builds dropped")
-	end)
-end
-Probes.vguns = function() include("tw/dev/probe_vguns.lua") end -- each vehicle: roster entry, ACF guns, visual meshes
 Probes.vstuck = function() include("tw/dev/probe_vstuck.lua") end -- each ordered vehicle: route, water, floors, deck overhead, headway
 Probes.clengines = function() for _, human in ipairs(player.GetHumans()) do human:SendLua("local t={} for _,e in ipairs(ents.FindByClass('acf_engine')) do local p=e:GetParent() t[#t+1]=tostring(e:GetPos())..'/'..tostring(p:IsValid() and p:GetPos())..'/'..tostring(e.Sound~=nil) end file.Write('tw_live/eng_cl.txt',table.concat(t,'|'))") end end -- each engine the client knows: its position and its parent's -- each vehicle's engine on the server and the client (engine sound) -- a river's depth and decks across the map (navigation) -- how high each vehicle's plate, wheels and lowest armour ride over the ground
 

@@ -79,7 +79,6 @@ local function BuildShared(now)
 		cfg.Stats = base.TWState.Stats
 		cfg.LastError = base.TWState.LastError and NC.Humanize(base.TWState.LastError) or nil
 		local general = base.TWState.General
-		cfg.Arsenal = general and TW.Arsenal and TW.Arsenal.Summary and TW.Arsenal.Summary(TW.Arsenal.Book, general.Doctrine) or nil
 		bases[#bases + 1] = cfg
 	end
 	Section("Bases", bases)
@@ -96,16 +95,14 @@ local function BuildShared(now)
 		Shared.Vehicles = now
 		local vehicleRows = {}
 		for id, entry in pairs(V.Library) do
-			if not entry.Designed then -- designs: generals' edits of a listed chassis (sv_arsenal.lua)
-				local profile = entry.Profile or {}
-				vehicleRows[#vehicleRows + 1] = {
-					ID = id, Name = entry.Name, Role = entry.Role, Type = V.Role(entry), RawType = entry.RawType, Mobility = entry.Mobility,
-					Pack = entry.PackName, Author = entry.Author, Bundled = entry.Bundled, Description = entry.Description, EnlistedBy = entry.EnlistedBy, Kills = entry.Kills, Losses = entry.Losses,
-					Enabled = entry.Enabled, Price = V.Price(entry), Cost = profile.Cost or entry.MetaCost, Profiled = profile.Cost ~= nil,
-					Mass = profile.Mass or (entry.WeightT and entry.WeightT * 1000), Caliber = profile.Caliber, PW = profile.PW, Crew = profile.Crew,
-					CostOverride = entry.CostOverride, Error = (entry.Error or entry.Unsupported) and NC.Humanize(entry.Error or entry.Unsupported) or nil,
-				}
-			end
+			local profile = entry.Profile or {}
+			vehicleRows[#vehicleRows + 1] = {
+				ID = id, Name = entry.Name, Role = entry.Role, Type = V.Role(entry), RawType = entry.RawType, Mobility = entry.Mobility,
+				Pack = entry.PackName, Author = entry.Author, Bundled = entry.Bundled, Description = entry.Description, EnlistedBy = entry.EnlistedBy, Kills = entry.Kills, Losses = entry.Losses,
+				Enabled = entry.Enabled, Price = V.Price(entry), Cost = profile.Cost or entry.MetaCost, Profiled = profile.Cost ~= nil,
+				Mass = profile.Mass or (entry.WeightT and entry.WeightT * 1000), Caliber = profile.Caliber, PW = profile.PW, Crew = profile.Crew,
+				CostOverride = entry.CostOverride, Error = (entry.Error or entry.Unsupported) and NC.Humanize(entry.Error or entry.Unsupported) or nil,
+			}
 		end
 		-- Which factions field each vehicle (their roster rows name it), and the faction list the menu offers.
 		local factionRows, fieldedBy = {}, {}

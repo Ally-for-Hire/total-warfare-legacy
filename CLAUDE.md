@@ -1,6 +1,7 @@
 # Total Warfare: operating rules
 
-Finished and kept as legacy (owner, 2026-12-24): fix what breaks, add nothing unasked, keep it small and quick to check.
+The first Total Warfare, kept small while the sequels are made (owner, 2026-12-24): fix what breaks, improve what the owner
+asks for, add nothing unasked, keep it quick to check.
 Known defects: `dev/STATE.md`. How it is built: `dev/docs/ARCHITECTURE.md`; adding to it: `dev/docs/EXTENDING.md`; every convar,
 command, hook and file: `dev/docs/REFERENCE.md` (generated); upload: `dev/docs/RELEASE.md`.
 

@@ -98,7 +98,6 @@ Never change the owner's settings or addons from here; read, report, fix TW.
 
 `tw_live_report colony [over|all|<n>]`: films the colony on the first player's client into data/tw_shots/colony_*.jpg (over: each settlement from above; all: every building close; n: one) and lists every tw_structure in data/tw_live/colony.json. `live.py cmd "cl tw_live_cl_colony"`: the client's own view of each tw_structure (drawn, ghost, physics, a trace down onto it) in data/tw_live/colony_cl.json.
 
-`tw_live_report works [class|shot|clean]`: the foundry's vehicles of one class (tank, ifv, apc, spg, aa) side by side, captured from the first player's view to the client's data/tw_shots; wait about 20 s and use `works shot` for a capture after the meshes have streamed. Probes are called as (ply, args): args[2] is the first word after the probe name.
 
 ## Seeing: the glance method (owner, 2026-12-07)
 

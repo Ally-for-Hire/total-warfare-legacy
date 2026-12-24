@@ -5,7 +5,6 @@
 --   { Id, Name, Look (infantry kind, sh_config TW.InfantryKinds), Color, Voice, Doctrine, Roster = { { Provider, Entry, Role } },
 --     Troops (optional: the faction's own infantry, a base kind with fields replaced; sv_infantry.lua Inf.DeriveKind),
 --     Requires (optional: a provider name; while it is not installed no new base takes the faction),
---     Works (optional: the style its generated vehicles are built in, sv_foundry.lua; false: none),
 --     StartSupply (optional: supply a new base of it starts with; else its doctrine's, sh_doctrine.lua D.StartOf),
 --     Aliases (optional: names it was known by, so bases saved under them keep it) }
 -- Roles: line, assault, heavy, armor, support, scout, air, static (how a general understands an entry).
@@ -26,7 +25,7 @@ function F.Register(def)
 		roster[#roster + 1] = { Provider = row.Provider, Entry = row.Entry, Role = row.Role or "line" }
 	end
 	local faction = { Id = def.Id, Name = def.Name, Look = def.Look, Color = def.Color, Voice = def.Voice, Doctrine = def.Doctrine or "standard", Roster = roster, Optional = def.Optional, Requires = def.Requires,
-		Aliases = type(def.Aliases) == "table" and def.Aliases or nil, Troops = type(def.Troops) == "table" and def.Troops or nil, Works = (type(def.Works) == "table" or def.Works == false) and def.Works or nil }
+		Aliases = type(def.Aliases) == "table" and def.Aliases or nil, Troops = type(def.Troops) == "table" and def.Troops or nil }
 	if tonumber(def.StartSupply) then faction.StartSupply = math.Clamp(math.floor(tonumber(def.StartSupply)), 0, 500) end -- sh_doctrine.lua D.StartOf
 	if type(def.Build) == "string" and #def.Build <= 16 then faction.Build = def.Build end -- its building style (sv_kits.lua), else its Look
 	if def.Vehicles == false then faction.Vehicles = false end -- fields no vehicles at all (sv_commander.lua Roster)

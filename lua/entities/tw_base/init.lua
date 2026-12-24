@@ -74,7 +74,6 @@ function ENT:Initialize()
 	local phys = self:GetPhysicsObject()
 	if IsValid(phys) then phys:EnableMotion(false) end
 
-	self.TW_Indestructible = true
 	self.TWState = self.TWState or NewState()
 
 	-- Defaults only for fields nothing (dupe / persistence) has filled yet.
@@ -194,8 +193,13 @@ function ENT:Use(activator)
 	if IsValid(activator) and activator:IsPlayer() then activator:ConCommand("tw_menu") end
 end
 
--- Shots at the console wear down a war base's hold (sv_siege.lua); a hand-placed base takes none.
-function ENT:OnTakeDamage(dmg) if TW.Siege then TW.Siege.Hit(self, dmg) end end
+-- Damage from its enemies breaks a base (sv_siege.lua). A vehicle mod's shells come through ACF_OnDamage, which it calls
+-- in place of its own prop damage.
+function ENT:OnTakeDamage(dmg) if TW.Siege then TW.Siege.Hit(self, dmg:GetDamage(), dmg) end end
+function ENT:Hit(_, amount, info) if TW.Siege then TW.Siege.Hit(self, amount, info) end end
+function ENT:ACF_OnDamage(result, info)
+	return TW.Providers and TW.Providers.First("StructureDamage", self, result, info) or nil
+end
 
 function ENT:UpdateTransmitState()
 	return TRANSMIT_ALWAYS

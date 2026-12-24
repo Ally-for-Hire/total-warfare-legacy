@@ -1,13 +1,17 @@
--- Sieges: a war's base falls when its enemies hold its yard. Every EVERY s each base a war placed (War.Tag) weighs who
--- stands within its yard (the larger of its safe radius and YARD_MIN): a vehicle counts UNIT, a soldier SOLDIER, a
--- player who has joined a side PLAYER. With enemies there and none of its own, its hold (0..HOLD_MAX, NW2 float
--- TW_Hold) drains DRAIN per s for each point of enemy weight, up to CAP; with no enemy there it mends REGEN per s; with
--- both, it holds. A hostile shot at the console takes HIT per point of damage, at most HIT_MAX a shot.
--- At 0 the base falls (NW2 bool TW_Fallen): it stops buying, every vehicle and squad it has withdraws to the open
--- ground farthest from its enemies (a vehicle that gets there leaves at once), and WITHDRAW_S s later the base leaves
--- the map with the rest (TW_BaseRemoved). When the war's bases left are no longer at war with each other, the war is
--- won: TW_WarWon runs with them, and the war the preset names for that winner (sh_presets.lua Next) is offered in the
--- menu (Global2 string TW_NextWar). Hand-placed bases never fall.
+-- Sieges: a war is won by destroying the enemy's bases. A base has a hold of 0..HOLD_MAX (NW2 float TW_Hold; its flag
+-- sinks and it smokes and burns as this falls, cl_flags.lua), and two things wear it down:
+--   damage   whatever its enemies hit it with, tw_base_health points in all: bullets, blasts, satchel charges, a vehicle
+--            mod's shells (tw_base init.lua). Vehicles with nobody left to fight shell a base they see
+--            (S.InSight, sv_unit_sense.lua) and squads carry charges to it (sv_infantry_cover.lua).
+--   the yard every EVERY s, enemies in its yard (the larger of its safe radius and YARD_MIN) with none of its own there
+--            take it apart: DRAIN per s for each point of enemy weight (a vehicle UNIT, a soldier SOLDIER, a player on a
+--            side PLAYER), up to CAP.
+-- With no enemy in the yard and no damage for MEND_AFTER s it mends REGEN per s. At 0 it is destroyed (NW2 bool
+-- TW_Fallen): it stops buying, every vehicle and squad it has withdraws to the open ground farthest from its enemies (a
+-- vehicle that gets there leaves at once), and WITHDRAW_S s later it leaves the map with the rest (TW_BaseRemoved). When
+-- the bases left are no longer at war with each other, the war is won: TW_WarWon runs with them, and the war the preset
+-- names for that winner (sh_presets.lua Next) is offered in the menu (Global2 string TW_NextWar). tw_base_health 0: no
+-- base can be destroyed. A hand-placed base that was destroyed stands again when the map next loads (sv_persist.lua).
 
 TW = TW or {}
 TW.Siege = TW.Siege or {}
@@ -16,7 +20,7 @@ local S = TW.Siege
 S.HOLD_MAX, S.DRAIN, S.CAP, S.REGEN = 100, 0.09, 12, 1 -- a full push (CAP) takes a base in about 90 s, a lone squad in minutes
 S.UNIT, S.SOLDIER, S.PLAYER = 3, 1, 2
 S.YARD_MIN, S.EVERY, S.WITHDRAW_S = 900, 2, 45
-S.HIT, S.HIT_MAX = 0.01, 3
+S.MEND_AFTER = 60
 S.ALERTS = { 75, 50, 25 }
 
 --- The hold after Dt s with Hostile and Friendly weight in the yard.
@@ -84,7 +88,23 @@ end
 function S.Hold(base) return base.TW_Hold or S.HOLD_MAX end
 
 local function Yard(base) return math.max(base:GetExclusion(), S.YARD_MIN) end
-local function Standing(base) return base.GetWarMade and base:GetWarMade() and not base.TW_FallAt end
+
+--- Whether Base can still be destroyed.
+function S.Standing(base) return not base.TW_FallAt and TW.CV.BaseHealth:GetFloat() > 0 end
+
+--- The part of Base a gun aims at.
+function S.AimAt(base) return base:LocalToWorld(Vector(0, 0, 30)) end
+
+local function IsBase(hit, base) return hit == base end
+--- The nearest enemy base Unit's guns reach (within Range) and see, or nil.
+function S.InSight(unit, range)
+	return (TW.Least(TW.ActiveBases(), function(base)
+		return S.Standing(base) and TW.BasesHostile(unit.Base, base) and base:GetPos():DistToSqr(unit.Pos)
+	end, range * range, function(base) return (unit:CanSee(S.AimAt(base), IsBase, base)) end))
+end
+
+-- The two moments everybody hears of: a line in the chat.
+local function Tell(text) if PrintMessage then PrintMessage(HUD_PRINTTALK, text) end end
 
 --- Sends every vehicle and squad of a fallen Base toward its withdrawal point, again each pass (an order something
 --- else gave meanwhile is taken back).
@@ -109,16 +129,16 @@ function S.Withdraw(base, now)
 	end
 end
 
---- The war is won when the war's standing bases are at peace with each other: says so, offers the next war, runs
+--- The war is won when the standing bases are at peace with each other: says so, offers the next war, runs
 --- TW_WarWon. Returns the winners or nil.
 function S.CheckWon()
 	local left = {}
-	for _, base in ipairs(TW.ActiveBases()) do if Standing(base) then left[#left + 1] = base end end
+	for _, base in ipairs(TW.ActiveBases()) do if not base.TW_FallAt then left[#left + 1] = base end end
 	local winners = S.Winners(left, TW.BasesHostile)
 	if not winners then return nil end
 	local names = {}
 	for i, base in ipairs(winners) do names[i] = base:GetFactionName() end
-	if TW.Notify then TW.Notify(table.concat(names, " and ") .. " won the war.", Color(130, 230, 140)) end
+	Tell(table.concat(names, " and ") .. " won the war.")
 	local preset = winners[1].TW_Preset
 	local nextId = preset and S.NextWar(preset.Id, preset.Side)
 	if SetGlobal2String then SetGlobal2String("TW_NextWar", nextId or "") end
@@ -129,7 +149,23 @@ function S.CheckWon()
 	return winners
 end
 
---- Base falls at Now: it stops buying, its army withdraws, and WITHDRAW_S s later it leaves.
+--- What a base going up looks and sounds like (no damage).
+local function Blow(base)
+	if not (EffectData and base.SetColor) then return end
+	local at = base:GetPos()
+	for i = 1, 5 do
+		timer.Simple((i - 1) * 0.35, function()
+			local fx = EffectData()
+			fx:SetOrigin(at + Vector(math.Rand(-90, 90), math.Rand(-90, 90), math.Rand(10, 70)))
+			util.Effect(i == 1 and "HelicopterMegaBomb" or "Explosion", fx, true, true)
+		end)
+	end
+	base:EmitSound("ambient/explosions/explode_4.wav", 140)
+	util.ScreenShake(at, 12, 5, 2.5, 3500)
+	base:SetColor(Color(45, 42, 40))
+end
+
+--- Base is destroyed at Now: it stops buying, its army withdraws, and WITHDRAW_S s later it leaves.
 function S.Fall(base, now)
 	if base.TW_FallAt then return end
 	base.TW_FallAt = now + S.WITHDRAW_S
@@ -143,7 +179,8 @@ function S.Fall(base, now)
 	local home = base:GetPos()
 	base.TW_Withdraw = out and Vector(out.x, out.y, out.z) or Vector(home.x, home.y, home.z)
 	S.Withdraw(base, now)
-	if TW.Notify then TW.Notify(base:GetFactionName() .. "'s base has fallen. They are withdrawing from the map.", Color(255, 200, 60)) end
+	Blow(base)
+	Tell("The " .. base:GetFactionName() .. " base has been destroyed.")
 	hook.Run("TW_BaseFell", base)
 end
 
@@ -154,34 +191,32 @@ function S.Set(base, hold, now)
 	if base.SetNW2Float then base:SetNW2Float("TW_Hold", hold) end
 	local mark = S.Crossed(before, hold)
 	if mark and TW.NotifySide then
-		TW.NotifySide(base, "Our base is under siege: " .. mark .. "% held. Get back there.", Color(255, 110, 90))
+		TW.NotifySide(base, "Our base is under attack: " .. mark .. "% left. Get back there.", Color(255, 110, 90))
 		for _, other in ipairs(TW.ActiveBases()) do
-			if TW.BasesHostile(base, other) then TW.NotifySide(other, base:GetFactionName() .. "'s base is breaking: " .. mark .. "% held.", Color(255, 200, 60)) end
+			if TW.BasesHostile(base, other) then TW.NotifySide(other, base:GetFactionName() .. "'s base is breaking: " .. mark .. "% left.", Color(255, 200, 60)) end
 		end
 	end
 	if hold <= 0 then S.Fall(base, now) end
 end
 
---- A shot at Base's console (ENT:OnTakeDamage): a hostile attacker's damage wears the hold down. A player on no side
---- who shoots it counts as hostile.
-function S.Hit(base, dmg)
-	if not Standing(base) then return end
-	local attacker = dmg:GetAttacker()
-	if not IsValid(attacker) then return end
-	local side, hostile
-	if attacker:IsPlayer() then
-		side = TW.PlayerBase(attacker)
-		hostile = not IsValid(side) or TW.BasesHostile(base, side)
-	else
-		local owner = attacker.TW_Squad or attacker.TW_Unit
-		side = owner and owner.Base
-		hostile = IsValid(side) and TW.BasesHostile(base, side)
+--- Amount of damage lands on Base. Info names who did it (GetAttacker, GetInflictor): a side at war with it, or a player
+--- of such a side or of none. Anything else does nothing.
+function S.Hit(base, amount, info)
+	if not (S.Standing(base) and info and amount > 0) then return end
+	local attacker, inflictor = info:GetAttacker(), info.GetInflictor and info:GetInflictor()
+	local side = TW.TWOwner(attacker) or TW.TWOwner(inflictor)
+	if not side then
+		local ply = TW.DamageCredit(attacker, inflictor)
+		if not ply then return end
+		side = TW.PlayerBase(ply)
+		if side == nil or TW.BasesHostile(base, side) then TW.Provoke(ply, base, false) end
 	end
-	if not hostile then return end
-	S.Set(base, math.max(0, S.Hold(base) - math.min(S.HIT_MAX, dmg:GetDamage() * S.HIT)), CurTime())
+	if IsValid(side) and not TW.BasesHostile(base, side) then return end
+	base.TW_HitAt = CurTime()
+	S.Set(base, math.max(0, S.Hold(base) - amount / TW.CV.BaseHealth:GetFloat() * S.HOLD_MAX), CurTime())
 end
 
---- One pass at Now: weighs every standing war base's yard, moves each fallen base's army along, and takes a fallen base
+--- One pass at Now: weighs every standing base's yard, moves each fallen base's army along, and takes a fallen base
 --- off the map once its time is up.
 function S.Tick(now)
 	local units, squads, players = TW.Units.All(), TW.Infantry and TW.Infantry.Squads or {}, player.GetHumans()
@@ -194,9 +229,11 @@ function S.Tick(now)
 			else
 				S.Withdraw(base, now)
 			end
-		elseif Standing(base) then
+		elseif S.Standing(base) then
 			local foe, friend = S.Weigh(base, Yard(base), units, squads, players, TW.BasesHostile, TW.PlayerBase)
-			S.Set(base, S.Step(S.Hold(base), foe, friend, S.EVERY), now)
+			local hold = S.Hold(base)
+			local after = S.Step(hold, foe, friend, S.EVERY)
+			if after < hold or now - (base.TW_HitAt or -S.MEND_AFTER) >= S.MEND_AFTER then S.Set(base, after, now) end
 		end
 	end
 end
