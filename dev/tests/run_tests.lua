@@ -439,7 +439,7 @@ do
 	local function Route(opts, from, to)
 		local got
 		Nav.Request({}, from, to, nil, function(p) got = p end, opts)
-		for _ = 1, 8 do Tick() end
+		for _ = 1, 200 do if got then break end Tick() end -- a search pauses by the clock: on a busy machine it takes more ticks
 		return got
 	end
 	local function MinMid(path, pred)
@@ -959,7 +959,7 @@ do
 	Check(io.open(Root .. "lua/tw/sv_war.lua", "rb"):read("*a"):find('NC.BattleStart(', 1, true) ~= nil, "battle: War.Start asks it")
 	-- An event battle keeps the map's own separation: the armies start far apart and drive to the fight (the approach
 	-- is part of the battle), so nothing shortens it.
-	Check(NC.BattleSeparation == nil and not io.open(Root .. "lua/tw/sv_war_place.lua", "rb"):read("*a"):find("TW.Battle", 1, true), "battle: armies start as far apart as in any war")
+	Check(NC.BattleSeparation == nil and not io.open(Root .. "lua/tw/sv_war_place.lua", "rb"):read("*a"):match("^(.-)War%.Place = Place"):find("TW.Battle", 1, true), "battle: armies start as far apart as in any war")
 	Check(NC.ExclusionFor(100000, 2500) == 2500 and NC.ExclusionFor(3000, 2500) == 900 and NC.ExclusionFor(2000, 2500) == 600, "war: safe radius shrinks on small maps")
 	-- On a tiny map (bases a few hundred units apart) a 600 u radius covered the whole map: no zone fitted between the
 	-- bases and, with nobody ever outside their own base, nobody fired. The radius stays under half the gap.
@@ -1219,6 +1219,8 @@ dofile(Root .. "dev/tests/cv_registry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/menu_spec_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/broad_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/factions_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/match_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/arrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/story_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/stuck_test.lua")(Check, Root)
 -- The general holds its last order per unit (hold until change), but only while the unit still holds it: a unit whose

@@ -110,7 +110,7 @@ local function BuildShared(now)
 			local col = faction.Color or { r = 200, g = 200, b = 200 }
 			local rows = {}
 			for i, row in ipairs(faction.Roster) do rows[i] = { Provider = row.Provider, Entry = row.Entry, Role = row.Role } end
-			factionRows[#factionRows + 1] = { Id = faction.Id, Name = faction.Name, Look = faction.Look, Doctrine = faction.Doctrine,
+			factionRows[#factionRows + 1] = { Id = faction.Id, Name = faction.Name, Look = faction.Look, Doctrine = faction.Doctrine, Arrive = (TW.Infantry.Kinds[faction.Look or ""] or {}).Arrive or "march",
 				Color = { r = col.r, g = col.g, b = col.b }, Roster = rows, Ready = TW.FactionData.Ready(faction) == true, Requires = faction.Requires }
 			local ids = TW.Providers and TW.Providers.Roster(faction) or {}
 			for id in pairs(ids) do fieldedBy[id] = fieldedBy[id] and (fieldedBy[id] .. ", " .. faction.Name) or faction.Name end

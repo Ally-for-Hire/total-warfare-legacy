@@ -6,6 +6,7 @@
 --   the yard every EVERY s, enemies in its yard (the larger of its safe radius and YARD_MIN) with none of its own there
 --            take it apart: DRAIN per s for each point of enemy weight (a vehicle UNIT, a soldier SOLDIER, a player on a
 --            side PLAYER), up to CAP.
+-- and the clock wears down the base doing worst (sv_match.lua, which also evens out what the sides do to each other).
 -- With no enemy in the yard and no damage for MEND_AFTER s it mends REGEN per s. At 0 it is destroyed (NW2 bool
 -- TW_Fallen): it stops buying, every vehicle and squad it has withdraws to the open ground farthest from its enemies (a
 -- vehicle that gets there leaves at once), and WITHDRAW_S s later it leaves the map with the rest (TW_BaseRemoved). When
@@ -64,10 +65,11 @@ function S.FarPoint(cands, foes)
 end
 
 --- Enemy and friendly weight within R of Base. Units, Squads and Players are the war's; Hostile(a, b) says two bases are
---- at war; PlayerBase(ply) is a player's side or nil (a player on no side weighs nothing).
+--- at war; PlayerBase(ply) is a player's side or nil (a player on no side weighs nothing). Third: the players' part of
+--- the enemy weight.
 function S.Weigh(base, radius, units, squads, players, hostile, playerBase)
 	local at, rangeSqr = base:GetPos(), radius * radius
-	local foe, friend = 0, 0
+	local foe, friend, helped = 0, 0, 0
 	local function Add(side, weight)
 		if not IsValid(side) then return end
 		if side == base or not hostile(base, side) then friend = friend + weight else foe = foe + weight end
@@ -79,9 +81,13 @@ function S.Weigh(base, radius, units, squads, players, hostile, playerBase)
 		if squad.Pos and not squad.Captive and #squad.Members > 0 and squad.Pos:DistToSqr(at) <= rangeSqr then Add(squad.Base, S.SOLDIER * #squad.Members) end
 	end
 	for _, ply in ipairs(players) do
-		if ply:Alive() and ply:GetPos():DistToSqr(at) <= rangeSqr then Add(playerBase(ply), S.PLAYER) end
+		if ply:Alive() and ply:GetPos():DistToSqr(at) <= rangeSqr then
+			local before = foe
+			Add(playerBase(ply), S.PLAYER)
+			helped = helped + foe - before
+		end
 	end
-	return foe, friend
+	return foe, friend, helped
 end
 
 --- The base's hold: HOLD_MAX until a siege touches it.
@@ -137,7 +143,7 @@ function S.CheckWon()
 	local nextId = preset and S.NextWar(preset.Id, preset.Side)
 	if SetGlobal2String then SetGlobal2String("TW_NextWar", nextId or "") end
 	if nextId and TW.Notify then
-		TW.Notify("The next war is ready in the Total Warfare Menu (Tools > Construction): " .. TW.Presets.Find(nextId).Name .. ".", Color(255, 220, 90))
+		TW.Notify("The next war is ready in the Total Warfare tool (Tools > Construction): " .. TW.Presets.Find(nextId).Name .. ".", Color(255, 220, 90))
 	end
 	hook.Run("TW_WarWon", winners)
 	return winners
@@ -197,16 +203,18 @@ end
 function S.Hit(base, amount, info)
 	if not (S.Standing(base) and info and amount > 0) then return end
 	local attacker, inflictor = info:GetAttacker(), info.GetInflictor and info:GetInflictor()
-	local side = TW.TWOwner(attacker) or TW.TWOwner(inflictor)
+	local side, ply = TW.TWOwner(attacker) or TW.TWOwner(inflictor), nil
 	if not side then
-		local ply = TW.DamageCredit(attacker, inflictor)
+		ply = TW.DamageCredit(attacker, inflictor)
 		if not ply then return end
 		side = TW.PlayerBase(ply)
 		if side == nil or TW.BasesHostile(base, side) then TW.Provoke(ply, base, false) end
 	end
 	if IsValid(side) and not TW.BasesHostile(base, side) then return end
 	base.TW_HitAt = CurTime()
-	S.Set(base, math.max(0, S.Hold(base) - amount / TW.CV.BaseHealth:GetFloat() * S.HOLD_MAX), CurTime())
+	local loss = amount / TW.CV.BaseHealth:GetFloat() * S.HOLD_MAX
+	if ply then TW.Match.Credit(base, loss) else loss = loss * TW.Match.Scale(side, base) end
+	S.Set(base, math.max(0, S.Hold(base) - loss), CurTime())
 end
 
 --- One pass at Now: weighs every standing base's yard, moves each fallen base's army along, and takes a fallen base
@@ -223,9 +231,11 @@ function S.Tick(now)
 				S.Withdraw(base, now)
 			end
 		elseif S.Standing(base) then
-			local foe, friend = S.Weigh(base, Yard(base), units, squads, players, TW.BasesHostile, TW.PlayerBase)
-			local hold = S.Hold(base)
-			local after = S.Step(hold, foe, friend, S.EVERY)
+			local foe, friend, helped = S.Weigh(base, Yard(base), units, squads, players, TW.BasesHostile, TW.PlayerBase)
+			local hold, match = S.Hold(base), TW.Match
+			local after = S.Step(hold, (foe - helped) / match.Edge(base) + helped, friend, S.EVERY)
+			if helped > 0 and after < hold then match.Credit(base, (hold - after) * helped / foe) end
+			if match.Pressing(now) then after = math.max(0, math.min(after, hold) - match.Wear(base, hold, now, S.EVERY)) end -- time runs out: nothing mends
 			if after < hold or now - (base.TW_HitAt or -S.MEND_AFTER) >= S.MEND_AFTER then S.Set(base, after, now) end
 		end
 	end

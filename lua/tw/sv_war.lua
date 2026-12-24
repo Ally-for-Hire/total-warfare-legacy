@@ -41,7 +41,7 @@ local function BeginBattle(ply)
 	local start = TW.Doctrine and TW.Doctrine.StartOf
 	for _, base in ipairs(all) do base:SetPoints(start and start(base) or War.BATTLE_CHEST) end
 	if TW.Notify then TW.Notify("The Battle of " .. game.GetMap() .. ": " .. Names(all), Color(255, 220, 90)) end
-	Say(ply, "The battle is set: both armies deploy in full. Open the Total Warfare Menu (Tools > Construction) to join a side or watch the battle.", false)
+	Say(ply, "The battle is set: both armies deploy in full. Open the Total Warfare tool (Tools > Construction) to join a side or watch the battle.", false)
 end
 
 function War.Start(ply, args, fromPending)
@@ -90,7 +90,7 @@ function War.Start(ply, args, fromPending)
 	if IsValid(lander) and War.Landing and TW.Notify then
 		TW.Notify(lander:GetFactionName() .. " forces are landing on the " .. War.Landing .. " edge of the map.", Color(255, 150, 60))
 	end
-	Say(ply, "War started: " .. Names(all) .. ". Open the Total Warfare Menu (Tools > Construction) to join a side.", false)
+	Say(ply, "War started: " .. Names(all) .. ". Open the Total Warfare tool (Tools > Construction) to join a side.", false)
 	return made
 end
 
@@ -158,7 +158,7 @@ end
 hook.Add("PlayerInitialSpawn", "TW_Welcome", function(ply)
 	timer.Simple(12, function()
 		if not IsValid(ply) or #TW.ActiveBases() < 2 then return end
-		TW.NotifyPlayer(ply, "A war is running on this map. Open the Total Warfare Menu (Tools > Construction) to pick a side, or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (tw_spot_key). tw_battlecam follows the hottest fight.", Color(255, 220, 90))
+		TW.NotifyPlayer(ply, "A war is running on this map. Open the Total Warfare tool (Tools > Construction) to pick a side, or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (tw_spot_key). tw_battlecam follows the hottest fight.", Color(255, 220, 90))
 	end)
 end)
 

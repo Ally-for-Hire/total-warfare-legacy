@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.14.0 (2026-12-24)
+
+- **A tool that throws armies in.** Tools > Construction > Total Warfare: pick a side, click the ground, and its base and
+  army come in there. Right click joins or leaves the side of the base you aim at, reload removes it, undo works.
+- **Every side arrives its own way, for the whole war.** Zombies fall between the bases in headcrab canisters. Antlions dig
+  out of the ground, first round their base, later under the front. The Combine and the armies march in from out of sight
+  in a column; Civil Protection comes in on the enemy's flank. Rebels walk among the citizens, unarmed and ignored, until
+  an enemy is near; then they draw, and plain citizens nearby join them.
+- **Splinter groups.** Thrown in, one takes up to a third of the nearest side's squads with it, and steals vehicles.
+- **Wars end.** Two bases are decided within 10 minutes, three within 15 (`tw_war_minutes`, 5 a base; 0 = no limit). In
+  the second half of the time for the next fall nothing mends, and the base doing worst wears down until it is destroyed.
+- **Even sides.** What the sides do to each other, and what they earn, is weighted until they stand level, and what a
+  match-up taught is remembered. What players do is never evened out.
+
 ## 0.13.1 (2026-12-24)
 
 - Nothing is written to the chat any more: not a destroyed base, not a won war, not a changed setting. `tw_chat_news` is

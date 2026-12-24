@@ -1,0 +1,127 @@
+-- How each side comes to the war (sv_arrive.lua): where its squads appear, what they do there, and who changes sides.
+return function(check, root)
+	local keys = { "Arrive", "Infantry", "Nav", "NearestEnemyBase", "SoldierWatched", "BasesHostile", "Every" }
+	local saved, savedEnts, savedTimer, savedCur, savedUtil, savedFx, savedRemove, savedAngle = {}, ents, timer, CurTime, util, EffectData, SafeRemoveEntityDelayed, Angle
+	for _, key in ipairs(keys) do saved[key] = TW[key] end
+	local now, due, ticks = 0, {}, {}
+	CurTime = function() return now end
+	timer = { Simple = function(s, fn) due[#due + 1] = { now + s, fn } end, Create = function(id, s, _, fn) ticks[id] = { s, fn, now + s } end, Remove = function(id) ticks[id] = nil end }
+	local function Run(to)
+		while now < to do
+			now = now + 0.25
+			for i = #due, 1, -1 do if due[i][1] <= now then table.remove(due, i)[2]() end end
+			for _, tick in pairs(ticks) do if tick[3] <= now then tick[3] = now + tick[1] tick[2](now) end end
+		end
+	end
+	TW.Every = function(name, s, fn) timer.Create(name, s, 0, fn) end
+	EffectData = function() return { SetOrigin = function() end, SetScale = function() end } end
+	Angle = function() return { Forward = function() return Vector(1, 0, 0) end } end
+	util = { Effect = function() end, TraceLine = function(t) return { Hit = true, HitPos = Vector(t.start.x, t.start.y, 0) } end }
+	SafeRemoveEntityDelayed = function() end
+
+	local can, crowd = nil, {}
+	ents = { Create = function(class)
+		can = { Valid = true, class = class, kv = {}, EntIndex = function() return 7 end, GetInternalVariable = function(self, name) return name == "m_bLanded" and self.landed or false end }
+		for _, name in ipairs({ "SetAngles", "Spawn", "Activate" }) do can[name] = function() end end
+		function can:SetPos(p) self.pos = p end
+		function can:SetKeyValue(k, v) self.kv[k] = v end
+		function can:Fire(input) self.fired = input end
+		return can
+	end, FindInSphere = function() return crowd end }
+
+	local sky, seen = true, function() return false end
+	TW.Nav = { Ready = true, Comp = setmetatable({}, { __index = function() return 1 end }), Pos = {}, Outdoors = function() return sky end }
+	function TW.Nav.Nearest(pos) TW.Nav.Pos[1] = Vector(pos.x, pos.y, 0) return 1 end
+	TW.SoldierWatched = function(at) return seen(at) end
+	TW.BasesHostile = function(a, b) return a ~= b end
+	local function Base(x, kind) return { Valid = true, kind = kind, TWState = {}, GetPos = function() return Vector(x, 0, 0) end, DeleteOnRemove = function() end } end
+	local home, foe = Base(0, "march"), Base(10000, "march")
+	TW.NearestEnemyBase = function(base) return base == home and foe or home end
+	local function Man(at, model)
+		local m = { Valid = true, at = at, model = model or "models/humans/group03/male_04.mdl" }
+		function m:GetPos() return self.at end
+		function m:GetModel() return self.model end
+		function m:Hold() self.TW_Held = true end
+		function m:Surface() self.TW_Held = nil end
+		function m:Disguise(plain) self.TW_Plain = plain end
+		function m:SetAngles() end
+		return m
+	end
+	local Inf = { Squads = {}, Kinds = {}, UseBots = function() return true end, KindFor = function(base) return base.kind end, RelateAll = function() end }
+	for _, way in ipairs({ "march", "raid", "canister", "burrow", "folk" }) do Inf.Kinds[way] = { Arrive = way } end
+	function Inf.SpawnSquad(base, at, role)
+		at = at or base:GetPos()
+		local squad = { Base = base, Role = role, At = at, Members = { Man(at), Man(at) } }
+		Inf.Squads[#Inf.Squads + 1] = squad
+		return squad
+	end
+	function Inf.AddMember(squad, _, pos) local m = Man(pos) squad.Members[#squad.Members + 1] = m return m end
+	function Inf.ForBase(base) local out = {} for _, s in ipairs(Inf.Squads) do if s.Base == base then out[#out + 1] = s end end return out end
+	TW.Infantry = Inf
+	dofile(root .. "lua/tw/sv_arrive.lua")
+	local A = TW.Arrive
+
+	local first, second = A.Bring(home), A.Bring(home)
+	check(first.At.x < 0 and first.At == second.At and not first.Members[1].TW_Held, "arrive: a column marches in from behind its base, all on one road")
+	seen = function() return true end
+	home.TWState = {}
+	check(A.Bring(home).At.x == 0, "arrive: nobody marches out of thin air in front of a player")
+	seen = function() return false end
+	home.kind = "raid"
+	check(A.Bring(home).At.x > 5000, "arrive: a raid comes in on the enemy's side of the map")
+
+	home.kind = "canister"
+	local fell = A.Bring(home, nil, "rifle")
+	check(can.class == "env_headcrabcanister" and can.kv.HeadcrabCount == "0" and can.fired == "FireCanister" and fell.At.x > 1000 and fell.At.x < 8000, "arrive: a canister falls between the bases")
+	Run(6)
+	check(fell.Members[1].TW_Held, "arrive: nobody climbs out before it lands")
+	can.landed = true
+	Run(10)
+	check(not fell.Members[1].TW_Held and not fell.Members[2].TW_Held and next(ticks, next(ticks)) == nil, "arrive: then they all do")
+	fell = A.Bring(home)
+	can.Valid = false
+	Run(16)
+	check(not fell.Members[1].TW_Held, "arrive: a canister taken off the map leaves nobody stuck in it")
+	sky, can = false, nil
+	fell = A.Bring(home)
+	Run(21)
+	check(can == nil and not fell.Members[1].TW_Held, "arrive: under a roof they dig themselves out")
+	sky, home.kind = true, "burrow"
+	check(math.abs(A.Bring(home).At.x) <= 700, "arrive: antlions first come up round their base")
+	home.TWState.Deployed = true
+	check(A.Bring(home).At.x > 2000, "arrive: and later under the front")
+
+	Inf.Squads = {}
+	home.kind = "folk"
+	local folk = A.Bring(home)
+	check(folk.Members[1].TW_Plain == "models/humans/group01/male_04.mdl", "arrive: rebels come as the same men in plain clothes")
+	Run(now + 5)
+	check(folk.Folk, "arrive: they keep it up while nobody is near")
+	local citizen, rebel = Man(Vector(0, 0, 0), "models/humans/group01/female_02.mdl"), Man(Vector(0, 0, 0))
+	for _, who in ipairs({ citizen, rebel }) do
+		who.GetClass, who.Health, who.GetAngles = function() return "npc_citizen" end, function() return 40 end, function() end
+		who.Remove = function(self) self.gone = true end
+	end
+	crowd = { citizen, rebel }
+	Inf.Squads[2] = { Base = foe, Members = { Man(Vector(900, 0, 0)) } }
+	Run(now + 1)
+	check(not folk.Folk and not folk.Members[1].TW_Plain and #folk.Members == 3 and citizen.gone and not rebel.gone, "arrive: near an enemy they strike, and plain citizens join them")
+	local bored = A.Bring(foe)
+	bored.Folk = nil
+	Inf.Squads = {}
+	folk = A.Bring(home)
+	Run(now + A.FOLK_S + 1)
+	check(not folk.Folk, "arrive: nobody hides for ever")
+
+	Inf.Squads = {}
+	for i = 1, 6 do Inf.Squads[i] = { Base = foe, Order = {}, Members = { Man(Vector(i * 100, 0, 0)) } } end
+	Inf.Squads[1].Captive = true
+	local splinter = Base(0, "march")
+	check(A.Defect(foe, splinter) == 1 and Inf.Squads[2].Base == splinter and Inf.Squads[2].Members[1].TW_Base == splinter and Inf.Squads[1].Base == foe and Inf.Squads[3].Base == foe,
+		"arrive: a splinter group takes up to a third of the free squads, the nearest first")
+	Inf.Squads = { { Base = foe, Members = { Man(Vector(0, 0, 0)) } } }
+	check(A.Defect(foe, splinter) == 0, "arrive: an army of one squad does not split")
+
+	for _, key in ipairs(keys) do TW[key] = saved[key] end
+	ents, timer, CurTime, util, EffectData, SafeRemoveEntityDelayed, Angle = savedEnts, savedTimer, savedCur, savedUtil, savedFx, savedRemove, savedAngle
+end

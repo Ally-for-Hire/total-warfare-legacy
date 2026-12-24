@@ -95,7 +95,8 @@ return function(check, root)
 	local fd = TW.FactionData
 	local function Base(name) return { GetFactionName = function() return name end, GetColorObj = function() return "tint" end } end
 	check(fd.Get("combine").Name == "Combine" and fd.Get("resistance").Name == "Rebels" and fd.ByName("Combine Overwatch") == fd.Get("combine")
-		and fd.ByName("Resistance 2") == fd.Get("resistance") and fd.ByName("Combine 3") == fd.Get("combine"),
+		and fd.ByName("Resistance 2") == fd.Get("resistance") and fd.ByName("Combine 3") == fd.Get("combine")
+		and fd.ByName("Combine 2 Splinter") == fd.Get("combine") and fd.ByName("The Splinter") == fd.Get("resistance"),
 		"identity: the HL2 sides are Combine and Rebels; bases saved under the old names, or numbered, keep their faction")
 	local first, firstName = fd.Next({})
 	local all = { Base("Combine"), Base("Rebels"), Base("Civil Protection") }

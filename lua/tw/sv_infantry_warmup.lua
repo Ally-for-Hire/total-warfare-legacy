@@ -26,7 +26,7 @@ local STOCK = {
 	npc_metropolice = { "models/police.mdl" },
 	npc_citizen = {},
 }
-for _, pattern in ipairs({ "models/humans/group03/male_%02d.mdl", "models/humans/group03/female_%02d.mdl" }) do
+for _, pattern in ipairs({ "models/humans/group03/male_%02d.mdl", "models/humans/group03/female_%02d.mdl", "models/humans/group01/male_%02d.mdl", "models/humans/group01/female_%02d.mdl" }) do
 	for i = 1, 9 do STOCK.npc_citizen[#STOCK.npc_citizen + 1] = string.format(pattern, i) end
 end
 

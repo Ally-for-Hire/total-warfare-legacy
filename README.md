@@ -28,8 +28,22 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 ## Quick start
 
 1. Install: put this folder in `garrysmod/addons/total_warfare`.
-2. In game hold Q and open **Tools > Construction > Total Warfare Menu** (also: a TW base's Use key, or console `tw_menu`).
-3. Pick a war preset. TW places the sides, names, colours and vehicles, lays the territory and switches on what the
+2. In game hold Q and open **Tools > Construction > Total Warfare** (also: a TW base's Use key, or console `tw_menu`).
+3. Pick a side under **Throw in** and click the ground: its base and army come in there. Do it again with another side and
+   the war is on. **As a splinter group** splits men off the nearest side instead. Right click joins the side of the base
+   you aim at, reload removes that base.
+
+   | Side | How it comes |
+   | --- | --- |
+   | Zombies | in headcrab canisters, anywhere between the bases |
+   | Antlions | out of the ground, round their base and later under the front |
+   | Combine, OPFOR, BLUFOR | marching in from out of sight, in a column |
+   | Civil Protection | from out of sight on the enemy's flank |
+   | Rebels | as unarmed citizens, who draw near an enemy; plain citizens nearby join them |
+
+   A war lasts at most 5 minutes a base (`tw_war_minutes`): as the time runs out the base doing worst wears down until it
+   is destroyed. The sides are kept even with each other, but what you do is never evened out: your side wins if you make it.
+4. Or pick a war preset. TW places the sides, names, colours and vehicles, lays the territory and switches on what the
    preset needs (the living world, the Rival, drama):
 
    | Preset | The war |
@@ -56,10 +70,10 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
 
    Sitting still in a vehicle of your side's, a nearby squad sometimes climbs on, rides with you for a few minutes and points out enemies (a hand signal
    and a call: which way, how far).
-4. **AI skill** has three dials, 1 to 4: Aim (how wide every side misses), Detection speed (how long a crew takes from
+5. **AI skill** has three dials, 1 to 4: Aim (how wide every side misses), Detection speed (how long a crew takes from
    seeing a target to firing) and Rival speed (how long the Rival studies your vehicle). **Settings** has the
    performance level (1 to 3) and **Show debug settings**, which adds every setting and the Systems read-outs as pages.
-5. Something looks wrong? Type `tw_debug` in the server console (status in one screen), or see `dev/docs/DEBUGGING.md`
+6. Something looks wrong? Type `tw_debug` in the server console (status in one screen), or see `dev/docs/DEBUGGING.md`
    (symptom -> command; `tw_debug_unit look` explains in one sentence why the vehicle you look at is not moving or shooting).
 
 ## What stays out of your way
@@ -183,7 +197,7 @@ TW writes only under `data/tw_bases/` (saves, vehicle library, the debug recorde
 
 | Command / ConVar | |
 | --- | --- |
-| `tw_menu [area]` | open the Total Warfare Menu (areas: war; with `tw_menu_debug 1` also settings, systems) |
+| `tw_menu [area]` | open the Total Warfare tool (areas: war; with `tw_menu_debug 1` also settings, systems) |
 | `tw_status` | perf + nav summary |
 | `tw_nav_rebuild`, `tw_clear_units` | admin maintenance |
 | `tw_enabled`, `tw_max_units`, `tw_spawn_interval`, `tw_engage_range`, `tw_spawn_exclusion`, `tw_safe_zone`, `tw_safe_zone_time`, `tw_wreck_time`, `tw_min_players`, `tw_menu_admin_only`, `tw_debug_draw`, `tw_render_trim` | server settings (also in the menu). GMod's own Ignore Players (`ai_ignoreplayers`) and notarget are honoured too |

@@ -44,7 +44,7 @@ function F.Get(id) return F.ById[id] end
 --- "Combine 2"), or one it was known by (Aliases), or nil.
 function F.ByName(name)
 	if type(name) ~= "string" then return nil end
-	local plain = name:gsub(" %d+$", "")
+	local plain = name:gsub(" Splinter$", ""):gsub(" %d+$", "") -- a splinter group keeps the faction it left
 	for _, faction in ipairs(F.List) do
 		if faction.Name == name or faction.Name == plain then return faction end
 		for _, alias in ipairs(faction.Aliases or {}) do if alias == name or alias == plain then return faction end end
@@ -140,7 +140,7 @@ local function Rgb(r, g, b) return Color and Color(r, g, b) or { r = r, g = g, b
 -- Shipped factions: Half-Life 2 sides, fielded by our own infantry engine.
 F.Register({ Id = "combine", Name = "Combine", Aliases = { "Combine Overwatch" }, Look = "combine", Color = Rgb(60, 140, 255), Voice = "overwatch", Doctrine = "standard",
 	Roster = { { Provider = "soldier", Entry = "combine", Role = "line" } } })
-F.Register({ Id = "resistance", Name = "Rebels", Aliases = { "Resistance" }, Look = "rebels", Color = Rgb(255, 150, 40), Voice = "radio", Doctrine = "guerrilla",
+F.Register({ Id = "resistance", Name = "Rebels", Aliases = { "Resistance", "The Splinter" }, Look = "rebels", Color = Rgb(255, 150, 40), Voice = "radio", Doctrine = "guerrilla",
 	Roster = { { Provider = "soldier", Entry = "rebels", Role = "line" } } })
 F.Register({ Id = "civil_protection", Name = "Civil Protection", Look = "police", Color = Rgb(120, 160, 190), Voice = "dispatch", Doctrine = "fortress",
 	Roster = { { Provider = "soldier", Entry = "police", Role = "line" } } })

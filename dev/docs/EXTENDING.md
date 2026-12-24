@@ -121,6 +121,7 @@ weapons, health; infantry_kinds_test fails on a listed kind without it); for TW'
 also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map start by itself.
 Creature shots: an archetype's optional `Tracer` and `Impact` (engine effect names) show its ranged attack: a line to the
 target and a burst where it lands, skipped while no player can see the creature.
+Its `Arrive` names how its squads come to the war: a row of `A.Ways` in `sv_arrive.lua` (`march` when left out).
 
 Cover by kind: `Cover = { model, ... }` on a kind sets what its engineers build (`sv_fort.lua` `F.WallModel`: the
 longest installed one; with none installed, the plain concrete barrier). Combine raise Combine barricades, the Resistance
