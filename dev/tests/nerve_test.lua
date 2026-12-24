@@ -1,9 +1,11 @@
 -- Self-preservation (sv_infantry_nerve.lua): ground where men just fell is gone round, else waited out, then crossed in
 -- bounds; a squad defending its own base stands.
 return function(check, root, file)
-	local saved = { field = TW.Field, take = TW.Infantry.TakeCover, walk = TW.Infantry.Walkable, threat = TW.Infantry.VehicleThreat }
-	TW.Field = nil
-	dofile(root .. "lua/tw/sv_field.lua")
+	local saved = { field = TW.Field, take = TW.Infantry.TakeCover, walk = TW.Infantry.Walkable, threat = TW.Infantry.VehicleThreat,
+		signal = TW.Signal, cascade = TW.Cascade, server = SERVER, player = player }
+	TW.Field, TW.Signal, TW.Cascade, SERVER = nil, nil, nil, true
+	player = player or { GetHumans = function() return {} end }
+	for _, name in ipairs({ "sv_cascade", "sv_field", "sv_signal" }) do dofile(root .. "lua/tw/" .. name .. ".lua") end
 	dofile(file or root .. "lua/tw/sv_infantry_nerve.lua")
 	local inf = TW.Infantry
 	local covered, sent = 0, {}
@@ -53,5 +55,6 @@ return function(check, root, file)
 	men[2].TW_AT = true
 	check(not inf.Nerve(Squad(), men, Vector(4000, 0, 0), 500, Move), "nerve: with a launcher it goes in")
 
+	TW.Signal, TW.Cascade, SERVER, player = saved.signal, saved.cascade, saved.server, saved.player
 	TW.Field, inf.TakeCover, inf.Walkable, inf.VehicleThreat = saved.field, saved.take, saved.walk, saved.threat
 end

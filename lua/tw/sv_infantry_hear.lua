@@ -27,6 +27,7 @@ end
 --- A round left Src along the unit vector Dir: every hostile squad it passes within NEAR feels it. filter: what the
 --- round starts inside of (the shooter when nil).
 function H.Shot(shooter, src, dir, now, weight, filter)
+	if S.Kinds.guns then S.Send("guns", src, 1, shooter, nil, now) end -- the shot itself, for anyone in earshot (sv_senses.lua)
 	local sent, reach = {}, nil -- one round lands on a patch once; one trace a shot, and only when someone is near the line
 	for _, squad in ipairs(Inf.Squads or {}) do
 		local at = squad.Pos

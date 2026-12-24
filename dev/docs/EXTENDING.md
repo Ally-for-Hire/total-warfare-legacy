@@ -49,6 +49,26 @@ end)
 Keep it cheap. For long work use a job (`TW.Job("name", function() ... TW.Yield() ... end)`): a coroutine resumed
 once a tick that pauses at `TW.Yield()` after 2 ms. `tw_debug_alloc` shows the garbage vehicle methods make.
 
+## Add something soldiers feel
+
+Anything that happens at a place can be a signal: it lands on the ground, fades, and each man weighs it with everything
+else he knows, in points (a man is worth 50). You say what it is worth, never what to do about it. One row, from a server
+file, once TW has loaded:
+
+```lua
+hook.Add("InitPostEntity", "MyAddon_Gas", function()
+	if not (TW and TW.Signal and TW.Signal.Kind) then return end
+	TW.Signal.Kind("gas", { Reach = 400, Half = 10, From = "all", Worth = -30, Wakes = true,
+		Every = 1, Find = function(emit)
+			for _, cloud in ipairs(ents.FindByClass("my_gas_cloud")) do emit(cloud:GetPos()) end
+		end })
+end)
+```
+
+The fields are listed above `S.Kind` in `lua/tw/sv_signal.lua`; TW's own rows are `lua/tw/sv_senses.lua`. `Worth` changes
+where men stand, `Pull` makes them fetch it, `Call` brings squads that have nothing to do (hordes too). A bad row is
+refused: `Kind` returns nil and the reason. `tw_feel` in the console lists what each side feels where you stand.
+
 ## Add a vehicle behaviour
 
 Vehicle code lives in `sv_unit.lua` as `Unit:` methods called from the three lanes (Slow 2 Hz, Fast 10 Hz, Drive

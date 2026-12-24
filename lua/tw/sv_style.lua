@@ -616,13 +616,7 @@ function Style.Shape(g, tier)
 	}
 end
 
--- Silhouettes (VEHICLE_GEN.md G3) ---------------------------------------------------------------------------------------
--- Three orthographic masks of hull, turret and gun (side z-y, top x-z, front x-y) on a fixed grid in game units, so size
--- counts as well as shape: a light tank and a heavy one of the same proportions are told apart. The distance of two designs
--- is 1 - shared/covered cells per view, averaged over the views: 0 for the same silhouette, 1 for silhouettes that never
--- overlap. Running gear and fittings are left out: every design has the same tracks, and fittings do not set the outline.
-local CELL = 4
-Style.SILHOUETTE_CELL = CELL
+-- The outline ----------------------------------------------------------------------------------------------------------
 
 -- The section a loft passes through at z (fields interpolated between the two neighbours), or nil outside it.
 local function SectionAt(sections, z)
@@ -654,25 +648,6 @@ local function TurretHalf(sec, y)
 	if not sec[6] then return Between(sec[2], sec[4], sec[3], sec[5]) end
 	if y <= sec[7] then return Between(sec[2], sec[4], sec[6], sec[7]) end
 	return Between(sec[6], sec[7], sec[3], sec[5])
-end
-
-local VIEWS = { "side", "top", "front" }
-
---- Silhouette distance of two mask sets (Style.Silhouette): 0 the same, 1 nothing shared; mean of the three views.
-function Style.Distance(a, b)
-	local sum = 0
-	for _, view in ipairs(VIEWS) do
-		local maskA, maskB = a[view], b[view]
-		local both, either = 0, 0
-		for i = 1, #maskA do
-			if maskA[i] or maskB[i] then
-				either = either + 1
-				if maskA[i] and maskB[i] then both = both + 1 end
-			end
-		end
-		sum = sum + (either > 0 and 1 - both / either or 0)
-	end
-	return sum / #VIEWS
 end
 
 --- Where the gun elevates: the mantlet's centre, as the prototype hangs the gun (the kit draws it there, the chassis puts

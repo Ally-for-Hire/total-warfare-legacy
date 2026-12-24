@@ -63,8 +63,12 @@ listener that throws is reported and stops nothing. With nothing queued there is
 a chain by calling `Raise` from its ordinary hook.
 
 `TW.Signal`: `Send(kind, pos, strength, by, from, now)` puts fading weight on `TW.Field` cells and raises one `signal`
-step per patch; `At(kind, pos, base, now)` reads what is against a side there. A new kind is a row in `Signal.Kinds`
-plus its sender and listener. First chain, `fire` (`sv_infantry_heat.lua`): `signal` -> `heat` -> `heat.state` (pin,
+step per patch; `At(kind, pos, base, now)` reads what a side feels there. A kind is one row (`Signal.Kind`): reach, fade,
+who feels it, the event or sources that make it, and what it is worth. `Value(term, pos, base, now, man)` sums every kind
+in points, and is read in two places: each act the squad mind weighs (`Worth`, and `Pull` for a source worth fetching;
+`sv_mind.lua` Acts), and each cell a squad with nothing to do may pick (`Call`; `sv_sectors.lua` PickPatrol, PickQuiet). So
+a new row changes what men choose with no other code. The rows: `fallen` (`sv_infantry_nerve.lua`), and `guns`, `cry`,
+`rumble`, `blaze`, `flames`, `grenade`, `kit` (`sv_senses.lua`). A kind with a reaction of its own adds a listener. First chain, `fire` (`sv_infantry_heat.lua`): `signal` -> `heat` -> `heat.state` (pin,
 shout) and `heat.under` (cover, return fire, flank). Put new reactions here as listeners, not as new timers.
 
 ## Heaven and earth (`sv_place.lua`, `sv_abstract.lua`)

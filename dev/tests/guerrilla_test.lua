@@ -35,6 +35,13 @@ return function(check, root)
 	sectors.Owner[Cell(1, 4)] = b
 	local patrol = sectors.PickPatrol(a, from, {})
 	check(patrol == Cell(0, 3) or patrol == Cell(0, 4), "guerrilla: a patrol waits where enemy ground touches ours")
+	-- what the ground tells (sv_senses.lua): gunfire at a quiet end of the frontier brings the patrol there instead
+	local realSignal, noisy = TW.Signal, Cell(0, 0)
+	TW.Signal = { Value = function(term, pos) return term == "Call" and sectors.At(pos.x, pos.y) == noisy and 4 or 0 end }
+	check(sectors.PickPatrol(a, from, {}) == noisy, "guerrilla: a patrol marches to the sound of guns")
+	TW.Signal = { Value = function() return 0 end }
+	check(sectors.PickPatrol(a, from, {}) == patrol, "guerrilla: on quiet ground it waits where it did")
+	TW.Signal = realSignal
 	local spots = sectors.FrontierSpots(a)
 	check(spots and #spots == 5, "guerrilla: the general sees each of our frontier cells' ground")
 	-- Fortifying (sv_fort.lua): our frontier cells with no enemy in them, the most exposed first; cover faces out.

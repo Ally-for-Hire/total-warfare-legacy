@@ -258,6 +258,12 @@ local function Reach(i, from)
 	return 1 + math.sqrt((cx - from.x) ^ 2 + (cy - from.y) ^ 2) / S.REACH
 end
 
+-- What cell I calls a squad with nothing to do to, over 1 (guns heard, a man calling: sv_senses.lua).
+local function Called(i, base, now)
+	local signal = TW.Signal
+	return 1 + (signal and signal.Value and signal.Value("Call", S.Spot[i], base, now) or 0)
+end
+
 --- The cell for Base's next raid from From: the best unclaimed (Claimed[i]) cell next to its ground that is not a
 --- strong point, worth over how well held and how far; nil when there is none.
 function S.PickRaid(base, from, claimed)
@@ -283,7 +289,7 @@ function S.PickPatrol(base, from, claimed)
 		if not claimed[i] and S.Frontier(i, base) then
 			local hostile = 0
 			EachAround(i, function(j) local owner = S.Owner[j] if owner and owner ~= base then hostile = hostile + 1 end end)
-			local score = S.Value[i] * (1 + hostile) / Reach(i, from)
+			local score = S.Value[i] * (1 + hostile) * Called(i, base, CurTime()) / Reach(i, from)
 			if not best or score > bestScore then best, bestScore = i, score end
 		end
 	end
@@ -323,7 +329,7 @@ function S.PickQuiet(base, from, claimed, now, taken, shut)
 	end
 	for i = 1, S.N do
 		if not claimed[i] and not (shut and (shut[i] or 0) > now) and S.EnemyAround(i, base) < S.STRONG then
-			local score = min(now - S.LookedAt(i, base), S.QUIET_S) * S.Value[i] * Apart(i) / Reach(i, from)
+			local score = min(now - S.LookedAt(i, base), S.QUIET_S) * S.Value[i] * Apart(i) * Called(i, base, now) / Reach(i, from)
 			if score > 0 and (not best or score > bestScore) then best, bestScore = i, score end
 		end
 	end

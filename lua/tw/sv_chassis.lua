@@ -85,7 +85,7 @@ local RING_MOTOR_DROP = 4 -- the traverse motor under the ring, in the hull, cle
 -- (ACF autoloader_breech_alignment: under 10 degrees off, at every elevation). A gun's breech: units behind its origin
 -- per mm of calibre (ACF's BreechConfigs, LPos over MeasuredCaliber); a gun without one (the autocannon) has no autoloader.
 local LOADER_GAP, LOADER_MAX, LOADER_BORE, CRATE_GAP = 6, 200, 1.5, 3 -- LOADER_BORE: its calibre over the gun's (it takes the case)
-local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front (Style.Silhouette)
+local BARREL_START = 7 -- the drawn barrel starts this far ahead of the turret's front
 local BREECH_IN = 4 -- the gun's origin at least this far behind the turret's front (Chassis.Armament)
 local BREECH_ROOM_WALL = 6 -- the turret's rear armour, inches, left out of the room behind a breech
 local BOX_SIZE = 10 -- a belt-fed gun's ammunition box, inches a side

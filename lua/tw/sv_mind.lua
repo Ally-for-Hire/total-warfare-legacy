@@ -7,7 +7,7 @@ if not SERVER then return end
 
 TW = TW or {}
 TW.Mind = TW.Mind or {}
-local M, C, B = TW.Mind, TW.Choose, TW.Belief
+local M, C, B, S = TW.Mind, TW.Choose, TW.Belief, TW.Signal
 local CV = TW.CV.Mind
 
 -- Chosen numbers (the menu's, when it grows one): how far a man looks ahead, how often the squad senses, what a man is
@@ -483,8 +483,8 @@ local function Ahead(march, from)
 end
 
 -- What one man could do: stay, walk to a spot on a ring round him or round where an enemy likely is, or go to a mate
--- who is down, or on toward his squad's order.
-local function Acts(world, points, man, at, enemies, downs, march)
+-- who is down, to something he wants, or on toward his squad's order. What the ground there makes him feel is in each.
+local function Acts(world, points, man, at, enemies, downs, march, base)
 	local from, acts, open = man:GetPos(), { { To = at, Path = { at }, Name = "stay" } }, {}
 	local spots = {}
 	for _, r in ipairs(RINGS) do
@@ -529,6 +529,14 @@ local function Acts(world, points, man, at, enemies, downs, march)
 		if path[1] then acts[#acts + 1] = { To = path[#path], Path = path, Name = "march" } end
 		local left = march.Left(from)
 		for i = 2, #acts do acts[i].Gain = WORTH * (left - march.Left(points[acts[i].To])) / MARCH end
+	end
+	for _, pull in ipairs(S.Pulls(man, from)) do
+		local path = Walk(from, pull.Pos) and { world.Add(pull.Pos) } or Way(world, points, from, pull.Pos, open)
+		if path then acts[#acts + 1] = { To = path[#path], Path = path, Gain = pull.Gain, Name = "fetch" } end
+	end
+	for _, act in ipairs(acts) do
+		local felt = S.Value("Worth", points[act.To], base, CurTime(), man)
+		if felt ~= 0 then act.Gain = (act.Gain or 0) + felt end
 	end
 	return acts
 end
@@ -578,7 +586,7 @@ local function Decide(state, squad, men)
 			kneeling = kneeling or (down and down.Helper == man and down.Kneel)
 		end
 		-- planning takes several ticks, and he can die in any of them
-		acts[i] = IsValid(man) and Acts(world, points, man, pm[i].At, enemies, kneeling and {} or downs, march)
+		acts[i] = IsValid(man) and Acts(world, points, man, pm[i].At, enemies, kneeling and {} or downs, march, base)
 			or { { To = pm[i].At, Path = { pm[i].At }, Name = "stay" } }
 	end
 	world.Blocked = Cone(points, spots, RIFLE.Spread)
@@ -720,7 +728,7 @@ local function Look(squads)
 			Believe(state, men)
 			men = Men(squad) -- who still stands, after any pause
 			for _, man in ipairs(men) do Follow(man) end
-			if next(state.Known) == nil then
+			if next(state.Known) == nil and (state.Stirred or 0) < CurTime() then
 				state.AskAt = nil
 				Release(men) -- nothing believed: the war's ordinary orders
 				for _, mate in ipairs(squad.Members) do -- a helper the mind chose goes back to being anyone's to find
@@ -743,6 +751,29 @@ local function Look(squads)
 		end
 	end
 end
+
+-- Something landed on a squad's ground that a man of it cares about: the question is open again, and with a kind that
+-- wakes, it is asked though no enemy is known.
+local FEEL_S, STIR_S = 1, 3 -- s before a squad is asked again for what it feels; s a waking kind keeps it deciding
+local WAKE_S, REST_S = 15, 45 -- s it may be kept at that; s from the first before it may be woken again (a kit out of reach)
+TW.Cascade.On("signal", "mind", function(ev, now)
+	local row, woke = S.Kinds[ev.Kind], false
+	if not (row.Worth or row.Pull) then return end
+	for squad, state in pairs(M.Squads) do
+		local felt = squad.Pos and now >= (state.FeltAt or 0) and S.Covers(ev.Kind, ev.Pos, squad.Pos) and S.At(ev.Kind, squad.Pos, squad.Base, now) or 0
+		if felt > 0 then
+			for _, man in ipairs(Men(squad)) do
+				if S.Of(row, "Worth", man, felt) ~= 0 or S.Of(row, "Pull", man, felt) ~= 0 then
+					state.Changed, state.FeltAt, woke = true, now + FEEL_S, true
+					if now - (state.WokenAt or -REST_S) >= REST_S and row.Wakes then state.WokenAt = now end
+					if row.Wakes and now - state.WokenAt < WAKE_S then state.Stirred = now + STIR_S end
+					break
+				end
+			end
+		end
+	end
+	return woke
+end)
 
 local Next, Sensing = 0, nil
 local function Think()
