@@ -1,6 +1,6 @@
--- Background work, shown while it runs (tw_task_popups, off by default): one pop-up per job from its first second to its
+-- Background work, shown while it runs (tw_task_popups, off by default): each job from its first second to its
 -- end, with how long it has run, how long is left when that is known, and whether it failed. The server keeps the list
--- and sends it; clients show it as notices (cl_holo_notice.lua). Any system reports with
+-- and sends it; clients print each job's end to their console. Any system reports with
 --   TW.Task.Start(id, label, { StartsIn = s, Eta = s, Since = CurTime() it began })
 --   TW.Task.Progress(id, share 0..1)
 --   TW.Task.End(id, ok, note)
@@ -145,22 +145,11 @@ if SERVER or not CLIENT then
 end
 
 if CLIENT then
-	T.Shown = T.Shown or {} -- id -> the task as the server last said it, until its notice has ended
-	local HOLD, HOLD_FAILED = 3, 12
-
 	net.Receive(TW.Net.Task, function()
 		local id, label = net.ReadString(), net.ReadString()
 		local task = { State = net.ReadUInt(2), Began = net.ReadFloat(), Eta = net.ReadFloat(), Share = net.ReadFloat(), Note = net.ReadString() }
-		if task.Share < 0 then task.Share = nil end
-		local h = TW.Holo
-		if not (h and h.Notify) then return end
-		local now, key = CurTime(), "task:" .. id
-		task.Label = label
-		if task.State ~= RUNNING then task.Ended = now end
-		local text, share = T.Text(task, now)
-		h.Notify(key, label, text, share, now).Task = task
-		if task.State ~= RUNNING then
-			h.Done(key, now, task.State == FAILED and HOLD_FAILED or HOLD)
-		end
+		if task.State == RUNNING then return end
+		task.Ended = CurTime()
+		TW.MsgC(Color(200, 200, 200), "[TW] " .. label .. ": " .. T.Text(task, task.Ended) .. "\n")
 	end)
 end

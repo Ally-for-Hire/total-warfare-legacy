@@ -679,7 +679,7 @@ function Unit:Platoon(now)
 	return self.Overwatch
 end
 
--- Tactic label (the HUD's tw_hud_tactics mode and the debugging view of the Phase 4 tactics): what this vehicle is
+-- Tactic label (what the tests and debugging read of the Phase 4 tactics): what this vehicle is
 -- doing right now, most specific first. An index into TW.Tactics; reads state only, no traces.
 local TASK_TACTIC = { assault = "assault", stage = "staging", pressure = "pressure", defend = "defending", reserve = "reserve", evade = "evading", support = "fire support", scout = "scouting" }
 local STUCK_WHY = { flipped = true, nopath = true, blocked_unit = true, blocked_world = true, nodrive = true, stuck_driving = true }

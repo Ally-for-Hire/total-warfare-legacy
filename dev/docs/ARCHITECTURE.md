@@ -136,8 +136,8 @@ stripped (`sv_chips.lua`). The commander then hands the parts to a new `Unit`.
 
 `sv_war.lua` (one-click war, pending start, end, auto difficulty), `sv_war_place.lua` (where the war's bases
 go), `sv_problems.lua` (the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated
-menu protocol, rate-limited), `cl_menu.lua` (TW Command, drawn with `cl_style.lua`'s skin and widgets), `cl_hud.lua` (markers, scoreboard, kill feed, aggro
-countdown, tactic labels), `sv_ambience.lua` / `cl_ambience.lua` (the distant war heard and seen),
+menu protocol, rate-limited), `cl_menu.lua` (the spawn menu tool panel, stock Derma controls), `cl_hud.lua` (war notes and radio lines to
+the console; TW draws no screen HUD), `sv_ambience.lua` / `cl_ambience.lua` (the distant war heard and seen),
 `sv_factions.lua` (hostility, aggro, joining a side, sandbox tools kept off TW's entities), `sv_insert.lua` and
 `sv_escort.lua` (players' own vehicles under TW's AI; escorts), `sv_grief.lua` (props boxing a base in),
 `sv_persist.lua` (bases saved per map), `cl_territory.lua` (the cells and regions as the client

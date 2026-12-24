@@ -111,8 +111,8 @@ function ENT:Draw()
 	local a = 255 * shown
 	self.TW_NameCol.a, WHITE.a, DEPOT_COL.a, BLACK.a = a, a, a, 220 * shown
 	cam_Start3D2D(Tmp, Ang, 0.25)
-		draw_SimpleTextOutlined(self.TW_Name, "DermaLarge", 0, 0, self.TW_NameCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, BLACK)
-		draw_SimpleTextOutlined(self.TW_Label, "DermaDefaultBold", 0, 4, WHITE, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, BLACK)
-		if not Depot or Depot:GetBool() then draw_SimpleTextOutlined(self.TW_Depot, "DermaDefaultBold", 0, 22, DEPOT_COL, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, BLACK) end
+		draw_SimpleTextOutlined(self.TW_Name, "Trebuchet18", 0, 0, self.TW_NameCol, TEXT_ALIGN_CENTER, TEXT_ALIGN_BOTTOM, 2, BLACK)
+		draw_SimpleTextOutlined(self.TW_Label, "DermaDefault", 0, 4, WHITE, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, BLACK)
+		if not Depot or Depot:GetBool() then draw_SimpleTextOutlined(self.TW_Depot, "DermaDefault", 0, 22, DEPOT_COL, TEXT_ALIGN_CENTER, TEXT_ALIGN_TOP, 1, BLACK) end
 	cam_End3D2D()
 end

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.9 (2026-12-23)
+
+Total Warfare looks like the rest of Garry's Mod.
+
+- Nothing of Total Warfare sits in the context menu: the desktop icon and the right-click entry on a base are gone. The
+  menu is in the spawn menu (Tools > Construction), on a base's Use key, and `tw_menu`.
+- The menu is built from stock GMod controls (collapsible sections, checkboxes, sliders, combo boxes, buttons) in the
+  default font.
+- No screen HUD: the scoreboard, unit markers and card, kill feed, radio lines, alarm banner, notices, place name and
+  the battle cam's bars, captions and sight are gone, with the server messages only they read and their settings
+  (`tw_hud_units`, `tw_hud_tactics`, `tw_hud_scores`, `tw_hud_feed`, `tw_hud_colorblind`, `tw_hud_notice_*`,
+  `tw_hud_screen_text`). War notes and radio lines go to the console. The developer's `tw_debug_overlay` is unchanged.
+- Text in the world is GMod's own face (Tahoma), smaller, with a plain shadow instead of the glow and colour fringes.
+- Not yet seen in game.
+
 ## 0.7.8 (2026-12-22)
 
 A garrison walks to its post before it digs.

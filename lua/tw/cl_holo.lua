@@ -65,16 +65,13 @@ function H.Contrast() return CCV.HudContrast and CCV.HudContrast:GetBool() end
 local function Scale() return math.Clamp(CCV.HudScale and CCV.HudScale:GetFloat() or 1, 0.75, 2) end
 
 function H.Fonts()
-	local s, height = Scale(), ScrH()
-	surface.CreateFont("TW_HoloBig", { font = "Roboto Condensed", size = floor(60 * s), weight = 500, extended = true })
-	surface.CreateFont("TW_HoloMid", { font = "Roboto Condensed", size = floor(32 * s), weight = 400, extended = true })
-	surface.CreateFont("TW_HoloSmall", { font = "Roboto", size = floor(24 * s), weight = 400, extended = true })
-	surface.CreateFont("TW_SleekBig", { font = "Roboto Condensed", size = floor(max(20, height / 34) * s), weight = 300, extended = true })
-	surface.CreateFont("TW_SleekSmall", { font = "Roboto", size = floor(max(13, height / 74) * s), weight = 400, extended = true })
-	surface.CreateFont("TW_SleekCaps", { font = "Roboto Condensed", size = floor(max(12, height / 72) * s), weight = 600, extended = true })
+	local s = Scale()
+	-- Tahoma is what DermaDefault is made of: world labels read like the rest of the game.
+	surface.CreateFont("TW_HoloBig", { font = "Tahoma", size = floor(36 * s), weight = 800, extended = true })
+	surface.CreateFont("TW_HoloMid", { font = "Tahoma", size = floor(22 * s), weight = 500, extended = true })
+	surface.CreateFont("TW_HoloSmall", { font = "Tahoma", size = floor(18 * s), weight = 500, extended = true })
 end
 H.Fonts()
-hook.Add("OnScreenSizeChanged", "TW_HoloFonts", function() H.Fonts() end)
 if cvars and cvars.AddChangeCallback then cvars.AddChangeCallback("tw_hud_scale", function() H.Fonts() end, "TW_HoloFonts") end
 
 -- Whether a panel can be seen: a sight line from the eye to it, past Ent (what it hangs over) and the player, thrown at
@@ -109,21 +106,19 @@ function H.Emitter(pos, r, g, b, a, size)
 	render.DrawSprite(pos, size, size, SpriteCol)
 end
 
---- Start drawing a panel standing upright at Pos, turned to face the eye. Light adds to what is behind it.
+--- Start drawing a panel standing upright at Pos, turned to face the eye.
 --- OnTop: drawn whole over what stands in front (leaves never slice it); pair it with Seen so a wall still hides it.
 function H.Begin3D(pos, scale, onTop)
 	Ang:SetUnpacked(0, EyeAngles().y - 90, 90)
 	cam.Start3D2D(pos, Ang, scale)
 	if onTop then cam.IgnoreZ(true) end
-	if not H.Contrast() then render.OverrideBlend(true, BLEND_SRC_ALPHA, BLEND_ONE, BLENDFUNC_ADD) end
 end
 function H.End3D()
 	cam.IgnoreZ(false)
-	render.OverrideBlend(false)
 	cam.End3D2D()
 end
 
---- Text that is light: a faint colour fringe either side unless calm or high contrast; a dark plate under it if high contrast.
+--- Text with a one pixel shadow; a dark plate under it if high contrast.
 function H.Text(text, font, x, y, r, g, b, a, alignX)
 	surface.SetFont(font)
 	local w, h = surface.GetTextSize(text)
@@ -132,12 +127,9 @@ function H.Text(text, font, x, y, r, g, b, a, alignX)
 		surface.SetDrawColor(0, 0, 0, 230)
 		surface.DrawRect(left - 4, y - 2, w + 8, h + 4)
 		a = 255
-	elseif not H.Calm() then
-		surface.SetTextColor(255, 70, 70, a * 0.22)
-		surface.SetTextPos(left + 2, y)
-		surface.DrawText(text)
-		surface.SetTextColor(70, 150, 255, a * 0.22)
-		surface.SetTextPos(left - 2, y)
+	else
+		surface.SetTextColor(0, 0, 0, a * 0.8)
+		surface.SetTextPos(left + 1, y + 1)
 		surface.DrawText(text)
 	end
 	surface.SetTextColor(r, g, b, a)
@@ -173,24 +165,4 @@ function H.Bar(x, y, w, share, r, g, b, a)
 	surface.DrawRect(x, y, w, 2)
 	surface.SetDrawColor(r, g, b, a)
 	surface.DrawRect(x, y - 1, w * math.Clamp(share, 0, 1), 4)
-end
-
---- A clean 2D word for the screen: a soft dark edge only, or a plate in high contrast.
-function H.Text2D(text, font, x, y, r, g, b, a, alignX)
-	surface.SetFont(font)
-	local w, h = surface.GetTextSize(text)
-	local left = alignX == 1 and x - w / 2 or alignX == 2 and x - w or x
-	if H.Contrast() then
-		surface.SetDrawColor(0, 0, 0, 230)
-		surface.DrawRect(left - 5, y - 2, w + 10, h + 4)
-		a = 255
-	else
-		surface.SetTextColor(0, 0, 0, a * 0.55)
-		surface.SetTextPos(left + 1, y + 1)
-		surface.DrawText(text)
-	end
-	surface.SetTextColor(r, g, b, a)
-	surface.SetTextPos(left, y)
-	surface.DrawText(text)
-	return w, h
 end

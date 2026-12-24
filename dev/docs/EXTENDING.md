@@ -59,8 +59,8 @@ light (dev/docs/PERF.md, dev/docs/MODEL.md):
 - Traces are the expensive engine calls (6-8 us each in the owner's game): cache, spread them over slow ticks, or
   bound them (see `Unit:HullDown` and the branch-and-bound in `Unit:Sense`).
 - "Who is near" goes through `TW.Grid.Near`.
-- Show it: give it a tactic word (`TW.Tactics` in sh_config.lua, `Unit:Tactic` in sv_unit_sense.lua) so `tw_hud_tactics`
-  labels it.
+- Name it: give it a tactic word (`TW.Tactics` in sh_config.lua, `Unit:Tactic` in sv_unit_sense.lua) so tests and
+  debugging can read it.
 - Test it headless: `dev/tests/hulldown_test.lua` builds a unit table with `setmetatable({...}, TW.Units.Meta)` and stubs
   traces with the `TestTrace(T, O)` hook of `dev/tests/run_tests.lua`. Register the file at the end of `run_tests.lua`.
 

@@ -17,7 +17,7 @@ S.Pages = {
 	{ Id = "perf", Realm = "server", Label = "Performance", Note = "Shortcuts are opt-in" },
 	{ Id = "maintenance", Realm = "server", Label = "Maintenance", Note = "Navigation and compatibility" },
 	{ Id = "debug", Realm = "server", Label = "Debug", Note = "For finding faults" },
-	{ Id = "hud", Realm = "client", Label = "HUD", Note = "Just for you" },
+	{ Id = "hud", Realm = "client", Label = "World text", Note = "Just for you" },
 	{ Id = "sound", Realm = "client", Label = "Sound", Note = "Just for you" },
 	{ Id = "camera", Realm = "client", Label = "Camera and view", Note = "Just for you" },
 }
@@ -110,24 +110,16 @@ L.nav_source = { "Navigation source", "Rebuild navigation to apply" }
 L.compat_patches = { "Compatibility patches", "Over the vehicle mod and prop protection" }
 L.debug_draw = { "Debug overlay", "Paths and aim lines" }
 L.debug_record = { "Flight recorder", "Invariant checks and black-box dumps" }
-L.task_popups = { "Background work pop-ups", "Builds, reloads and measurements, with time and result" }
+L.task_popups = { "Background work in console", "Builds, reloads and measurements, with time and result" }
 L.debug_print = { "Console notes", "TW's startup, navigation and war notes in the console; errors always show" }
-L.hud = { "War HUD", "Regions, vehicles, scores and the radio" }
-L.hud_units = { "Vehicle markers" }
-L.hud_tactics = { "Tactic labels", "Overwatch, hull-down, staging..." }
+L.hud = { "War news", "Radio lines in your console and the battlefield memory plates" }
 L.chat_news = { "War news in chat", "Debug: zone, offensive and supply lines also go to chat" }
-L.hud_scores = { "Scoreboard", "While you hold the scoreboard key" }
 L.spot_key = { "Spot key", "Marks the enemy in your sights for your side" }
-L.hud_feed = { "Kill feed" }
-L.hud_intel = { "Faction intel", "Generals' banter" }
-L.hud_scale = { "HUD size" }
-L.hud_colorblind = { "Colour-blind safe colours" }
+L.hud_intel = { "Faction intel", "Generals' banter in your console" }
+L.hud_scale = { "World text size" }
 L.world_markers = { "Floating markers", "Base name tags, building beacons and place names over the world" }
 L.hud_calm = { "Reduced motion", "No flicker, tearing or sliding" }
-L.hud_contrast = { "High contrast", "Solid backing behind every word" }
-L.hud_notice_time = { "Notice time", "Seconds a notice stays after it ends" }
-L.hud_notice_pos = { "Notice position", "0 bottom right, 1 top right, 2 bottom left, 3 top centre" }
-L.hud_screen_text = { "Screen text", "Kill feed, radio, clock and notices also flat on screen" }
+L.hud_contrast = { "High contrast", "Solid backing behind every word in the world" }
 L.reason_tags = { "Squad leader tags", "Who each squad leader is and why he is there" }
 L.rival_readout = { "The Rival's readout", "0 never, 1 full on foot and a short card in a seat, 2 always full" }
 L.menu_debug = { "Show debug settings", "The menu also shows every setting and the Systems read-outs" }

@@ -209,7 +209,7 @@ function S.DefendAt(base, pos, r, units, squads)
 end
 
 -- A held zone under attack draws a barrage at most once per DEFEND_EVERY s; enemy vehicles within ALARM_R of a base
--- warn its side's players (chat, and NW2 TW_Alarm = until, read by the screen HUD) at most once per ALARM_EVERY s.
+-- warn its side's players at most once per ALARM_EVERY s.
 S.DEFEND_EVERY, S.ALARM_R, S.ALARM_EVERY = 60, 3000, 90
 local defendAt = setmetatable({}, { __mode = "k" })
 local alarmAt = setmetatable({}, { __mode = "k" })
@@ -220,9 +220,6 @@ function S.Defend(now)
 			if raiders > 0 then
 				alarmAt[base] = now + S.ALARM_EVERY
 				TW.NotifySide(base, "Our base is under attack: " .. raiders .. " enemy vehicle" .. (raiders > 1 and "s" or "") .. " inside the perimeter!", Color(255, 80, 60))
-				for _, sidePlayer in ipairs(TW.SidePlayers(base)) do
-					sidePlayer:SetNW2Float("TW_Alarm", now + 15)
-				end
 			end
 		end
 	end

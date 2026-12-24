@@ -92,8 +92,6 @@ return function(check, root)
 	local rn = sValue.Raiders(own, Vector(0, 0, 0), 650, list)
 	check(rn == 2, "base alarm: counts the live enemy vehicles near the base")
 	list[5] = nil
-	local hSrc = io.open(root .. "lua/tw/cl_hud.lua", "rb") local hud = hSrc:read("*a") hSrc:close()
-	check(hud:find('GetNW2Float("TW_Alarm"', 1, true), "base alarm: the side's players see it on the HUD")
 	TW.BasesHostile = savedHostile
 	-- A vehicle's own smoke launchers are triggered; TW adds no screen of its own.
 	sValue.Screens = {}

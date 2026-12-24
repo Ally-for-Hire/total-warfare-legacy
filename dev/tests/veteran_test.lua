@@ -10,7 +10,4 @@ return function(check, root)
 	u.Kills = 2
 	u:FollowBase()
 	check(u.VetLevel == 1, "veteran: two kills make a veteran crew")
-	local function Src(f) local h = io.open(root .. f, "rb") local t = h:read("*a") h:close() return t end
-	check(Src("lua/tw/sv_net.lua"):find("Mk.Vet[n] = u.VetLevel", 1, true) and Src("lua/tw/cl_hud.lua"):find("local vet = net.ReadUInt(2)", 1, true),
-		"veteran: the HUD marks veteran crews")
 end
