@@ -12,18 +12,28 @@
 --             hoards    keeps a single rifle squad out until HOARD_S is up or its base is hit, then sends everybody at once
 -- A side has so many men (tw_side_men, times what its parts and its kind cost) and every man raised is one less; supply
 -- buys it only vehicles and works. A weak part brings more men, and that is all that evens the sides: nothing is touched
--- once they fight. How long its men can last is its Length: quick (a source gives back at most POOL of what it
--- brought), long (as long as the source holds, with more men and a base dug in), endless (long, and when its base falls somebody else moves in). With
+-- once they fight. How long its men can last is its Length: quick, long (more men, a source that gives back
+-- more of them, and a base dug in), endless (long, and when its base falls somebody else moves in). With
 -- nobody left, a base stands for EMPTY_S and then goes up. Bases without a draw (presets, placed by hand) have no count.
 
 TW = TW or {}
 TW.Draw = TW.Draw or {}
 local D = TW.Draw
 
-D.Parts = { -- [part] = { [id] = men it leaves of a plain side's }: set on a stand-in war (real placing and squads, simple walking and shooting), to be set again from wars played
-	Come = { march = 1, raid = 1.05, canister = 1.05, burrow = 1, woodwork = 1.4 },
-	Men = { brought = 1.45, dead = 0.95, wide = 1, ground = 1.05 },
-	Nature = { thieves = 1.05, splits = 1.25, stubborn = 1.05, hoards = 0.95 },
+-- All three tables were set together on some thousands of offline wars (the real placing, squads, guns, claws and rising dead;
+-- no vehicles, no walls), until every faction, part and pairing won about half. To be set again from wars played.
+D.Parts = { -- [part] = { [id] = men it leaves of a plain side's }
+	Come = { march = 0.9, raid = 1.2, canister = 1.1, burrow = 1.1, woodwork = 1.35 },
+	Men = { brought = 1.35, dead = 0.9, wide = 1, ground = 1.1 },
+	Nature = { thieves = 1.05, splits = 1.25, stubborn = 1.05, hoards = 0.87 },
+}
+-- Men a kind (sv_infantry.lua Inf.Kinds) brings of a plain side's, few good ones or many poor ones: to a quick war,
+-- and to a longer one, where good men outlast many. A kind not here: its SquadMult.
+D.Kinds = { combine = { 0.6, 0.39 }, rebels = { 1.04, 0.95 }, police = { 1.75, 3.4 }, zombies = { 2.35, 2.05 }, antlions = { 1.64, 1.8 } }
+-- [kind][foe]: how many times as many it brings when that foe is here already; the foe, coming second, that many times fewer.
+D.Against = {
+	zombies = { combine = 1.9, rebels = 1.45, police = 1.15 }, rebels = { antlions = 1.15 },
+	combine = { rebels = 1.1, antlions = 1.25 }, antlions = { zombies = 1.35, police = 1.25 },
 }
 D.Lengths = { quick = true, long = true, endless = true }
 -- What a kind (sv_infantry.lua Inf.Kinds; its Arrive is its usual Come) usually is; LEAN of the draws take it.
@@ -33,10 +43,10 @@ D.Usual = {
 	police = { Men = "ground", Nature = "splits" },
 }
 D.LEAN = 0.5
-D.POOL = 0.5
+D.POOL = { quick = 0.5, long = 1 } -- how much of what it brought a source gives back at most; endless: no end
 D.LONG_MEN, D.LONG_BASE = 3, 4 -- a side meant to last brings this many times the men, and its base takes this many times the beating
 D.EVERY, D.HOARD_S, D.EMPTY_S, D.NEXT_S = 2, 75, 60, 20
-D.DEAD_R, D.WIDE_R, D.WIDE_S, D.GROUND_S = 700, 1500, 20, 6 -- u; u between two corners; s a man for one more corner; s a man for the whole map
+D.DEAD_R, D.WIDE_R, D.WIDE_S, D.GROUND_S = 700, 1500, 20, 6 -- u; u between two corners; s a plain man's worth for one more corner; the same for the whole map
 D.SPLIT = 1 / 3
 
 --- A draw: each part Want names (a real id), else the kind's usual or any.
@@ -65,6 +75,16 @@ function D.Size(draw, mult, plain)
 	return math.max(1, math.floor(men + 0.5))
 end
 
+--- Men a side of Kind (SquadMult: its own) brings of a plain side's, against Foes: the bases here already, evenly weighed.
+function D.Force(kind, squadMult, foes, length)
+	local own, more = D.Kinds[kind], 0
+	for _, base in ipairs(foes) do
+		local foe = TW.Infantry.KindFor(base)
+		more = more + math.log((D.Against[kind] and D.Against[kind][foe] or 1) / (D.Against[foe] and D.Against[foe][kind] or 1))
+	end
+	return (own and own[length == "quick" and 1 or 2] or squadMult or 1) * math.exp(more / math.max(1, #foes))
+end
+
 --- Living soldiers of Base and the first man of each of its squads.
 function D.Alive(base)
 	local count, leads = 0, {}
@@ -76,15 +96,17 @@ function D.Alive(base)
 	return count, leads
 end
 
---- Gives Base its Draw and Men still to come.
-function D.Begin(base, draw, men, now)
+--- Gives Base its Draw and Men still to come. Rate: how many of its men are worth one plain man (D.Force; none: 1).
+function D.Begin(base, draw, men, now, rate)
+	draw.Rate = rate or 1
 	draw.Left, draw.Full = men, men + D.Alive(base)
-	draw.Pool = draw.Length == "quick" and math.floor(men * D.POOL) or math.huge
+	draw.Pool = D.POOL[draw.Length] and math.floor(men * D.POOL[draw.Length]) or math.huge
 	draw.Carry, draw.Strike, draw.Spent = 0, draw.Nature == "hoards" and now + D.HOARD_S or nil, 0
 	base.TW_Draw = draw
 	if base.TW_Preset then base.TW_Preset.Thieves = draw.Nature == "thieves" end
 end
 
+local function Rate(base) return base and base.TW_Draw and base.TW_Draw.Rate or 1 end
 function D.Is(base, part, id) local draw = base and base.TW_Draw return draw ~= nil and draw[part] == id end
 --- Men Base has still to come, or nil: it has no count.
 function D.Left(base) return base.TW_Draw and base.TW_Draw.Left end
@@ -135,9 +157,9 @@ function D.Step(base, now, dt)
 	if draw.Men == "wide" then
 		local spots = {}
 		for i, man in ipairs(leads) do spots[i] = man:GetPos() end
-		D.Give(base, math.max(0, D.Corners(spots) - 1) * dt / D.WIDE_S)
+		D.Give(base, math.max(0, D.Corners(spots) - 1) * Rate(base) * dt / D.WIDE_S)
 	elseif draw.Men == "ground" and TW.Sectors then
-		D.Give(base, TW.Sectors.Share(base) * dt / D.GROUND_S)
+		D.Give(base, TW.Sectors.Share(base) * Rate(base) * dt / D.GROUND_S)
 	end
 	if draw.Strike and (now >= draw.Strike or TW.Siege.Hold(base) < TW.Siege.HOLD_MAX) then
 		draw.Strike = nil
@@ -229,7 +251,8 @@ hook.Add("TW_NPCKilled", "TW_Draw", function(npc, attacker)
 			end
 		end
 	end
-	if best then D.Give(best, 0.5) end
+	if not best then return end
+	D.Give(best, 0.5 * Rate(best) / Rate(npc.TW_Squad and npc.TW_Squad.Base)) -- half of what the dead man was worth
 end)
 
 hook.Add("TW_BaseFell", "TW_Draw", function(base)

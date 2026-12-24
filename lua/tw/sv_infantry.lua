@@ -22,7 +22,7 @@ local Before = Inf.Kinds -- a hot reload keeps the factions' own kinds that squa
 Inf.Kinds = {
 	combine = { Class = "npc_combine_s", Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_shotgun", "weapon_ar2" }, Health = 60 },
 	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg", "weapon_crossbow", "weapon_shotgun", "weapon_357", "weapon_pistol" }, Health = 50 },
-	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_pistol", "weapon_357" }, Health = 45 },
+	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_smg1", "weapon_357" }, Health = 45 },
 }
 -- Specialists by squad slot (a key past #Weapons is that slot only; otherwise slots past #Weapons wrap, like weapons): Model (a path or a list of paths, one picked per soldier; warm-up loads every path listed) and Health
 -- (a multiple of the kind's) for our soldier body; Medic heals squadmates (sv_medic.lua); Arch makes the slot a creature body

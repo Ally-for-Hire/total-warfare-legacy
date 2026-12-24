@@ -1114,6 +1114,8 @@ do
 	do -- review P1-10: cl_hud.lua is the HUD only; a soldier's client-side corpse cleanup lives with the soldier entity
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
 		local hud, sol = Src("lua/tw/cl_hud.lua"), Src("lua/entities/tw_soldier.lua")
+		local shoot, melee = sol:match("\nfunction ENT:Shoot(.-)\nend"), sol:match("\nfunction ENT:Melee(.-)\nend")
+		Check(shoot:find("TW_ShieldUntil = nil", 1, true) and melee:find("TW_ShieldUntil = nil", 1, true), "a soldier who attacks has no spawn protection")
 		Check(not hud:find("CreateClientsideRagdoll", 1, true) and not hud:find("Corpses", 1, true), "hud: no corpse cleanup in the HUD file")
 		Check(sol:find('hook.Add("CreateClientsideRagdoll", "TW_Corpses"', 1, true) ~= nil and sol:find("CLIENT_CORPSE_TIME", 1, true) ~= nil and sol:find("CLIENT_MAX_CORPSES", 1, true) ~= nil,
 			"soldier: the client corpse cleanup is in the soldier entity, with its limits named")

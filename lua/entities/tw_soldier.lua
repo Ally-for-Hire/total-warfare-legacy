@@ -596,6 +596,7 @@ function ENT:Shoot(now)
 	-- The AR2 draws HL2's pulse tracer, a bolt none, every other gun TW's streak (cl_tracer.lua).
 	Bullet.TracerName, Bullet.Tracer = weapon.Tracer or "tw_tracer", weapon.Tracer == false and 0 or 2
 	Scatter(self, Bullet)
+	self.TW_ShieldUntil = nil -- who attacks can be hurt (spawn protection, sv_factions.lua)
 	self:FireBullets(Bullet)
 	if TW.Truth then TW.Truth.Shot(self, src) end
 	if now >= (self.TW_AmbAt or 0) and TW.Amb then self.TW_AmbAt = now + 4 TW.Amb.Event(src, 2, 0) end -- distant firefight
@@ -713,6 +714,7 @@ function ENT:Melee(now)
 	self.loco:FaceTowards(to)
 	if now < self.NextShot then return end
 	self.NextShot = now + arch.Gap * (0.85 + math_random() * 0.3)
+	self.TW_ShieldUntil = nil
 	local fire = AnimSet(self).fire
 	if fire then
 		self:RestartGesture(fire)

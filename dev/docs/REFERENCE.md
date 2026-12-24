@@ -69,7 +69,7 @@ when it is out of date).
 | `tw_resupply` | 1 | 0 - 1 | 1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire). | lua/tw/sh_config.lua |
 | `tw_resupply_radius` | 600 | 100 - 5000 | Radius (units) around a base's HQ that counts as its supply depot. | lua/tw/sh_config.lua |
 | `tw_rival` | 0 | 0 - 1 | 1 = the side fighting your war vehicle studies it, builds what beats its weakest armour and hunts you with it, escalating when you win. You see what it learned on your own vehicle. | lua/tw/sh_config.lua |
-| `tw_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/tw/sh_config.lua |
+| `tw_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged for safe_zone_time s after it spawns, until it first leaves or, a soldier, attacks. A vehicle does not fire meanwhile. | lua/tw/sh_config.lua |
 | `tw_safe_zone_time` | 30 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/tw/sh_config.lua |
 | `tw_side_men` | 40 | 4 - 400 | Men a side thrown in with the tool brings, before what it is made of adds or takes some. More men, longer wars. | lua/tw/sh_config.lua |
 | `tw_skill_aim` | 4 | 1 - 4 | AI aim, 1 (raw recruits) to 4 (the best TW's crews can do): how wide gunners, riflemen and missile teams miss. | lua/tw/sh_config.lua |

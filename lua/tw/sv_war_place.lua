@@ -363,7 +363,8 @@ function War.Bring(pos, faction, opts)
 	end
 	if TW.Fort then TW.Fort.Rise(base, ground.x, ground.y, ground.z) end
 
-	local men = draws.Size(draw, kindOf.SquadMult or 1, TW.CV.SideMen:GetFloat())
+	local rate = draws.Force(faction.Look, kindOf.SquadMult, others, draw.Length)
+	local men = draws.Size(draw, rate, TW.CV.SideMen:GetFloat())
 	if parent then
 		TW.Arrive.Defect(parent, base)
 		local left = draws.Left(parent)
@@ -371,7 +372,7 @@ function War.Bring(pos, faction, opts)
 		if left then draws.Take(parent, taken) end
 		men = opts.Fresh and men or taken
 	end
-	draws.Begin(base, draw, men, CurTime())
+	draws.Begin(base, draw, men, CurTime(), rate)
 	return base
 end
 

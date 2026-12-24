@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.15.1 (2026-12-24)
+
+- **Even sides.** Each side brings its own number of men, few Combine or many zombies, and whoever comes second brings what
+  that enemy takes. In thousands of simulated wars (no vehicles, no walls) every side, entrance and source of men wins
+  about half; long wars are a little less even than quick ones.
+- **Spawn protection ends when a soldier attacks.** He could shoot for 30 seconds near his base without being hurt.
+- **Grenades are grenades.** Without ACF every blast was the same huge one, whatever its charge.
+- **The risen count.** A man a zombie turns is one of those the horde had still to come, not an extra one.
+- **More men in proportion.** Ground, spread and the dead bring a side men by what one of them is worth. In a long war
+  they run dry too, later than in a quick one.
+- Civil Protection carries one pistol less and one submachine gun more.
+
 ## 0.15.0 (2026-12-24)
 
 - **Sides are drawn, not fixed.** How a side comes, where more of its men come from and what it is like are three parts,

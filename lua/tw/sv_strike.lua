@@ -38,10 +38,14 @@ local function HasSmoke(u) return u.Ctrl and u.Ctrl.GunsSmoke and next(u.Ctrl.Gu
 local HE_SHARE, FRIEND_PAD = 0.25, 300
 
 --- One explosion of Filler kg at Pos, credited to Attacker (an entity; the world when gone) through Inflictor.
+local BLAST_KG = 315 -- a kilogram's
 function TW.Blast(pos, filler, attacker, inflictor)
 	attacker = IsValid(attacker) and attacker or game.GetWorld()
 	local ok = TW.Providers.Any("Blast", pos, filler, attacker, inflictor)
-	if not ok then util.BlastDamage(IsValid(inflictor) and inflictor or attacker, attacker, pos, 400, 400) end
+	if not ok then -- nobody to work it out: reach (u) and harm both grow with the cube root of the charge
+		local size = BLAST_KG * filler ^ (1 / 3)
+		util.BlastDamage(IsValid(inflictor) and inflictor or attacker, attacker, pos, size, size)
+	end
 	if TW.Works then TW.Works.Wreck(pos) end -- cover and nests near it go down, each kind within its own reach (sv_works.lua)
 end
 
