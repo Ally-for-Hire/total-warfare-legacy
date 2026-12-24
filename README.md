@@ -17,10 +17,11 @@ This is the first Total Warfare. It is kept working and small while its successo
 
 - **Soldiers with their own engine.** NextBot infantry with their own movement, aim, morale and squad planning. A squad
   acts on what it has seen or heard, not on where the enemy really is.
-- **Generals that never give direct orders.** They write how much each place is worth, and when. Every squad weighs that
-  against the risk of getting there, so attacks, stands and retreats all come from one sum.
-- **Vehicles that drive themselves.** Any ACF vehicle players have shared is decoded, spawned a piece at a time, and driven
-  through its real controls: route planning, steering, gunnery with lead and drop, and recovery when it gets stuck.
+- **Generals that plan, squads that judge.** A general picks objectives, masses for an attack and keeps a reserve. Each squad
+  weighs what its order is worth against the risk of carrying it out, so holding, attacking and falling back come from one
+  sum.
+- **Vehicles that drive themselves.** Ground vehicles that players built and shared for ACF are decoded, spawned a piece at a
+  time, and driven through their real controls: route planning, steering, gunnery with lead and drop, and recovery when stuck.
 - **Ground that remembers.** Gunfire, losses, mines and wedged vehicles leave fading marks on the map that everybody's
   routes and choices read.
 - **Eighty kinds of army.** Each side is drawn from three parts: how it comes, where more men come from, what it is like.
@@ -56,7 +57,7 @@ python dev/tools/check.py
 ```mermaid
 flowchart LR
     Senses["What a side has seen"] --> General
-    General -- "worth of each place" --> Squads["Squads and vehicles"]
+    General -- "orders and their worth" --> Squads["Squads and vehicles"]
     Field["Marks on the ground"] --> Squads
     Squads -- "act in the world" --> World["Garry's Mod"]
     World --> Senses
