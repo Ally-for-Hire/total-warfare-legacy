@@ -176,13 +176,16 @@ function G:PhaseReserve(t)
 		end
 	end
 	-- Territory (sv_sectors.lua, live; W.Frontier: our frontier cells' ground): the reserve covers our ground from the safest
-	-- frontier cell nearest home instead of parking behind a zone, and moves on when that cell turns unsafe or inland.
+	-- frontier cell nearest home instead of parking behind a zone, and moves on when that cell turns unsafe or inland. Where
+	-- it hears guns or a call it counts as that much nearer, and where it already stands as nearer still: it does not dither.
 	local frontierPos, frontierD
 	for _, spot in ipairs(w.Frontier or {}) do
-		local dist = D2(spot, w.Home)
+		local call = w.Call and max(0, w.Call(spot)) or 0
+		local dist = D2(spot, w.Home) / (1 + call) ^ 2 * (call > 0 and self.ResAt and D2(spot, self.ResAt) < 1 and 0.5 or 1)
 		if (not frontierPos or dist < frontierD) and self:ThreatAt(w, spot) <= resSafe then frontierPos, frontierD = spot, dist end
 	end
 	if frontierPos then resPos = frontierPos end
+	self.ResAt = resPos
 	if res.Cost > resWant * 1.5 + 1 then
 		for _, unit in pairs(res.Members) do
 			if res.Cost <= resWant * 1.2 then break end

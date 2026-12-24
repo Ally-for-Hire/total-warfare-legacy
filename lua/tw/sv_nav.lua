@@ -1127,13 +1127,11 @@ local HARD_NARROW = 0.5
 local SHORE_K = 1.5
 local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, allowWater, loss)
 	Gen = Gen + 1
-	local nPos, nAdj, nWid, nRough, stuck, fRead = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty, TW.Field.Chan("stuck"), TW.Field.Read
-	local trap = TW.Field.Chan("trap")
-	local lossC, lossK = loss and TW.Field.Ch[loss], TW.Field.LOSS_K
-	local oldC, oldK = TW.Field.Ch.old, TW.Field.OLD_K -- remembered killing ground (sv_memory.lua), the same for every side
+	local nPos, nAdj, nWid, nRough = Nav.Pos, Nav.Adj, Nav.Wid or Empty, Nav.Rough or Empty
 	local nWater, nShore, nWetL = Nav.Water or Empty, Nav.ShoreN or Empty, Nav.WetL or Empty
 	local goalPos = nPos[goal]
 	local size, now = 0, CurTime()
+	local tolls, tollAt = TW.Field.Tolls(loss, now), TW.Field.Toll
 	local narrowK, roughK = NARROW_K[mode] or 2, ROUGH_K[mode] or 0.3
 	width = width or 0
 	seed = seed or 0
@@ -1191,9 +1189,7 @@ local function AStar(start, goal, avoid, maxIter, width, mode, seed, strict, all
 					if nRough[nb] then costMul = costMul + roughK end
 					if wet then costMul = costMul + 8 end -- soft pass only: water is a last resort for vehicles
 					if width > 0 and nShore[nb] then costMul = costMul + SHORE_K end -- live: wide hulls slid off lake edges
-					costMul = costMul + fRead(stuck, nbPos.x, nbPos.y, now) + fRead(trap, nbPos.x, nbPos.y, now)
-					if lossC then costMul = costMul + lossK * fRead(lossC, nbPos.x, nbPos.y, now) end
-					if oldC then costMul = costMul + oldK * fRead(oldC, nbPos.x, nbPos.y, now) end
+					costMul = costMul + tollAt(tolls, nbPos.x, nbPos.y, now)
 					if mode == 3 then costMul = costMul + ((nb * 7919 + seed * 104729) % 1009) / 1009 * 0.9 end
 					local stepLen = curPos:Distance(nbPos)
 					if width > 0 then -- vehicles: steep links (stairs, ramps over ~14 degrees) cost more; walkers do not care

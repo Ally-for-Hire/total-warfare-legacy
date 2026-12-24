@@ -539,7 +539,7 @@ return function(check, root)
 		ErrorNoHalt = ErrorNoHaltWithStack
 		table.HasValue = function(list, value) for _, v in ipairs(list) do if v == value then return true end end return false end
 		SysTime = function() return 0 end -- every decision ends within its slice, whatever the machine's load
-		local function Thing(x, y) return { GetPos = function() return Vec(x, y, 0) end, Remove = function(e) e.Gone = true end } end
+		local function Thing(x, y) return { GetPos = function() return Vec(x, y, 0) end, Remove = function(e) e.Gone = true end, IsWeapon = function() return false end } end
 		-- Seconds of play: sources are asked, signals handled, men walk at 200 u/s; each step sees the men where they are.
 		local function Play(squad, seconds)
 			Tick(seconds, function()
@@ -604,6 +604,28 @@ return function(check, root)
 		Play(squad, 20)
 		check(woken and not a.TW_Mind, "senses: a kit out of reach is given up, and the squad goes back to its orders")
 
+		-- a launcher thrown down for them: one man takes it, the nearest; then nobody has a use for a second
+		local realArm = TW.Infantry.ArmAT
+		TW.Infantry.ArmAT = function(man) man.TW_AT = true end
+		walls = nil
+		a, b, d = Body(0, 0), Body(300, 0), Body(0, 60)
+		squad = Calm(a, b, d)
+		local function Tube(x, y, holder)
+			local tube = Thing(x, y)
+			tube.IsWeapon, tube.GetOwner = function() return true end, function() return holder end
+			return tube
+		end
+		local tube, second, carried = Tube(700, 0), Tube(700, 40), Tube(100, 0, Body(100, 0))
+		lying = { weapon_rpg = { tube, second, carried } }
+		for _ = 1, 16 do
+			Play(squad, 0.5)
+			for i = #lying.weapon_rpg, 1, -1 do if lying.weapon_rpg[i].Gone then table.remove(lying.weapon_rpg, i) end end
+		end
+		check(b.TW_AT and not a.TW_AT and not d.TW_AT and #lying.weapon_rpg == 2, "senses: the nearest rifleman takes up a launcher left for them, and one is enough")
+		check(not carried.Gone, "senses: a launcher in somebody's hands is his")
+		check(From(a, 0, 0) < 200 and From(d, 0, 60) < 200, string.format("senses: his mates leave it to him (went %.0f and %.0f u)", From(a, 0, 0), From(d, 0, 60)))
+		TW.Infantry.ArmAT = realArm
+
 		-- a vehicle and a rifleman hidden from the squad behind a wall: known enemy, so the mind decides; the engine is heard
 		local function Armour(launcher)
 			local man, gun = Body(0, 0), Body(2500, 0)
@@ -634,6 +656,28 @@ return function(check, root)
 		local function Heard(x, side) return TW.Signal.Value("Call", Vec(x, 0, 0), side, now) end
 		check(Heard(2600, theirs) > Heard(1000, theirs) and Heard(1000, theirs) > 0, "senses: gunfire calls, more the nearer it was")
 		check(Heard(0, base) > Heard(0, theirs) + 0.4, "senses: a wounded man's call is for his own side")
+
+		-- a missile's launch site costs the routes of the side it was fired at; a mine costs everyone's
+		TW.Field.Reset()
+		TW.Signal.Makers = {}
+		for _, f in pairs(hooks.TW_ATLaunched) do f(gunner) end
+		local ours1, theirs1 = {}, {}
+		TW.Signal.Tolls(base, now, function(chan, each) ours1[#ours1 + 1] = { chan, each } end)
+		TW.Signal.Tolls(theirs, now, function(chan, each) theirs1[#theirs1 + 1] = { chan, each } end)
+		check(TW.Field.Toll(ours1, 3000, 0, now) > 1 and TW.Field.Toll(ours1, 0, 0, now) == 0 and #theirs1 == 0, "senses: our vehicles pay to pass where a launcher fired at us, theirs do not")
+
+		-- a player who fights for a side calls it when somebody hurts him; one with no side calls nobody
+		local realPlayerBase = TW.PlayerBase
+		local he, foe = Body(0, 0), Body(500, 0)
+		he.IsPlayer, he.TW_Squad = function() return true end, nil
+		TW.PlayerBase = function(ply) return ply.Side end
+		local function HurtBy(by) TW.Field.Reset() TW.Signal.Makers = {} for _, f in pairs(hooks.PlayerHurt) do f(he, by) end return Heard(0, base), Heard(0, theirs) end
+		check(HurtBy(foe) == 0, "senses: a player with no side brings nobody")
+		he.Side = base
+		local own, other = HurtBy(foe)
+		check(own > 0.4 and other == 0, "senses: his own side hears a player who is being hurt")
+		check(HurtBy(he) == 0, "senses: what he does to himself is nobody's business")
+		TW.PlayerBase = realPlayerBase
 
 		local before = #errors
 		check(TW.Signal.Kind("stuck", { Reach = 100, Half = 1 }) == nil and TW.Signal.Kind("far", { Reach = 1e9, Half = 1 }) == nil

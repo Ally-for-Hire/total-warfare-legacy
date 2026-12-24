@@ -13,6 +13,7 @@ local F = TW.Field
 local math_floor, math_exp, math_min = math.floor, math.exp, math.min
 F.CELL, F.HALF, F.MAX, F.GONE, F.PASS, F.LOSS_K, F.COST = 256, 120, 20, 0.05, 0.2, 0.25, 100
 F.OLD_K = F.LOSS_K / 2
+F.Side = F.Side or setmetatable({}, { __mode = "v" }) -- [loss channel] = whose it is
 F.Half = { stuck = 50, trap = 1800, loss = 300, old = 1800 }
 F.Keep = { trap = true } -- kinds saved per map (Adapt "Field"), re-dated at load: they fade with play time only
 F.Ch = F.Ch or {}
@@ -37,6 +38,27 @@ function F.Read(chan, x, y, now)
 	local stamp = chan.T[k]
 	if not stamp then return 0 end
 	return chan.W[k] * math_exp(chan.K * (now - stamp))
+end
+--- What the ground adds to a route's cost: a list of { channel table, cost a unit of weight }. Every search pays the same
+--- ones: where vehicles got stuck or trapped, its side's losses (Loss: that side's channel, F.LossOf), old killing
+--- ground (sv_memory.lua), and every signal that has a Toll (sv_signal.lua).
+function F.Tolls(loss, now)
+	local list = {}
+	local function Add(chan, each) if chan and next(chan.T) then list[#list + 1] = { chan, each } end end
+	Add(F.Ch.stuck, 1) Add(F.Ch.trap, 1) Add(F.Ch.old, F.OLD_K)
+	if loss then Add(F.Ch[loss], F.LOSS_K) end
+	if TW.Signal and TW.Signal.Tolls and IsValid(F.Side[loss]) then TW.Signal.Tolls(F.Side[loss], now, Add) end
+	return list
+end
+--- The sum of such a list at (X, Y).
+function F.Toll(list, x, y, now)
+	local k, sum = Key(x, y), 0
+	for i = 1, #list do
+		local chan = list[i][1]
+		local stamp = chan.T[k]
+		if stamp then sum = sum + list[i][2] * chan.W[k] * math_exp(chan.K * (now - stamp)) end
+	end
+	return sum
 end
 function F.At(ch, x, y, now) local chan = F.Ch[ch] return chan and F.Read(chan, x, y, now) or 0 end
 
@@ -90,6 +112,7 @@ function F.LossOf(base)
 	local state = IsValid(base) and base.TWState
 	if not state then return end
 	state.LossCh = state.LossCh or "loss:" .. base:EntIndex()
+	F.Side[state.LossCh] = base
 	return state.LossCh
 end
 

@@ -22,6 +22,7 @@ S.Makers, S.Count, S.Kinds = S.Makers or {}, S.Count or 0, S.Kinds or {}
 ---   Pull   points a man gives to going to its source, a unit of strength
 ---   Call   how much sooner a squad with nothing to do looks there, a unit of strength
 ---          (each of the three may be fn(man, felt) -> all of it at that strength; Call is asked with no man)
+---   Toll   what a unit of strength adds to a route's cost there, 1 being as much again as the ground itself (a number)
 ---   Wakes  true: worth deciding about with no enemy known
 ---   On     { [hook] = fn(...) -> pos, strength, by, from } (nil pos: nothing happened)
 ---   Every, Find   s, and fn(emit) that calls emit(pos, strength, by) for each source that is there now
@@ -32,6 +33,7 @@ function S.Kind(name, row)
 	if F.Half[name] and not S.Kinds[name] then return nil, name .. " is a channel of the field already" end
 	if not (Num(row.Reach, S.REACH) and Num(row.Half, 600)) then return nil, name .. ": Reach is 1 to " .. S.REACH .. " u, Half up to 600 s" end
 	if row.Find and not (Num(row.Every, 60) and row.Every >= 0.1 and type(row.Find) == "function") then return nil, name .. ": Find is a function asked every 0.1 to 60 s" end
+	if row.Toll and not Num(row.Toll, S.MOST) then return nil, name .. ": Toll is a number up to " .. S.MOST end
 	S.Kinds[name], F.Half[name] = row, row.Half
 	for event, read in pairs(row.On or {}) do
 		hook.Add(event, "TW_Signal_" .. name, function(...)
@@ -80,7 +82,7 @@ end
 
 local function Feels(row, maker, base)
 	if maker.Who == S.ANYONE or row.From == "all" then return true end
-	if row.From == "ours" then return maker.Who == base end
+	if row.From == "ours" then return maker.Who == base or not maker.Side and IsValid(maker.Who) and maker.Who:IsPlayer() and TW.PlayerBase(maker.Who) == base end
 	if maker.Side then return TW.BasesHostile(maker.Who, base) end
 	return not (IsValid(maker.Who) and TW.Friendly(maker.Who, base))
 end
@@ -134,13 +136,29 @@ function S.Value(term, pos, base, now, man)
 	return min(max(sum, -S.MOST), S.MOST)
 end
 
---- The sources in reach that `man` would go to: { { Pos, Gain }, ... }; the farther, the less.
+--- Hands Add(channel table, Toll) every channel of a kind with a Toll that `base` feels (F.Tolls).
+function S.Tolls(base, now, add)
+	for kind, row in pairs(S.Kinds) do
+		for _, maker in pairs(row.Toll and S.Makers[kind] or {}) do
+			if now - maker.At <= row.Half * 6 and Feels(row, maker, base) then add(F.Ch[maker.Ch], row.Toll) end
+		end
+	end
+end
+
+--- The sources in reach that `man` would go to: { { Pos, Gain }, ... }; the farther, the less. One that is worth more to a
+--- squadmate is left to him.
 function S.Pulls(man, from)
 	local out = {}
 	for _, row in pairs(S.Kinds) do
 		for _, here in ipairs(row.Pull and row.Here or {}) do
-			local near = 1 - from:Distance(here.Pos) / row.Reach
-			local gain = near > 0 and min(S.Of(row, "Pull", man, here.Strength * near), S.MOST) or 0
+			local function Gain(who, at)
+				local near = 1 - at:Distance(here.Pos) / row.Reach
+				return near > 0 and min(S.Of(row, "Pull", who, here.Strength * near), S.MOST) or 0
+			end
+			local gain = Gain(man, from)
+			for _, mate in ipairs(gain > 0 and man.TW_Squad and man.TW_Squad.Members or {}) do
+				if mate ~= man and IsValid(mate) and mate:Health() > 0 and not mate.TW_Down and Gain(mate, mate:GetPos()) > gain then gain = 0 break end
+			end
 			if gain > 0 then out[#out + 1] = { Pos = here.Pos, Gain = gain } end
 		end
 	end

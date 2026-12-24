@@ -65,10 +65,13 @@ a chain by calling `Raise` from its ordinary hook.
 `TW.Signal`: `Send(kind, pos, strength, by, from, now)` puts fading weight on `TW.Field` cells and raises one `signal`
 step per patch; `At(kind, pos, base, now)` reads what a side feels there. A kind is one row (`Signal.Kind`): reach, fade,
 who feels it, the event or sources that make it, and what it is worth. `Value(term, pos, base, now, man)` sums every kind
-in points, and is read in two places: each act the squad mind weighs (`Worth`, and `Pull` for a source worth fetching;
+in points, and is read in three places: each act the squad mind weighs (`Worth`, and `Pull` for a source worth fetching;
 `sv_mind.lua` Acts), and each cell a squad with nothing to do may pick (`Call`; `sv_sectors.lua` PickPatrol, PickQuiet). So
 a new row changes what men choose with no other code. The rows: `fallen` (`sv_infantry_nerve.lua`), and `guns`, `cry`,
-`rumble`, `blaze`, `flames`, `grenade`, `kit` (`sv_senses.lua`). A kind with a reaction of its own adds a listener. First chain, `fire` (`sv_infantry_heat.lua`): `signal` -> `heat` -> `heat.state` (pin,
+`rumble`, `launch`, `mine`, `blaze`, `flames`, `grenade`, `kit`, `launcher` (`sv_senses.lua`).
+`Toll` is the cost of a road: both vehicle searches pay `Field.Tolls`, one list of what the ground costs (stuck, trap, own
+losses, old ground, and every row with a `Toll` their side feels). The third reader of `Call` is where a general keeps his
+reserve (`sv_general_think.lua` PhaseReserve). A kind with a reaction of its own adds a listener. First chain, `fire` (`sv_infantry_heat.lua`): `signal` -> `heat` -> `heat.state` (pin,
 shout) and `heat.under` (cover, return fire, flank). Put new reactions here as listeners, not as new timers.
 
 ## Heaven and earth (`sv_place.lua`, `sv_abstract.lua`)

@@ -33,9 +33,27 @@ return function(check, root)
 	check(f.At(ch, 3000, 3000, CurTime()) > 0, "loss field: a vehicle's death weighs its side's ground where it fell")
 	local intel = io.open(root .. "lua/tw/sv_intel.lua"):read("*a")
 	check(intel:find("Lost(sq.Base, npc:GetPos(), cost)", 1, true) ~= nil, "loss field: a soldier's death does too")
-	local nav = io.open(root .. "lua/tw/sv_nav.lua"):read("*a")
-	local vnav = io.open(root .. "lua/tw/sv_vnav.lua"):read("*a")
-	check(nav:find("LOSS_K", 1, true) and vnav:find("LOSS_K", 1, true), "loss field: both route planners pay for their side's losses")
+	-- What a route pays (F.Tolls, F.Toll): every ground cost at once, the same sum as reading each channel by itself.
+	f.Reset()
+	local realSignal, seed = TW.Signal, 11
+	local function Rand(n) seed = (seed * 1103515245 + 12345) % 2147483648 return seed / 2147483648 * n end
+	local heard
+	TW.Signal = { Tolls = function(whose, _, add) heard = whose add(f.Ch["launch:1"], 2) end }
+	for _, name in ipairs({ "stuck", "trap", "old", ch, "loss:8", "launch:1" }) do
+		for _ = 1, 40 do f.Deposit(name, Rand(6000), Rand(6000), 1 + Rand(8), Rand(600), Rand(50)) end
+	end
+	local list, worst = f.Tolls(ch, 60), 0
+	for _ = 1, 3000 do
+		local x, y = Rand(6000), Rand(6000)
+		local want = f.At("stuck", x, y, 60) + f.At("trap", x, y, 60) + f.LOSS_K * f.At(ch, x, y, 60) + f.OLD_K * f.At("old", x, y, 60) + 2 * f.At("launch:1", x, y, 60)
+		worst = math.max(worst, math.abs(f.Toll(list, x, y, 60) - want))
+	end
+	check(worst < 1e-9 and heard == base, "loss field: a route pays for stuck, trap, old ground, its own losses and what its side hears, and for nobody else's losses")
+	heard = nil
+	check(#f.Tolls(nil, 60) == 3 and heard == nil, "loss field: a route of no side pays only for the ground itself")
+	f.Reset()
+	check(#f.Tolls("loss:404", 60) == 0, "loss field: clean ground costs nothing")
+	TW.Signal = realSignal
 
 	-- Squads are movers too: a squad that crosses a cell losing nobody is safe-passage evidence for its side.
 	f.Reset()

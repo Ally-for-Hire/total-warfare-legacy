@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.10.0 (2026-12-24)
+
+Vehicles and generals feel the ground too.
+
+- A signal row can have a `Toll`: what the ground costs a route. Vehicles drive round the place a missile was launched at
+  their side from, mines, burning wrecks and fire. It counts when a route is planned; one under way is not replanned for it.
+- Both route searches now pay one shared list of ground costs in place of four reads each: the same sum in half the time.
+- A general's reserve stands where the war is loud, and goes home when it is quiet.
+- A rifleman takes up a rocket launcher (`weapon_rpg`) left on the ground when his squad has none.
+- Men keep off mines (`combine_mine`, `npc_tripmine`, `npc_satchel`).
+- When a player who has joined a side is hurt, that side's idle squads come toward him.
+- A thing lying about is fetched by the man it is worth most to, not by all of them.
+- The numbers are first guesses. Tested offline; not yet seen in game.
+
 ## 0.9.0 (2026-12-24)
 
 Soldiers feel the ground they stand on.
