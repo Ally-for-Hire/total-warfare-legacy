@@ -540,22 +540,6 @@ function NC.Humanize(err)
 	return "Something went wrong: " .. text
 end
 
-local ORDER_VERB = { capture = "Capturing", defend = "Defending", attack = "Attacking", retreat = "Retreating", hold = "Holding", assault = "Assaulting", flank = "Flanking", escort = "Escorting", escort_player = "Escorting a player" }
-
---- Short label of what a unit is doing right now ("Capturing Bravo").
-function NC.OrderText(kind, zoneName)
-	if type(kind) ~= "string" or kind == "" then return "Idle" end
-	local verb = ORDER_VERB[kind]
-	if not verb then
-		local word = NC.Str(kind, 12) or ""
-		verb = word == "" and "Moving" or (string.upper(sub(word, 1, 1)) .. sub(word, 2))
-	end
-	if type(zoneName) == "string" and zoneName ~= "" and kind ~= "retreat" and kind ~= "hold" then
-		return verb .. " " .. (NC.Str(zoneName, 16) or "")
-	end
-	return verb
-end
-
 -- Problems with a fix button ------------------------------------------------------------------------------------------
 
 --- The addon an entity class comes from, for the classes the bundled vehicles are built of (providers add rows); nil when unknown.
@@ -607,23 +591,4 @@ function NC.Diagnose(facts)
 	end
 	table.sort(problems, function(a, b) if a.Sev ~= b.Sev then return a.Sev > b.Sev end return a.Id < b.Id end)
 	return problems
-end
-
--- Kill feed -----------------------------------------------------------------------------------------------------------
-
---- Add Entry to a pending list, merging with an identical earlier entry (same victim and killer kinds, bases, roles,
---- names) so a firefight of thirty soldiers is one line with a count. Bounded to MaxEntries; returns false when dropped.
-function NC.FeedAdd(items, entry, maxEntries)
-	for i = 1, #items do
-		local existing = items[i]
-		if existing.VK == entry.VK and existing.VB == entry.VB and existing.VR == entry.VR and existing.KK == entry.KK and existing.KB == entry.KB
-			and existing.KR == entry.KR and existing.VN == entry.VN and existing.KN == entry.KN then
-			existing.N = min(existing.N + (entry.N or 1), 31)
-			return true
-		end
-	end
-	if #items >= maxEntries then return false end
-	items[#items + 1] = { VK = entry.VK, VB = entry.VB, VR = entry.VR, KK = entry.KK, KB = entry.KB, KR = entry.KR,
-		VN = entry.VN, KN = entry.KN, N = min(entry.N or 1, 31) }
-	return true
 end

@@ -43,8 +43,5 @@ return function(check, root)
 	check(inf.CreditKill(sq) == 2 and aims[2] == 4, "veteran squad: five kills, elite")
 	check(inf.CreditKill(sq) == nil and told == 2, "veteran squad: told once per tier")
 	TW.NotifySide = savedNotify
-	local h = io.open(root .. "lua/tw/sv_net.lua", "rb") local net = h:read("*a") h:close()
-	check(net:find("Mk.Vet[n], Mk.Spot[n] = sq.Vet or 0, false", 1, true), "veteran squad: the HUD marker reads Veteran / Elite Infantry")
-	check(net:find('sq.Captive and "Prisoners" or sq.Bailed and "Crew going home" or (sq.BrokenUntil or 0) > now and "Broken"', 1, true), "squad markers: prisoners, bailed crews and broken squads say so")
 	inf.SpawnSquad, timer.Simple, inf.SetOrder = savedSpawn, savedSimple, savedOrder
 end

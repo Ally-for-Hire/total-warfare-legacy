@@ -495,15 +495,8 @@ return function(check, root)
 	check(frame and view.Current().Story.Id == 7 and frame.origin.x < -3900, "on screen: the drone takes off from your own eyes")
 	check(screen.HUDShouldDraw("CHudHealth") == false and screen.HUDShouldDraw("CHudChat") == nil and screen.PreDrawViewModel() == true,
 		"on screen: HUD and weapon hide, chat stays")
-	-- The overlay runs with only what the client has: a mistake in it would otherwise show on the owner's screen first.
-	local words = {}
-	cl.TW.Holo = { LIGHT = { 170, 228, 255 }, Calm = function() return false end,
-		Text2D = function(text) words[#words + 1] = text return 100, 20 end }
-	cl.ScrW, cl.ScrH = function() return 1920 end, function() return 1080 end
-	cl.surface = setmetatable({ GetTextSize = function() return 100, 20 end, GetTextureID = function() return 1 end },
-		{ __index = function() return function() end end })
-	cl.EyePos, cl.EyeAngles = function() return Vec(0, 0, 500) end, function() return { p = 20, y = 0 } end
-	cl.TW.L = function(_, text, ...) return select("#", ...) > 0 and string.format(text, ...) or text end
+	-- The picture's colour is changed, and nothing is drawn over it.
+	cl.surface = setmetatable({}, { __index = function() return function() end end })
 	local grade
 	cl.DrawColorModify = function(g) grade = g end
 	cl.GetRenderTarget = function() return {} end
@@ -512,27 +505,9 @@ return function(check, root)
 		PopRenderTarget = function() pushed = pushed - 1 end }, { __index = function() return function() end end })
 	now = now + 0.6
 	screen.CalcView(me, nil, nil, 75)
-	screen.DrawOverlay()
 	screen.RenderScreenspaceEffects()
 	check(pushed == 0 and grade and grade["$pp_colour_contrast"] > 1.08 and grade["$pp_colour_contrast"] < 1.2, "on screen: in the dark the picture brightens, gradually")
-	check(table.concat(words, "|"):find("Tank vs tank", 1, true) and table.concat(words, "|"):find("ALT", 1, true),
-		"on screen: the story's caption and the drone's readout are drawn")
-	check(not table.concat(words, "|"):find("SCAN", 1, true), "on screen: the scan timer is not drawn unless debug is on")
-	cl.TW.CV = { DebugPrint = { GetBool = function() return true end } }
-	for i = #words, 1, -1 do words[i] = nil end
-	screen.DrawOverlay()
-	check(table.concat(words, "|"):find("SCAN 0.04 MS   2 LIVE", 1, true), "on screen: with debug on, the scan timer and the live fights are shown")
-	cl.TW.CV = nil
-	view.Current().Ent = { Valid = true, GetNW2String = function() return "Sergeant Moreno\n1 2 3\nmoving on Crow Field\nto take back what they lost" end }
-	for i = #words, 1, -1 do words[i] = nil end
-	screen.DrawOverlay()
-	check(table.concat(words, "|"):find("Sergeant Moreno,  moving on Crow Field|to take back what they lost", 1, true), "on screen: who is followed, what they are doing and why")
-	view.Current().Ent = nil
-	view.Current().Arc = { Name = "Red marches on Blue", Since = now - 75, Losses = 2, X = 0, Y = 0, Heat = 60, At = now, Spread = 0, Ids = {} }
-	for i = #words, 1, -1 do words[i] = nil end
-	screen.DrawOverlay()
-	check(table.concat(words, "|"):find("Red marches on Blue   1:15   2 lost", 1, true), "on screen: the storyline is named over the shot, with how long and how costly")
-	view.Current().Arc = nil
+	check(screen.DrawOverlay == nil, "on screen: the cam draws no overlay")
 	-- The same file loaded again in the middle of a show keeps it running.
 	local asked = view.Asked()
 	Load("cl_battlecam.lua", cl)
@@ -545,9 +520,7 @@ return function(check, root)
 	queue = { 2, 8, k.Fall, 120, Vec(0, 0, 0), 0, 0, 0, "Holm has fallen", "Red", 1, 2, 3, 7, k.Duel, 90, Vec(0, 0, 0), 0, 0, 0, "Tank vs tank", "Red against Blue", 1, 2, 3, 0 }
 	receivers[view.NET_LIST]()
 	Tick()
-	for i = #words, 1, -1 do words[i] = nil end
-	screen.DrawOverlay()
-	check(table.concat(words, "|"):find("Holm has fallen", 1, true) and view.Current().Story.Id == 7, "on screen: the news runs as a headline while the fight stays on")
+	check(view.Current().Story.Id == 7, "on screen: news arriving leaves the camera on the fight")
 	local cleared = 0
 	local cmd = { ClearMovement = function() cleared = cleared + 1 end, ClearButtons = function() cleared = cleared + 1 end }
 	screen.CreateMove(cmd)
@@ -605,9 +578,6 @@ return function(check, root)
 	alive = false
 	Tick() Tick(3)
 	check(view.Watching(), "on screen: a moment after death the show starts")
-	for i = #words, 1, -1 do words[i] = nil end
-	screen.DrawOverlay()
-	check(#words == 0, "on screen: a show nobody asked for writes nothing flat on the screen")
 	check(screen.PlayerBindPress(me, "+jump", true) == nil and not view.Watching(), "on screen: dead, Space leaves and may respawn you")
 	Tick(3)
 	check(not view.Watching(), "on screen: dismissed, it stays away for that death")

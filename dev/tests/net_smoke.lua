@@ -372,74 +372,7 @@ local function Deliver(name)
 	return n
 end
 
-for I = 1, 120 do
-	FakeUnits[I] = { Alive = true, Activated = true, Pos = Vector(I * 100, -I * 50, 10), Base = Bases[(I % 8) + 1], Role = TW.TypeOrder[(I % 6) + 1], Health = (I % 10) / 10,
-		Target = I % 2 == 0 and { Visible = true, Ply = Admin } or nil, Order = { Type = "capture", Zone = Z } }
-end
-Used[3] = Bases[3]
-for I = 4, 8 do Used[I] = Bases[I] end    -- all eight armies: the largest message
-Z.GetName = function() return "B2" end
-Now = 5000
-RunTimer("TW_HudUnits", Now)
-local unitsMsgs, unitsTo = 0, 0
-for _, m in ipairs(Queue) do if m.name == "tw_units" then unitsMsgs = unitsMsgs + 1 unitsTo = unitsTo + (m.to.Valid and 1 or #m.to) end end
-Check(unitsMsgs == 1 and unitsTo == 2, "wire: players with the same HUD settings share one units message, built once (" .. unitsMsgs .. " for " .. unitsTo .. ")")
-Check(Deliver("tw_units") == 1, "wire: units message read back by cl_hud without a format mismatch (8 armies, 120 units, hunted)")
-Check(#TW.TypeOrder <= 7 and TW.NetCheck.MaxBases <= 8, "wire: vehicle types fit the 3-bit role field (0 = infantry) and armies the 3-bit base index")
--- a big map: orders on 40 different regions are 40 different words; every marker still carries its order
-local savedOrders = {}
-for I = 1, 120 do
-	local zi = (I % 40) + 1
-	local zone = setmetatable({ GetName = function() return "R" .. zi end }, { __index = Z })
-	savedOrders[I] = FakeUnits[I].Order
-	FakeUnits[I].Order = { Type = "capture", Zone = zone }
-end
-RunTimer("TW_HudUnits", Now + 1)
-local um
-for _, m in ipairs(Queue) do if m.name == "tw_units" then um = m end end
-local o, blank = 1, 0
-local nb = um.ops[o][2] o = o + 1 + nb * 5
-local nw = um.ops[o][2] o = o + 1 + nw
-local nm, tacOn = um.ops[o][2], um.ops[o + 1][2] o = o + 2
-for _ = 1, nm do
-	if um.ops[o + 8][2] == 0 and um.ops[o + 9][2] == 0 then blank = blank + 1 end -- a vehicle (no count) with no order word
-	o = o + 12 + (tacOn and 1 or 0)
-end
-Check(nw >= 40 and blank == 0, "wire: 40 different region orders all reach the HUD (" .. nw .. " words, " .. blank .. " markers without one)")
-Check(Deliver("tw_units") == 1, "wire: a units message with 40 order words is read back by cl_hud without a format mismatch")
-for I = 1, 120 do FakeUnits[I].Order = savedOrders[I] end
--- Hold until change (PLAN.md): a picture that did not change is not sent again, a jitter under the marker's precision
--- is no change, a unit that moved is.
-do
-	local function Queued() local c = 0 for _, m in ipairs(Queue) do if m.name == "tw_units" then c = c + 1 end end return c end
-	RunTimer("TW_HudUnits", Now + 2)
-	local changed = Queued()
-	Deliver("tw_units")
-	RunTimer("TW_HudUnits", Now + 3)
-	local same = Queued()
-	local p0 = FakeUnits[1].Pos
-	FakeUnits[1].Pos = p0 + Vector(5, 0, 0)
-	RunTimer("TW_HudUnits", Now + 4)
-	local jitter = Queued()
-	FakeUnits[1].Pos = p0 + Vector(200, 0, 0)
-	RunTimer("TW_HudUnits", Now + 5)
-	local moved = Queued()
-	Check(changed == 1 and same == 0 and jitter == 0 and moved == 1, "wire: the units message is sent on a change only (" .. changed .. same .. jitter .. moved .. ")")
-	Check(Deliver("tw_units") == 1, "wire: the changed units message still reads back")
-	-- Each marker field reaches the client: a change to one of them is a change to the picture (sv_net.lua Put).
-	local function Sent(mutate)
-		local before = Queued()
-		mutate()
-		RunTimer("TW_HudUnits", Now + 6 + math.random())
-		return Queued() > before
-	end
-	Check(Sent(function() FakeUnits[1].Health = (FakeUnits[1].Health or 0) + 0.4 end), "wire: a health change is sent")
-	Check(Sent(function() FakeUnits[1].VetLevel = 2 end), "wire: a veteran change is sent")
-	Check(Sent(function() FakeUnits[1].SpotUntil = Now + 60 end), "wire: a spotted change is sent")
-	FakeUnits[1].Pos = p0
-end
-
--- a general's banter line (sv_banter.lua) reaches the HUD radio feed in a format cl_hud reads exactly
+-- a general's banter line (sv_banter.lua) reaches the console in a format cl_hud reads exactly
 TW.CV = TW.CV or {}
 TW.CV.Banter = { GetBool = function() return true end } -- tw_banter 1, tw_banter_gap 20 (sh_config.lua)
 TW.CV.BanterGap = { GetFloat = function() return 20 end }
@@ -449,38 +382,7 @@ TW.BasesHostile = TW.BasesHostile or function() return true end
 MsgC = MsgC or function() end
 math.Rand = math.Rand or function(a, b) return a + (b - a) * math.random() end -- a reply is scheduled at random
 TW.Banter.Intent(Bases[1], "took", "Bravo")
-Check(Deliver("tw_say") >= 1, "wire: a general's banter line is sent to HUD players and read back by cl_hud")
-
--- a flood of kill-feed events is bounded and readable
-RunTimer("TW_HudFeed", Now)  -- nothing yet
-Check(Count("tw_feed") == 0, "wire: no kill-feed message when nothing happened")
-for I = 1, 40 do Hooks.TW_UnitDied.TW_Feed({ Base = Used[(I % 3) + 1], Role = "MBT" }, { Base = Used[1], Role = "LT" }) end
-Hooks.TW_NPCKilled.TW_Feed({ TW_Squad = { Base = Used[2] } }, Admin, nil)
-Hooks.PlayerDeath.TW_Feed(Pleb, nil, { TW_Unit = { Base = Used[1], Role = "SPG" }, IsPlayer = function() return false end, Valid = true })
-RunTimer("TW_HudFeed", Now + 1)
-Check(Deliver("tw_feed") == 1, "wire: kill feed message read back by cl_hud without a format mismatch")
-do
-	local h = io.open(Rel("lua/tw/cl_hud.lua"), "rb") local src = h:read("*a") h:close()
-	Check(not src:find('" soldier"', 1, true) and not src:find('return "something"', 1, true) and src:find('TW.L("hud.feed_soldier"', 1, true),
-		"hud: kill feed words go through TW.L like every other HUD label")
-end
-RunTimer("TW_HudFeed", Now + 2)
-Check(Count("tw_feed") == 0, "wire: the feed list is emptied after sending")
-
--- HUD paints without throwing, twice (refresh path and cached path), including after the data changed
-for _, T in ipairs({ 5001, 5001.1, 5002 }) do
-	Now = T
-	local Ok, Err = pcall(Hooks.HUDPaint.TW_Hud)
-	Check(Ok, "client: HUDPaint ran at " .. T .. " (" .. tostring(Err) .. ")")
-end
-do -- a repeat paint of unchanged text measures nothing: widths are remembered per font and string (Measure)
-	local n, real = 0, surface.GetTextSize
-	rawset(surface, "GetTextSize", function(...) n = n + 1 return real(...) end)
-	pcall(Hooks.HUDPaint.TW_Hud)
-	rawset(surface, "GetTextSize", nil)
-	Check(n == 0, "client: a repeat HUD paint measures no text (" .. n .. " GetTextSize calls)")
-end
-Check(not (Hooks.PostDrawTranslucentRenderables or {}).TW_RegionRings, "client: no region rings are drawn on the ground")
+Check(Deliver("tw_say") >= 1, "wire: a general's banter line is sent and read back by cl_hud")
 
 -- state snapshot -> menu
 dofile(Rel("lua/tw/cl_style.lua"))
@@ -529,10 +431,7 @@ do -- The welcome text names no retired chat command.
 	h = io.open(Rel("lua/tw/sv_problems.lua"), "rb") local prob = h:read("*a") h:close()
 	Check(not war:find("!pb", 1, true) and not prob:find("!pb", 1, true), "welcome: no mention of the retired !pb chat command")
 end
-Check(Listed["DesktopWindows/TWMenu"] and Listed["DesktopWindows/TWMenu"].icon == "tw/menu.png", "client: TW Command sits in the context menu")
-local Prop = Props.tw_command
-Check(Prop and Prop.Filter(nil, { Valid = true, GetClass = function() return "tw_base" end })
-	and not Prop.Filter(nil, { Valid = true, GetClass = function() return "prop_physics" end }), "client: right-click TW Command offered on TW bases only, not on props")
+Check(not Listed["DesktopWindows/TWMenu"] and not Props.tw_command, "client: nothing of TW sits in the context menu")
 
 -- Server snapshot as the real BuildShared/SendState would produce it, through the same Merge the client uses.
 Pending = nil
@@ -584,19 +483,6 @@ do
 		Refill(list, { { ID = "a", Name = "A", N = 5 } }, Key, Cols)
 		Check(list.Clears == 2 and #list.Lines == 1 and list.Lines[1].Cells[2] == 5, "client: a changed list is rebuilt")
 	end
-end
-
--- Only the area on screen follows the state stream; an area is brought up to date when it is shown.
-do
-	local n, real = 0, TW.LT
-	TW.LT = function(text, ...) if text == "Go there" then n = n + 1 end if real then return real(text, ...) end return text end
-	pcall(Concmds.tw_menu, nil, nil, { "settings" }) -- the harness's convars read as on, so the debug pages are there
-	State({ Bases = { { ID = "b1", Name = "Rebels", Color = { x = 1, y = 0.5, z = 0 } } } })
-	Check(n == 0, "client: a hidden menu area does no work on a state tick (" .. n .. ")")
-	pcall(Concmds.tw_menu, nil, nil, { "war" })
-	Check(n > 0, "client: an area is filled from the latest state when it is shown")
-	pcall(Concmds.tw_menu, nil, nil, { "command" })
-	TW.LT = real
 end
 
 -- Settings follow the server while the menu is open (review P2-2): a slider or toggle shows the setting's current value

@@ -48,7 +48,7 @@ ENGINE = [
 TERRAIN = ["sv_matter", "sv_signal", "sv_nav", "sv_vnav", "sv_vnav_coarse", "sv_lifts", "sv_graph", "sv_route", "sv_world", "sv_ways", "sv_ways_block", "sv_ways_far", "sv_ways_path", "sv_ways_follow", "sv_ways_ladders", "sv_field",
            "sv_grid", "sv_ground", "sv_sectors", "sv_regions", "sv_placer", "sv_reading"]
 STORY = ["sh_contracts", "sh_memory", "sv_memory", "sv_memory_ruins", "sv_voice", "cl_memory", "cl_scars", "cl_chronicle", "sv_director", "sv_ambience", "sv_drama", "sv_morale", "sv_wounded", "sv_stage_pieces", "sv_stage", "sv_folk", "sv_reason_words", "sv_reason", "sv_acquaint", "sv_arrive", "sv_hitch", "cl_reason", "sv_tales", "sv_stage_watch", "sv_flow", "cl_drama", "cl_ambience", "sv_air", "cl_air", "cl_tracer", "sv_banter", "sh_battlecam", "sv_battlecam", "sv_battlecam_action", "sv_battlecam_clash", "cl_battlecam_fly", "cl_battlecam", "cl_battlecam_screen"]
-UI = ["cl_debug", "cl_hud", "cl_holo", "cl_holo_notice", "cl_rival", "cl_menu", "cl_menu_kit", "cl_menu_spec", "cl_menu_war", 
+UI = ["cl_debug", "cl_hud", "cl_holo", "cl_rival", "cl_menu", "cl_menu_kit", "cl_menu_spec", "cl_menu_war", 
       "cl_menu_settings", "cl_menu_systems", "cl_plate_debris", "cl_style",
       "cl_territory", "cl_structure_life"]
 LAYERS = {"core": CORE, "engine": ENGINE, "terrain": TERRAIN, "story": STORY, "acf": ACF, "soldier": SOLDIER, "ui": UI}

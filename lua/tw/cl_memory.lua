@@ -1,26 +1,15 @@
 -- Battlefield memory (client): what the war left behind, shown only where you look or stand, in the world (cl_holo.lua's
 -- projected look). Aimed at a hulk: a plate over it with two lines of its story. A
--- marker carries its place's name. Entering a named place: one toast, flat on the screen only with tw_hud_screen_text 1. The place names
+-- marker carries its place's name. The place names
 -- and the chronicle arrive as one snapshot (sh_memory.lua) and their text is built once, on receipt, never per frame.
 TW.Memory = TW.Memory or {}
 local M = TW.Memory
-M.Places = M.Places or {} -- grid name -> { Text, Story }
+M.Places = M.Places or {} -- grid name -> { Text, X, Y }
 M.View = M.View or {} -- chronicle lines, oldest first: { Day, Text }
 
-local UI = TW.UI
-local Px = UI.Px
 local AIM_RANGE, SNAP_S = 1500, 0.22
-local TOAST_S, TOAST_IN, TOAST_OUT = 4, 0.4, 0.8
 
 local function Placed(name) local place = M.Places[name] return place and place.Text or nil end
-
-local STORY = {
-	wreck = function() return TW.L("memory.story.wreck", "Much armour was lost here.") end,
-	cookoff = function() return TW.L("memory.story.cookoff", "Ammunition cooked off here.") end,
-	region = function() return TW.L("memory.story.region", "This ground has changed hands again and again.") end,
-	post = function() return TW.L("memory.story.post", "A forward post fell here.") end,
-	assault = function() return TW.L("memory.story.assault", "An assault came through here.") end,
-}
 
 net.Receive(TW.Net.Memory, function()
 	local snap = M.ReadSnapshot(net)
@@ -28,7 +17,7 @@ net.Receive(TW.Net.Memory, function()
 	M.Places = {}
 	for _, p in ipairs(snap.Places) do
 		local text = M.PlaceText({ Kind = p.Kind, Idx = p.Idx, Side = p.Side })
-		if text then M.Places[p.R] = { Text = text, Story = STORY[p.Kind](), X = p.X, Y = p.Y } end
+		if text then M.Places[p.R] = { Text = text, X = p.X, Y = p.Y } end
 	end
 	M.View = {}
 	for i, entry in ipairs(snap.Lines) do M.View[i] = { Day = entry.Day, Text = M.Line(entry, Placed) } end
@@ -157,31 +146,6 @@ hook.Add("PostDrawTranslucentRenderables", "TW_Memory", function(depth, sky)
 	Card(box, 255 * (1 - (1 - age) * (1 - age))) -- the plate alone: nothing is outlined around a wreck
 end)
 
-local Toast, LastRegion
-
-hook.Add("HUDPaint", "TW_Memory", function()
-	if not Toast then return end
-	local age = CurTime() - Toast.Start
-	if age >= TOAST_S then Toast = nil return end
-	local hValue = TW.Holo
-	if not (hValue and hValue.Text2D and TW.ClientCV.HudScreen and TW.ClientCV.HudScreen:GetBool()) then return end
-	local alpha = 255 * math.min(1, age / TOAST_IN, (TOAST_S - age) / TOAST_OUT)
-	local light, mid, y = hValue.LIGHT, ScrW() / 2, Px(96)
-	local _, h = hValue.Text2D(string.upper(Toast.Name), "TW_SleekCaps", mid, y, light[1], light[2], light[3], alpha, 1)
-	hValue.Text2D(Toast.Story, "TW_SleekSmall", mid, y + h + 4, 235, 242, 248, alpha, 1)
-end)
-
--- Entering a named place: one toast, when the region you stand in changes ----------------------------------------------
-
-timer.Create("TW_MemoryPlace", 0.5, 0, function()
-	local ply = LocalPlayer()
-	if not (IsValid(ply) and TW.Territory and TW.Territory.At and Active()) then return end
-	local pos = ply:GetPos()
-	local region = TW.Territory.At(pos.x, pos.y)
-	local name = region and region.Name or nil
-	if name == LastRegion then return end
-	LastRegion = name
-	local place = name and M.Places[name]
-	if not place then return end
-	Toast = { Name = place.Text, Story = place.Story, Start = CurTime() }
-end)
+-- A reload drops the on-screen place name an earlier copy of this file drew.
+hook.Remove("HUDPaint", "TW_Memory")
+timer.Remove("TW_MemoryPlace")

@@ -117,7 +117,7 @@ TW.CV = {
 	BaseIncome     = Var("req_income", 25, "Requisition points a minute every side earns before the ground it holds; holding the whole map doubles it.", 0, 600),
 
 	DebugPrint     = Var("debug_print", 0, "1 = TW writes its notes (startup, navigation, builds, war reports) to the console. Errors always show.", 0, 1),
-	TaskPopups     = Var("task_popups", 0, "1 = a pop-up for every background job while it runs (builds, reloads, measurements), with its time and whether it failed. Off by default: a developer view.", 0, 1),
+	TaskPopups     = Var("task_popups", 0, "1 = every background job (builds, reloads, measurements) is printed to your console when it ends, with its time. Off by default: a developer view.", 0, 1),
 	DebugRecord    = Var("debug_record", 0, "1 = TW flight recorder, invariant checks and black-box dumps (see tw_debug_status).", 0, 1),
 	InsertMax      = Var("ai_insert_max", 2, "How many of their own vehicles each player may give to the TW AI at once.", 0, 8),
 	Foreign        = Var("foreign", 1, "1 = TW soldiers fight hostile NPCs and NextBots that are not TW's own (zombie-survival maps, spawned NPCs).", 0, 1),
@@ -169,21 +169,13 @@ local function ClientVar(name, default, help, userInfo, min, max, opts)
 end
 
 TW.ClientCV = {
-	Hud           = ClientVar("hud", 1, "Show the TW HUD (minimal by default: the scoreboard and kill feed). 0 also keeps the war's news out of your chat; messages about your own actions still show.", true),
-	HudUnits      = ClientVar("hud_units", 0, "Show TW unit markers and labels.", true),
-	HudTactics    = ClientVar("hud_tactics", 0, "Label every TW vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...).", true),
-	HudScores     = ClientVar("hud_scores", 0, "Show the TW scoreboard while you hold the scoreboard key.", false),
+	Hud           = ClientVar("hud", 1, "The war's notes and radio lines in your console, and the battlefield memory plates. 0 also keeps the war's news out of your chat.", true),
 	SpotKey       = ClientVar("spot_key", 0, "Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off).", true, 0, 512),
-	HudFeed       = ClientVar("hud_feed", 0, "Show the TW kill feed, top left (TW soldier deaths never appear in GMod's own kill feed).", true),
 	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided).", true),
-	HudScale      = ClientVar("hud_scale", 1, "Size of the TW HUD text and markers (0.75 - 2).", false, 0.75, 2),
-	HudColorBlind = ClientVar("hud_colorblind", 0, "Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette).", false),
+	HudScale      = ClientVar("hud_scale", 1, "Size of the TW text in the world (0.75 - 2).", false, 0.75, 2),
 	WorldMarkers  = ClientVar("world_markers", 0, "Floating markers in the world: each base's name tag, the beacons over buildings and the place names the memory sets out. Off: nothing hangs over a place.", false),
-	HudCalm       = ClientVar("hud_calm", 0, "Reduced motion: the HUD never flickers, tears, drifts or slides.", false),
-	HudContrast   = ClientVar("hud_contrast", 0, "High contrast: solid backing behind every HUD word, no scanlines or colour fringes.", false),
-	HudNoticeTime = ClientVar("hud_notice_time", 6, "Seconds a HUD notice stays after its thing ends (2 - 20).", false, 2, 20),
-	HudNoticePos  = ClientVar("hud_notice_pos", 0, "Where HUD notices show: 0 bottom right, 1 top right, 2 bottom left, 3 top centre.", false, 0, 3),
-	HudScreen     = ClientVar("hud_screen_text", 0, "Screen text: the kill feed, radio lines, round clock, alarm and notices also draw flat on your screen. Off by default: the war speaks through the world (the base holograms).", false),
+	HudCalm       = ClientVar("hud_calm", 0, "Reduced motion: world labels never flicker, tear or drift.", false),
+	HudContrast   = ClientVar("hud_contrast", 0, "High contrast: solid backing behind every TW word in the world.", false),
 	Ambience      = ClientVar("ambience", 1, "Hear and see distant TW battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
 	BattleCamDead = ClientVar("battlecam_dead", 0, "1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays.", false, nil, nil, { Group = "camera" }),
 	ChatNews      = ClientVar("chat_news", 0, "1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show.", true, nil, nil, { Group = "hud" }),
@@ -267,9 +259,7 @@ end
 TW.Net = {
 	Cmd   = "tw_cmd",    -- client -> server menu commands
 	State = "tw_state",  -- server -> client menu snapshot
-	Units = "tw_units",  -- server -> client compact unit markers for the HUD
 	Note  = "tw_note",   -- server -> client notifications
-	Feed  = "tw_feed",   -- server -> client kill feed (merged, 2 Hz)
 	Amb   = "tw_amb",    -- server -> client distant battle events (sv_ambience.lua)
 	Sectors = "tw_sectors", -- server -> client the territory cells and their holders, when one changes (sv_sectors.lua)
 	Bark  = "tw_bark",   -- server -> client a radio bark from the player's own side (2 bits: contact / unit down / displacing)
@@ -325,8 +315,7 @@ function TW.LT(text, ...)
 	return TW.L(key, text, ...)
 end
 
--- Tactic words for the HUD's tactics labels (tw_hud_tactics): sent as a 5-bit index into this list (0 = none), so the
--- order of entries is the wire format; at most 31.
+-- Tactic words for what a vehicle is doing (Unit:Tactic): an index into this list (0 = none); at most 31.
 TW.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-down", "to hull-down", "assault", "staging",
 	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving", "column", "mounted" }
 TW.TacticIdx = {}

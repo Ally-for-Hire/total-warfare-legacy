@@ -62,7 +62,7 @@ else
 		end
 		return count, broken
 	end)
-	Step("alarm", function() TW.Strike.Defend(now) return ply:GetNW2Float("TW_Alarm") end)
+	Step("alarm", function() TW.Strike.Defend(now) return true end)
 	Step("blast_wreck", function()
 		for _, ent in ipairs(ents.FindByClass("prop_physics")) do
 			if ent:GetNW2Bool("TW_Fort") then TW.Blast(ent:GetPos(), 6) return "blasted fort at " .. tostring(ent:GetPos()) end

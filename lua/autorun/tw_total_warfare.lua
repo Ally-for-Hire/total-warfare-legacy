@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.7.8"
+TW.Version = "0.7.9"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -306,7 +306,6 @@ Client("cl_scars.lua") -- what the war left on the ground: blood, craters, burns
 Client("cl_chronicle.lua") -- tw_chronicle
 Client("cl_hud.lua")
 Client("cl_holo.lua") -- the projected HUD's look: panels in the world, clean marks on the screen, flicker within bounds
-Client("cl_holo_notice.lua") -- notices: the war's preparation and what comes next
 Shared("sh_task.lua") -- background work pop-ups: reloads, builds, measurements
 Client("cl_rival.lua") -- what the enemy has learned about your vehicle, hung on it
 Client("cl_ambience.lua")

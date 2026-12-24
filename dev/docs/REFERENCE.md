@@ -83,7 +83,7 @@ when it is out of date).
 | `tw_squad_mixed_at` | 0 | 0 - 1 | 1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams. | lua/tw/sh_config.lua |
 | `tw_squad_size` | 4 | 1 - 8 | Soldiers per infantry squad. | lua/tw/sh_config.lua |
 | `tw_squads_per_base` | 3 | 0 - 12 | Rifle squads each base keeps alive (anti-tank teams: tw_at_squads_per_base); a base that can field no vehicle here keeps two more per empty vehicle slot, up to 8. | lua/tw/sh_config.lua |
-| `tw_task_popups` | 0 | 0 - 1 | 1 = a pop-up for every background job while it runs (builds, reloads, measurements), with its time and whether it failed. Off by default: a developer view. | lua/tw/sh_config.lua |
+| `tw_task_popups` | 0 | 0 - 1 | 1 = every background job (builds, reloads, measurements) is printed to your console when it ends, with its time. Off by default: a developer view. | lua/tw/sh_config.lua |
 | `tw_territory_layer` | 0 | 0 - 1 | 0 = the territory lies on the surface (ground under open sky); 1 = on the ground within 400 u of tw_territory_layer_z (the menu's Use my height sets both). Lays the territory again. | lua/tw/sh_config.lua |
 | `tw_territory_layer_z` | 0 | -65536 - 65536 | The height the territory lies at while tw_territory_layer is 1. | lua/tw/sh_config.lua |
 | `tw_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/tw/sh_config.lua |
@@ -100,19 +100,11 @@ when it is out of date).
 | `tw_ambience` | 1 | Hear and see distant TW battles (directional, delayed by the speed of sound). | lua/tw/sh_config.lua |
 | `tw_battlecam_dead` | 0 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
 | `tw_chat_news` | 0 | 1 = the war's news (zones taken, offensives, supply drops) also goes to your chat, for debugging. Off by default: it goes to the console only; messages about your own actions always show. | lua/tw/sh_config.lua |
-| `tw_hud` | 1 | Show the TW HUD (minimal by default: the scoreboard and kill feed). 0 also keeps the war's news out of your chat; messages about your own actions still show. | lua/tw/sh_config.lua |
-| `tw_hud_calm` | 0 | Reduced motion: the HUD never flickers, tears, drifts or slides. | lua/tw/sh_config.lua |
-| `tw_hud_colorblind` | 0 | Colour-blind safe faction colours on the TW HUD (Okabe-Ito palette). | lua/tw/sh_config.lua |
-| `tw_hud_contrast` | 0 | High contrast: solid backing behind every HUD word, no scanlines or colour fringes. | lua/tw/sh_config.lua |
-| `tw_hud_feed` | 0 | Show the TW kill feed, top left (TW soldier deaths never appear in GMod's own kill feed). | lua/tw/sh_config.lua |
+| `tw_hud` | 1 | The war's notes and radio lines in your console, and the battlefield memory plates. 0 also keeps the war's news out of your chat. | lua/tw/sh_config.lua |
+| `tw_hud_calm` | 0 | Reduced motion: world labels never flicker, tear or drift. | lua/tw/sh_config.lua |
+| `tw_hud_contrast` | 0 | High contrast: solid backing behind every TW word in the world. | lua/tw/sh_config.lua |
 | `tw_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/tw/sh_config.lua |
-| `tw_hud_notice_pos` | 0 | Where HUD notices show: 0 bottom right, 1 top right, 2 bottom left, 3 top centre. | lua/tw/sh_config.lua |
-| `tw_hud_notice_time` | 6 | Seconds a HUD notice stays after its thing ends (2 - 20). | lua/tw/sh_config.lua |
-| `tw_hud_scale` | 1 | Size of the TW HUD text and markers (0.75 - 2). | lua/tw/sh_config.lua |
-| `tw_hud_scores` | 0 | Show the TW scoreboard while you hold the scoreboard key. | lua/tw/sh_config.lua |
-| `tw_hud_screen_text` | 0 | Screen text: the kill feed, radio lines, round clock, alarm and notices also draw flat on your screen. Off by default: the war speaks through the world (the base holograms). | lua/tw/sh_config.lua |
-| `tw_hud_tactics` | 0 | Label every TW vehicle with the tactic it is using (engaging, overwatch, hull-down, staging...). | lua/tw/sh_config.lua |
-| `tw_hud_units` | 0 | Show TW unit markers and labels. | lua/tw/sh_config.lua |
+| `tw_hud_scale` | 1 | Size of the TW text in the world (0.75 - 2). | lua/tw/sh_config.lua |
 | `tw_menu_debug` | 0 | 1 = the Total Warfare Menu also shows every setting and the Systems read-outs. | lua/tw/sh_config.lua |
 | `tw_radio` | 0 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |
 | `tw_reason_tags` | 0 | 1 = squad leaders show who they are and why they are there. | lua/tw/sh_config.lua |
@@ -202,7 +194,7 @@ when it is out of date).
 | `tw_live_ugc` | (no help text) | lua/tw/dev/sv_live_reading.lua |
 | `tw_live_where` | Dev: write where every vehicle is. | lua/tw/dev/sv_probe_trip.lua |
 | `tw_memory_clear` | Wipes this map's battlefield memory: the chronicle, the place names and the hulks. | lua/tw/sv_memory.lua |
-| `tw_menu` | Open the Total Warfare Menu (optional page: war; with tw_menu_debug 1 also settings, systems). | lua/tw/cl_menu.lua |
+| `tw_menu` | Open the Total Warfare Menu (Spawnmenu > Tools > Construction). | lua/tw/cl_menu.lua |
 | `tw_mine` | Bury an anti-tank mine in the ground you aim at (costs your side supply). | lua/tw/sv_fort.lua |
 | `tw_nav_rebuild` | Rebuild TW's navigation for this map (slow; the result is cached). | lua/tw/sv_nav.lua |
 | `tw_ping` | Mark the region you are aiming at (or region number [push\|ignore]) for your side for 2 minutes. | lua/tw/sv_escort.lua |
@@ -296,18 +288,17 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/cl_ambience.lua` | Distant war, client side (dev/docs/AMBIENCE.md; events from sv_ambience.lua). |
 | `lua/tw/cl_battlecam.lua` | The battle cam on screen: tw_battlecam (and, with tw_battlecam_dead 1, while you are dead) puts you on a small drone over the war. |
 | `lua/tw/cl_battlecam_fly.lua` | The battle cam's drone (director: sh_battlecam.lua; screen: cl_battlecam_screen.lua). |
-| `lua/tw/cl_battlecam_screen.lua` | What the battle cam (cl_battlecam.lua) puts on the screen and holds back: your HUD, weapon and hands hide, your body stands still, and the picture... |
+| `lua/tw/cl_battlecam_screen.lua` | What the battle cam (cl_battlecam.lua) holds back and how its picture looks: your HUD, weapon and hands hide, your body stands still, the colour... |
 | `lua/tw/cl_chronicle.lua` | The chronicle (client): the newest remembered events of this map, newest first, in a TW panel. |
 | `lua/tw/cl_debug.lua` | TW debug overlay client: draws the frames sv_debug_overlay.lua sends to superadmins (tw_debug_overlay <layers>). |
 | `lua/tw/cl_drama.lua` | What a staged war leaves on screen and in the ears (sv_drama.lua sends it): the bodies that stay where men fell, flying wreckage and sounds from... |
 | `lua/tw/cl_extract.lua` | Resource zones (sv_extract.lua sends them every few seconds): what each is, who holds it, how far its rig stands and why. |
 | `lua/tw/cl_holo.lua` | The projected look (the notices, reason tags and nameplates draw with it): light thrown into the world by field projectors that only half work. |
-| `lua/tw/cl_holo_notice.lua` | Notices, one per thing happening, with a line of text that says what (always written out: nothing is told by colour or sound alone). |
-| `lua/tw/cl_hud.lua` | Client HUD for watching and joining a war: scoreboard (supply, income, regions, kills per army), region ownership, unit markers (pointed-at card),... |
+| `lua/tw/cl_hud.lua` | What the server tells a player outside the menu: war notes and the generals' radio lines. |
 | `lua/tw/cl_know.lua` | What TW knows, level 2, the client's part (sv_know.lua): this machine tells the server once what content it has, so the server uses a part only if... |
 | `lua/tw/cl_marks.lua` | Markings (FACTIONS.md F8): the client draws the hull numbers and insignia sh_marks.lua found, flat on the plates of every look entity... |
 | `lua/tw/cl_memory.lua` | Battlefield memory (client): what the war left behind, shown only where you look or stand, in the world (cl_holo.lua's projected look). |
-| `lua/tw/cl_menu.lua` | The Total Warfare Menu. |
+| `lua/tw/cl_menu.lua` | The Total Warfare Menu, built in the spawn menu's tool panel: Spawnmenu > Tools > Construction > Total Warfare Menu. |
 | `lua/tw/cl_menu_kit.lua` | TW Command's kit (client): the helpers every menu area builds with (buttons, cards, sliders, lists, splits), the command channel to the server... |
 | `lua/tw/cl_menu_settings.lua` | TW Command area, Settings: every setting TW has, the server's rules and the player's own, drawn from the registry (sh_config.lua) by the plan in... |
 | `lua/tw/cl_menu_spec.lua` | The Settings area's plan (cl_menu_settings.lua draws it): one page per registry group (sh_config.lua TW.CVInfo and TW.ClientCVInfo), each... |
@@ -382,7 +373,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sh_memory.lua` | Battlefield memory, shared half: what is remembered and how it is told. |
 | `lua/tw/sh_presets.lua` | War presets: one choice that sets up a whole war. |
 | `lua/tw/sh_ribbon.lua` | Road ribbons (dev/docs/CLIENT.md section 1): a settlement's road points, as the server sends them, turned into flat quads the client draws as one... |
-| `lua/tw/sh_task.lua` | Background work, shown while it runs (tw_task_popups, off by default): one pop-up per job from its first second to its end, with how long it has... |
+| `lua/tw/sh_task.lua` | Background work, shown while it runs (tw_task_popups, off by default): each job from its first second to its end, with how long it has run, how... |
 | `lua/tw/sv_abstract.lua` | The abstract resolver: bodies nobody can see, resolved as outcomes from the same numbers a body uses (hurt, harm, worth W, self regard, place... |
 | `lua/tw/sv_acf_clans.lua` | The ACF clans (TOTAL_WARFARE.md stroke F): with ACF installed two more factions appear, OPFOR and BLUFOR, mostly mechanized. |
 | `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
@@ -498,7 +489,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_infantry_missile.lua` | The infantry's guided missile (fired by sv_infantry_at.lua): a tw_missile body with an ACF warhead, guided at 10 Hz until it fuses, hits or burns... |
 | `lua/tw/sv_infantry_nerve.lua` | Self-preservation. |
 | `lua/tw/sv_infantry_occupy.lua` | What a holding squad does with its time. |
-| `lua/tw/sv_infantry_pieces.lua` | A navmesh cut into pieces (gm_marsh: over 200) is not a map cut into islands: on foot a short, level gap with nothing solid across it is walked over. |
+| `lua/tw/sv_infantry_pieces.lua` | The squads' nav graph can be cut into pieces a man walks between (Graph.Bridges, sv_graph.lua: the soldiers' own map, sv_ways_path.lua, is joined... |
 | `lua/tw/sv_infantry_posts.lua` | Knowing the ground: every patch a squad has stood near is learned once (which sides a man can crouch behind and shoot over, how far he sees each... |
 | `lua/tw/sv_infantry_ride.lua` | Mounted infantry: an escort squad (Inf.Attach) rides its vehicle while it travels out of contact to a goal more than DISMOUNT_R away, so soldiers... |
 | `lua/tw/sv_infantry_support.lua` | The player as a very powerful friend (tw_player_friend): nobody targets them, and up to two nearby squads of one side work around them without... |
@@ -615,6 +606,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_watch.lua` | Watching the war (TOTAL_WARFARE phase 3, the spectator view): `tw_watch` turns a player into a free camera, `tw_watch next` follows the busiest... |
 | `lua/tw/sv_ways.lua` | Ways: the soldiers' own map of the world, built from its geometry instead of a navmesh. |
 | `lua/tw/sv_ways_block.lua` | Ways blocks: a structure standing on mapped floors takes them out of the soldiers' routes. |
+| `lua/tw/sv_ways_far.lua` | Ways over long distances (sv_ways_path.lua W.Find): the map is cut into regions, a route is planned over the regions first, and floors are... |
 | `lua/tw/sv_ways_follow.lua` | Ways (sv_ways.lua): a soldier walking a path over it. |
 | `lua/tw/sv_ways_ladders.lua` | The map's own ladders. |
 | `lua/tw/sv_ways_path.lua` | Ways (sv_ways.lua): building the graph for the map, keeping it on disk, and finding paths over it. |

@@ -1203,8 +1203,6 @@ do
 	Check(NC.Humanize(nil) == "" and NC.Humanize("spawn: no controller in the dupe"):find("All-In-One", 1, true) ~= nil, "text: known errors become instructions")
 	Check(NC.Humanize("weird engine thing"):find("Something went wrong") ~= nil and #NC.Humanize(string.rep("x", 900)) < 200, "text: unknown errors are passed through, shortened")
 	Check(NC.Humanize({}) ~= nil, "text: a table error does not throw")
-	Check(NC.OrderText(nil) == "Idle" and NC.OrderText("capture", "Bravo") == "Capturing Bravo" and NC.OrderText("retreat", "Bravo") == "Retreating", "text: order labels")
-	Check(NC.OrderText("zzz weird") ~= "" and #NC.OrderText("x", string.rep("q", 99)) <= 40, "text: unknown orders and long zone names are bounded")
 
 	-- diagnosis: every problem a player can see has a sentence, and a button where a fix exists
 	local Healthy = { Enabled = true, HasVehicleMod = true, HasPaste = true, HasSweps = true, InfantryOn = true, NavReady = true, NavSource = "navmesh",
@@ -1360,15 +1358,6 @@ do
 		Check(type(Row.Text) == "string" and #Row.Text < 400 and not Row.Text:find("nil") and (not Row.Fix or Row.FixLabel), "problems: " .. Row.Id .. " is one plain sentence" .. (Row.Fix and " with a labelled button" or ""))
 	end
 
-	-- kill feed merging
-	local Feed = {}
-	for _ = 1, 30 do NC.FeedAdd(Feed, { VK = 0, VB = 1, VR = 0, KK = 2, KB = 2, KR = 1, VN = "", KN = "" }, 16) end
-	Check(#Feed == 1 and Feed[1].N == 30, "feed: thirty identical kills are one line with a count")
-	for _ = 1, 100 do NC.FeedAdd(Feed, { VK = 0, VB = 1, VR = 0, KK = 2, KB = 2, KR = 1, VN = "", KN = "" }, 16) end
-	Check(Feed[1].N == 31, "feed: the count is capped at what the wire format holds")
-	local Many, Kept = {}, 0
-	for I = 1, 100 do if NC.FeedAdd(Many, { VK = 1, VB = I, VR = 0, KK = 0, KB = 0, KR = 0, VN = "", KN = "" }, 16) then Kept = Kept + 1 end end
-	Check(#Many == 16 and Kept == 16, "feed: the pending list is bounded")
 end
 
 -- Debugger (sh_debuglog.lua, sv_debug.lua, sv_debug_cmd.lua): ring, filters, dump format, arg checks, invariants ------

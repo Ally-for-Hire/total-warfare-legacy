@@ -80,16 +80,16 @@ local function Draw(row, eye, t)
 		-- what he says to you takes the place of his reason while he says it
 		local y = 40
 		if not plated then
-			y = -66 - 34 * (left > 0 and #said.Lines or #row.Why)
+			y = -46 - 24 * (left > 0 and #said.Lines or #row.Why)
 			h.Text(row.Name, "TW_HoloBig", 0, y, bright.r, bright.g, bright.b, a, 1)
-			y = y + 62
+			y = y + 40
 		end
 		h.Text(row.Doing, "TW_HoloMid", 0, y, row.R, row.G, row.B, a, 1)
 		if left > 0 then
 			local sa = a * math.min(1, left / FADE)
-			for i, line in ipairs(said.Lines) do h.Text(line, "TW_HoloMid", 0, y + 34 * i, bright.r, bright.g, bright.b, sa, 1) end
+			for i, line in ipairs(said.Lines) do h.Text(line, "TW_HoloMid", 0, y + 24 * i, bright.r, bright.g, bright.b, sa, 1) end
 		else
-			for i, line in ipairs(row.Why) do h.Text(line, "TW_HoloMid", 0, y + 34 * i, dim[1], dim[2], dim[3], a * 0.85, 1) end
+			for i, line in ipairs(row.Why) do h.Text(line, "TW_HoloMid", 0, y + 24 * i, dim[1], dim[2], dim[3], a * 0.85, 1) end
 		end
 	cam.End3D2D()
 end
