@@ -2,7 +2,7 @@
 
 **Faction wars for Garry's Mod, fought by armies that plan, learn and hold ground on any map.**
 
-![A Combine and Civil Protection force advancing, with two Hunters](dev/media/infantry.jpg)
+![Combine soldiers and prison guards advancing with a Hunter](dev/media/infantry.jpg)
 
 Pick a side, click the ground, and its base and army arrive there: zombies in headcrab canisters, antlions out of the
 ground, Combine in a marching column, rebels stepping out of corners all over the map. Do it again with another side and
