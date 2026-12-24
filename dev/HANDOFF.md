@@ -23,11 +23,11 @@ Coordinator persona Ally likes: wise "thousand li" cultivation master who surfac
 
 ## Start here
 1. This file. Where it and `CLAUDE.md` differ on how to work, this file wins (it is newer). `dev/docs/BUILD_PLAN.md` still decides the design.
-2. `dev/STATE.md` is over 300 KB: never read it whole. Grep it (`CLIP`, `RIVAL`, `GEN2`, `- [ ]`) and read around the hits.
+2. `dev/STATE.md` holds only what is open and the latest rows.
 3. Open `dev/docs/ARCHITECTURE.md`, `dev/docs/LIVE.md` and the other docs only when the task needs them.
 
 ## Where the rest of the learning lives
 - Local memory, loaded by itself in Claude sessions on this PC in this folder: `C:/Users/owner/.claude/projects/C--Program-Files--x86--Steam-steamapps-common-GarrysMod-garrysmod-addons-total-warfare/memory/MEMORY.md`.
 - Verified GMod and ACF facts: `C:/Users/owner/Dev/GMod-LLM-Wiki/` (read its `AGENTS.md` first).
-- Older briefs, evidence only: `dev/HANDOFF_2026-12-03.md` and the other `dev/HANDOFF_*.md`.
+- Older briefs, reports and the full ledger are in git: `git show 41610dc:<path>` (list: `git ls-tree -r --name-only 41610dc dev`).
 - Uncommitted work (about 580 changed or untracked files on 2026-12-13, last commit 2026-12-08) exists only in this folder. A cloud or fresh clone does not have it.

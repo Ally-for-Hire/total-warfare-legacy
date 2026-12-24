@@ -5,7 +5,7 @@
 -- Checks: every fitting names a content inside or an outside job; every content lies inside the steel; no two
 -- contents overlap; every crew station has a way out above it or shares one.
 local Build = dofile("dev/tools/plate/build.lua")
-local Geom = dofile("lua/tw/sv_vehgen_geom.lua")
+local Geom = dofile("dev/tools/tank/sv_vehgen_geom.lua")
 local IN = 39.3701
 local PAINT = { hull = "122,130,92", dark = "42,44,40", glass = "90,130,160", rubber = "34,34,32", crew = "214,170,130",
 	ammo = "200,165,60", composite = "150,140,110", liner = "205,190,120", fuel = "170,70,55", engine = "95,95,105", cooling = "150,160,175", gun = "70,70,70" }
@@ -75,7 +75,7 @@ local REQS = {
 		heat = 1.4, heatSide = 0.9, topAttack = 0.35 },
 }
 
-local RG = dofile("lua/tw/sv_running_gear.lua")
+local RG = dofile("dev/tools/plate/sv_running_gear.lua")
 -- what the hull's running gear carries, t: its road wheels' load (sv_running_gear.lua), both sides
 local function Carries(v) return 2 * v.wheels * RG.WheelLoad(v.frame.d / 2, v.frame.trackW) / 9.81 end
 

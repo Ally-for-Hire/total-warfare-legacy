@@ -1,9 +1,9 @@
--- Form (lua/tw/sv_form.lua): the least armour body that holds a set of boxes, as a box cut by planes.
+-- Form (lua/tw/dev/sv_form.lua): the least armour body that holds a set of boxes, as a box cut by planes.
 -- Each wrap is checked for what must always hold: every box corner inside, the body sealed and convex, every plane tight
 -- against a box corner, each face's thickness and role as Form.Need and Form.Role give them.
 return function(check, root)
-	for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis", "sv_form" }) do
-		local module = name:gsub("^sv_", "")
+	for _, name in ipairs({ "sv_style", "sv_layout", "sv_plates", "sv_slabs", "sv_kit", "sv_chassis", "dev/sv_form" }) do
+		local module = name:gsub("^.*sv_", "")
 		module = module:sub(1, 1):upper() .. module:sub(2)
 		if not TW[module] then dofile(root .. "lua/tw/" .. name .. ".lua") end
 	end

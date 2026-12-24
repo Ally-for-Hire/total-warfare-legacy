@@ -1152,24 +1152,16 @@ Probes.depress = function()
 end
 
 Probes.menushot = function()
-	-- E8: every TW Command area opened on the first human's client and captured (menu_<area>.jpg, in DrawOverlay: after
-	-- the menus are drawn, PostRender is before them), to check no hostile setting or indicator is left.
+	-- The menu opened on the first human's client and captured (menu.jpg, in DrawOverlay: after the menus are drawn).
 	local ply = player.GetHumans()[1]
 	if not IsValid(ply) then MsgN("[TW-menu] needs a human") return end
-	local areas = { "command", "forces", "factions", "garage", "battlefield", "world", "settings", "systems" }
-	for i, area in ipairs(areas) do
-		timer.Simple(i * 2.5, function()
-			if not IsValid(ply) then return end
-			ply:ConCommand("tw_menu " .. area)
-			timer.Simple(1.2, function()
-				if not IsValid(ply) then return end
-				ply:SendLua([[hook.Add("DrawOverlay","tw_shot",function() hook.Remove("DrawOverlay","tw_shot") file.CreateDir("tw_shots") ]]
-					.. [[file.Write("tw_shots/menu_]] .. area .. [[.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=70})) end)]])
-				MsgN("[TW-menu] captured " .. area)
-			end)
-		end)
-	end
-	timer.Simple(#areas * 2.5 + 2.5, function() if IsValid(ply) then ply:SendLua("if IsValid(TW_MenuFrame) then TW_MenuFrame:Close() end") ply:ConCommand("tw_menu") end end)
+	ply:ConCommand("tw_menu")
+	timer.Simple(1.2, function()
+		if not IsValid(ply) then return end
+		ply:SendLua([[hook.Add("DrawOverlay","tw_shot",function() hook.Remove("DrawOverlay","tw_shot") file.CreateDir("tw_shots") ]]
+			.. [[file.Write("tw_shots/menu.jpg",render.Capture({format="jpeg",x=0,y=0,w=ScrW(),h=ScrH(),quality=70})) end)]])
+		MsgN("[TW-menu] captured")
+	end)
 end
 
 -- Ammo, misses and crew (`tw_live_report ammo [seconds]`, default 120): every live vehicle sampled each 2 s; per vehicle the
@@ -2802,7 +2794,7 @@ Probes.gunnery = function(_, args)
 	end)
 end
 
--- ledger: the owner's bug ledger (dev/docs/BUG_LEDGER.md) checked in a real war, one line per row a server can measure:
+-- ledger: the owner's bug ledger checked in a real war, one line per row a server can measure:
 -- "[TW-ledger] <row> PASS|FAIL <numbers>". Starts a two-side war with a bot host when none runs, waits LEDGER_WAIT s, checks,
 -- then ends the war and counts what it left behind (H25). Visual rows (looks, animation) need the client and are not here.
 -- -> data/tw_live/ledger.json
@@ -3480,12 +3472,10 @@ end)
 Probes.features = function() include("tw/dev/smoke_features.lua") end
 Probes.buy = function() include("tw/dev/smoke_buy.lua") end
 Probes.lib = function() include("tw/dev/use_testbeds.lua") end
-Probes.vehiclebait = function() include("tw/dev/probe_vehiclebait.lua") end -- a player in his own ACF tank against the war (H24, H21)
 Probes.veh = function() include("tw/dev/smoke_veh.lua") end
-Probes.chassis = function(_, args) TW.ChassisProbe = TW.ChassisProbe or {} TW.ChassisProbe.Clean = args[2] == "clean" TW.ChassisProbe.Shot = args[2] == "shot" and (tonumber(args[3]) or 1) or nil TW.ChassisProbe.Drive = args[2] == "drive" TW.ChassisProbe.Fire = args[2] == "fire" TW.ChassisProbe.PickArgs = args[2] == "show" and { args[3], args[4], args[5] } or nil include((args[2] == "show" or args[2] == "shot" or args[2] == "drive" or args[2] == "fire") and "tw/dev/probe_chassis_show.lua" or "tw/dev/probe_chassis.lua") end -- a generated vehicle pasted and checked (G8)
 Probes.tb23 = function() include("tw/dev/only_tb23.lua") end
 Probes.streets = function() include("tw/dev/probe_streets.lua") end
-Probes.forts = function() include("tw/dev/probe_forts.lua") end -- why each side fortifies or not (sv_fort_why.lua) -- the map's street widths and corners for the realism audit (REALISM.md)
+Probes.forts = function() include("tw/dev/probe_forts.lua") end -- why each side fortifies or not (sv_fort_why.lua) -- the map's street widths and corners for the realism audit
 Probes.groundgap = function() include("tw/dev/probe_groundgap.lua") end
 Probes.ford = function() include("tw/dev/probe_ford.lua") end
 Probes.engines = function() include("tw/dev/probe_engines.lua") end
@@ -3505,7 +3495,6 @@ Probes.restyle = function()
 	end)
 end
 Probes.vguns = function() include("tw/dev/probe_vguns.lua") end -- each vehicle: roster entry, ACF guns, visual meshes
-Probes.vdress = function() include("tw/dev/probe_vdress.lua") end -- why a generated vehicle is or is not dressed
 Probes.vstuck = function() include("tw/dev/probe_vstuck.lua") end -- each ordered vehicle: route, water, floors, deck overhead, headway
 Probes.clengines = function() for _, human in ipairs(player.GetHumans()) do human:SendLua("local t={} for _,e in ipairs(ents.FindByClass('acf_engine')) do local p=e:GetParent() t[#t+1]=tostring(e:GetPos())..'/'..tostring(p:IsValid() and p:GetPos())..'/'..tostring(e.Sound~=nil) end file.Write('tw_live/eng_cl.txt',table.concat(t,'|'))") end end -- each engine the client knows: its position and its parent's -- each vehicle's engine on the server and the client (engine sound) -- a river's depth and decks across the map (navigation) -- how high each vehicle's plate, wheels and lowest armour ride over the ground
 

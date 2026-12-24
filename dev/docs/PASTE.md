@@ -223,7 +223,7 @@ with the heap falling (a sweep paid part by part), and an E2 compile inside a fi
    exist (ACF installs them 1 s after `Initialize`, `contraption_sv.lua` "ACF Meta Detour"; built earlier,
    `acf_baseplate`/`acf_controller` threw inside ACF in perf3-c). `V.WarmStats` (probe `veh_warm`) gives the worst
    cold cost per class and why a part was not built.
-2. Idle GC in the scheduler (`sv_scheduler.lua` `GcIdle`, dev/docs/PARALLELISM.md 6).
+2. Idle GC in the scheduler (`sv_scheduler.lua` `GcIdle`).
 3. The paster no longer makes a closure per part (`Capture` is one module function).
 
 **A/B, idle GC off (perf3-d) vs on (perf3-c), same warm-up:** worst paste tick construct 104 / 40 ms, bigcity

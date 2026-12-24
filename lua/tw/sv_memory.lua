@@ -287,7 +287,8 @@ end
 
 -- Markers ------------------------------------------------------------------------------------------------------------
 
-local function SpawnMark(rec)
+--- A frozen prop of record Rec that nobody can move or copy, flagged Flag; nil when its model has no physics.
+function M.SpawnProp(rec, flag)
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return nil end
 	ent:SetModel(rec.M)
@@ -298,9 +299,14 @@ local function SpawnMark(rec)
 	if not IsValid(phys) then ent:Remove() return nil end
 	phys:EnableMotion(false)
 	ent:SetCollisionGroup(COLLISION_GROUP_DEBRIS) -- never in the way of a vehicle or a soldier
-	ent.TW_Mark, ent.PhysgunDisabled, ent.DoNotDuplicate = true, true, true
+	ent[flag], ent.PhysgunDisabled, ent.DoNotDuplicate = true, true, true
 	ent.CanTool = function() return false end
-	ent:SetNW2String("TW_Mark", rec.R)
+	return ent
+end
+
+local function SpawnMark(rec)
+	local ent = M.SpawnProp(rec, "TW_Mark")
+	if ent then ent:SetNW2String("TW_Mark", rec.R) end
 	return ent
 end
 

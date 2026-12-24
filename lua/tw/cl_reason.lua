@@ -72,7 +72,7 @@ local function Draw(row, eye, t)
 	Alpha[npc] = alpha
 	local a = 255 * alpha * h.Flicker(npc:EntIndex(), t, h.Calm())
 	if a < 2 then return end
-	local bright, dim = TW.UI.C.Bright, h.LIGHT
+	local dim = h.LIGHT
 	local plated = npc:GetNW2String("TW_Nem", "") ~= "" and dist < NAMEPLATE
 	cam.Start3D2D(head, Angle(0, EyeAngles().y - 90, 90), h.PanelScale(dist, 0.09, TRUE_SIZE))
 		local said = Said[npc]
@@ -81,13 +81,13 @@ local function Draw(row, eye, t)
 		local y = 40
 		if not plated then
 			y = -46 - 24 * (left > 0 and #said.Lines or #row.Why)
-			h.Text(row.Name, "TW_HoloBig", 0, y, bright.r, bright.g, bright.b, a, 1)
+			h.Text(row.Name, "TW_HoloBig", 0, y, 255, 255, 255, a, 1)
 			y = y + 40
 		end
 		h.Text(row.Doing, "TW_HoloMid", 0, y, row.R, row.G, row.B, a, 1)
 		if left > 0 then
 			local sa = a * math.min(1, left / FADE)
-			for i, line in ipairs(said.Lines) do h.Text(line, "TW_HoloMid", 0, y + 24 * i, bright.r, bright.g, bright.b, sa, 1) end
+			for i, line in ipairs(said.Lines) do h.Text(line, "TW_HoloMid", 0, y + 24 * i, 255, 255, 255, sa, 1) end
 		else
 			for i, line in ipairs(row.Why) do h.Text(line, "TW_HoloMid", 0, y + 24 * i, dim[1], dim[2], dim[3], a * 0.85, 1) end
 		end
@@ -95,7 +95,7 @@ local function Draw(row, eye, t)
 end
 
 hook.Add("PostDrawTranslucentRenderables", "TW_Reason", function(depth, sky, sky3d)
-	if depth or sky or sky3d or #Shown == 0 or not TW.Holo or not TW.UI then return end
+	if depth or sky or sky3d or #Shown == 0 or not TW.Holo then return end
 	if TW.Cam and TW.Cam.Live and TW.Cam.Live() then return end -- the battle cam captions its own
 	local eye, t = EyePos(), CurTime()
 	for i = #Shown, 1, -1 do -- far first, so the nearest is drawn over them

@@ -2,16 +2,20 @@
 -- when a version 2 build finishes and when tw_vehicle_gen changes, or the first build is fielded for the rest of the map.
 -- Foundry.DupeV2 is stubbed: what a build contains is foundry_v2_test's business.
 return function(check, root)
-	local savedTW, savedCvars, savedIstable = TW, cvars, istable
+	local savedTW, savedCvars, savedIstable, savedCreate, savedFlag = TW, cvars, istable, CreateConVar, FCVAR_ARCHIVE
+	local setting = 1
+	FCVAR_ARCHIVE = FCVAR_ARCHIVE or 128
+	CreateConVar = function() return { GetInt = function() return setting end } end
 	istable = istable or function(v) return type(v) == "table" end
 	local callbacks = {}
 	cvars = { AddChangeCallback = function(name, fn) callbacks[name] = fn end }
-	TW = { Print = function() end }
+	TW = { Print = function() end, Chassis = {} }
 	TW.Job = function(_, fn) -- the job runs to its end at once
 		local co = coroutine.create(fn)
 		while coroutine.status(co) ~= "dead" do assert(coroutine.resume(co)) end
 	end
 	dofile(root .. "lua/tw/sv_foundry.lua")
+	dofile(root .. "lua/tw/dev/sv_foundry_v2.lua")
 	local foundry, built = TW.Foundry, 0
 	foundry.DupeV2 = function() built = built + 1 return { Entities = {} } end
 	local tank = { Class = "tank", Seed = 1, Tier = 2, Livery = "woodland" }
@@ -37,7 +41,7 @@ return function(check, root)
 	end
 
 	-- A tank the war asks for before it is built goes to the head of the queue.
-	TW.CV = { VehicleGen = { GetInt = function() return 2 end } }
+	setting = 2
 	local order, queued = {}, {}
 	foundry.DupeV2 = function(recipe) order[#order + 1] = recipe.Seed return { Entities = {} } end
 	for seed = 11, 14 do queued["gen:queue/tank" .. seed] = { Generated = { Class = "tank", Seed = seed, Tier = 2, Livery = "woodland" } } end
@@ -45,5 +49,5 @@ return function(check, root)
 	foundry.Prebuild(queued)
 	check(order[1] == 13 and order[2] == 11 and #order == 4, "foundry switch: a tank asked for before it is built is built first (" .. table.concat(order, " ") .. ")")
 
-	TW, cvars, istable = savedTW, savedCvars, savedIstable
+	TW, cvars, istable, CreateConVar, FCVAR_ARCHIVE = savedTW, savedCvars, savedIstable, savedCreate, savedFlag
 end

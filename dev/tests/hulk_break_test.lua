@@ -43,7 +43,7 @@ return function(check, root)
 	end, FindByClass = ents0 and ents0.FindByClass or function() return {} end }
 	player = player or { GetAll = function() return {} end }
 	CurTime = CurTime or function() return 0 end
-	dofile(root .. "lua/tw/sv_memory.lua")
+	dofile(root .. "lua/tw/sv_memory.lua")
 	TW.Memory.PROPS = true -- these tests drive the hulk, mark and ruin code, which TW no longer uses live
 	mValue.Loaded = true
 	mValue.Hulks, mValue.Chronicle, mValue.Scars, mValue.Suspended = {}, {}, {}, false

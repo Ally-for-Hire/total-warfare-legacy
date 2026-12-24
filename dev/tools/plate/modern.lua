@@ -2,7 +2,7 @@
 -- Sizes and places from a survey of current designs (Trophy: four ~0.5 m radar panels, front cheeks and bustle sides, two
 -- launchers mid-rear on the turret sides; commander's thermal viewer forward of the loader's hatch; remote gun on the
 -- commander's cupola). Every outside part names the box inside it serves.
-local Geom = dofile("lua/tw/sv_vehgen_geom.lua")
+local Geom = dofile("dev/tools/tank/sv_vehgen_geom.lua")
 local Box, Bar = Geom.Box, Geom.Bar
 
 local M = {}

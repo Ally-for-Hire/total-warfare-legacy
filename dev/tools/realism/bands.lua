@@ -15,7 +15,7 @@ return {
 			lever = "sv_designer.lua SCHOOLS[].hpt, POWER_MARGIN; ACF TorqueMult 2.5 counted" },
 		groundPressure = { lo = 0.5, hi = 1.0, unit = "kg/cm2", source = REF .. ": 0.83 to 0.97",
 			lever = "sv_pack.lua running gear: track width (gear.trackWidth) and road wheel span" },
-		steerRatio = { lo = 1.25, hi = 1.8, unit = "L/C", source = "rule (TANK_DESIGNER.md step 9, sheet.steer); unverified",
+		steerRatio = { lo = 1.25, hi = 1.8, unit = "L/C", source = "rule (sheet.steer); unverified",
 			lever = "sv_pack.lua sheet.steer and hull length" },
 		clearance = { lo = 0.40, hi = 0.55, unit = "m", source = "M1 0.48 m, Leopard 2 0.54 m; mine kits want 0.40-0.45 m",
 			lever = "sv_pack.lua sheet.clearance" },

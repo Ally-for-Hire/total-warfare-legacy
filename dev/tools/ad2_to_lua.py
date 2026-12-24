@@ -1,6 +1,6 @@
 """Convert AdvDupe2 v5 dupes into TW's pre-decoded form: one Lua table literal per dupe, junk keys stripped.
 
-Prototype for task P3 (dev/docs/PARALLELISM.md row 1): measures how fast a pre-decoded dupe loads compared with
+Prototype for task P3: measures how fast a pre-decoded dupe loads compared with
 decoding the AD2 file at run time. Output goes to dev/tools/runs/predecoded/pre_<id>.txt (the .txt suffix lets
 GMod's file library read it from data/).
 

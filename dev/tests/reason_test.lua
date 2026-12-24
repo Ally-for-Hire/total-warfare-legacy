@@ -93,7 +93,7 @@ return function(check, root)
 	local old = {}
 	for _, name in ipairs({ "CreateClientConVar", "EyePos", "EyeVector", "EyeAngles", "Angle", "ents", "LocalPlayer", "FrameTime",
 		"MASK_VISIBLE", "cam", "util", "timer", "hook", "CurTime", "IsValid" }) do old[name] = _G[name] end
-	local approach, empty, holo, ui, camera = math.Approach, table.Empty, TW.Holo, TW.UI, TW.Cam
+	local approach, empty, holo, camera = math.Approach, table.Empty, TW.Holo, TW.Cam
 	math.Approach = function(_, target) return target end
 	table.Empty = function(t) for k in pairs(t) do t[k] = nil end end
 	local scan, draw, drawn, blocked, clock = nil, nil, {}, false, 10
@@ -112,7 +112,6 @@ return function(check, root)
 	timer = { Create = function(_, _, _, fn) scan = fn end }
 	hook = { Add = function(_, _, fn) draw = fn end }
 	TW.Cam = nil
-	TW.UI = { C = { Bright = { r = 255, g = 255, b = 255 } } }
 	TW.Holo = { LIGHT = { 1, 2, 3 }, Calm = function() return true end, Handover = function() return 1 end, Flicker = function() return 1 end,
 		PanelScale = function() return 0.1 end, Text = function(text, _, _, y) drawn[#drawn + 1] = { text, y } end }
 	local men = {}
@@ -156,7 +155,7 @@ return function(check, root)
 	for i = 1, 9 do men[i] = Soldier(100 * i, "Man " .. i .. "\n1 1 1\nWaiting\n") end
 	local shown = Frame()
 	check(select(2, shown:gsub("MAN", "")) == 5 and shown:find("MAN 1") ~= nil and shown:find("MAN 9") == nil, "reason: the nearest five, no more")
-	math.Approach, table.Empty, TW.Holo, TW.UI, TW.Cam = approach, empty, holo, ui, camera
+	math.Approach, table.Empty, TW.Holo, TW.Cam = approach, empty, holo, camera
 	for _, name in ipairs({ "CreateClientConVar", "EyePos", "EyeVector", "EyeAngles", "Angle", "ents", "LocalPlayer", "FrameTime",
 		"MASK_VISIBLE", "cam", "util", "timer", "hook", "CurTime", "IsValid" }) do _G[name] = old[name] end
 

@@ -101,21 +101,6 @@ local function SafeName(path)
 	return string.StripExtension(string.GetFileFromFilename(path))
 end
 
---- Recursively lists dupe files the server can read (depth/entry capped for big collections).
-function V.ListFiles()
-	local out = {}
-	local function Walk(dir, depth)
-		if depth > 5 or #out >= 800 then return end
-		local files, dirs = file.Find(dir .. "/*", "DATA")
-		for _, fileName in ipairs(files or {}) do
-			if string.EndsWith(fileName, ".txt") then out[#out + 1] = dir .. "/" .. fileName end
-		end
-		for _, dirName in ipairs(dirs or {}) do Walk(dir .. "/" .. dirName, depth + 1) end
-	end
-	for _, root in ipairs(SEARCH_ROOTS) do Walk(root, 0) end
-	return out
-end
-
 function V.Add(path, name, role)
 	if not isstring(path) or not file.Exists(path, "DATA") then return false, "file not found" end
 	if string.find(path, "..", 1, true) then return false, "bad path" end
@@ -215,7 +200,7 @@ function V.Decode(entry)
 	end
 	if not hasController then return nil, "dupe has no ACF All-In-One controller (acf_controller)" end
 
-	-- TW never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua, dev/docs/CHIPS.md).
+	-- TW never runs a public vehicle's chips: strip them and drive what they fed itself (sv_chips.lua).
 	local chipBindings, chipReport = TW.Chips.Strip(dupe)
 	if chipReport.Removed > 0 or (chipReport.Kept and chipReport.Kept[1]) then
 		TW.Print(string.format("[TW] %s: stripped %d chip(s) (%s), kept suspension (%s); %d input(s) now AIO or TW driven%s", tostring(entry.Name or entry.ID),

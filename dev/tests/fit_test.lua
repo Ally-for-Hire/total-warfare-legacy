@@ -16,10 +16,9 @@ return function(check)
 	file = { Read = function() return nil end }
 	table.Count = table.Count or function(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 	TW = { Print = function() end }
-	for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_rounds_table", "sv_rounds",
-		"sv_fit_table", "sv_fit", "sv_chassis", "sv_foundry", "sv_dress", "sv_dress_skin", "sv_dress_form", "sv_dress_wear", "sv_form", "sv_toolkit",
-		"sv_designer", "sv_pack", "sv_loft", "sv_views", "sv_arrange", "sv_mission", "sv_support", "sv_support_air", "sv_concept_parts",
-		"sv_concept_form", "sv_concept", "sv_detail", "sv_detail_kinds", "sv_detail_air", "sv_concept_vehicle" }) do
+	for _, name in ipairs({ "sv_style", "sv_layout", "sv_plates", "sv_slabs", "sv_kit", "sv_rounds_table", "sv_rounds",
+		"sv_fit_table", "sv_fit", "sv_chassis", "sv_foundry", "dev/sv_form", "sv_toolkit",
+		"dev/sv_designer", "dev/sv_pack" }) do
 		dofile("lua/tw/" .. name .. ".lua")
 	end
 	local function Part(class, model, x, userData)
@@ -79,18 +78,6 @@ return function(check)
 	end
 	check(bin ~= nil and rack ~= nil and crate.BuildDupeInfo.DupeParentID ~= rack.BuildDupeInfo.DupeParentID,
 		"fit: the reload crate sits in an armoured bin on the turret, which it turns with (the rack elevates outside it)")
-
-	local designed, left = 0, {}
-	for _, name in ipairs({ "mbt", "light_tank", "tank_destroyer" }) do
-		for seed = 1, 6 do
-			local built = TW.Concept.Chassis(name, seed)
-			if built then
-				designed = designed + 1
-				Left(TW.Concept.Dupe(built, { Livery = "woodland", Tier = 3, Seed = seed }), name .. " " .. seed, left)
-			end
-		end
-	end
-	check(designed >= 16 and #left == 0, "fit: no designed vehicle has parts ACF would switch off (" .. designed .. " built, " .. #left .. ": " .. tostring(left[1]) .. ")")
 
 	TW, Vector, Angle, Color, util, file, table.Count, print = saved.TW, saved.Vector, saved.Angle, saved.Color, saved.util, saved.file, saved.count, saved.print
 end

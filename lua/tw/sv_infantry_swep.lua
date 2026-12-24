@@ -1,6 +1,6 @@
 -- AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by TW.
 --
--- Why TW pulls the trigger (dev/docs/SWEPS.md "Why the bazooka did no vehicle damage"): the pack has no NPCShoot_Primary,
+-- Why TW pulls the trigger: the pack has no NPCShoot_Primary,
 -- so the engine fires an NPC's SWEP only at its GetEnemy(), and an ACF contraption is never an NPC enemy. The SWEP
 -- itself works for NPCs (identity shim, Inf.ShimOwner): PrimaryAttack spawns the pack's real ACF missile (M6A3 HEAT)
 -- from Owner:GetShootPos() along SWEP:ResolveAim(), which for an NPC is its GetAimVector (where its enemy is). So TW

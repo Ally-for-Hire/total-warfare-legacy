@@ -1,4 +1,4 @@
-"""Contact sheet of solved concepts (dev/tools/concept.lua json=...): python dev/tools/concept.py in.json out.png [cols]
+"""Draws views of a vehicle from its faces; used by dev/tools/vehgen/drawing.py: python dev/tools/concept.py in.json out.png [cols]
 Each cell: a three-quarter view above a side view, flat shaded, drawn with a depth buffer."""
 import json
 import math

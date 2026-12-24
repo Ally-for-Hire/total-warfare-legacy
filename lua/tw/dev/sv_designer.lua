@@ -1,5 +1,5 @@
 -- Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope").
--- Tank designer, part choice (dev/docs/VEHICLE_GEN_2.md 5.2): the decision chain from a brief to the parts a tank is built
+-- Tank designer, part choice: the decision chain from a brief to the parts a tank is built
 -- from. Requirement, gun, loading, ammunition, crew, power target, engine, gearbox scale, fuel and the budget cuts, as data
 -- rows (schools and levels) read by one function each. Pure Lua with no engine calls, so dev/tests/run_tests.lua covers it.
 -- The decisions and constants are those of dev/tools/vehicle_model/designer.js (Designer.prototype.design); the fixture
@@ -8,7 +8,7 @@
 -- part of this module.
 --
 -- A brief may state requirements (need, effect, dismounts, power, mount, drive, width, tonnes; Designer.FromMission takes
--- them from a TW.Mission row). Each one replaces what the school would have chosen, and the school fills the rest.
+-- them from a mission). Each one replaces what the school would have chosen, and the school fills the rest.
 --
 -- Units: inches and kilograms, millimetres for calibre and armour requirement, hp per tonne for the power target.
 
@@ -136,26 +136,13 @@ function Designer.Belted(entry)
 	return BELTED[entry.id] == true
 end
 
--- The bounds a brief's numbers must lie in: wide enough for every TW.Mission row, narrow enough to keep the search finite.
+-- The bounds a brief's numbers must lie in: wide enough for any real vehicle, narrow enough to keep the search finite.
 local MM_MOST, ROUNDS_MOST, PASSENGERS_MOST = 2000, 5000, 64
 local POWER_MOST, WIDTH_LEAST, WIDTH_MOST, TONNES_MOST = 100, 60, 250, 200
 local MOUNTS = { turret = false, unmanned = true } -- mount -> the crew ride in the hull
 
 local function Within(value, low, high)
 	return type(value) == "number" and value == value and value >= low and value <= high
-end
-
---- The brief for a settled mission (TW.Mission.Draw's result) on top of base ({ school, level, seed, vary }).
-function Designer.FromMission(mission, base)
-	if type(mission) ~= "table" or type(base) ~= "table" then return nil, "mission or brief is not a table" end
-	local out = {}
-	for key, value in pairs(base) do out[key] = value end
-	local gun, protect = mission.gun, mission.protect
-	if protect then out.need = { front = protect.front, side = protect.side, rear = protect.rear, top = protect.top, belly = protect.belly } end
-	if gun then out.effect = { id = gun.id, penetrate = mission.threat, caliber = gun.caliber, rounds = gun.rounds } end
-	out.dismounts, out.power, out.mount, out.drive = mission.passengers, mission.power, mission.mount, mission.drive
-	out.width, out.tonnes = mission.width, mission.tonnes
-	return out
 end
 
 -- The stated protection as a need, in mm: kinetic and shaped charge at the front, side, roof, and rear and belly when given.

@@ -1,6 +1,6 @@
--- Running gear by the selector (lua/tw/sv_running_gear.lua): physics, not favourites, decides the pick.
+-- Running gear by the selector (dev/tools/plate/sv_running_gear.lua): physics, not favourites, decides the pick.
 return function(check, root)
-	local rg = dofile(root .. "lua/tw/sv_running_gear.lua")
+	local rg = dofile(root .. "dev/tools/plate/sv_running_gear.lua")
 	local function Need(mass, run, extra)
 		local n = { mass = mass, run = run, endRoom = 0.45, height = 0.95, sideRoom = 0.75, seed = 1,
 			trackCentre = function(w) return 1.2 + w / 2 end }

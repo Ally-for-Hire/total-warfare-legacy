@@ -2,7 +2,7 @@
 -- one rule: a foundation slab, corner posts (the frame), walls with a door gap in the front (+x) wall, and a roof, so
 -- each stage is a visible jump. Footprints are whole multiples of GRID, so kits line up and leave equal gaps. A kit
 -- also says what it gives (beds, job slots), how tough its pieces are, and what ground the placer should look for.
--- The numbers are tunable data, not measured (dev/reports/Living civilization sandbox design.md).
+-- The numbers are tunable data, not measured.
 TW = TW or {}
 local K = TW.Kits or {}
 TW.Kits = K

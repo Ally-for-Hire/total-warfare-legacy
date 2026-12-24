@@ -30,5 +30,5 @@ return function(check, root)
 	check(again == 0, "loader: a re-run includes nothing already loaded (" .. again .. ")")
 	check(one == 1 and which == "tw/sv_tick.lua", "loader: a re-run includes just the new file (" .. one .. ")")
 	check(old == 0 and oldSent == 0, "loader: a game already running is not reloaded or re-sent whole (" .. old .. ", " .. oldSent .. ")")
-	check(sentFirst > 40 and resent == 0, "loader: client files are sent once, not on every re-run (" .. sentFirst .. ", " .. resent .. ")")
+	check(sentFirst > 30 and resent == 0, "loader: client files are sent once, not on every re-run (" .. sentFirst .. ", " .. resent .. ")")
 end

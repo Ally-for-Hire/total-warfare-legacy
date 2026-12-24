@@ -3,7 +3,7 @@
 -- guess, size every component at its real size, arrange them inside out, wrap the protected volume in armour and
 -- weigh the result. sv_vehgen.lua repeats the pass until the weight settles. Metres, tonnes, kW; x across, y up,
 -- z along (nose 0, tail negative).
-local Geom = TW and TW.VehGeom or dofile("lua/tw/sv_vehgen_geom.lua")
+local Geom = TW and TW.VehGeom or dofile("dev/tools/tank/sv_vehgen_geom.lua")
 local Body, Box, Bar, Area, Dot = Geom.Body, Geom.Box, Geom.Bar, Geom.Area, Geom.Dot
 local abs, ceil, cos, floor, max, min, rad, sin, sqrt, tan = math.abs, math.ceil, math.cos, math.floor, math.max, math.min, math.rad, math.sin, math.sqrt, math.tan
 local G, STEEL, FUEL = 9.81, 7.85, 0.84

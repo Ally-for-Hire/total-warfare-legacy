@@ -9,7 +9,7 @@ parts, an AIO stand-in, kinematic plates instead of VPhysics). No game, no serve
 
 Columns (per tick at 66 Hz): **Lua us** PB's own Lua time with mock overhead removed (the mock overhead estimate is
 approximate: read trends); **calls** engine calls PB makes; **userdata** Vectors/Angles/trace results PB causes
-(what LuaJIT's atomic GC phase walks: dev/docs/PERF.md); **traces**; **AIO** controller calls; **tblKB/s** Lua table garbage;
+(what LuaJIT's atomic GC phase walks); **traces**; **AIO** controller calls; **tblKB/s** Lua table garbage;
 **ACFcall / ACFud** modelled ACF per-tick work PB's state controls (turret slew 5 Angles per active turret, engine
 think per active engine); **heldKB/u** PB memory per unit (noisy); **fight** vehicles with a target, of alive. The growth exponent
 between the smallest and largest size is the empirical complexity (1 linear, 2 quadratic).
@@ -171,7 +171,7 @@ With no expansion cap, weight 1 still finds 124: every miss is a pair no route j
 pieces of the graph, `W.Pieces`), which `W.Request` now refuses or re-aims before searching.
 
 The table was taken when a finished floor could be searched again; `W.Find` no longer does that and plans over regions first
-(WAYS.md has the numbers).
+(numbers: `git show 41610dc:dev/docs/WAYS.md`).
 
 ## A map's floors offline (`dev/tools/bench/ways_build.lua`)
 

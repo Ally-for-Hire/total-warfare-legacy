@@ -1,8 +1,8 @@
 -- Vehicles built the way a factory builds them: the contents at full size first, then a short list
 -- of flat welded plates round them, then openings cut through the plates where something inside needs one. Every
 -- outside fitting names what it serves (why); dev/tools/plate/run.lua checks that and draws a cutaway.
--- Metres; x across (right +), y up, z along (nose forward +). Geometry: lua/tw/sv_vehgen_geom.lua.
-local Geom = dofile("lua/tw/sv_vehgen_geom.lua")
+-- Metres; x across (right +), y up, z along (nose forward +). Geometry: dev/tools/tank/sv_vehgen_geom.lua.
+local Geom = dofile("dev/tools/tank/sv_vehgen_geom.lua")
 local Body, Box, Bar, Volume = Geom.Body, Geom.Box, Geom.Bar, Geom.Volume
 local floor, max, min, rad, sin, cos, tan, sqrt = math.floor, math.max, math.min, math.rad, math.sin, math.cos, math.tan, math.sqrt
 TW = TW or {}

@@ -121,45 +121,6 @@ NC.CmdSpec = {
 
 -- Config and cvar sanitising ------------------------------------------------------------------------------------
 
---- Whitelist and clamp a base configuration sent by a client. Unknown keys are dropped; the base ID is never accepted.
---- A side's supply after an admin grants (or takes) Amount: inside [0, Cap]; a non-finite amount changes nothing.
-function NC.Grant(points, amount, cap)
-	if not NC.Finite(amount) then return points end
-	return min(max(points + min(max(amount, -cap), cap), 0), cap)
-end
-
-function NC.CleanConfig(cfg, isInfantryKind)
-	if type(cfg) ~= "table" then return nil end
-	local out = {}
-	local name = NC.Str(cfg.Name, 32)
-	if name and name ~= "" then out.Name = name end
-	if type(cfg.Color) == "table" then
-		local color = cfg.Color
-		out.Color = {
-			x = NC.Num(color.x or color[1], 0, 1, 1), y = NC.Num(color.y or color[2], 0, 1, 1), z = NC.Num(color.z or color[3], 0, 1, 1),
-		}
-	end
-	local limits = TW.BaseLimits
-	out.Alliance = NC.Int(cfg.Alliance, limits.Alliance[1], limits.Alliance[2])
-	out.Difficulty = NC.Int(cfg.Difficulty, limits.Difficulty[1], limits.Difficulty[2])
-	out.MaxUnits = NC.Int(cfg.MaxUnits, limits.MaxUnits[1], limits.MaxUnits[2])
-	out.Exclusion = NC.Num(cfg.Exclusion, limits.Exclusion[1], limits.Exclusion[2])
-	out.Income = NC.Num(cfg.Income, limits.Income[1], limits.Income[2])
-	if type(cfg.Active) == "boolean" then out.Active = cfg.Active end
-	if type(cfg.Persistent) == "boolean" then out.Persistent = cfg.Persistent end
-	if type(cfg.Infantry) == "string" and (cfg.Infantry == "" or (isInfantryKind and isInfantryKind(cfg.Infantry))) then out.Infantry = cfg.Infantry end
-	if type(cfg.Roster) == "table" then
-		local roster = {}
-		for i = 1, min(#cfg.Roster, 64) do
-			local raw = cfg.Roster[i]
-			local id = type(raw) == "string" and #raw <= 160 and NC.Str(raw, 160)
-			if id and id ~= "" then roster[#roster + 1] = id end
-		end
-		out.Roster = roster
-	end
-	return out
-end
-
 --- The strings each string setting may take: a set of words, or a check that returns the value to keep (nil: refused).
 --- Every other string setting is refused. tw_factions: faction ids, comma separated, at most 200 characters.
 NC.StringCvars = {
@@ -177,18 +138,6 @@ function NC.CvarTier(name)
 	local info = TW.CVInfo and TW.CVInfo[name]
 	if name == "menu_admin_only" or not info or ADMIN_GROUP[info.Group] then return "destructive" end
 	return "edit"
-end
-
---- Path when it names a .txt file inside one of Roots (data folders TW lists dupes from), else nil: no "..", drive,
---- backslash or absolute path, so a client can never point TW at another addon's data.
-function NC.DupePath(path, roots)
-	path = NC.Str(path, 200)
-	if not path or string.find(path, "..", 1, true) or string.find(path, "[:" .. string.char(92) .. "]") or string.sub(path, 1, 1) == "/"
-		or string.lower(string.sub(path, -4)) ~= ".txt" then return nil end
-	for _, root in ipairs(roots) do
-		if string.sub(path, 1, #root + 1) == root .. "/" then return path end
-	end
-	return nil
 end
 
 --- The value to hand to RunConsoleCommand for tw_<Name>, or nil when the input is not acceptable.
@@ -287,8 +236,8 @@ function NC.Scaled(n, scale, floor)
 	return max(floor or 1, math.floor(n * scale + 0.5))
 end
 
---- Middle of the area covered by Cands (array of tables with x,y): where a new war is centred.
-function NC.WarCenter(cands)
+-- The box around Cands (array of tables with x,y): x0 > x1 when there are none.
+local function Bounds(cands)
 	local x0, x1, y0, y1 = huge, -huge, huge, -huge
 	for i = 1, #cands do
 		local cand = cands[i]
@@ -297,6 +246,12 @@ function NC.WarCenter(cands)
 		if cand.y < y0 then y0 = cand.y end
 		if cand.y > y1 then y1 = cand.y end
 	end
+	return x0, x1, y0, y1
+end
+
+--- Middle of the area covered by Cands (array of tables with x,y): where a new war is centred.
+function NC.WarCenter(cands)
+	local x0, x1, y0, y1 = Bounds(cands)
 	if x1 < x0 then return 0, 0 end
 	return (x0 + x1) / 2, (y0 + y1) / 2
 end
@@ -411,14 +366,7 @@ end
 
 --- Longest side of the area covered by Cands (array of tables with x,y).
 function NC.Extent(cands)
-	local x0, x1, y0, y1 = huge, -huge, huge, -huge
-	for i = 1, #cands do
-		local cand = cands[i]
-		if cand.x < x0 then x0 = cand.x end
-		if cand.x > x1 then x1 = cand.x end
-		if cand.y < y0 then y0 = cand.y end
-		if cand.y > y1 then y1 = cand.y end
-	end
+	local x0, x1, y0, y1 = Bounds(cands)
 	if x1 < x0 then return 0 end
 	return max(x1 - x0, y1 - y0)
 end

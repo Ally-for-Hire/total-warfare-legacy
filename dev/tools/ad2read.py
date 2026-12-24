@@ -4,7 +4,7 @@ Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 a
 follows lua/tw/sv_dupecodec.lua (TW's reader written after AdvDupe2's decoder); revision 4 differs in two places: tag 0
 ends a table, and tag 248 is a string ended by a zero byte.
 
-Read-only; for studying builds (dev/docs/BUILDS_ARCHIVE.md). Usage:
+Read-only; for studying builds. Usage:
     python dev/tools/ad2read.py <dupe or folder> ...      one line per dupe: entities, props, parented, families
 """
 import collections, glob, lzma, os, struct, sys

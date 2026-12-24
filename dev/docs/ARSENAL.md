@@ -17,7 +17,7 @@ started. Proposed as a big feature (BF16); it absorbs the per-role purchase lear
 - **Outcome is lifetime and kills** (sv_commander.lua:302), not the cost exchange the plan calls the general's first
   principle (PLAN.md "Design north star").
 
-See also: dev/docs/FACTIONS.md (factions, unit types, research, liveries, placement rule) and dev/docs/VEHICLE_GEN.md (the
+See also: dev/docs/VEHICLE_GEN.md (the
 style genome that shapes a generated vehicle; prototype in dev/prototypes).
 
 ## The idea in one paragraph
@@ -143,7 +143,7 @@ AdvBallsocket + Rope + Elastic suspension (the others). Drivetrain: CVT into two
   its ACF material, mitred with clips. The mitred-plate builder exists outside this repo (hull sections -> plates,
   checked against the decoder).
 - **Everything seen: prop2mesh.** One controller for the hull, one for the turret, one for the gun (they move
-  separately), each a mesh of the faction livery and fittings (FACTIONS.md). No visible prop anywhere.
+  separately), each a mesh of the faction livery and fittings. No visible prop anywhere.
 - **Components: the flank-survival layout rules** learned on the owner's testbed 5: single points of failure (CVT, double
   differential) low on the centreline; redundant pairs (drivers, engines, loaders) diagonal; two crates; commander
   linked as second gunner. One CVT into one double differential linked to the four wheels.

@@ -1,7 +1,7 @@
--- The offline runner for lua/tw/sv_vehgen.lua (the one generator): briefs or situations in, JSON for draw.py out.
+-- The offline runner for dev/tools/tank/sv_vehgen.lua (the one generator): briefs or situations in, JSON for draw.py out.
 --   luajit dev/tools/tank/tank.lua out.json [briefs]   (run from the repo root)
 --   python dev/tools/vehsolve/draw.py out.json out.png board
-local Core = dofile("lua/tw/sv_vehgen.lua")
+local Core = dofile("dev/tools/tank/sv_vehgen.lua")
 local Design, Needs, Body, Area, TopOf, Dot = Core.Design, Core.Needs, Core.Body, Core.Area, Core.TopOf, Core.Dot
 local max, min = math.max, math.min
 

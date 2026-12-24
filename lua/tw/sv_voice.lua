@@ -1,4 +1,4 @@
--- The one voice (dev/docs/REDESIGN.md section 3, phase 2): every happening the war tells goes through TW.Tell. Tell records
+-- The one voice: every happening the war tells goes through TW.Tell. Tell records
 -- it in Memory's chronicle when Memory keeps that kind, then says it the way TW.Voice.Lines[kind] reads: the words (a TW.L
 -- literal), the colour and who hears it. A line equal to the last one told for the same kind and subject is held for
 -- V.HOLD s, so a happening told again without changing is not repeated. A kind with no line is recorded and nothing is said.

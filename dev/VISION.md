@@ -1,7 +1,7 @@
 # Total Warfare: the vision
 
 Owner, 2026-12-06. Everything in the mod is built from this page. A feature that does not follow from it is folded
-into something that does, or cut. `dev/PLAN_HL2.md` is the first plan under it (the look and the first work).
+into something that does, or cut.
 
 **Every map is a place someone built and nobody ever lived in. The same immortal souls are reborn into it without
 their memories, and take up a war older than any of them can recall.** The game needs life; this mod is where it
@@ -48,7 +48,7 @@ public functions), never by reaching inside it or replacing it. Three depths, on
 3. *A showcase* where a framework's depth becomes story. ACF is the first, an optional module over the Body law:
    real builds run through ACF's own crew, ammunition, fuel and drivetrain; souls as crews whose records set their
    skill; resupply, repair and salvage as things that physically travel; every penetration and cook-off written to
-   the chronicle; an ace's vehicle known by name; Half-Life machines given component sheets (`dev/PLAN_HL2.md` step E3). Read the
+   the chronicle; an ace's vehicle known by name; Half-Life machines given component sheets. Read the
    installed ACF-3 source before each step.
 
 **Alive means five things**, and one test covers them: stand at a random spot on a random map for one minute; you
@@ -114,7 +114,7 @@ Keep the chronicle; the next session continues it
 content and neighbours. It senses a profile of the world (map shape and size, mounted content, gamemode rules,
 other addons, tick and entity budget) and each force expresses itself in the best form that profile allows. It
 takes the host's rules as given, costs nothing when idle and never breaks the host's game. Half-Life 2 with the
-Alyx feeling (`dev/PLAN_HL2.md` section 2b) is how it looks where the content allows; it is the default dress, not the spine.
+Alyx feeling is how it looks where the content allows; it is the default dress, not the spine.
 
 **Laws** (the kernel; the only code that is not data): be a native guest; use every thing as its maker meant;
 everything arrives, nothing spawns; the
@@ -138,4 +138,12 @@ A **force** is data filling the same slots (origin and purpose, place verb and m
 numbers, voice), so one from any setting plugs in. The Combine graft, the Resistance scavenge, Xen infests.
 
 **Order of work under the vision:** Reading (what the map offers, moving into its own buildings), Story (premise
-and the stamped past), then sections A to G of `dev/PLAN_HL2.md`, each judged by the one-minute test as well as its frame.
+and the stamped past), then the look, each judged by the one-minute test as well as its frame.
+
+## Half-Life 2 decisions (owner, 2026-12-05)
+
+- **D1. Vehicles:** keep the generated ACF armour, dressed by school, and also field Half-Life machines that
+  behave as if built from ACF components.
+- **D2. Numbers:** yes. 24 a side in squads of 5 by default, the old numbers as a setting.
+- **D3. Menu:** Source-grey, with the Half-Life: Alyx feeling. The same holds for the whole mod.
+- **D4. Sides outside Half-Life 2:** purely optional; out of the default war, and each names a school.

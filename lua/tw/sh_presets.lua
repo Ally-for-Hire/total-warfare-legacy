@@ -1,6 +1,6 @@
 -- War presets: one choice that sets up a whole war. A preset is data, not code: the sides it places (faction, name,
 -- colour, purse, income, alliance), whether it opens as an event battle, and the settings it turns on. The menu lists
--- them (cl_menu_war.lua); the server starts one (sv_presets.lua) through TW.War.Start, which places the bases.
+-- them (cl_menu.lua); the server starts one (sv_presets.lua) through TW.War.Start, which places the bases.
 --   { Id, Name, Tag (one line), Text (a short paragraph), Battle (optional), Sides = { side, ... },
 --     Settings = { [convar name without tw_] = value }, Next (optional: { [index of the side that won] = preset id }, the
 --     war the menu offers once this one is won, sv_siege.lua) }

@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.8.0 (2026-12-23)
+
+The same war from a fifth less code.
+
+- The mod ships 241 Lua files and 56,141 lines in `lua/tw`, down from 282 and 69,480. What went could not be reached from
+  any setting: the old menu window's kit and pages, a concept generator that was switched off in code, the drawn hull
+  dressing, markings and fittings no vehicle wore, and helpers nothing called.
+- One list builds vehicles (`Foundry.Maker` in `sv_foundry.lua`): each generator registers itself with an order and what it
+  handles, and a recipe goes to the first that builds it. A new generator is one file and one call. The builder and the
+  styled generator are on it; with default settings each vehicle still comes from the same generator as before.
+- The older version 2 tank generator is a developer tool now (`lua/tw/dev`, with `tw_dev 1`): `tw_vehicle_gen` is gone from
+  the menu and exists only there.
+- The chronicle (`tw_chronicle`) is a stock GMod window with a list.
+- Copied code became shared code: a base's spoken line, the frozen props of marks and ruins, the parts of an overlap
+  check, the box around a map's candidate spots.
+- Documents nothing used are gone from the repository; they stay in its history (`git show 41610dc:<path>`).
+- Not yet seen in game.
+
 ## 0.7.9 (2026-12-23)
 
 Total Warfare looks like the rest of Garry's Mod.

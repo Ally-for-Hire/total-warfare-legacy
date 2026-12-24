@@ -1,6 +1,6 @@
 # The seed colony (unit 2): how it fits the code that exists
 
-Decision record for unit 2 of the civilization plan (`dev/HANDOFF_CIVILIZATION_OPUS.md` section 2). Each answer
+Decision record for unit 2 of the civilization plan. Each answer
 cites the source it rests on. The build tasks are `dev/STATE.md` "Now", rows 2b-2p. Numbers marked *tunable* are
 starting values, not measurements.
 
@@ -42,8 +42,7 @@ Evidence:
 Decision:
 - A Settlement is a table `{ Id, Side, X, Y, Z, Radius, People, Beds, Works, Build, Stock, Roads, Trips, Next... }`
   in `lua/tw/sv_colony.lua`. `Side` is the owning `tw_base`. This is the Actor mechanism. A tw_base is not extended
-  with settlement NetworkVars: the base keeps its one job (the faction). The client layer (2026-12-03,
-  `dev/docs/CLIENT.md`) draws buildings from network vars on `tw_structure` and settlements from their own snapshot.
+  with settlement NetworkVars: the base keeps its one job (the faction). The client layer (2026-12-03) draws buildings from network vars on `tw_structure` and settlements from their own snapshot.
 - The **purse stays the base's points**. A settlement spends only through `Colony.Spend(settlement, amount)`. It takes
   `amount` only when `points >= amount + Colony.RESERVE` (else 0) and returns what it took. This is the reserve rule the
   other spenders already keep: infantry and legion buy only at twice the price (`sv_infantry.lua:575-577`,
@@ -55,7 +54,7 @@ Decision:
   under "Open" below.
 - **Forward posts are not merged in unit 2.** A post exists only on territory cells, and its spending is the
   expansion spender that unit 3 replaces. The design report's "posts become the first stage of a new settlement"
-  (`dev/reports/Living civilization sandbox design.md`, settlements section) is done in unit 3, when the expansion
+  (settlements section) is done in unit 3, when the expansion
   spender becomes a bid to found a settlement. Unit 2's expansion (2m) founds settlements by its own rule: the new centre on ground no
   settlement claims; its buildings keep clear of every settlement whose radius meets its own (`Colony.Obstacles`).
 - The layer is **engine**, not core. `dev/tools/layers.py:8-9` gives core to config and timers, and engine to the war
@@ -105,7 +104,7 @@ Evidence:
   as the placer's probe. Its only user is `NC.YardOk` (`:312`; `sv_netcheck.lua:462`). It is file-local, so no other
   file can call it today.
 - Cost: up to 256 candidates x (25 grid + 8 ring) probes is about 8.4k traces for one HQ placement.
-- Ways floors are 48-112 u apart (`W.SpacingFor`; `dev/docs/WAYS.md:22`), far finer than a 256 u kit cell.
+- Ways floors are 48-112 u apart (`W.SpacingFor`), far finer than a 256 u kit cell.
   `W.Nearest(pos, reach, loose, piece)` skips blocked floors (`sv_ways_path.lua:65-88`). `W.Piece[node]` labels each
   floor's connected piece (`:53`).
 - Kits are whole multiples of `K.GRID` = 256, and the door is in the +x wall (`sv_kits.lua:1-19, 57-64`).
@@ -175,7 +174,7 @@ Decision:
 
 Evidence:
 - The report: "a settlement's people live as a count, plus a small Budget of promoted entities", and "the carriers are
-  the proof, not the mechanism" (`dev/reports/Living civilization sandbox design.md`, sections on life and detail).
+  the proof, not the mechanism" (sections on life and detail).
 - `Inf.SpawnSquad(base, atPos, role, count, work)` spawns a squad of the base's kind at a point. It is bounded by
   `Inf.NPCCap()` (`sv_infantry.lua`). A `work` squad (the crew) takes only the room `Inf.SpareRoom()` leaves, after one
   squad's room for every side short of its standing army; an army squad that finds no room releases the oldest crews

@@ -3,7 +3,7 @@
 return function(check, root)
 	if not (TW and TW.Style and TW.Style.Rng) then dofile(root .. "lua/tw/sv_style.lua") end
 	if not (TW.Toolkit and TW.Toolkit.engines) then dofile(root .. "lua/tw/sv_toolkit.lua") end
-	if not TW.Designer or not TW.Designer.Choose then dofile(root .. "lua/tw/sv_designer.lua") end
+	if not TW.Designer or not TW.Designer.Choose then dofile(root .. "lua/tw/dev/sv_designer.lua") end
 	local designer = TW.Designer
 	local kit = TW.Toolkit
 	local rows = dofile(root .. "dev/tests/designer_fixture.lua")

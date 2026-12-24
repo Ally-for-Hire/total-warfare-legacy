@@ -962,7 +962,7 @@ local function Setup()
 			if N >= #Plan then Finish("duration") end
 		end)
 	end
-	if Job.swep_bench then -- can an NPC hold and fire the ACF SWEPs when TW drives them? (dev/docs/SWEPS.md)
+	if Job.swep_bench then -- can an NPC hold and fire the ACF SWEPs when TW drives them?
 		local Cands = { "weapon_acf_bazooka", "weapon_acf3r_smaw", "weapon_acf_panzerschreck", "weapon_acf_fim92", "weapon_acf_m4a1", "weapon_acf_amr", "weapon_acf_grenadelauncher" }
 		local N = 0
 		timer.Create("TWTest_SwepBench", 2, 0, function()

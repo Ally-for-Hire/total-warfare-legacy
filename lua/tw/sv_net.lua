@@ -38,44 +38,7 @@ local REPLY_OK, REPLY_BAD = Color(130, 230, 140), Color(255, 110, 90)
 local function Reply(ply, text, bad) TW.NotifyPlayer(ply, text, bad and REPLY_BAD or REPLY_OK) end
 TW.Reply = Reply
 
--- Where the player means to place something: under the crosshair when that is usable ground, otherwise open ground
--- a few metres in front of them. The player never has to aim precisely (sky, walls, steep slopes, far away all work).
-local DownData = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 
-local function GroundAt(pos)
-	DownData.start, DownData.endpos = pos + Vector(0, 0, 300), pos - Vector(0, 0, 1500)
-	local trace = util.TraceLine(DownData)
-	if trace.Hit and not trace.HitSky and not trace.StartSolid and trace.HitNormal.z >= 0.7 then return trace end
-end
-
-local function AimPos(ply)
-	local tr = ply:GetEyeTrace()
-	if tr.Hit and not tr.HitSky and tr.HitNormal.z >= 0.7 and tr.StartPos:DistToSqr(tr.HitPos) < 6000 * 6000 then return tr.HitPos, tr end
-	local fwd = ply:EyeAngles():Forward()
-	fwd.z = 0
-	fwd:Normalize()
-	for _, dist in ipairs({ 500, 250, 0 }) do
-		local ground = GroundAt(ply:GetPos() + fwd * dist)
-		if ground then return ground.HitPos, ground end
-	end
-	return tr.HitPos, tr
-end
-
-
---- A spot for a base near Pos that is outside every other base's safe radius, or nil. Returns the ground trace result.
-local function FreeSpot(pos)
-	for _, base in ipairs(TW.ActiveBases()) do
-		local exclusion = base:GetExclusion()
-		local offset = pos - base:GetPos()
-		offset.z = 0
-		if offset:LengthSqr() < exclusion * exclusion then
-			local dir = offset:LengthSqr() > 1 and offset:GetNormalized() or Vector(1, 0, 0)
-			local ground = GroundAt(base:GetPos() + dir * (exclusion * 1.05))
-			if not ground then return nil, base end
-			return ground, base
-		end
-	end
-end
 
 -- Snapshots (menu) -----------------------------------------------------------------------------------------------
 
@@ -169,16 +132,6 @@ local function SendRaw(ply, json)
 	if not data or #data > 60000 then return end
 	net.Start(TW.Net.State)
 	net.WriteString("state")
-	net.WriteUInt(#data, 32)
-	net.WriteData(data, #data)
-	net.Send(ply)
-end
-
-local function SendTable(ply, kind, tbl)
-	local data = util.Compress(util.TableToJSON(tbl))
-	if not data or #data > 60000 then return end
-	net.Start(TW.Net.State)
-	net.WriteString(kind)
 	net.WriteUInt(#data, 32)
 	net.WriteData(data, #data)
 	net.Send(ply)

@@ -1,4 +1,4 @@
--- TW soldier: a lightweight NextBot replacing HL2 engine NPCs for TW infantry (tw_infantry_engine 1, dev/docs/SOLDIER.md).
+-- TW soldier: a lightweight NextBot replacing HL2 engine NPCs for TW infantry (tw_infantry_engine 1).
 -- HL2 NPCs pay for engine schedules, sensing, squad slots and an N x N relationship table, and leave server-side
 -- ragdolls. This bot runs TW's own small brain: a 2 Hz target scan (nearest few candidates get a line-of-sight trace),
 -- navmesh path following recomputed only when the goal changes, hitscan bursts with a friendly-fire line check, and a

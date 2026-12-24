@@ -1,5 +1,9 @@
 # Vehicle generator: a tank from a style genome
 
+Files named here that are not in the tree were removed in 0.8.0: `git show 41610dc:<path>`.
+
+Documents named here that are not in `dev/docs/` are in git: `git show 41610dc:dev/docs/<name>`.
+
 ## Scope: ACF support, not a flagship feature
 
 The procedural vehicle generator exists only to give factions ACF-3 vehicles. What it writes is an ACF dupe (ACF armour,
@@ -12,7 +16,7 @@ Files: sh_bare, sv_builder (and _need, _pack, _shell), sv_chassis, sv_concept (a
 sv_designer, sv_detail (and _air, _kinds), sv_dress (and _form, _skin, _wear), sv_form, sv_foundry, sv_kit, sv_layout,
 sv_look, sv_mount, sv_pack, sv_plates, sv_slabs, sv_style, sv_tankgen, sv_toolkit, sv_vehgen (and _geom, _pack).
 
-Version 2 (approved 2026-12-02, being built in phases): `VEHICLE_GEN_2.md`. This file describes what runs today.
+Version 2 is a developer tool now (`lua/tw/dev/sv_foundry_v2.lua`, `tw_dev 1`). This file describes what runs today.
 
 Owner (2026-11-24): "make it so it can generate a tank from any number of styles and doctrines with interesting results.
 i want to be able to produce basically all modern tanks with the right distributions! if not the exact looks, then the
@@ -32,14 +36,14 @@ skirts, fittings with checks, liveries). It draws only: no ACF parts, no armour 
 2. **Shape = control points.** The genome becomes cross-sections; hull and turret are lofted through them. Hull section:
    `[z, bottom y, roof y, half-width at the track guard, half-width at the roof]`; turret section: `[z, half-width low,
    half-width high, y low, y high]`. Three to six sections each are enough for a recognisable design school.
-3. **Research tier = how developed the same design is** (FACTIONS.md research): tier 0 is boxes of armour over the
+3. **Research tier = how developed the same design is**: tier 0 is boxes of armour over the
    components (two sections, no slopes, no bustle); tier 1 a short glacis and the turret taking shape; tier 2 the design
    as intended; tier 3 its upgrade package (wedge add-on and longer gun, or reactive bricks, heavier or caged skirts) and
    crew additions. A tier scales the genome's slopes and tapers; it never swaps to another design.
 4. **Mixing.** A new design = two schools blended at a random ratio (numbers interpolated with about 6% jitter, choices
    taken from either parent), with a seed. Every result sits between real design schools, so proportions stay plausible.
    A doctrine should bias the blend and the jitter (see Directions).
-5. **Nothing is positioned by a typed coordinate** (FACTIONS.md "Placement is solved and checked"). Fittings name a
+5. **Nothing is positioned by a typed coordinate**. Fittings name a
    surface pick computed from the control points (for example "roof, 45% of the roof half-width, 10 behind the ring").
    A ray finds the surface; the part is built in its own frame (origin on the surface, +Y out of it) and aligned to the
    surface normal; then it must pass: surface found and the intended one, whole base supported (5 footprint rays),
@@ -108,7 +112,7 @@ The prototype varies proportions of one body plan. Real families differ in topol
 - **Believability checks to add to the validator:** fittings against the running gear and against each other under
   turret rotation; gun depression and elevation clearance over the hull front and rear deck; hatches that can open;
   centre of mass inside the track contact patch; ground pressure and power-to-weight in a sane band for the class.
-- **Players read it** (FACTIONS.md): the school and the tier must be recognisable from the silhouette at distance; test
+- **Players read it**: the school and the tier must be recognisable from the silhouette at distance; test
   that with the silhouette tool, not by opinion.
 
 ## Faction forms, the mantlet, gun-first (STATE 760)
@@ -131,7 +135,7 @@ The prototype varies proportions of one body plan. Real families differ in topol
 | --- | --- | --- |
 | G1 | **Done in part** (STATE 469): `lua/tw/sv_style.lua` has the genome, the seven schools, Mix and Shape; the loft's triangles are not ported yet (G8). Port the genome, `shapeFor` and the loft to a pure Lua/Python module with the seven schools as data | fixture: each school's sections match the prototype's numbers |
 | G2 | **Done** (STATE 470, `lua/tw/sv_mount.lua`, boxes not meshes): port the mount validator (surface, support, overlap, gun and sweep) | test: a part aimed past an edge, onto a slope edge, into another part and under the barrel is rejected with the right reason |
-| G3 | **Done** (STATE 471; `luajit dev/tools/style_report.lua`; baseline 60 mixes mean 0.064): silhouette-distance tool over random genomes | test: identical genomes score 0; the seven schools are pairwise above a threshold |
+| G3 | **Done** (STATE 471, since removed; baseline 60 mixes mean 0.064): silhouette-distance tool over random genomes | test: identical genomes score 0; the seven schools are pairwise above a threshold |
 | G4 | **Done** (STATE 472; mixes 0.064 -> 0.133 apart): free hull width, height and track geometry; add separate volumes (cheeks, collar, deck, bustle box) | G3 mean pairwise distance rises; validator still passes all schools at all tiers |
 | G5 | **Done at every tier** (STATE 473, 476, `lua/tw/sv_layout.lua`; 1000 of 1000 mixes fit): components-first fit: control points solved around placed parts | test: no component outside the armour or intersecting another for 1000 random genomes |
 | G6 | **Done for doctrine and faction schools** (STATE 474; unit type waits on G7's classes): doctrine and unit type bias the genome and blend | general_sim: two doctrines produce separable genome distributions |

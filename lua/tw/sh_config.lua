@@ -23,13 +23,12 @@ for group, names in pairs({
 	world = { "memory", "memory_hulks", "director", "drama", "banter", "banter_gap", "colony", "reason" },
 	perf = { "living_world", "spectacle", "render_trim", "unseen_rescue", "vnav", "preload" },
 	debug = { "debug_draw", "debug_record", "debug_print", "task_popups", "mind_trace",
-		"infantry_engine", "vehicle_gen", "ways", "squad_mixed_at", "builder", "haul", "mind" },
+		"infantry_engine", "ways", "squad_mixed_at", "builder", "haul", "mind" },
 	maintenance = { "nav_source", "compat_patches" },
 }) do for _, name in ipairs(names) do GROUP_OF[name] = group end end
 for _, name in ipairs({ "spawn_exclusion", "squad_size", "at_squad_size", "at_launchers", "at_ammo",
 	"infantry_engine", "vehicle_livery", "builder", "haul" }) do APPLY_OF[name] = "new" end
 APPLY_OF.nav_source = "rebuild"
-APPLY_OF.vehicle_gen = "new" -- the generator applies to the vehicles created next; the ones already built stay until the next map
 APPLY_OF.territory_layer, APPLY_OF.territory_layer_z = "rebuild", "rebuild"
 local QUIET = { perf = true, debug = true, maintenance = true }
 
@@ -73,7 +72,6 @@ TW.CV = {
 	SafeZoneTime   = Var("safe_zone_time", 30, "Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere.", 0, 300),
 	Resupply       = Var("resupply", 1, "1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire).", 0, 1),
 	ResupplyRadius = Var("resupply_radius", 600, "Radius (units) around a base's HQ that counts as its supply depot.", 100, 5000),
-	VehicleGen     = Var("vehicle_gen", 2, "1 = today's procedural generator. 2 = version 2 where a class supports it (tanks today): each tank is designed as one packed vehicle and built as a real dupe in a background job; a tank not ready yet uses version 1. Applies to the vehicles created next.", 1, 2),
 	Livery         = Var("vehicle_livery", 1, "1 = bundled and generated TW vehicles wear their side's colour (their visual mesh is tinted, near-black parts kept). A player's own dupes keep their look.", 0, 1),
 	RenderTrim     = Var("render_trim", 0, "1 = a TW vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts.", 0, 1),
 	UnseenRescue   = Var("unseen_rescue", 1, "1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it.", 0, 1),
@@ -192,9 +190,6 @@ TW.ClientCV = {
 --   Standoff     hold and shoot once a visible target is farther than this (units); 0 = never
 --   Flank        weight of the "avoid known enemies" path penalty (higher = wider flanks)
 --   Capturer     preferred for fast, uncontested captures
--- A base's own settings (the menu's Bases form, tw_base ApplyConfig): { min, max } for the form's sliders and the
--- server's clamp (sv_netcheck.lua NC.CleanConfig), so applying the form never cuts a value saved outside it.
-TW.BaseLimits = { Alliance = { 0, 99 }, Difficulty = { 1, 4 }, MaxUnits = { 0, 32 }, Exclusion = { 500, 20000 }, Income = { 0, 10 } }
 
 TW.Types = {
 	MBT       = { Label = "Main Battle Tank", StopToShoot = true,  Angle = 25, Standoff = 0,    Flank = 1.2, Capturer = false },

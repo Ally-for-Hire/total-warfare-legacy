@@ -1,4 +1,4 @@
--- Distant war (dev/docs/AMBIENCE.md): the war is heard and glimpsed from anywhere on the map. TW already knows when its
+-- Distant war: the war is heard and glimpsed from anywhere on the map. TW already knows when its
 -- guns fire, vehicles die and squads trade fire; every SEND_DT it tells each player about the few that happened beyond
 -- normal earshot (NEAR..FAR from them), and their client plays a directional rumble after the real sound delay plus a
 -- flash on the horizon (cl_ambience.lua). Cost: a fixed queue (no allocation per event), one small message a second or

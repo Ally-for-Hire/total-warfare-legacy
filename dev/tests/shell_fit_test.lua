@@ -18,9 +18,9 @@ return function(check, root)
 		for _ in pairs(t) do n = n + 1 end
 		return n
 	end
-	for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sh_marks", "sv_plates", "sv_slabs", "sv_look", "sv_kit",
-		"sv_rounds_table", "sv_rounds", "sv_fit_table", "sv_fit", "sv_chassis", "sv_toolkit", "sv_form", "sv_designer",
-		"sv_pack", "sv_foundry" }) do
+	for _, name in ipairs({ "sv_style", "sv_layout", "sv_plates", "sv_slabs", "sv_kit",
+		"sv_rounds_table", "sv_rounds", "sv_fit_table", "sv_fit", "sv_chassis", "sv_toolkit", "dev/sv_form", "dev/sv_designer",
+		"dev/sv_pack", "sv_foundry", "dev/sv_foundry_v2" }) do
 		dofile(root .. "lua/tw/" .. name .. ".lua")
 	end
 	-- parts' share of the two wraps' volume: real tanks are packed; below this the armour wraps air

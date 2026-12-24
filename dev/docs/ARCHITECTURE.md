@@ -170,11 +170,11 @@ caps from the settings, the map's size and an event battle.
 
 Adding to TW (hooks, tasks, behaviours, settings, text): [EXTENDING.md](EXTENDING.md).
 
-Numbers and their history: [BENCH.md](BENCH.md), [PERF.md](PERF.md); the task queue: `dev/STATE.md`; the plan: `dev/PLAN.md`.
+Numbers and their history: [BENCH.md](BENCH.md); the task queue: `dev/STATE.md`; the plan: `dev/PLAN.md`.
 
 ## Living world
 
-- **Ways** (`sv_ways.lua`, `sv_ways_path.lua`, `sv_ways_far.lua`, `sv_ways_follow.lua`; design [WAYS.md](WAYS.md)): the soldiers' own map
+- **Ways** (`sv_ways.lua`, `sv_ways_path.lua`, `sv_ways_far.lua`, `sv_ways_follow.lua`): the soldiers' own map
   of every floor, ledge, gap and ladder, built per map and cached; soldiers follow it before any engine path. What a man
   can cross between two pieces of a graph is one rule for soldiers and planners, `Graph.Bridges` (`sv_graph.lua`).
 - **Structures and the seed colony** (`sv_structure.lua`, `sv_placer.lua`, `sv_kits.lua`, `tw_structure`; design and
@@ -183,7 +183,6 @@ Numbers and their history: [BENCH.md](BENCH.md), [PERF.md](PERF.md); the task qu
 - **Battlefield memory** (above) records what happened; the **director** (`sv_director.lua`) chooses happenings
   between battles that leave traces in it. `tw_director_force <id>` (admin) runs one entry now; the swarm probe's
   `--inject director` runs them all in turn.
-- The longer-term plan for these systems is [REDESIGN.md](REDESIGN.md).
 
 ## Living in the map
 

@@ -1,6 +1,6 @@
 """List files in a Valve VPK directory file (v1/v2) whose path contains any given substring. Read-only.
 
-Usage: python dev/tools/vpk_ls.py <x_dir.vpk> <substring> [...]  (used to verify HL2 sound/material paths, dev/docs/AMBIENCE.md)"""
+Usage: python dev/tools/vpk_ls.py <x_dir.vpk> <substring> [...]  (used to verify HL2 sound/material paths)"""
 import struct, sys
 
 

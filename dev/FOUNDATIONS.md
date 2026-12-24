@@ -1,5 +1,7 @@
 # Foundations: the bare minimum, done right
 
+Files named here that are not in the tree were removed in 0.8.0: `git show 41610dc:<path>`.
+
 Owner, 2026-12-06 23:02: "I'm worried you'll start doing steps and get into depth loops. The bare minimum
 implementation of all of this hypothetically isn't very much work. All you need is the bare minimum information to
 implement the foundations correctly."

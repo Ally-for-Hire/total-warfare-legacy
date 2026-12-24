@@ -139,7 +139,6 @@ for _, T in ipairs(TW.TypeOrder) do TW.Types[T] = { Label = T } end
 do -- TW.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
 	local F = assert(io.open("lua/tw/sh_config.lua")) local Src = F:read("*a") F:close()
 	TW.Tactics = assert(loadstring("return " .. Src:match("TW%.Tactics = (%b{})")))()
-	TW.BaseLimits = assert(loadstring("return " .. Src:match("TW%.BaseLimits = (%b{})")))() -- the Bases form's slider ranges
 	TW.SPEED_MAX = tonumber(Src:match("TW%.SPEED_MAX = (%d+)")) -- the War speed buttons of the menu
 	-- TW.L (player-facing text) from sh_config.lua too: the HUD builds its strings with it.
 	assert(loadstring(Src:match("(local Phrase, .-function TW%.L%(.-\nend)\n")))() -- with its phrase cache
@@ -385,16 +384,14 @@ TW.Banter.Intent(Bases[1], "took", "Bravo")
 Check(Deliver("tw_say") >= 1, "wire: a general's banter line is sent and read back by cl_hud")
 
 -- state snapshot -> menu
-dofile(Rel("lua/tw/cl_style.lua"))
-Check(TW.UI and TW.UI.C and type(TW.UI.Row) == "function", "client: style kit loads headless")
-do -- every menu file, in the loader's order: the kit and the spec before the areas, the frame last
+do -- every menu file, in the loader's order: the spec before the menu
 	local h = io.open(Rel("lua/autorun/tw_total_warfare.lua"), "rb") local loader = h:read("*a") h:close()
 	local n = 0
 	for name in loader:gmatch('Client%("(cl_menu[%w_]*%.lua)"%)') do
 		dofile(Rel("lua/tw/" .. name))
 		n = n + 1
 	end
-	Check(n > 1, "client: the loader sends the menu as several files (" .. n .. ")")
+	Check(n > 1, "client: the loader sends the menu and its spec (" .. n .. ")")
 end
 Check(type(Concmds.tw_menu) == "function", "client: tw_menu console command registered")
 Check(not (Hooks.OnPlayerChat and Hooks.OnPlayerChat.TW_MenuChat), "client: the old !pb chat command is retired")
@@ -462,28 +459,6 @@ State({ Mine = { CanEdit = true, MyFaction = "",
 State({ Mine = { CanEdit = false, MyFaction = "b", Problems = {} } })
 State({ Bases = {} })
 Check(TW.MenuState.Nav and TW.MenuState.Nav.Source == "grid" and TW.MenuState.CanEdit == false and TW.MenuState.MyFaction == "b", "client: partial snapshots merge, Mine and Live fields are lifted to the top level")
-
--- Lists (TW.MenuRefill): a state tick with the same cells leaves the list's rows alone (no rebuild under the cursor)
--- and only hands each line its fresh row; changed cells rebuild it.
-do
-	local Refill = TW.MenuRefill
-	Check(Refill ~= nil, "client: the list filler is reachable (TW.MenuRefill)")
-	if Refill then
-		local list = { Lines = {}, Clears = 0 }
-		function list:GetSelectedLine() return nil, nil end
-		function list:Clear() self.Lines, self.Clears = {}, self.Clears + 1 end
-		function list:AddLine(...) local l = { Cells = { ... }, SetSelected = function() end } self.Lines[#self.Lines + 1] = l return l end
-		function list:GetLines() return self.Lines end
-		local function Key(r) return r.ID end
-		local function Cols(r) return { r.Name, r.N } end
-		Refill(list, { { ID = "a", Name = "A", N = 1 }, { ID = "b", Name = "B", N = 2 } }, Key, Cols)
-		local fresh = { { ID = "a", Name = "A", N = 1 }, { ID = "b", Name = "B", N = 2 } }
-		Refill(list, fresh, Key, Cols)
-		Check(list.Clears == 1 and list.Lines[2].TW_Row == fresh[2], "client: an unchanged list is not rebuilt, and its lines hold the fresh rows")
-		Refill(list, { { ID = "a", Name = "A", N = 5 } }, Key, Cols)
-		Check(list.Clears == 2 and #list.Lines == 1 and list.Lines[1].Cells[2] == 5, "client: a changed list is rebuilt")
-	end
-end
 
 -- Settings follow the server while the menu is open (review P2-2): a slider or toggle shows the setting's current value
 -- each state tick, never while the player drags it or right after the player changed it, and a refresh sends nothing.
