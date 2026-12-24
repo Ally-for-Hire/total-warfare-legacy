@@ -23,6 +23,8 @@ information: find its cause, never call it known and move on. After changing con
 - Values from players, dupes, saves, convars and other addons are hostile: validate and bound them.
 - Legacy behaviour stays behind dev commands. Wrecks block and are destructible, the director may change balance, Ways are on.
 - No long server wars; test offline. Never launch the game or kill a program you did not start.
+- Branches: work goes on `dev`, and `master` takes it when the check passes. One commit is one change a stranger can follow, with
+  a plain title. The history before 2026-12-24 is condensed; every original commit is on `archive/full-history`.
 - Do not publish to the Workshop: the owner does. Stage files by name, never `git add -A`.
 - Style: tabs, PascalCase file-level locals, camelCase inside functions, short comments that state the invariant, shared helpers
   from `lua/tw/sh_common.lua` instead of copies.
