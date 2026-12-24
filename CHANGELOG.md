@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.17.0 (2026-12-24)
+
+- **Uses ACF's own handling of ordinary hits when it has it.** If the installed ACF offers it, war hits on vehicles are handed
+  to ACF, which knows what single weapons fire (an RPG's or a crossbow bolt's warhead). Any other ACF gets the same hits as
+  before. Nothing new is added to weapons here.
+- **Total Warfare Legacy.** The project has its new name; folder, commands and saves stay as they were. The manual is in
+  `GUIDE.md`, and the README introduces the project.
+
 ## 0.16.0 (2026-12-24)
 
 - **Ordinary hits hurt ACF vehicles.** A soldier's bullet, a creature's claw or your HL2 gun used to do nothing to one. On a

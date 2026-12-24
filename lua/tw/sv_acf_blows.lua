@@ -44,6 +44,8 @@ local function Carry(ent, dmg)
 	local con = amount > 0 and dmg:IsDamageType(KINDS) and Contraption(ent)
 	if not con then return end
 	local damage = ACF.Damage
+	-- an ACF that can carry such a hit does it better (it knows the warheads of single weapons), even with its server setting off
+	if damage and type(damage.applySourceDamage) == "function" then return damage.applySourceDamage(ent, dmg) end
 	if not (damage and damage.getBulletDamage and damage.dealDamage) then return end
 	local attacker, inflictor = dmg:GetAttacker(), dmg:GetInflictor()
 	local pos, dir = dmg:GetDamagePosition(), dmg:GetDamageForce()
@@ -138,7 +140,7 @@ end
 
 if not (hook and hook.Add) then return end
 hook.Add("EntityTakeDamage", "TW_ACFBlows", function(ent, dmg)
-	-- an ACF that carries ordinary damage itself (its setting AllowSourceDamage) needs no help
+	-- with its setting AllowSourceDamage on, ACF hears every hit itself: a second one here would count it twice
 	if Busy or not ACF or ACF.AllowSourceDamage then return end
 	local attacker = dmg:GetAttacker()
 	local unit, by = ent.TW_Unit, TW.TWOwner(attacker)

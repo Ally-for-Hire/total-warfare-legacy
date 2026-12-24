@@ -1087,9 +1087,9 @@ do
 		local function Src(p) local h = io.open(Root .. p, "rb") local s = h:read("*a") h:close() return s end
 		Check(#NC.Diagnose(With("HasPaste", false)) == 0 and not Src("lua/tw/sv_netcheck.lua"):find("no_paste", 1, true), "problems: a missing AdvDupe2 blocks nothing")
 		Check(not Src("lua/tw/sv_netcheck.lua"):find("cannot build vehicles yet", 1, true), "problems: no sentence anywhere says AdvDupe2 is needed to build vehicles")
-		-- The AdvDupe2 paste path (V.PasteAD2) is a dev tool: the shipped mod has no fallback to it, and the README must not promise one.
-		Check(not Src("README.md"):find("falls back to AdvDupe2", 1, true) and Src("README.md"):find("tw_enlist", 1, true) ~= nil
-			and not Src("lua/tw/sv_vehicles.lua"):find("function V.PasteAD2", 1, true), "docs: the README promises no AdvDupe2 fallback (the shipped mod has none)")
+		-- The AdvDupe2 paste path (V.PasteAD2) is a dev tool: the shipped mod has no fallback to it, and the guide must not promise one.
+		Check(not Src("GUIDE.md"):find("falls back to AdvDupe2", 1, true) and Src("GUIDE.md"):find("tw_enlist", 1, true) ~= nil
+			and not Src("lua/tw/sv_vehicles.lua"):find("function V.PasteAD2", 1, true), "docs: the guide promises no AdvDupe2 fallback (the shipped mod has none)")
 		Check(Src("lua/tw/sv_net.lua"):find("HasAD2 = AdvDupe2 ~= nil,", 1, true) ~= nil, "status: AdvDupe2 is reported as installed only when it is")
 		Check(dofile(Root .. "dev/tests/menu_source.lua")(Root):find('LT("optional: only for enlisting your own designs")', 1, true) ~= nil, "status: a missing AdvDupe2 reads as optional, not ready")
 	end
@@ -1108,7 +1108,7 @@ do
 			local h = io.open(Root .. "lua/tw/" .. f, "rb") local s = h:read("*a") h:close()
 			for _ in s:gmatch("OwnerSID") do n = n + 1 end
 		end
-		local h = io.open(Root .. "README.md", "rb") local readme = h:read("*a") h:close()
+		local h = io.open(Root .. "GUIDE.md", "rb") local readme = h:read("*a") h:close()
 		Check(n == 0 and not readme:find("attributed to the base's placer", 1, true), "bases: no unused record of the placing player (" .. n .. ")")
 	end
 	do -- review P1-10: cl_hud.lua is the HUD only; a soldier's client-side corpse cleanup lives with the soldier entity
@@ -1517,6 +1517,13 @@ do
 	ACF.AllowSourceDamage = true
 	Check(Hit(Plate, 25, DMG_BULLET) == 0, "blows: an ACF that does it itself is left to it")
 	ACF.AllowSourceDamage = nil
+	local Given = 0
+	ACF.Damage.applySourceDamage = function(e, d) Given = Given + (e == Plate and d:GetDamage() or 0) Hooks.EntityTakeDamage.TW_ACFBlows(e, d) end
+	Check(Hit(Plate, 25, DMG_BULLET) == 0 and Given == 25, "blows: an ACF that can carry a hit is given the war's, once, with its setting off")
+	Check(Hit(Plate, 25, DMG_BULLET, { TW_Squad = { Base = "red" }, WorldSpaceCenter = Vector }) == 0 and Given == 50, "blows: a soldier's hit goes the same way")
+	ACF.AllowSourceDamage = true
+	Check(Hit(Plate, 25, DMG_BULLET) == 0 and Given == 50, "blows: with ACF's setting on nothing is handed over twice")
+	ACF.AllowSourceDamage, ACF.Damage.applySourceDamage = nil, nil
 	Plate.TW_Unit = nil
 	Check(Hit(Plate, 25, DMG_BULLET, { WorldSpaceCenter = Vector }) == 0 and Hit(Plate, 25, DMG_BULLET, { TW_Squad = { Base = "red" }, WorldSpaceCenter = Vector }) == 2, "blows: a build outside the war is hurt by war soldiers alone")
 	Plate.TW_Unit, Unit.Base = Unit, "red"
