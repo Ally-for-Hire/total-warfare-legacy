@@ -17,8 +17,8 @@ P.SIDES_MAX = 4
 P.POINTS_MAX = 500 -- a base's purse cap (sv_war.lua War.BATTLE_CHEST)
 P.INCOME_MAX = 10 -- tw_base ApplyConfig bound
 
--- The living world a story needs: settlements, greetings, the Rival, the wounded.
-local LIVING = { living_world = 80, reason = 1, rival = 1, drama = 1 }
+-- The living world a story needs: settlements, the Rival, the wounded.
+local LIVING = { living_world = 80, rival = 1, drama = 1 }
 local function With(extra)
 	local out = {}
 	for k, v in pairs(LIVING) do out[k] = v end

@@ -38,7 +38,7 @@ return function(check, root)
 	-- Client settings (each player's own HUD and sound): ClientVar in sh_config.lua, metadata on both realms (the
 	-- server's menu spec can list them), the convar itself only on the client (TW.ClientCV).
 	local cinfo = savedInfo
-	for _, name in ipairs({ "hud", "hud_intel", "hud_scale", "ambience", "radio", "chat_news" }) do
+	for _, name in ipairs({ "hud", "hud_intel", "ambience", "radio", "chat_news" }) do
 		check(cinfo and cinfo[name], "registry: tw_" .. name .. " is a ClientVar in sh_config.lua")
 	end
 	for _, f in ipairs({ "cl_hud", "cl_ambience" }) do

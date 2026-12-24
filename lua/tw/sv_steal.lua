@@ -63,9 +63,8 @@ function St.Take(unit, thief, squad)
 	unit.Base, unit.Errand, unit.Target, unit.WingPly, unit.HoldPos, unit.SpotTarget = thief, nil, nil, nil, nil, nil
 	unit:SetOrder(nil, true) -- its new general gives it work
 	for _, ent in ipairs(unit.Ents or {}) do
-		if IsValid(ent) and ent:GetClass() == "acf_baseplate" then TW.Units.SetFlag(ent, thief) end -- the flag's colour (sh_bare.lua)
+		if IsValid(ent) and ent:GetClass() == "acf_baseplate" then TW.Units.SetFlag(ent, thief) end
 	end
-	if TW.Units.Livery then TW.Units.Livery(unit) end -- its new side's paint, over the original colours
 	if squad then TW.Infantry.Attach(squad, unit) end
 	local name = tostring(unit.Entry and unit.Entry.Name or "vehicle")
 	if TW.NotifySide then

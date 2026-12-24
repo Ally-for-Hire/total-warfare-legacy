@@ -21,7 +21,7 @@ function F.Save(id)
 	local faction, path = F.Get(id), F.Path(id)
 	if not faction or not path then return false, "no such faction" end
 	local col = faction.Color or { r = 255, g = 255, b = 255 }
-	TW.SaveFile(path, { Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine, Troops = faction.Troops, Works = faction.Works, StartSupply = faction.StartSupply,
+	TW.SaveFile(path, { Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine, Troops = faction.Troops, StartSupply = faction.StartSupply,
 		Color = { r = col.r, g = col.g, b = col.b }, Roster = faction.Roster })
 	return true
 end
@@ -40,7 +40,7 @@ function F.LoadText(text)
 	local aliases = shipped and shipped.Aliases
 	for _, alias in ipairs(aliases or {}) do if alias == name then name = shipped.Name end end
 	return F.Register({ Id = Safe(data.Id), Name = name, Aliases = aliases, Look = data.Look, Voice = data.Voice,
-		Doctrine = data.Doctrine, Roster = data.Roster, Troops = data.Troops, Works = data.Works, StartSupply = data.StartSupply, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
+		Doctrine = data.Doctrine, Roster = data.Roster, Troops = data.Troops, StartSupply = data.StartSupply, Color = col and Color(Byte(col.r), Byte(col.g), Byte(col.b)) or nil })
 end
 
 --- Loads every faction file. Returns how many were loaded.

@@ -58,7 +58,6 @@ Ordered so the first session finds the most. Tools: `python dev/tools/live.py` (
 - [ ] Satchel charges, tear-off, `pb_satchel`.
 - [ ] Supply drops, forts, contracts, kill streak and free strike, career titles (chat titles are opt-in: `pb_chat_titles`).
 - [ ] War map: mines, wrecks, right-click orders. Field tips appear one at a time.
-- [ ] Arsenal: doctrine generals field "(raider mk1)"-style designs; each side row shows its arsenal line (mark, armour per facing, last change); after 6 losses of one doctrine an "... engineers thickened the ... armour" event appears and the mark goes up.
 
 ### 3. Changes from the audit (STATE 419-438)
 

@@ -242,11 +242,11 @@ end
 
 -- What a side's line says after its name: fallen, a hidden camp, your side, its base's hold, its escalation.
 local function SideStatus(cfg, isMine)
-	if cfg.Fallen then return LT("Base fallen: withdrawing") end
+	if cfg.Fallen then return LT("Base destroyed: withdrawing") end
 	if cfg.Hidden and not isMine then return LT("Camp location unknown") end
 	local parts = {}
 	if isMine then parts[#parts + 1] = LT("Your side") end
-	if cfg.Hold and cfg.Hold < 100 then parts[#parts + 1] = LT("Base %d%% held", cfg.Hold) end
+	if cfg.Hold and cfg.Hold < 100 then parts[#parts + 1] = LT("Base health %d%%", cfg.Hold) end
 	if (cfg.Escalation or 0) > 0 then parts[#parts + 1] = LT("Escalation %d of 3", cfg.Escalation) end
 	return table.concat(parts, " | ")
 end

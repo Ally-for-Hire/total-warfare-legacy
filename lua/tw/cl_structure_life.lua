@@ -8,7 +8,7 @@ local Life = TW.StructureLife or {}
 TW.StructureLife = Life
 
 local SCAN_EVERY = 1 -- seconds between looks for buildings
-local GLOW_FAR, LIGHT_FAR, BEACON_FAR = 5000, 2500, 30000 -- draw distances (units)
+local GLOW_FAR, LIGHT_FAR = 5000, 2500 -- draw distances (units)
 local LIGHTS_MAX = 6 -- dynamic lights wanted at once, nearest first
 -- Nothing pops: a lamp eases in and out over LIGHT_EASE seconds and dims to nothing at LIGHT_FAR, and a window glow
 -- (additive, which the engine's fog does not touch) dims with the map's own fog and to nothing at GLOW_FAR.
@@ -19,9 +19,7 @@ local function FogKeep(dist)
 	if not (fogEnd and fogStart and fogEnd > fogStart) then return 1 end
 	return 1 - math.Clamp((dist - fogStart) / (fogEnd - fogStart), 0, 1) * render.GetFogMaxDensity()
 end
-local BEAM_HEIGHT = 2400
 local GlowMat = Material("sprites/light_glow02_add")
-local BeamMat = Material("effects/lamp_beam")
 
 
 Life.List = Life.List or {}
@@ -203,24 +201,12 @@ local function DrawGlows(info, eye)
 	end
 end
 
-local function DrawBeam(info, eye)
-	local ent, c = info.Ent, info.Color
-	local base = ent:LocalToWorld(Vector(info.BX, info.BY, info.Roof))
-	if base:Distance(eye) > BEACON_FAR then return end
-	local pulse = 0.75 + 0.25 * math.sin(CurTime() * 2 + ent:EntIndex())
-	render.SetMaterial(BeamMat)
-	render.DrawBeam(base, base + Vector(0, 0, BEAM_HEIGHT), 90, 0, 1, Color(c.r, c.g, c.b, 200 * pulse))
-	render.SetMaterial(GlowMat)
-	render.DrawSprite(base + Vector(0, 0, 24), 220, 220, Color(c.r, c.g, c.b, 255 * pulse))
-end
-
 hook.Add("PostDrawTranslucentRenderables", "TW_StructureLife", function(depth, sky)
 	if depth or sky then return end
 	local eye = EyePos()
 	for _, info in ipairs(Life.List) do
 		if IsValid(info.Ent) then
 			DrawGlows(info, eye)
-			if info.Life.Beacon == "beam" and TW.ClientCV.WorldMarkers:GetBool() then DrawBeam(info, eye) end -- tw_world_markers
 		end
 	end
 end)

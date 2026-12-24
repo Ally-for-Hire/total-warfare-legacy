@@ -47,10 +47,10 @@ return function(check, root)
 	local function Row(name)
 		for _, page in ipairs(spec.Pages) do for _, row in ipairs(spec.Rows(page.Id)) do if row.Name == name then return row end end end
 	end
-	local units, nav, factions, key, hud, scale = Row("max_units"), Row("nav_source"), Row("factions"), Row("spot_key"), Row("hud"), Row("hud_scale")
+	local units, nav, factions, key, hud, scale = Row("max_units"), Row("nav_source"), Row("factions"), Row("spot_key"), Row("hud"), Row("battle_mass")
 	check(Row("enabled").Kind == "toggle" and hud.Kind == "toggle", "menu spec: an on/off setting is a toggle")
 	check(units.Kind == "slider" and units.Min == 0 and units.Max == 128 and units.Dec == 0, "menu spec: a bounded number is a slider over the registry's own bounds")
-	check(scale.Kind == "slider" and scale.Dec == 2, "menu spec: a fractional slider keeps its decimals")
+	check(scale.Kind == "slider" and scale.Dec == 1, "menu spec: a fractional slider keeps its decimals")
 	check(nav.Kind == "choice" and #nav.Choices == 4, "menu spec: tw_nav_source offers its four sources")
 	check(factions.Kind == "text", "menu spec: tw_factions is a text row (the server checks it)")
 	check(key.Kind == "key", "menu spec: tw_spot_key is a key binder")
@@ -70,13 +70,12 @@ return function(check, root)
 
 	-- Settings that once lived outside the registry (their own CreateConVar) are rows now, with the kind their bounds give.
 	local function Kind(name) local row = Row(name) return row and row.Kind end
-	check(Kind("builder") == "toggle" and Kind("haul") == "toggle" and Kind("rival") == "toggle" and Kind("infantry_command") == "toggle",
-		"menu spec: tw_builder, tw_haul, tw_rival and tw_infantry_command are on/off rows")
-	check(Kind("arrive") == "slider" and Kind("reason") == "slider" and Kind("preload") == "toggle",
-		"menu spec: tw_arrive and tw_reason are number rows, tw_preload a toggle")
-	check(Row("builder").Realm == "server" and Row("builder").Info.Apply == "new" and Row("haul").Info.Apply == "new",
-		"menu spec: tw_builder and tw_haul say they apply to what is made next")
-	check(seen["client:reason_tags"] and seen["client:rival_readout"], "menu spec: the player's own tag and Rival readout settings are rows")
+	check(Kind("haul") == "toggle" and Kind("rival") == "toggle" and Kind("infantry_command") == "toggle",
+		"menu spec: tw_haul, tw_rival and tw_infantry_command are on/off rows")
+	check(Kind("base_health") == "slider" and Kind("preload") == "toggle",
+		"menu spec: tw_base_health is a number row, tw_preload a toggle")
+	check(Row("haul").Realm == "server" and Row("haul").Info.Apply == "new",
+		"menu spec: tw_haul says it applies to what is made next")
 
 	-- No shipped file creates a tw_ convar of its own: the registry does, so the menu and the server's setting check see it.
 	-- Held out: tw_frame_ms is an internal client value.

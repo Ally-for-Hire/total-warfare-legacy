@@ -70,7 +70,7 @@ end
 local function Damaged(ent, result, info)
 	local hitRes = result:Compute()
 	if type(hitRes) ~= "table" then return nil end
-	ent:Hit(info.HitPos, tonumber(hitRes.Damage) or 0)
+	ent:Hit(info.HitPos, tonumber(hitRes.Damage) or 0, info)
 	hitRes.Kill = false
 	return hitRes
 end
@@ -141,71 +141,59 @@ hook.Add("ACF_OnDamageEntity", "TW_ResupplyHit", function(ent)
 	if con then con.TW_HitAt = CurTime() end
 end)
 
--- The arsenal's damage record (sv_arsenal.lua, ARSENAL A9): hits on a designed vehicle are counted by the facing they
--- came from (once per tick: one HE burst is one hit), its death adds them to its doctrine's record, and a doctrine
--- evolves after EVOLVE_DEATHS deaths or at the day's end. The new designs replace the old in the library.
-local ArsenalRecord = {}
+-- Hits on a vehicle are counted by the side they came from (once per tick: one HE burst is one hit), for the report its
+-- builder hears when it dies.
+local HIT_WORDS = { "from the left side", "from the right side", "front", "rear", "roof" }
 
-hook.Add("ACF_OnDamageEntity", "TW_ArsenalHit", function(ent, _, dmgInfo)
+--- Which of HIT_WORDS a shot came from: the unit direction toward the shooter as (forward, right, up) components.
+function TW.HitFace(forward, right, up)
+	if up >= 0.6 then return 5 end
+	if math.abs(forward) >= math.abs(right) then return forward >= 0 and 3 or 4 end
+	return right > 0 and 2 or 1
+end
+
+--- "T-85M died after 7 hits: 4 from the left side, 3 front; finished by Y-266 G with HEAT." Hits: { [face] = count }.
+function TW.DeathReport(name, hits, killerName, round)
+	local parts, total = {}, 0
+	for face, word in ipairs(HIT_WORDS) do
+		local n = hits and hits[face] or 0
+		if n > 0 then parts[#parts + 1], total = { N = n, Word = word }, total + n end
+	end
+	table.sort(parts, function(a, b) if a.N ~= b.N then return a.N > b.N end return a.Word < b.Word end)
+	for i, part in ipairs(parts) do parts[i] = part.N .. " " .. part.Word end
+	return tostring(name) .. (total > 0 and string.format(" died after %d hit%s: %s", total, total == 1 and "" or "s", table.concat(parts, ", ")) or " died without a recorded hit")
+		.. (killerName and ("; finished by " .. tostring(killerName) .. (round and " with " .. round or "")) or "") .. "."
+end
+
+hook.Add("ACF_OnDamageEntity", "TW_HitSides", function(ent, _, dmgInfo)
 	local unit = IsValid(ent) and ent.TW_Unit
-	if not (unit and unit.Entry and dmgInfo and dmgInfo.GetOrigin and TW.Arsenal) then return end -- every vehicle: designs learn, builders hear
+	if not (unit and unit.Entry and dmgInfo and dmgInfo.GetOrigin) then return end
 	local now, plate = CurTime(), unit.Baseplate
-	if unit.ArsenalHitAt == now or not IsValid(plate) then return end
+	if unit.HitSideAt == now or not IsValid(plate) then return end
 	local toShooter = dmgInfo:GetOrigin() - dmgInfo:GetHitPos()
 	if toShooter:LengthSqr() < 1 then return end
 	toShooter:Normalize()
-	unit.ArsenalHitAt = now
-	local right = toShooter:Dot(plate:GetRight())
-	local facing = TW.Arsenal.FacingOf(toShooter:Dot(plate:GetForward()), right, toShooter:Dot(plate:GetUp()))
-	local hits = unit.ArsenalHits or { CE = {} }
-	unit.ArsenalHits = hits
-	hits[facing] = (hits[facing] or 0) + 1
-	if facing == "Side" then
-		local side = right > 0 and "Right" or "Left"
-		hits[side] = (hits[side] or 0) + 1
-	end
-	-- A chemical hit (HEAT): the firing gun's loaded round, the best ACF tells (its damage type is only bullet or blast).
+	unit.HitSideAt = now
+	local face = TW.HitFace(toShooter:Dot(plate:GetForward()), toShooter:Dot(plate:GetRight()), toShooter:Dot(plate:GetUp()))
+	unit.HitSides = unit.HitSides or {}
+	unit.HitSides[face] = (unit.HitSides[face] or 0) + 1
+	-- the firing gun's loaded round: the best ACF tells (its damage type is only bullet or blast)
 	local gun = dmgInfo.GetInflictor and dmgInfo:GetInflictor()
 	local round = IsValid(gun) and gun.BulletData and gun.BulletData.AmmoType
-	if TW.Arsenal.AmmoClass(round) == "CE" then hits.CE[facing] = (hits.CE[facing] or 0) + 1 end
 	if round then unit.LastHitRound = tostring(round):match("([%w_]+)$") end
 end)
 
--- Builder credit (TOTAL_WARFARE.md section 5): when a vehicle a player enlisted dies (or a design of it), that player
+-- Builder credit (TOTAL_WARFARE.md section 5): when a vehicle a player enlisted dies, that player
 -- hears what killed it and from which side; the entry keeps the line as LastDeath.
 hook.Add("TW_UnitDied", "TW_BuilderCredit", function(unit, killer)
-	local entry, arsenal, vehicles = unit and unit.Entry, TW.Arsenal, TW.Vehicles
-	if not (entry and arsenal and arsenal.DeathReport and vehicles) then return end
-	local own = entry.Designed and vehicles.Library[entry.Chassis] or vehicles.Library[entry.ID] or entry
-	local killerName = killer and killer.Entry and killer.Entry.Name
-	local line = arsenal.DeathReport(entry.Name or own.Name or "vehicle", unit.ArsenalHits, killerName, unit.LastHitRound)
+	local entry, vehicles = unit and unit.Entry, TW.Vehicles
+	if not (entry and vehicles) then return end
+	local own = vehicles.Library[entry.ID] or entry
+	local line = TW.DeathReport(entry.Name or "vehicle", unit.HitSides, killer and killer.Entry and killer.Entry.Name, unit.LastHitRound)
 	own.LastDeath = line
 	TW.Print("[TW] loss: " .. line) -- vehicle deaths are few (a handful live at once): the server log keeps every report
 	local builder = own.EnlistedSID and player.GetBySteamID64 and player.GetBySteamID64(own.EnlistedSID)
 	if IsValid(builder) and TW.NotifyPlayer then TW.NotifyPlayer(builder, "Your " .. line, Color(240, 200, 120)) end
-end)
-
-local FACING_WORDS = { Front = "front", Side = "side", Rear = "rear", Top = "roof" }
-
-local function EvolveDoctrine(doctrine)
-	local arsenal, rec = TW.Arsenal, ArsenalRecord[doctrine]
-	local list = arsenal.Book and arsenal.Book[doctrine]
-	if not (rec and list and #list > 0) then return end
-	ArsenalRecord[doctrine] = nil
-	local facing, share, ammo, material = arsenal.Evolve(list, doctrine, rec, math.random)
-	arsenal.Save()
-	if TW.Vehicles and TW.Vehicles.PublishDesigns then TW.Vehicles.PublishDesigns() end
-	arsenal.LastChange[doctrine] = (facing and (FACING_WORDS[facing] .. " up after " .. rec.Deaths .. " losses") or ("reworked after " .. rec.Deaths .. " losses")) .. (material and (", " .. FACING_WORDS[facing] .. " " .. material) or "") .. (ammo and ", ammo swapped" or "")
-	-- told through the one voice (sv_voice.lua), which holds the words
-	local line = TW.Tell and TW.Tell("doctrine_evolved", { Doctrine = doctrine, Deaths = rec.Deaths, Facing = facing, Share = share, Material = material,
-		Ammo = ammo, Color = Color(200, 220, 255) })
-	TW.Print("[TW] arsenal: " .. (line or (doctrine .. " evolved after " .. rec.Deaths .. " losses")))
-end
-
-hook.Add("TW_UnitDied", "TW_ArsenalDeath", function(unit)
-	local entry, arsenal = unit and unit.Entry, TW.Arsenal
-	if not (entry and entry.Designed and entry.Doctrine and arsenal and arsenal.RecordDeath) then return end
-	if arsenal.RecordDeath(ArsenalRecord, entry.Doctrine, unit.ArsenalHits, (unit.KilledCost or 0) <= 0).Deaths >= arsenal.EVOLVE_DEATHS then EvolveDoctrine(entry.Doctrine) end
 end)
 
 --- `tw_faction_vehicles <id> <entry> [entry...]`: adds vehicle rows to a faction (an acf row per entry: a pack, a dupe

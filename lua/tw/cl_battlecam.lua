@@ -296,9 +296,7 @@ local function Film(now, origin, angles)
 	-- the drone flies in game time, so it keeps up with what it films at any war speed; the viewer's own turning and the
 	-- cuts stay in real time
 	Fly.Pilot(d, f, shot.Ent, Plates, now, dt * game.GetTimeScale(), heat, user.Zoom, math.min(turned / (math.pi / 2), 1) * 0.5)
-	local calm = TW.Holo and TW.Holo.Calm()
-	local pitch, yaw = 0, 0
-	if not calm then pitch, yaw = Cam.Sway(now) end
+	local pitch, yaw = Cam.Sway(now)
 	local heading = math.rad(d.Yaw)
 	local sideways = d.VX * math.sin(heading) - d.VY * math.cos(heading)
 	d.Roll = d.Roll + (math.Clamp(sideways * 0.012, -9, 9) - d.Roll) * math.min(dt * 4, 1)
@@ -306,7 +304,7 @@ local function Film(now, origin, angles)
 	shot.Aim:SetUnpacked(d.LX, d.LY, d.LZ)
 	Angles.p = math.Clamp(d.Pitch + math.deg(user.Pitch) + pitch, -89, 89)
 	Angles.y = d.Yaw + math.deg(user.Yaw) + yaw
-	Angles.r = calm and 0 or d.Roll
+	Angles.r = d.Roll
 	View.origin, View.angles, View.fov, View.drawviewer = Origin, Angles, shot.Lens, true
 	return View
 end

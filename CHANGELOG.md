@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.0 (2026-12-24)
+
+- **Wars are won by destroying bases.** Bullets, shells, rockets and satchel charges from a base's enemies all break it
+  (`tw_base_health`, default 3000 damage; 0 = off). Vehicles shell an enemy base they can see when nobody is left to fight,
+  and squads carry charges to it. Its flag sinks, it smokes, it burns, it blows up, and the last side standing wins. Bases
+  placed by hand can be destroyed too, and stand again at the next map load.
+- **Flags.** Every side has its own flag, over each of its vehicles and on a tall pole at its base. Before, every flag was
+  white.
+- **ACF's public vehicles, as they are.** The vehicle generator, the generals' redesigns of armour and the side paint are
+  gone. Each side drives its own pick of the packs ACF-3 ships.
+- **No text in the world.** Base name tags, wreck cards, place names, squad leader tags, the Rival's hologram and the
+  beacons over buildings are gone, with their settings. `tw_reason` and `tw_arrive`, which spoke through them, went too.
+- The Rival sends the cheapest of its side's vehicles whose gun beats what it saw of yours.
+
 ## 0.12.0 (2026-12-24)
 
 - Fixed: with a current ACF-3 none of its bundled vehicles were in the library, because ACF now lists each pack in

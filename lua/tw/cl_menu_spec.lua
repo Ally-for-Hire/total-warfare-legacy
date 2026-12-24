@@ -17,7 +17,7 @@ S.Pages = {
 	{ Id = "perf", Realm = "server", Label = "Performance", Note = "Shortcuts are opt-in" },
 	{ Id = "maintenance", Realm = "server", Label = "Maintenance", Note = "Navigation and compatibility" },
 	{ Id = "debug", Realm = "server", Label = "Debug", Note = "For finding faults" },
-	{ Id = "hud", Realm = "client", Label = "World text", Note = "Just for you" },
+	{ Id = "hud", Realm = "client", Label = "News", Note = "Just for you" },
 	{ Id = "sound", Realm = "client", Label = "Sound", Note = "Just for you" },
 	{ Id = "camera", Realm = "client", Label = "Camera and view", Note = "Just for you" },
 }
@@ -53,12 +53,9 @@ L.skill_rival = { "Rival speed", "1 patient to 4 relentless: how long the Rival 
 L.player_friend = { "Players are friends", "No side targets you on foot; in a war vehicle your side's enemies do. Nearby squads fight beside you and back your pushes" }
 L.map_scale = { "War size follows map size", "Fewer units on small maps; up to 3x the infantry and 6 vehicles on big ones" }
 L.battle_mass = { "Battle size (x the usual infantry)" }
-L.vehicle_livery = { "Vehicles wear their side's colour", "Bundled and generated vehicles; your own dupes keep their look" }
-L.builder = { "Purpose-built vehicles", "On: tanks, fighting vehicles, carriers and the Rival's hunters are designed from their purpose; off: the generator above" }
 L.req_drop = { "Points in an assault's crate", "Dropped into each region a side assaults" }
 L.req_cap = { "Most requisition a side can bank", "ACF AAS uses 500; lower makes every vehicle matter more" }
 L.req_income = { "Requisition a minute before ground", "ACF AAS pays 25 to 50 a minute; held ground pays on top of this" }
-L.arrive = { "War starts when you arrive", "1 starts a war by itself on a new map, 2 also for bots and dedicated servers (testing)" }
 L.haul = { "Crews carry fort cover", "On: a fort's cover is carried to its place and fixed by the crew; off: it rises out of the ground" }
 L.factions = { "Faction order for new bases", "Faction ids, comma separated; empty = the shipped order" }
 L.spawn_exclusion = { "Default base safe radius" }
@@ -87,13 +84,13 @@ L.at_squad_size = { "Soldiers per team" }
 L.at_launchers = { "Launchers per team" }
 L.at_squad_price = { "Team price (points)", "A rifle squad costs 45" }
 L.at_ammo = { "Missiles per soldier", "0 = unlimited" }
+L.base_health = { "Base health", "Damage a base takes before it is destroyed; 0 = bases cannot be destroyed" }
 L.at_pen = { "Warhead penetration" }
 L.at_speed = { "Missile speed (u/s)" }
 L.at_turn = { "Missile turn rate (degrees/s)" }
 L.at_aim_error = { "Gunner aim error (degrees)" }
-L.memory = { "Battlefield memory", "Chronicle, place names, hulks, scorch marks and ruins" }
+L.memory = { "Battlefield memory", "Chronicle, hulks, scorch marks and ruins" }
 L.memory_hulks = { "Hulks left standing" }
-L.reason = { "Squad leaders show who they are", "Name and purpose over each squad leader; 2 also greets bots (testing)" }
 L.director = { "The director", "A side's radio talking about the places the war has changed" }
 L.drama = { "Staged battles and horror", "Set pieces, routs, the wounded and dying, dread" }
 L.colony = { "Factions build settlements", "Each base founds a settlement and builds it up" }
@@ -111,16 +108,10 @@ L.debug_draw = { "Debug overlay", "Paths and aim lines" }
 L.debug_record = { "Flight recorder", "Invariant checks and black-box dumps" }
 L.task_popups = { "Background work in console", "Builds, reloads and measurements, with time and result" }
 L.debug_print = { "Console notes", "TW's startup, navigation and war notes in the console; errors always show" }
-L.hud = { "War news", "Radio lines in your console and the battlefield memory plates" }
+L.hud = { "War news", "Radio lines in your console" }
 L.chat_news = { "War news in chat", "Debug: zone, offensive and supply lines also go to chat" }
 L.spot_key = { "Spot key", "Marks the enemy in your sights for your side" }
 L.hud_intel = { "Faction intel", "Generals' banter in your console" }
-L.hud_scale = { "World text size" }
-L.world_markers = { "Floating markers", "Base name tags, building beacons and place names over the world" }
-L.hud_calm = { "Reduced motion", "No flicker, tearing or sliding" }
-L.hud_contrast = { "High contrast", "Solid backing behind every word in the world" }
-L.reason_tags = { "Squad leader tags", "Who each squad leader is and why he is there" }
-L.rival_readout = { "The Rival's readout", "0 never, 1 full on foot and a short card in a seat, 2 always full" }
 L.menu_debug = { "Show debug settings", "The menu also shows every setting and the Systems read-outs" }
 L.ambience = { "Distant battles", "Hear and see fighting far away" }
 L.radio = { "Side radio", "Contact, unit down, displacing" }

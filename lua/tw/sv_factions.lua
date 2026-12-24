@@ -66,7 +66,6 @@ local IgnoreCV -- ai_ignoreplayers, looked up until the engine has it
 --- or the player's notarget flag.
 function TW.IgnoresPlayer(ply, base)
 	if TW.CV.PlayerFriend and TW.CV.PlayerFriend:GetBool() and not (TW.InWarVehicle and TW.InWarVehicle(ply)) and not TW.Attacked(ply, base) then return true end
-	if TW.Arrive and TW.Arrive.Parley and TW.Arrive.Parley(ply, base) then return true end -- its patrol has not spoken yet (sv_arrive.lua)
 	IgnoreCV = IgnoreCV or (GetConVar and GetConVar("ai_ignoreplayers"))
 	if IgnoreCV and IgnoreCV:GetBool() then return true end
 	if ply.GetObserverMode and ply:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return true end -- a watcher (sv_watch.lua) or spectator

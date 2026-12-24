@@ -138,21 +138,33 @@ return function(check, root)
 	table.remove(squads)
 	guard.Members = {}
 	-- Hits: an enemy's shot wears it down, a friend's does not, a player on no side counts as an enemy.
-	local function Dmg(attacker, amount) return { GetAttacker = function() return attacker end, GetDamage = function() return amount end } end
+	local function By(attacker) return { GetAttacker = function() return attacker end } end
+	TW.CV = TW.CV or {}
+	TW.CV.BaseHealth = { GetFloat = function() return 1000 end }
+	TW.TWOwner = function(ent) return ent and ent.TW_Squad and ent.TW_Squad.Base end
+	TW.DamageCredit = function(ent) return ent and ent.IsPlayer and ent:IsPlayer() and ent or nil end
+	TW.Provoke = function() end
+	PrintMessage = function(_, text) said[#said + 1] = text end
 	local stranger = { Valid = true, IsPlayer = function() return true end }
 	local ally = { Valid = true, IsPlayer = function() return false end, TW_Squad = { Base = combine } }
-	S.Hit(combine, Dmg(ally, 200))
-	check(S.Hold(combine) == 100, "siege: its own side's shots do nothing")
-	S.Hit(combine, Dmg(stranger, 1000))
-	check(S.Hold(combine) == 100 - S.HIT_MAX, "siege: a stranger's shot wears it down, at most HIT_MAX a shot")
+	S.Hit(combine, 200, By(ally))
+	S.Hit(combine, 200, By(nil))
+	check(S.Hold(combine) == 100, "siege: its own side's shots and stray damage do nothing")
+	S.Hit(combine, 250, By(stranger))
+	check(S.Hold(combine) == 75, "siege: an enemy's damage comes off its health")
+	combine.LocalToWorld = function(_, v) return Vector(8000 + v.x, v.y, v.z) end
+	local gunner = { Base = rebelsB, Pos = Vector(5000, 0, 0), CanSee = function() return true end }
+	local own = { Base = combine, Pos = Vector(7900, 0, 0), CanSee = function() return true end }
+	check(S.InSight(gunner, 4000) == combine and S.InSight(gunner, 2000) == nil and S.InSight(own, 4000) == nil,
+		"siege: a vehicle shells the enemy base in its reach, never its own")
 	-- Falling: withdraw, then leave; the war is won and the next war is offered.
 	TW.WarNavCandidates = function() return { Vector(9000, 0, 0), Vector(-9000, 0, 0) } end
 	local comTank, comSquad = Unit(combine, 8000, 300), Squad(combine, 8200, -300, 3)
 	S.Set(combine, 30, 10)
-	check(Said(sideSaid, "under siege: 50%") and Said(sideSaid, "base is breaking"), "siege: both sides hear when the hold falls through a mark")
+	check(Said(sideSaid, "under attack: 50%") and Said(sideSaid, "base is breaking"), "siege: both sides hear when the hold falls through a mark")
 	S.Set(combine, 0, 10)
-	check(combine.TW_FallAt == 10 + S.WITHDRAW_S and combine.active == false and combine.nw.TW_Fallen == true and Said(said, "has fallen"),
-		"siege: at 0 the base falls, stops buying and says so")
+	check(combine.TW_FallAt == 10 + S.WITHDRAW_S and combine.active == false and combine.nw.TW_Fallen == true and Said(said, "has been destroyed"),
+		"siege: at 0 the base is destroyed, stops buying and says so")
 	check(comTank.Order.Type == "retreat" and comTank.Order.Pos.x == 9000 and comTank.Errand == true and comSquad.Order.Withdraw and (comSquad.Errand or 0) > 10,
 		"siege: its army withdraws away from the enemy, on an errand its general leaves alone")
 	check(rebelTank.Order == nil, "siege: the winner's army is not touched")
@@ -163,9 +175,12 @@ return function(check, root)
 	check(S.NextWar("invasion", 2) == "occupation" and S.NextWar("battle", 1) == nil and S.NextWar("nope", 1) == nil, "siege: the next war follows who won, and only presets that name one")
 	local stay = Base("Hand placed", 0, 9000)
 	stay.war = false
-	S.Set(stay, 100, 20)
-	S.Tick(30)
-	check(stay.TW_Hold == 100 and stay.TW_FallAt == nil, "siege: a hand-placed base never falls")
+	TW.CV.BaseHealth.GetFloat = function() return 0 end
+	S.Hit(stay, 5000, By(stranger))
+	check(S.Hold(stay) == 100 and not S.Standing(stay), "siege: tw_base_health 0 leaves bases whole")
+	TW.CV.BaseHealth.GetFloat = function() return 1000 end
+	S.Hit(stay, 5000, By(stranger))
+	check(stay.TW_FallAt ~= nil, "siege: a hand-placed base can be destroyed too")
 	check(S.Winners({ rebelsB }, TW.BasesHostile) and not S.Winners({}, TW.BasesHostile) and not S.Winners({ rebelsB, stay }, TW.BasesHostile),
 		"siege: a war is won only when the bases left are at peace")
 	bases, units = {}, {}
@@ -208,13 +223,12 @@ return function(check, root)
 	local owner, thief = Base("Resistance", 0, 0), Base("The Splinter", 9000, 0)
 	thief.TW_Preset = { Thieves = true }
 	thief.GetColorObj = function() return { r = 200, g = 30, b = 40 } end
-	TW.Units.Livery = function(unit) unit.Painted = unit.Base end
 	TW.Units.SetFlag = TW.Units.SetFlag or function(plate, base) -- the core run loads the real one (sv_unit_spawn.lua)
-		plate:SetNW2Entity("TW_FlagBase", base)
+		plate:SetNW2String("TW_FlagName", base:GetFactionName())
 		plate:SetNW2Vector("TW_FlagColor", Vector(200, 30, 40))
 	end
 	local mark = Unit(owner, 4000, 0)
-	local crew = { Valid = true, GetClass = function() return "acf_baseplate" end, SetNW2Entity = function(self, k, v) self[k] = v end, SetNW2Vector = function(self, k, v) self[k] = v end }
+	local crew = { Valid = true, GetClass = function() return "acf_baseplate" end, SetNW2String = function(self, k, v) self[k] = v end, SetNW2Vector = function(self, k, v) self[k] = v end }
 	mark.Ents = { crew }
 	local h = TW.BasesHostile
 	check(St.Stealable(mark, thief, 100, squads, h), "steal: an enemy vehicle standing alone can be stolen")
@@ -244,8 +258,8 @@ return function(check, root)
 	check(mark.Base == owner, "steal: it takes a while at the hatches")
 	sideSaid = {}
 	St.Tick(102 + St.GRAB_S)
-	check(mark.Base == thief and crew.TW_FlagBase == thief and mark.Painted == thief and thieves.Escort == mark and St.Jobs[thief] == nil and thieves.Errand == nil,
-		"steal: it changes sides where it stands, flag and paint, the thieves its escort")
+	check(mark.Base == thief and crew.TW_FlagName == thief:GetFactionName() and thieves.Escort == mark and St.Jobs[thief] == nil and thieves.Errand == nil,
+		"steal: it changes sides where it stands, flag and all, the thieves its escort")
 	check(crew.TW_FlagColor.x == 200 and crew.TW_FlagColor.z == 40, "steal: the flag carries its new colour, for whoever cannot see the thieves' base")
 	check(Said(sideSaid, "stole a") and Said(sideSaid, "Guard the ones that stand still"), "steal: both sides hear of it")
 	local mark2 = Unit(owner, 4000, 500)

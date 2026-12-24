@@ -27,24 +27,8 @@ end)
 
 function V.Save()
 	local saved = {}
-	for id, entry in pairs(V.Library) do if not (entry.Designed or entry.Generated) then saved[id] = entry end end -- designs live in the arsenal file; generated vehicles are built again each map (sv_foundry.lua)
+	for id, entry in pairs(V.Library) do saved[id] = entry end
 	TW.SaveFile(LIB_FILE, saved, true)
-end
-
---- Publishes the arsenal's designs (sv_arsenal.lua) into the library: every drivable chassis gets a seeded design per
---- designing doctrine the first time it is seen; the book is saved when that adds any.
-function V.PublishDesigns()
-	local arsenal = TW.Arsenal
-	if not (arsenal and arsenal.Publish) then return end
-	arsenal.Book = arsenal.Book or arsenal.Load()
-	local chassis = {}
-	for id, entry in pairs(V.Library) do
-		if not entry.Designed and not entry.Generated and not entry.Unsupported and entry.Mobility ~= "Aircraft" then chassis[#chassis + 1] = id end
-	end
-	table.sort(chassis)
-	if arsenal.Fill(arsenal.Book, chassis, math.random) then arsenal.Save() end
-	TW.Print(string.format("[TW] arsenal: %d designs published", arsenal.Publish(V.Library, arsenal.Book)))
-	for id in pairs(V.Cache) do if id:find("#", 1, true) and not V.Library[id] then V.Cache[id] = nil end end -- evolved-away designs (fielded ones keep theirs)
 end
 
 function V.Load()
@@ -87,10 +71,6 @@ function V.SeedBundled()
 	V.Save()
 	V.Seeded = true
 	TW.Print(string.format("[TW] Vehicle library: %d bundled ACF public dupes", #found))
-	if TW.Foundry then TW.Foundry.Publish(V.Library) end -- each faction's generated vehicles (sv_foundry.lua)
-	-- a publish draws new seeds for the same ids: a cached build would field the old design and paint
-	for id in pairs(V.Cache) do if id:sub(1, 4) == "gen:" then V.Cache[id] = nil end end
-	V.PublishDesigns()
 end
 hook.Add("InitPostEntity", "TW_SeedBundled", V.SeedBundled)
 if V.Seeded then V.SeedBundled() end -- a Lua refresh reloaded the save above: publish again (the world is never IsValid)
@@ -168,29 +148,10 @@ function V.Decode(entry)
 	local path = entry.File or entry.ID
 	local cache = V.Cache[entry.ID]
 	if cache then return cache end
-	-- A design (ARSENAL.md): its chassis decoded once, then an edited copy cached under the design's own id.
-	if entry.Designed and entry.Chassis and TW.Arsenal and TW.Arsenal.Design then
-		local chassis, err = V.Decode(entry.Chassis)
-		if not chassis then return nil, err end
-		cache = TW.Arsenal.Design(chassis, entry.Genome)
-		if cache.Fallback then TW.Print("[TW] design " .. tostring(entry.ID) .. " fields its chassis unedited: " .. cache.Fallback) end
-		V.Cache[entry.ID] = cache
-		return cache
-	end
-
-	local dupe
-	if entry.Generated then -- a faction's generated vehicle (sv_foundry.lua): built from its recipe, never read from a file
-		local built, buildErr
-		if TW.Foundry then built, buildErr = TW.Foundry.Dupe(entry.Generated) end
-		if not built then return nil, "generation failed: " .. tostring(buildErr or "no foundry") end
-		dupe = built
-	else
-		local raw = file.Read(path, entry.Root or "DATA")
-		if not raw then return nil, "cannot read " .. path end
-		local decodeErr
-		dupe, decodeErr = TW.Codec.Decode(raw) -- TW's own reader: AD2's deserializer is ~99 % of its decode time
-		if not dupe then return nil, "decode failed: " .. tostring(decodeErr) end
-	end
+	local raw = file.Read(path, entry.Root or "DATA")
+	if not raw then return nil, "cannot read " .. path end
+	local dupe, decodeErr = TW.Codec.Decode(raw) -- TW's own reader: AD2's deserializer is ~99 % of its decode time
+	if not dupe then return nil, "decode failed: " .. tostring(decodeErr) end
 
 	local hasController = false
 	for _, ent in pairs(dupe.Entities) do
@@ -222,7 +183,7 @@ function V.Decode(entry)
 		for _, ent in pairs(dupe.Entities) do
 			local entClass = type(ent) == "table" and ent.Class
 			local mods = type(ent) == "table" and ent.EntityMods
-			if mods and (mods.ACF_ArmorMesh or mods.ACF_Armor) then armoured = armoured + 1 end -- any armoured part (a generated vehicle's slabs are custom-convex props)
+			if mods and (mods.ACF_ArmorMesh or mods.ACF_Armor) then armoured = armoured + 1 end -- any armoured part
 			if entClass == "prop_physics" or (isstring(entClass) and entClass:sub(1, 10) == "primitive_") then props = props + 1 end
 		end
 		if props > 0 and armoured == 0 then
@@ -539,6 +500,10 @@ function V.Profile(entry, ctrl)
 	for rack in pairs(ctrl.Racks or {}) do if IsValid(rack) then profile.Racks = profile.Racks + 1 end end
 	for engineEnt in pairs(ctrl.Engines or {}) do if IsValid(engineEnt) then profile.Power = profile.Power + (engineEnt.PeakPower or 0) end end
 	for _ in pairs(contraption.entsbyclass and contraption.entsbyclass.acf_crew or {}) do profile.Crew = profile.Crew + 1 end
+	for crate in pairs(contraption.entsbyclass and contraption.entsbyclass.acf_ammo or {}) do -- the best round it carries (sv_rival.lua chooses by it)
+		local pen = IsValid(crate) and TW.Matchup and TW.Matchup.RoundPen(crate.BulletData)
+		if pen and pen > (profile.Pen or 0) then profile.Pen = pen end
+	end
 
 	local costSystem = ACF and ACF.Contraption and ACF.Contraption.CostSystem
 	if costSystem and costSystem.CalcCostsFromContraption then
@@ -547,26 +512,6 @@ function V.Profile(entry, ctrl)
 	end
 	if profile.Cost <= 0 then profile.Cost = profile.Mass / 100 + profile.Caliber * 3 end
 
-	-- What Designer.Counter needs of a hull: the face to armour (m2, the contraption's bounds across its shorter horizontal
-	-- side), and the points without the engines (ACF prices an engine at 5 + kW / EngineKwPerPoint)
-	local kwPerPoint = TW.AcfDriver and TW.AcfDriver.Global("EngineKwPerPoint")
-	if kwPerPoint then
-		local lo, hi = { math.huge, math.huge, math.huge }, { -math.huge, -math.huge, -math.huge }
-		for ent in pairs(contraption.ents or {}) do
-			if IsValid(ent) then
-				local a, b = ent:OBBMins(), ent:OBBMaxs()
-				for i = 0, 7 do
-					local p = ctrl:WorldToLocal(ent:LocalToWorld(Vector(i % 2 == 0 and a.x or b.x, math.floor(i / 2) % 2 == 0 and a.y or b.y, i < 4 and a.z or b.z)))
-					for axis, value in ipairs({ p.x, p.y, p.z }) do lo[axis], hi[axis] = math.min(lo[axis], value), math.max(hi[axis], value) end
-				end
-			end
-		end
-		local ex, ey, ez = hi[1] - lo[1], hi[2] - lo[2], hi[3] - lo[3]
-		if ex > 0 and ey > 0 and ez > 0 then profile.FrontM2 = math.min(ex, ey) * ez * 0.0254 ^ 2 end
-		local engines = 0
-		for engineEnt in pairs(ctrl.Engines or {}) do if IsValid(engineEnt) then engines = engines + 5 + (engineEnt.PeakPower or 0) / kwPerPoint end end
-		profile.PointsNoEngine = math.max(0, profile.Cost - engines)
-	end
 	profile.PW = profile.Mass > 0 and profile.Power / (profile.Mass / 1000) or 0 -- kW per tonne
 	profile.AutoType = AutoType(profile)
 	profile.When = os.time()
@@ -648,7 +593,7 @@ function V.FieldedIds(factions)
 		end
 	end
 	for id, entry in pairs(V.Library) do
-		if (entry.Enabled or named and named[id]) and not entry.Unsupported and (not named or named[id] or named[entry.Chassis or ""]) then ids[#ids + 1] = id end
+		if (entry.Enabled or named and named[id]) and not entry.Unsupported and (not named or named[id]) then ids[#ids + 1] = id end
 	end
 	table.sort(ids)
 	return ids
@@ -731,7 +676,6 @@ V.RecordPaste = Record -- the AdvDupe2 dev harness records its pastes too
 TW.Every("TW_VehiclePaste", 0.25, function(now)
 	if #V.Queue == 0 or TW.Paste.Active or now < V.PasterPausedUntil then return end
 	-- A paid vehicle never waits for veh_warmup (it only saves lag): loading cold, it ran past a whole 15-minute war.
-	if TW.JobRunning("veh_prep") then return end -- one vehicle being built (below); ends on its own
 	if now - V.LastPaste < (TW.Gov and TW.Gov.SpawnInterval() or TW.CV.SpawnInterval:GetFloat()) then return end
 
 	-- Fairness: the base that pasted least recently goes first.
@@ -746,14 +690,6 @@ TW.Every("TW_VehiclePaste", 0.25, function(now)
 		end
 	end
 	if not pick then return end
-	-- A generated vehicle not built yet (a new war, a reloaded foundry): built in a job first (a build is 50-270 ms on the
-	-- main thread); the request waits in the queue meanwhile.
-	local waiting = V.Queue[pick].Entry
-	if waiting.Generated and not V.Cache[waiting.ID] and not waiting.PrepFailed then -- a failed build goes on below and is reported
-		if not TW.JobRunning("veh_prep") then TW.Job("veh_prep", function() if not V.Decode(waiting) then waiting.PrepFailed = true end end) end
-		return
-	end
-
 	local req = table.remove(V.Queue, pick)
 	V.LastPaste = now
 	V.LastByBase[req.Base] = now

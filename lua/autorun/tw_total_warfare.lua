@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.12.0"
+TW.Version = "0.13.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -114,25 +114,9 @@ Server("sv_dupecodec.lua")
 Server("sv_paste.lua")
 Server("sv_paste_constraints.lua")
 Server("sv_chips.lua")
-Server("sv_arsenal.lua") -- chassis designs (ARSENAL.md): V.Decode edits a design's copy of its chassis
 Server("sv_vehicles.lua")
--- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md): style, fit, mounts, plates, armour slabs, look, chassis;
--- the foundry (sv_foundry.lua) builds each faction's own vehicles with it.
-for _, name in ipairs({ "sv_style.lua", "sv_layout.lua", "sv_plates.lua", "sv_slabs.lua", "sv_kit.lua", "sv_rounds_table.lua", "sv_rounds.lua", "sv_fit_table.lua", "sv_fit.lua", "sv_chassis.lua", "sv_toolkit.lua" }) do
-	Server(name)
-end
--- The ACF door and occupant registration (after sv_toolkit.lua: the driver's fallback snapshot).
-for _, name in ipairs({ "sv_acf_driver.lua", "sv_acf_occupant.lua" }) do
-	Server(name)
-end
-Shared("sh_bare.lua") -- bare vehicles: the armour is drawn plain, the side's flag flies over each one
-Server("sv_foundry.lua") -- each faction's generated vehicles, in its own style, in the vehicle library
-for _, name in ipairs({ "sv_builder_need.lua", "sv_builder_pack.lua", "sv_builder_shell.lua", "sv_builder.lua" }) do -- its first maker
-	Server(name)
-end
-for _, name in ipairs({ "sv_form.lua", "sv_designer.lua", "sv_pack.lua", "sv_foundry_v2.lua" }) do -- the older generator, for comparison
-	DevServer(name)
-end
+Server("sv_acf_driver.lua") -- the one door to ACF's own numbers
+Server("sv_acf_occupant.lua")
 Server("sv_foreign.lua") -- NPCs and NextBots that are not TW's, for the grid
 Server("sv_grid.lua")
 Server("sv_carry.lua")
@@ -242,10 +226,6 @@ Server("sv_netcheck.lua")
 Server("sv_acf_netcheck.lua") -- the ACF provider's problems, facts and error text (after sv_netcheck.lua)
 Server("sv_net.lua")
 Server("sv_banter.lua")
-Server("sv_reason_words.lua") -- why a man is where he is, in words (pure)
-Server("sv_reason.lua") -- every squad leader named, with his reason; players greeted (after sv_infantry, sv_folk)
-Server("sv_acquaint.lua") -- what each side remembers of a player, across maps
-Server("sv_arrive.lua") -- a player who arrives finds a war begun and a patrol sent to see him
 Server("sv_ambience.lua")
 Shared("sh_battlecam.lua") -- the battle cam's editorial rules: which story, how long, where the camera stands
 Server("sv_battlecam.lua") -- its news desk (after sv_watch, sv_ambience)
@@ -298,10 +278,9 @@ Client("cl_territory.lua")
 Client("cl_memory.lua") -- hulk brackets and the place toast
 Client("cl_scars.lua") -- what the war left on the ground: blood, craters, burns
 Client("cl_chronicle.lua") -- tw_chronicle
+Client("cl_flags.lua") -- each side's flag, over its vehicles and its base
 Client("cl_hud.lua")
-Client("cl_holo.lua") -- the projected HUD's look: panels in the world, clean marks on the screen, flicker within bounds
 Shared("sh_task.lua") -- background work pop-ups: reloads, builds, measurements
-Client("cl_rival.lua") -- what the enemy has learned about your vehicle, hung on it
 Client("cl_ambience.lua")
 Client("cl_drama.lua")
 Client("cl_air.lua")
@@ -311,11 +290,9 @@ Client("cl_battlecam_screen.lua") -- its captions, and holding back your HUD and
 Client("cl_tracer.lua")
 Client("cl_structure_life.lua") -- finished buildings glow, smoke and beam: the colony seen from afar
 Client("cl_menu_spec.lua") -- the Settings area's plan, from the settings registry
-Client("cl_reason.lua") -- who the man is and why he is here, over his head (after cl_holo.lua)
 Client("cl_menu.lua")
 Client("cl_debug.lua")
 Client("cl_know.lua") -- tells the server what content this machine has (sv_know.lua)
-Client("cl_plate_debris.lua") -- a killed armour plate falls as itself, not the error model
 Client("cl_extract.lua") -- signs over resource zones: kind, holder, rig stage and why (sv_extract.lua)
 DevClient("cl_live.lua")
 DevClient("cl_live_sees.lua") -- the client half of tw_live_sees

@@ -198,11 +198,11 @@ end
 
 --- The camera follows somebody, never an average (which can be empty ground or the inside of a wall). They are who the
 --- drone is behind; their nearest enemy is what it looks toward. Who: whoever near the story has the most to show, kept
---- to until another has clearly more. A named leader (sv_reason.lua) only breaks a tie. A story whose man is doing
+--- to until another has clearly more. A story whose man is doing
 --- nothing is worth no more than a still picture, so the director goes elsewhere.
 function Cam.Anchor(list)
 	local men, anchors, byEnt, doing = Cam.Men or {}, {}, {}, {}
-	local tagged, now = TW.Reason and TW.Reason.Tagged or {}, CurTime()
+	local now = CurTime()
 	for _, man in ipairs(men) do
 		if IsValid(man.Ent) then byEnt[man.Ent], doing[man] = man, Doing(man, now) end
 	end
@@ -210,8 +210,8 @@ function Cam.Anchor(list)
 		local own = story.Ent
 		if story.Kind ~= K.Wreck and not Cam.PEOPLE[story.Kind] and not (IsValid(own) and not byEnt[own]) then
 			local at = story.Pos
-			local function Show(man) -- nearer the story's place is a little better, a name a little more
-				return doing[man] + (tagged[man.Ent] and 10 or 0) - math.sqrt(Dist2(man, at.x, at.y, at.z)) / 100
+			local function Show(man) -- nearer the story's place is a little better
+				return doing[man] - math.sqrt(Dist2(man, at.x, at.y, at.z)) / 100
 			end
 			local man, best = byEnt[Cam.Anchors[story.Id]], nil
 			if man and Dist2(man, at.x, at.y, at.z) >= KEEP2 then man = nil end

@@ -1,5 +1,8 @@
 # Total Warfare: the redesign plan
 
+Since 0.13.0 there is no vehicle generator, no evolving arsenal and no livery: factions field public vehicles as they are,
+under their flag. Rows below that describe those parts (D, F, G, D6, `ARSENAL.md`, `VEHICLE_GEN.md`) are history.
+
 Files named here that are not in the tree were removed in 0.8.0: `git show 41610dc:<path>`.
 
 Documents named here that are not in `dev/docs/` are in git: `git show 41610dc:dev/docs/<name>`.

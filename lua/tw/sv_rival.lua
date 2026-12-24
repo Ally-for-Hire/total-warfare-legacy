@@ -1,12 +1,12 @@
 -- The Rival (tw_rival): the side that fights a player's war vehicle studies it through its own fighters' eyes, sends the
--- answer sv_rival_plan.lua picks (a missile team, or a hunter vehicle the foundry designs for the job), and escalates when
--- the player beats it. Real parts only: the face it knows is one a fighter saw, the millimetres are ACF's on the vehicle
--- itself, the hunter is pasted part by part where no player is looking, and it is paid for like any other purchase.
+-- answer sv_rival_plan.lua picks (a missile team, or the cheapest of its own vehicles whose gun beats what it saw), and
+-- escalates when the player beats it. Real parts only: the face it knows is one a fighter saw, the millimetres are ACF's
+-- on the vehicle itself, the hunter is pasted part by part where no player is looking, and it is paid for like any other
+-- purchase.
 if not SERVER then return end
 
 local Rival = TW.Rival
 Rival.Watch = Rival.Watch or {} -- [player] = state
-util.AddNetworkString("TW_Rival")
 
 local SIGHT, TRACES = 9000, 6 -- how far a fighter makes out a vehicle's build; sight lines a player costs per pass
 local STUDY_MIN, STUDY_MAX = 12, 25 -- s of watching before it decides (sooner once two faces are seen)
@@ -164,7 +164,7 @@ local function Look(ply, state, veh, now)
 				if state.Faces[face] == nil and state.ReadAt ~= now then -- one face a pass: a reading is a hundred rays
 					state.ReadAt = now
 					local mm, heat = FaceArmour(veh, state.Size, face)
-					if mm then state.Faces[face], state.Heat[face] = mm, heat state.Dirty = true end
+					if mm then state.Faces[face], state.Heat[face] = mm, heat end
 				end
 			end
 		end
@@ -172,43 +172,17 @@ local function Look(ply, state, veh, now)
 	state.Turn = state.Turn + TRACES
 end
 
--- Deciding and building -----------------------------------------------------------------------------------------------
+-- Deciding and sending ------------------------------------------------------------------------------------------------
 
-local function Faction(base)
-	local name = base:GetFactionName()
-	local fallback
-	for _, faction in ipairs(TW.FactionData.List) do
-		local style = TW.Foundry.StyleOf(faction)
-		if style then
-			if faction.Name == name then return faction, style end
-			fallback = fallback or faction
-		end
+--- The vehicles Base's side may buy now whose best round is known (measured when one was first fielded), cheapest first.
+local function Vehicles(base)
+	local out = {}
+	for _, entry in ipairs(TW.Commander.Roster(base)) do
+		local profile = entry.Profile
+		if profile and (profile.Pen or 0) > 0 then out[#out + 1] = { Entry = entry, Pen = profile.Pen, Price = TW.Vehicles.Price(entry) } end
 	end
-	if fallback then return fallback, TW.Foundry.StyleOf(fallback) end
-end
-
-local function Loads(class, tier, mm)
-	local gun = TW.Chassis.GUNS[class]
-	local caliber = gun and gun.calibers[tier + 1]
-	local pick = caliber and TW.Rounds.Pick(gun.weapon, caliber, mm)
-	if pick then return pick.pen, caliber, pick.ammo end
-end
-local function BestPen(class, tier) return Loads(class, tier, 1e9) end -- nothing meets that: the hardest hitter comes back
-
--- The missile carrier on offer: an IFV's hull and gun with a launcher, its penetration from ACF's own warhead; nil where
--- ACF has no such missile.
-local function Carrier()
-	local missile = TW.Chassis and TW.Chassis.MISSILES and TW.Chassis.MISSILES.hellfire
-	local missiles = ACF and ACF.Missiles
-	if not (missile and missiles and missiles.CreateSpec) then return nil end
-	local ok, pen = pcall(function()
-		local spec = missiles.CreateSpec({ Missile = missile.id, AmmoType = "ACF.Ammunition.HEAT",
-			Ammo = { StandoffRatio = missile.standoff, LinerAngleRatio = missile.liner } })
-		return spec.Ammo:GetPenetration(spec.BulletData, spec.BulletData.Standoff)
-	end)
-	if ok and type(pen) == "number" and pen > 0 then
-		return { Class = "ifv", Tier = 2, Pen = pen, Caliber = missile.caliber, Ammo = missile.label, Missile = "hellfire" }
-	end
+	table.sort(out, function(a, b) if a.Price ~= b.Price then return a.Price < b.Price end return a.Entry.ID < b.Entry.ID end)
+	return out
 end
 
 local function Swarm(base)
@@ -219,22 +193,21 @@ end
 local function Decide(state, now)
 	-- with nothing ordered yet, a front seen for the first time or a weaker face than the one answered changes the choice
 	local late = state.Plan and not (state.Unit or state.Queued or state.Squad)
-		and ((not state.SawFront and state.Faces.front) or TW.Rival.Weakest(state.Faces) ~= state.Plan.Face)
+		and (state.Plan.None or (not state.SawFront and state.Faces.front) or TW.Rival.Weakest(state.Faces) ~= state.Plan.Face)
 	if (state.Plan and not late) or not (state.FirstSeen and IsValid(state.Base)) then return end
 	local watched = now - state.FirstSeen
 	local seen = (state.Faces.front and 1 or 0) + (state.Faces.side and 1 or 0) + (state.Faces.rear and 1 or 0)
 	local pace = TW.SkillScale and TW.SkillScale.Rival() or 1 -- tw_skill_rival: below 4 it studies longer
 	if watched < STUDY_MIN * pace or (seen < 2 and watched < STUDY_MAX * pace) then return end
 	state.Plan = TW.Rival.Plan({ Faces = state.Faces, Heat = state.Heat, AntiInfantry = state.Kit.AntiInfantry }, {
-		Level = state.Level, BestPen = BestPen, Loads = Loads, Carrier = Carrier(),
-		Vehicles = TW.Foundry ~= nil and TW.Quota.CapNow(state.Base) > 0 and Faction(state.Base) ~= nil,
+		Level = state.Level, Vehicles = TW.Quota.CapNow(state.Base) > 0 and Vehicles(state.Base) or {},
 		Team = not Swarm(state.Base) and TW.CV.ATSquads:GetInt() > 0,
 	})
 	if not state.Plan then return end
 	if state.Base.TWState then state.Base.TWState.RivalHold, state.Base.TWState.RivalSlot = nil, nil end -- the old choice's price; OrderVehicle sets the new one
 	state.SawFront = state.Faces.front ~= nil
 	state.Need = { Vehicle = state.Plan.Vehicle ~= nil, Team = state.Plan.Team }
-	state.Phase, state.Dirty = state.Plan.None and "helpless" or "ordering", true
+	state.Phase = state.Plan.None and "helpless" or "ordering"
 end
 
 --- True when no player would see something appear at pos.
@@ -271,32 +244,6 @@ local function HiddenSpot(base)
 	return best
 end
 
-local ROMAN = { "I", "II", "III", "IV", "V", "VI", "VII", "VIII" }
-local function HunterName(state) return state.Base:GetFactionName() .. " Hunter " .. (ROMAN[state.Level] or state.Level) end
-
-local function Entry(ply, state)
-	local faction, style = Faction(state.Base)
-	local build = state.Plan.Vehicle
-	Rival.Built = (Rival.Built or 0) + 1
-	local index = 1
-	for i, class in ipairs(style.Classes or {}) do if class == build.Class then index = i end end
-	return { ID = "rival:" .. Rival.Built, Name = HunterName(state), Pack = "works_" .. faction.Id, PackName = faction.Name .. " works",
-		Author = "TW foundry", Type = TW.Foundry.TYPES[build.Class] or "MBT", Mobility = "Tracked", Enabled = true, Role = "auto",
-		Generated = { Class = build.Class, Seed = math.random(1, 2147000000), Fallback = TW.Foundry.Seed(faction.Id, index), Tier = build.Tier,
-			Livery = style.Livery or "woodland", Schools = style.Schools, Bias = style.Bias, Form = style.Form, Version = 1,
-			Threat = state.Plan.Head and not build.Missile and state.Faces.front or state.Plan.Armour, Missile = build.Missile } }
-end
-
--- What it costs: what the side's own vehicle of that class costs, a fifth more each tier of gun.
-local function Price(state)
-	local faction = Faction(state.Base)
-	local build = state.Plan.Vehicle
-	local class = build.Missile and "tank" or build.Class -- a tank killer costs what a tank does
-	local known = TW.Vehicles.Library["gen:" .. faction.Id .. "/" .. class]
-	local base = known and known.Profile and TW.Vehicles.Price(known) or (class == "tank" and 120 or 60)
-	return math.min(math.floor(base * (1 + 0.2 * build.Tier)), TW.CV.SupplyCap:GetFloat())
-end
-
 local function Film(state, spot, title, sub, ent)
 	local cam = TW.Cam
 	if not (cam and cam.Moment) then return end
@@ -304,7 +251,12 @@ local function Film(state, spot, title, sub, ent)
 	cam.Moment(cam.KIND.Move, "rival:" .. state.Base:EntIndex() .. ":" .. math.floor(CurTime()), 250, spot, title, sub, color, ent, 45)
 end
 
-local function Say(state, text) if state.Status ~= text then state.Status, state.Dirty = text, true end end
+--- Tells the hunted player once (his console: cl_hud.lua).
+local function Say(ply, state, text)
+	if state.Status == text then return end
+	state.Status = text
+	TW.NotifyPlayer(ply, text, Color(255, 176, 72))
+end
 
 local function OrderVehicle(ply, state)
 	local base = state.Base
@@ -312,22 +264,20 @@ local function OrderVehicle(ply, state)
 	local q = TW.Quota
 	if q.Filled() >= q.GlobalCap() then
 		tw.RivalSlot = true
-		return Say(state, "Waiting for a free vehicle slot")
+		return
 	end
-	local price = Price(state)
+	local price = state.Plan.Vehicle.Price
 	if base:GetPoints() < price then
 		tw.RivalHold = price -- other spenders leave it alone (sv_quota.lua Q.Held)
-		return Say(state, string.format("Saving for it: %d of %d supply", math.max(0, math.floor(base:GetPoints())), price))
+		return
 	end
 	local spot = HiddenSpot(base)
-	if not spot then return Say(state, "Waiting until you look away") end
-	local plan, entry = state.Plan, Entry(ply, state)
+	if not spot then return end
+	local entry = state.Plan.Vehicle.Entry
 	tw.RivalHold, tw.RivalSlot = nil, nil
 	base:SetPoints(base:GetPoints() - price)
 	tw.Pending = (tw.Pending or 0) + 1
 	state.Need.Vehicle, state.Queued = false, CurTime()
-	Say(state, "Assembling " .. entry.Name)
-	Film(state, spot, base:GetFactionName() .. " is building your killer", string.format("%.0f mm %s, made for your %s", plan.Vehicle.Caliber, plan.Vehicle.Ammo, plan.Face))
 	local function Done() tw.Pending = math.max(0, (tw.Pending or 0) - 1) end
 	TW.Vehicles.Enqueue({ Base = base, Entry = entry, At = spot, Yaw = base:GetAngles().y, SpotOK = Hidden,
 		OnSpawned = function(items, controllers)
@@ -338,7 +288,7 @@ local function OrderVehicle(ply, state)
 			if Rival.Watch[ply] ~= state then return end -- the player moved on: an ordinary vehicle of the war now
 			unit.TW_Rival, unit.Errand, unit.Price = ply, "rival", price
 			state.Unit, state.Phase = unit, "hunting"
-			Say(state, entry.Name .. " is hunting you")
+			Say(ply, state, base:GetFactionName() .. " has sent a " .. entry.Name .. " to hunt you.")
 			Film(state, unit.Pos or spot, entry.Name .. " rolls out", "It is coming for you", unit.Baseplate)
 		end,
 		OnFail = function(err)
@@ -362,91 +312,22 @@ local function OrderTeam(ply, state)
 	squad.TW_Rival = ply
 	state.Squad, state.Need.Team = squad, false
 	state.Phase = "hunting"
-	if not state.Queued and not state.Unit then Say(state, "A missile team is hunting you") end
+	if not state.Queued and not state.Unit then Say(ply, state, base:GetFactionName() .. " has sent a missile team to hunt you.") end
 	Film(state, spot, base:GetFactionName() .. " sends a missile team", "Told to take your " .. state.Plan.Face)
 end
 
--- Where a hunter goes: round to the face it was built to shoot, then straight at the player.
-local STANDOFF = 5000 -- u: how far off a missile carrier holds
--- Where a missile carrier holds: the walkable point nearest its standoff from the mark, off the side out, never under
--- half of it (the point straight out to the side can lie off the map, and the walkable point nearest it under the gun). Of
--- the best few, one that sees the mark; nil when the map offers none.
-local NEAREST, SIDE_WORTH, LOOK = 0.5, 2500, 24 -- share of the standoff, u a fully wrong face costs, points tried for sight
-local BLIND_R = 500 -- u: points this close to a blind one are passed over too
-local function Blinded(blind, p)
-	for _, at in ipairs(blind or {}) do
-		if p:DistToSqr(at) < BLIND_R * BLIND_R then return true end
-	end
-	return false
-end
-local function HoldPoint(nodes, target, out, standoff, blind)
-	local best = {}
-	for _, p in ipairs(nodes) do
-		local dx, dy = p.x - target.x, p.y - target.y
-		local d = math.sqrt(dx * dx + dy * dy)
-		if d >= standoff * NEAREST and not Blinded(blind, p) then
-			local score = math.abs(d - standoff) + (1 - math.max(0, (dx * out.x + dy * out.y) / d)) * SIDE_WORTH
-			if #best < LOOK or score < best[#best].Score then
-				best[#best + 1] = { P = p, Score = score }
-				table.sort(best, function(a, b) return a.Score < b.Score end)
-				best[LOOK + 1] = nil
-			end
-		end
-	end
-	local up = Vector(0, 0, 80)
-	for _, cand in ipairs(best) do
-		if Clear(cand.P + up, target + up) then return cand.P end
-	end
-	return best[1] and best[1].P
-end
-
-local function Goal(state, veh, from, standoff)
+-- Where a hunter goes: round to the face it was sent to shoot, then straight at the player.
+local function Goal(state, veh, from)
 	local target = veh.Root:GetPos()
-	-- a missile carrier (standoff) fires from off the side, out of the gun's line, and never closes
-	local face = standoff and "side" or state.Plan.Head and "front" or state.Plan.Face
+	local face = state.Plan.Head and "front" or state.Plan.Face
 	local out = FaceOut(veh, face)
 	if face == "side" and out:Dot(from - target) < 0 then out = -out end
-	local flank = target + out * (standoff or 1600)
-	local close = not standoff and (from:DistToSqr(flank) < 700 * 700 or from:DistToSqr(target) < 2500 * 2500)
+	local flank = target + out * 1600
+	local close = from:DistToSqr(flank) < 700 * 700 or from:DistToSqr(target) < 2500 * 2500
 	local goal = close and target or flank
 	local nav = TW.Nav
-	if standoff and nav and nav.Ready and nav.Pos then return HoldPoint(nav.Pos, target, out, standoff, state.Blind) or from end
 	local node = nav and nav.Ready and nav.Nearest(goal)
 	return node and nav.Pos[node] or goal
-end
-
--- A carrier parked on its point with nothing in sight cannot fire from there: after BLIND_LOOKS looks the point is
--- blind, until the mark has moved far enough to open other ground.
-local BLIND_LOOKS, PARKED, MOVED = 3, 400, 1000
-local PATIENCE = 10 -- s the hunting carrier holds a missile for its own foot soldiers
-local function LookAround(state, unit, mark)
-	if state.BlindMark and state.BlindMark:DistToSqr(mark) > MOVED * MOVED then state.Blind, state.BlindFor = nil, 0 end
-	local at = unit.Order and unit.Order.Pos
-	if (unit.Target and unit.Target.Visible) or not (at and unit.Pos:DistToSqr(at) < PARKED * PARKED) then state.BlindFor = 0 return end
-	state.BlindFor = (state.BlindFor or 0) + 1
-	if state.BlindFor < BLIND_LOOKS then return end
-	state.Blind = state.Blind or {}
-	state.Blind[#state.Blind + 1], state.BlindMark, state.BlindFor = at, mark, 0
-end
-
-local CLEAR = 900 -- u: how far a side's infantry keeps from a missile carrier's mark (the splash veto reaches 350)
--- The hunting side's own infantry stands clear of the mark, or its carrier would hold its missiles for them.
-local function StandClear(state, target, now)
-	for _, squad in pairs(TW.Infantry.Squads or {}) do
-		local at
-		if squad.Base and not TW.BasesHostile(squad.Base, state.Base) then
-			for _, man in ipairs(squad.Members) do
-				if IsValid(man) and man:GetPos():DistToSqr(target) < CLEAR * CLEAR then at = man:GetPos() break end
-			end
-		end
-		if at then
-			local away = at - target
-			away.z = 0
-			local dir = away:LengthSqr() > 1 and away:GetNormalized() or Vector(1, 0, 0)
-			squad.Errand = now + 30 -- its own tactics leave the order alone (sv_infantry.lua)
-			TW.Infantry.SetOrder(squad, { Type = "retreat", Pos = target + dir * (CLEAR * 1.5), Clear = now + 30 }, now)
-		end
-	end
 end
 
 local function Hunt(state, veh, now)
@@ -455,25 +336,18 @@ local function Hunt(state, veh, now)
 	local unit, squad = state.Unit, state.Squad
 	if unit and unit.Alive and unit.Pos and not (unit.Order and unit.Order.Type == "retreat") then
 		unit.Errand = "rival"
-		local missile = state.Plan.Vehicle and state.Plan.Vehicle.Missile
-		if missile then
-			unit.Patience = PATIENCE
-			LookAround(state, unit, veh.Root:GetPos())
-		end
-		unit:SetOrder({ Type = "attack", Pos = Goal(state, veh, unit.Pos, missile and STANDOFF) })
+		unit:SetOrder({ Type = "attack", Pos = Goal(state, veh, unit.Pos) })
 	end
 	if squad and #squad.Members > 0 then
 		squad.Errand = now + 30
 		TW.Infantry.SetOrder(squad, { Type = "attack", Pos = Goal(state, veh, squad.Pos or squad.Members[1]:GetPos()) }, now)
 	end
-	-- last, so it outranks the team's own order above
-	if unit and unit.Alive and state.Plan.Vehicle and state.Plan.Vehicle.Missile then StandClear(state, veh.Root:GetPos(), now) end
 end
 
 -- Lets the hunters go back to the war.
 local function Release(state)
 	local unit, squad = state.Unit, state.Squad
-	if unit and unit.Alive and unit.Errand == "rival" then unit.Errand, unit.TW_Rival, unit.Patience = nil, nil, nil unit:SetOrder(nil) end
+	if unit and unit.Alive and unit.Errand == "rival" then unit.Errand, unit.TW_Rival = nil, nil unit:SetOrder(nil) end
 	if squad then squad.Errand, squad.TW_Rival = nil, nil end
 	if IsValid(state.Base) and state.Base.TWState then state.Base.TWState.RivalHold, state.Base.TWState.RivalSlot = nil, nil end
 	state.Unit, state.Squad = nil, nil
@@ -492,36 +366,18 @@ local function Beaten(ply, state, now)
 	local unit, squad = state.Unit, state.Squad
 	if unit and not unit.Alive and state.Need and Mishap(unit, ply) then -- built again, no harder
 		state.Unit, state.Need.Vehicle, state.Phase = nil, true, "ordering"
-		Say(state, "Their hunter never reached you")
+		Say(ply, state, "Their hunter never reached you.")
 		return
 	end
 	if state.Queued or (unit and unit.Alive) or (squad and #squad.Members > 0) or (state.Need and (state.Need.Vehicle or state.Need.Team)) then return end
 	if state.Phase ~= "hunting" then return end
 	state.Level, state.Phase, state.RestUntil = state.Level + 1, "beaten", now + REST_S
 	state.Unit, state.Squad = nil, nil
-	Say(state, "You beat it. They are redesigning.")
+	Say(ply, state, "You beat it. They will send something worse.")
 end
 
 local function Fresh(level)
-	return { Faces = {}, Heat = {}, Level = level or 1, Phase = "study", Turn = 0, Status = "Someone is watching you" }
-end
-
-local function Send(ply, state, veh, now)
-	if not (state.Dirty or now >= (state.NextSend or 0)) then return end
-	state.Dirty, state.NextSend = false, now + 2
-	local msg = { Phase = state.Phase, Level = state.Level, Status = state.Status }
-	if veh and state.FirstSeen then
-		local size, kit, plan = state.Size, state.Kit, state.Plan
-		msg.Root = veh.Root:EntIndex()
-		msg.Faces, msg.Heat, msg.Kit = state.Faces, state.Heat, kit
-		msg.Weak = plan and plan.Face or TW.Rival.Weakest(state.Faces)
-		msg.Why = plan and plan.Why
-		local fwd = veh.Root:WorldToLocal(veh.Root:GetPos() + Forward(veh))
-		msg.Size = { x = size.Centre.x, y = size.Centre.y, z = size.Centre.z, Along = size.Along, Across = size.Across, Height = size.Height, Fx = fwd.x, Fy = fwd.y }
-	end
-	net.Start("TW_Rival")
-	net.WriteString(util.TableToJSON(msg))
-	net.Send(ply)
+	return { Faces = {}, Heat = {}, Level = level or 1, Phase = "study", Turn = 0 }
 end
 
 local function Clear_(ply)
@@ -529,11 +385,6 @@ local function Clear_(ply)
 	if not state then return end
 	Release(state)
 	Rival.Watch[ply] = nil
-	if IsValid(ply) then
-		net.Start("TW_Rival")
-		net.WriteString("{}")
-		net.Send(ply)
-	end
 end
 Rival.Forget = Clear_
 
@@ -543,10 +394,8 @@ local function Step(ply, now)
 	if not veh then
 		if not state then return end
 		if not ply:Alive() and state.Phase == "hunting" then
-			Say(state, "It found your weakness.")
 			Release(state)
 			state.Phase, state.Gone = "won", now - AWAY_S + 8
-			Send(ply, state, nil, now)
 		end
 		state.Gone = state.Gone or now
 		if now - state.Gone > AWAY_S then Clear_(ply) end
@@ -564,7 +413,7 @@ local function Step(ply, now)
 	state.Gone = nil
 	if state.Phase == "won" then state = Fresh(state.Level) state.Root, state.Size, state.Kit = veh.Root, Measure(veh), Kit(veh.Con) Rival.Watch[ply] = state end
 	if state.Phase == "beaten" then
-		if now >= state.RestUntil then state.Plan, state.Need, state.Phase, state.FirstSeen, state.Kit = nil, nil, "study", now, Kit(veh.Con) Say(state, "They are watching you again") end
+		if now >= state.RestUntil then state.Plan, state.Need, state.Phase, state.FirstSeen, state.Kit = nil, nil, "study", now, Kit(veh.Con) end
 	else
 		Look(ply, state, veh, now)
 		Decide(state, now)
@@ -579,12 +428,11 @@ local function Step(ply, now)
 		if state.Phase ~= "won" and IsValid(state.Base) and TW.Attacked and TW.Attacked(ply, state.Base) then TW.Provoke(ply, state.Base, false) end
 	end
 	if state.Base and not IsValid(state.Base) then Release(state) state.Base, state.Plan, state.Need, state.Phase = nil, nil, nil, "study" end
-	Send(ply, state, veh, now)
 end
 
 local function Tick()
 	local cv = TW.CV.Rival
-	if not (TW.CV.Enabled:GetBool() and cv and cv:GetBool() and TW.Matchup and TW.Foundry and TW.Infantry and TW.Units) then
+	if not (TW.CV.Enabled:GetBool() and cv and cv:GetBool() and TW.Matchup and TW.Commander and TW.Infantry and TW.Units) then
 		for ply in pairs(Rival.Watch) do Clear_(ply) end
 		return
 	end

@@ -48,27 +48,6 @@ L.salvaged = { To = "side", Each = true, Say = function(f)
 	local who = type(f.Who) == "string" and f.Who or TW.L("drop.your_infantry", "Your infantry")
 	return TW.L("drop.salvaged", "%s salvaged the %s wreck: +%d supply.", who, tostring(f.Wreck or "?"), Supply(f))
 end }
--- A doctrine's arsenal evolving after losses (told by the vehicle provider): Facts.Doctrine (its id), Deaths, Facing (Front, Side,
--- Rear, Top: the armour thickened; none for a plain rework), Share (0..1 of the hits from it), Material (its new face), Ammo.
-local FACING = {
-	Front = function() return TW.L("doctrine.front", "front") end,
-	Side = function() return TW.L("doctrine.side", "side") end,
-	Rear = function() return TW.L("doctrine.rear", "rear") end,
-	Top = function() return TW.L("doctrine.roof", "roof") end,
-}
-L.doctrine_evolved = { To = "all", Each = true, Say = function(f)
-	local name = tostring(f.Doctrine or "?")
-	name = name:sub(1, 1):upper() .. name:sub(2)
-	local deaths, word = math.floor(tonumber(f.Deaths) or 0), FACING[f.Facing]
-	local text = word and TW.L("doctrine.thickened", "%s engineers thickened the %s armour after losing %d vehicles, %d%% of the hits from the %s",
-		name, word(), deaths, math.floor((tonumber(f.Share) or 0) * 100), word())
-		or TW.L("doctrine.reworked", "%s engineers reworked their designs after losing %d vehicles", name, deaths)
-	if word and type(f.Material) == "string" then
-		text = text .. TW.L("doctrine.refaced", ", and refaced the %s in %s", word(), f.Material == "RHA" and TW.L("doctrine.plain_steel", "plain steel") or f.Material)
-	end
-	if f.Ammo then text = text .. TW.L("doctrine.ammo", ", and changed which rounds load first") end
-	return text .. "."
-end }
 
 
 --- The words, the colour and who hears Kind told with Facts, or nil when the kind has no line.

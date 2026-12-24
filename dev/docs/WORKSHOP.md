@@ -47,12 +47,11 @@ the mortar shells whatever any soldier of its side spots (and hurts tanks).
 early, Guerrillas raid, a Swarm spreads everywhere and never falls back.
 [*]Generals that plan: each picks a doctrine, masses before attacking, keeps a reserve, falls back when losing and stops
 throwing waves at ground it cannot take.
-[*]An arsenal that evolves: each doctrine keeps a book of vehicle designs built on the bundled chassis (armour facings,
-armour material, ammunition mix). Designs that die are reworked from where they were hit and what killed them.
+[*]Destroy the enemy base to win: shoot it, shell it or stick a satchel charge on it. Its flag sinks as it breaks.
 [*]Results decide prices: every unit type keeps a ledger of what it cost and what it destroyed, and the end-of-day
 debrief names the best and worst.
-[*]Your vehicles in the war: give any library vehicle to any faction from the Garage ([b]Give to faction...[/b]). Your
-own dupes keep their look; bundled and designed vehicles wear their faction's colour.
+[*]Your vehicles in the war: give any library vehicle to any faction from the Garage ([b]Give to faction...[/b]). Every
+vehicle keeps the look its builder gave it and flies its side's flag.
 [*]Make your own faction on the [b]Factions[/b] page (or [b]tw_faction_make[/b]): soldiers or creatures, a doctrine, a colour
 and a roster, saved as a file you can edit and share. Units from other mods in the spawn menu's NPC list can join a faction's roster.
 [*]A proving ground: [b]tw_trial[/b] fights two infantry kinds or two vehicles (or one against the other), sides

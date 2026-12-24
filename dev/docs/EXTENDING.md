@@ -281,11 +281,9 @@ naming a pack (its folder or pack name) gives every vehicle in that pack, includ
 the soldier plays HL2 NPC animations when the model has them and the player (HL2MP) set otherwise, so player models from
 Counter-Strike or the workshop work. `lua/tw/sv_acf_clans.lua` (OPFOR and BLUFOR) is the worked example.
 
-### A faction's own generated vehicles
+### A faction's vehicles
 
-`lua/tw/sv_foundry.lua` builds vehicles in a faction's style with the procedural generator (dev/docs/VEHICLE_GEN.md) and puts
-them in the vehicle library under the pack `works_<id>`; the faction's roster gets that pack. Shipped styles: Combine,
-Civil Protection, Resistance (`Foundry.STYLES`). A faction file sets its own with `Works = { Schools = { "slab", "dome" },
-Bias = "protection", Tier = 2, Classes = { "tank", "ifv" }, Livery = "woodland" }` (schools: `Style.SCHOOLS`; bias:
-protection, mobility or firepower; tier 0-3; classes tank, ifv, apc, spg, aa; liveries `Look.LIVERIES`), or `Works = false`
-to field the library instead. The vehicles are built from fixed seeds each map, never saved as files.
+A roster row `{ Provider = "acf", Entry = "...", Role = "armor" }` gives a faction vehicles by library id, pack name or vehicle
+name. They are fielded as their builders made them, under the side's flag. A faction's flag is a list of shapes in
+`DESIGNS` (`lua/tw/cl_flags.lua`); one without a design gets a plain pattern in its own colour.
+

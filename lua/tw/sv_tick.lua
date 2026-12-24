@@ -119,7 +119,7 @@ end
 -- Preload progress, for a HUD notice. Clients read the globals TW_PreloadStep (what is loading, "" when nothing),
 -- TW_PreloadDone and TW_PreloadTotal.
 TW.PRELOADS = { { "nav_build", "Soldier navigation" }, { "inf_warmup", "Soldiers" }, { "veh_warmup", "Vehicles" },
-	{ "foundry_v2", "Tank designs" }, { "vnav_build", "Vehicle routes" }, { "ways_build", "Climbing routes" } }
+	{ "vnav_build", "Vehicle routes" }, { "ways_build", "Climbing routes" } }
 TW.PreloadSeen = TW.PreloadSeen or {}
 function TW.PreloadState()
 	local step, running, total, seen = "", 0, 0, TW.PreloadSeen

@@ -29,17 +29,17 @@ end
 -- (a patchwork per piece looks "duct taped together"). Every piece stays inside the kit's footprint, so placing, overlap and routes are the same.
 -- Dress: the stock models the side spreads round its buildings as they rise (client only, tw_structure.lua), Ordered in
 -- an aligned ring or scattered. Life: how a finished building shows it is lived in (client only, cl_structure_life.lua):
--- its window Glow colour and its Beacon, a "beam" of light, seen from across the map.
+-- its window Glow colour.
 K.STYLES = {
 	combine = { H = 1.35, Ribs = 3, RibRise = 56, Crown = true, Ordered = true,
 		Dress = { "models/props_combine/combine_barricade_short01a.mdl", "models/props_combine/combine_barricade_short02a.mdl",
 			"models/props_combine/combine_barricade_med01a.mdl", "models/props_combine/combine_light001a.mdl" },
 		Paint = { [2] = { 64, 68, 74 }, [3] = { 44, 50, 60 }, [4] = { 92, 98, 108 }, [5] = { 36, 40, 48 } },
-		Life = { Glow = { 120, 200, 255 }, Beacon = "beam" } },
+		Life = { Glow = { 120, 200, 255 } } },
 	police = { H = 1.15, Ribs = 2, RibRise = 24, Ordered = true,
 		Dress = { "models/props_wasteland/barricade001a.mdl", "models/props_wasteland/barricade002a.mdl", "models/props_c17/concrete_barrier001a.mdl" },
 		Paint = { [2] = { 96, 98, 100 }, [3] = { 58, 66, 80 }, [4] = { 140, 144, 148 }, [5] = { 54, 60, 72 } },
-		Life = { Glow = { 200, 220, 255 }, Beacon = "beam" } },
+		Life = { Glow = { 200, 220, 255 } } },
 	rebels = { H = 0.85, Rough = true,
 		Dress = { "models/props_junk/wood_crate001a.mdl", "models/props_junk/wood_crate002a.mdl", "models/props_c17/oildrum001.mdl",
 			"models/props_debris/wood_board04a.mdl", "models/props_vehicles/carparts_tire01a.mdl", "models/props_junk/cardboard_box001a.mdl" },

@@ -1,6 +1,5 @@
--- The ACF driver's read side: the one door the vehicle generator and the counter loop use to ask ACF for its numbers.
--- Live ACF class tables are the truth; TW.Toolkit (a generated snapshot) answers only when ACF is absent, as in headless
--- tests, and Drift compares the two so an ACF update shows up as a logged difference, not a silent miscalculation.
+-- The ACF driver's read side: the one door TW uses to ask ACF for its numbers. Live ACF class tables are the truth;
+-- SNAPSHOT (copied from ACF-3's part definitions) answers only when ACF is absent, as in headless tests, and Drift compares the two so an ACF update shows up as a logged difference, not a silent miscalculation.
 -- Every value is type-checked and bounded at the door; a material ACF does not describe well enough is left out.
 TW = TW or {}
 local Driver = {}
@@ -11,6 +10,29 @@ local FIELDS = { "Density", "CostMul", "HealthMul", "KineticMul", "ChemicalMul",
 -- ACF's armour entries that stand for something carried inside a vehicle (fuel, flesh, cells, boxed parts), not plate
 local CONTENTS = { Default = true, Flesh = true, Diesel = true, Petrol = true, LiIon = true, Component = true }
 local BOUND = 1e6
+local SNAPSHOT = {
+	{ id = "Default", Density = 0.1, CostMul = 5.0, HealthMul = 0.0001, KineticMul = 0.0001, ChemicalMul = 0.0001, SpallMul = 0.0001, IsExplosive = false },
+	{ id = "Flesh", Density = 1.1, CostMul = 4.5, HealthMul = 0.005, KineticMul = 0.03, ChemicalMul = 0.03, SpallMul = 0.2, IsExplosive = false },
+	{ id = "Diesel", Density = 0.832, CostMul = 1.8, HealthMul = 0.00318878, KineticMul = 0.1, ChemicalMul = 0.3, SpallMul = 0.1, IsExplosive = false },
+	{ id = "Petrol", Density = 0.745, CostMul = 2.07, HealthMul = 0.00255102, KineticMul = 0.1, ChemicalMul = 0.1, SpallMul = 0.1, IsExplosive = false },
+	{ id = "LiIon", Density = 3.89, CostMul = 7.2, HealthMul = 0.00127551, KineticMul = 0.3, ChemicalMul = 0.3, SpallMul = 0.5, IsExplosive = false },
+	{ id = "Wing", Density = 1.08, CostMul = 10.8, HealthMul = 0.055102, KineticMul = 0.2, ChemicalMul = 0.24, SpallMul = 0.2, IsExplosive = false },
+	{ id = "Aluminum", Density = 2.7, CostMul = 27.0, HealthMul = 0.25, KineticMul = 0.5, ChemicalMul = 0.3, SpallMul = 0.5, IsExplosive = false },
+	{ id = "RHA", Density = 7.84, CostMul = 38.7, HealthMul = 1.0, KineticMul = 1.0, ChemicalMul = 1.0, SpallMul = 1.0, IsExplosive = false },
+	{ id = "HHRHA", Density = 7.85, CostMul = 59.4, HealthMul = 0.1325, KineticMul = 1.25, ChemicalMul = 1.15, SpallMul = 1.3, IsExplosive = false },
+	{ id = "GunSteel", Density = 7.84, CostMul = 35.28, HealthMul = 1.0, KineticMul = 0.7, ChemicalMul = 0.7, SpallMul = 1.0, IsExplosive = false },
+	{ id = "Component", Density = 2.7, CostMul = 16.11, HealthMul = 0.015, KineticMul = 0.1, ChemicalMul = 0.1, SpallMul = 1.0, IsExplosive = false },
+	{ id = "Rubber", Density = 1.5, CostMul = 13.5, HealthMul = 0.35, KineticMul = 0.15, ChemicalMul = 0.35, SpallMul = 0.8, IsExplosive = false },
+	{ id = "Textolite", Density = 1.8, CostMul = 31.5, HealthMul = 0.2, KineticMul = 0.5, ChemicalMul = 0.7, SpallMul = 0.3, IsExplosive = false },
+	{ id = "Aramid", Density = 1.44, CostMul = 40.5, HealthMul = 0.085, KineticMul = 0.32, ChemicalMul = 0.4, SpallMul = 0.05, IsExplosive = false },
+	{ id = "NERA", Density = 2.58, CostMul = 31.5, HealthMul = 0.125, KineticMul = 0.42, ChemicalMul = 1.0, SpallMul = 0.7, IsExplosive = false },
+	{ id = "DU", Density = 19.05, CostMul = 62.37, HealthMul = 2.14668, KineticMul = 1.8, ChemicalMul = 1.3, SpallMul = 1.3, IsExplosive = false },
+	{ id = "SiliconCarbide", Density = 3.21, CostMul = 72.0, HealthMul = 0.025, KineticMul = 2.2, ChemicalMul = 1.6, SpallMul = 1.5, IsExplosive = false },
+	{ id = "LightERA", Density = 5.0, CostMul = 25.011, HealthMul = 0.115, KineticMul = 0.3, ChemicalMul = 2.0, SpallMul = 0.1, ExplosiveThreshold = 100.0, UnspentMul = 0.25, FlyerClearance = 1.5, IsExplosive = true },
+	{ id = "HeavyERA", Density = 7.056, CostMul = 42.39, HealthMul = 0.275, KineticMul = 1.33, ChemicalMul = 2.0, SpallMul = 0.2, ExplosiveThreshold = 200.0, UnspentMul = 0.25, FlyerClearance = 1.5, IsExplosive = true },
+	{ id = "ReinforcedConcrete", Density = 2.5, CostMul = 5.85, HealthMul = 0.1, KineticMul = 0.22, ChemicalMul = 0.3, SpallMul = 1.6, IsExplosive = false },
+	{ id = "Wood", Density = 0.9, CostMul = 3.6, HealthMul = 0.04, KineticMul = 0.06, ChemicalMul = 0.07, SpallMul = 0.75, IsExplosive = false },
+}
 
 local function Number(value, low) return type(value) == "number" and value == value and value >= (low or 0) and value <= BOUND and value or nil end
 
@@ -50,7 +72,7 @@ end
 
 local function Snapshot()
 	local out = {}
-	for _, row in ipairs(TW.Toolkit and TW.Toolkit.armor or {}) do
+	for _, row in ipairs(SNAPSHOT) do
 		local mat = FromSnapshot(row)
 		if mat then out[mat.id] = mat end
 	end
@@ -81,8 +103,7 @@ end
 function Driver.Global(name)
 	local live = ACF and ACF[name]
 	if Number(live) then return live end
-	local snap = TW.Toolkit and TW.Toolkit.globals and TW.Toolkit.globals[name]
-	return Number(snap)
+
 end
 
 --- Where the numbers come from: "live" or "snapshot".
@@ -94,7 +115,7 @@ function Driver.Drift()
 	local live = Driver.LiveArmor()
 	if not live then return {} end
 	local out, seen = {}, {}
-	for _, row in ipairs(TW.Toolkit and TW.Toolkit.armor or {}) do
+	for _, row in ipairs(SNAPSHOT) do
 		seen[row.id] = true
 		local mat = live[row.id]
 		if not mat then out[#out + 1] = row.id .. ": in the snapshot, not in ACF"
