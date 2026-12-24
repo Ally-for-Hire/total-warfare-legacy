@@ -5,7 +5,6 @@ local CV = TW.ClientCV.ReasonTags
 
 local FAR, TRUE_SIZE, MAX_TAGS = 2600, 450, 5
 local SCAN, SAID_FOR, FADE = 0.25, 9, 3
-local NAMEPLATE = 1100 -- inside this distance a name tag would crowd the man
 local WRAP = 46
 
 local Shown = {} -- { Npc, Name, R, G, B, Doing, Why = { lines } }, nearest first
@@ -73,17 +72,13 @@ local function Draw(row, eye, t)
 	local a = 255 * alpha * h.Flicker(npc:EntIndex(), t, h.Calm())
 	if a < 2 then return end
 	local dim = h.LIGHT
-	local plated = npc:GetNW2String("TW_Nem", "") ~= "" and dist < NAMEPLATE
 	cam.Start3D2D(head, Angle(0, EyeAngles().y - 90, 90), h.PanelScale(dist, 0.09, TRUE_SIZE))
 		local said = Said[npc]
 		local left = said and said.Until - t or 0
 		-- what he says to you takes the place of his reason while he says it
-		local y = 40
-		if not plated then
-			y = -46 - 24 * (left > 0 and #said.Lines or #row.Why)
-			h.Text(row.Name, "TW_HoloBig", 0, y, 255, 255, 255, a, 1)
-			y = y + 40
-		end
+		local y = -46 - 24 * (left > 0 and #said.Lines or #row.Why)
+		h.Text(row.Name, "TW_HoloBig", 0, y, 255, 255, 255, a, 1)
+		y = y + 40
 		h.Text(row.Doing, "TW_HoloMid", 0, y, row.R, row.G, row.B, a, 1)
 		if left > 0 then
 			local sa = a * math.min(1, left / FADE)

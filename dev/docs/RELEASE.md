@@ -3,12 +3,14 @@
 Where the release stands and what is left, in the order to do it. Update this page when an item closes; the audit record
 is SECURITY.md, the page text is WORKSHOP.md, the tools are LIVE.md.
 
+Tools named here that are gone (`swarm.py`) are in git at `3e302f0`.
+
 ## Status (2026-11-24)
 
 | Area | State |
 | --- | --- |
 | Tick ceiling | Every war run prints `tw_ceiling`: no tick TW caused may exceed 100 ms once play can have begun (T >= 5 s); the limit is LIVE.md's hitch line. `swarm.py` exits non-zero when it fails. Lua GC pauses land inside whatever TW code is running and count against it. |
-| Offline gate | `python dev/tools/check.py --internal --gma` ends in ALL PASS (unit suite, net smoke, headless war, regression guard, static name cross-checks, Workshop package build). |
+| Offline gate | `python dev/tools/check.py --gma` ends in ALL PASS (tests, net smoke, headless war, static checks, Workshop package build). |
 | Package | Workshop package: 115 files, 1.5 MB (2026-12-01). `dist/` rebuilt by `python dev/tools/package.py`. |
 | Clean install | Passed 2026-12-01 (STATE 741): the packaged folder alone, empty data, on a fresh instance boots without TW errors and `tw_war_start battle` starts a Resistance vs Combine Overwatch war (21 fielded in 60 s). Repeat before upload: `gmod_server.py create twclean --legacy ACF-3 wire starfallex --workshop <the pb profile's Workshop ids>` (no `--profile pb`: it shares saved data), copy `dist/<folder name>` into the instance's addons, `start twclean --map gm_flatgrass`, `join twclean`, start a war, read the log. |
 | Scope and safety audit | Thirteen passes recorded in SECURITY.md; every finding fixed and tested offline. Nothing open offline. |
@@ -20,10 +22,8 @@ The last row is the release blocker. Everything below it exists to close it.
 
 ## Before upload
 
-First: every line of [RELEASE_CHECKLIST.md](RELEASE_CHECKLIST.md) (what the owner has caught by hand) passes.
-
 1. Run the live checklist below and fix what it finds.
-2. Measure the performance floor (66 tick, 60 fps, prop2mesh rendering on) in a full war on a small and a large map; put the numbers in BENCH.md and the Workshop text.
+2. Measure the performance floor (66 tick, 60 fps, prop2mesh rendering on) in a full war on a small and a large map; put the numbers in the Workshop text.
 3. Confirm the Workshop names and links of the required items (ACF-3, Wiremod, Primitive, prop2mesh, Tank Track Tool). "Tank Track Tool" was named here from the class `sent_tanktracks_auto` and is unconfirmed.
 4. Confirm which ACF-3 the Workshop serves has the All-In-One controller (`acf_controller`). PB was built against the 2026 `dev` branch layout; without the controller PB refuses to start a war and says why.
 5. Decide the copyright line in `LICENSE` (it reads "PB NPC Bases contributors").

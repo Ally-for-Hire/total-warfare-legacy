@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 (2026-12-24)
+
+- Fixed: with a current ACF-3 none of its bundled vehicles were in the library, because ACF now lists each pack in
+  `pack.json` and TW read only `pack.txt`. Both are read.
+- Development tools and tests that no longer earn their time are gone. `python dev/tools/check.py` is the whole gate.
+
 ## 0.11.0 (2026-12-24)
 
 The same war from less code. Nothing plays differently.

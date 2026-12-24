@@ -161,8 +161,6 @@ when it is out of date).
 | `tw_faction_show` | Dev: show a faction's roster: tw_faction_show <id> | lua/tw/sv_faction_files.lua |
 | `tw_faction_vehicles` | Dev: give a faction its vehicles: tw_faction_vehicles <id> <pack, dupe path or vehicle name>... \| clear | lua/tw/sv_acf_provider.lua |
 | `tw_feel` | What the ground you stand on makes each side feel (console). | lua/tw/sv_senses.lua |
-| `tw_live_aim` | Dev: count why war vehicles are not firing. | lua/tw/dev/sv_probe_aim.lua |
-| `tw_live_at` | Dev: what stands at a spot. | lua/tw/dev/sv_probe_trip.lua |
 | `tw_live_cl_classab` | Live testing: client frame-time A/B of entity classes hidden in turn (data/tw_live/cl_classab.json). | lua/tw/dev/cl_live.lua |
 | `tw_live_cl_colony` | Live testing: trace each tw_structure with the client's own collisions (data/tw_live/colony_cl.json). | lua/tw/dev/cl_live.lua |
 | `tw_live_cl_evidence` | (no help text) | lua/tw/dev/cl_live_sees.lua |
@@ -173,18 +171,9 @@ when it is out of date).
 | `tw_live_cl_scarprobe` | (no help text) | lua/tw/dev/cl_live_sees.lua |
 | `tw_live_cl_sees` | (no help text) | lua/tw/dev/cl_live_sees.lua |
 | `tw_live_cl_sees_from` | (no help text) | lua/tw/dev/cl_live_sees.lua |
-| `tw_live_deck` | Dev: surface heights along a line. | lua/tw/dev/sv_probe_trip.lua |
-| `tw_live_laneq` | Dev: ask the vehicle lanes for one route and write it. | lua/tw/dev/sv_probe_trip.lua |
-| `tw_live_lifts` | Dev: write the vehicle lifts and their lane links. | lua/tw/dev/sv_probe_trip.lua |
-| `tw_live_mock` | (no help text) | lua/tw/dev/sv_live_mock.lua |
-| `tw_live_mock_clear` | (no help text) | lua/tw/dev/sv_live_mock.lua |
-| `tw_live_models` | (no help text) | lua/tw/dev/sv_live_models.lua |
 | `tw_live_reload` | (no help text) | lua/tw/dev/sv_live_cmd.lua |
 | `tw_live_report` | Live testing: write data/tw_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/tw/dev/sv_live.lua |
 | `tw_live_sees` | (no help text) | lua/tw/dev/sv_live_sees.lua |
-| `tw_live_stalls` | Dev: log every vehicle stall for a while. | lua/tw/dev/sv_probe_trip.lua |
-| `tw_live_trip` | Dev: send one war vehicle to x y z and log its drive. | lua/tw/dev/sv_probe_trip.lua |
-| `tw_live_where` | Dev: write where every vehicle is. | lua/tw/dev/sv_probe_trip.lua |
 | `tw_memory_clear` | Wipes this map's battlefield memory: the chronicle, the place names and the hulks. | lua/tw/sv_memory.lua |
 | `tw_menu` | Open the Total Warfare Menu (Spawnmenu > Tools > Construction). | lua/tw/cl_menu.lua |
 | `tw_mine` | Bury an anti-tank mine in the ground you aim at (costs your side supply). | lua/tw/sv_fort.lua |
@@ -259,22 +248,6 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/entities/tw_missile.lua` | TW guided missile body (sv_infantry_missile.lua): TW steers it (SetLocalVelocity each guidance step) and fuses it with its own sweep. |
 | `lua/entities/tw_soldier.lua` | TW soldier: a lightweight NextBot replacing HL2 engine NPCs for TW infantry (tw_infantry_engine 1). |
 | `lua/entities/tw_structure.lua` | A structure (lua/tw/sv_structure.lua) in the world: one frozen physics object whose convexes are its standing pieces, so a building or a wall line... |
-| `lua/gluatest/extensions/tw.lua` | Shared helpers for TW's GLuaTest suite (lua/tests/tw). |
-| `lua/tests/tw/base.lua` | The tw_base entity in a real server: identity (auto name, colour, persist id) as NetworkVars, a pasted copy never sharing an identity, and removal... |
-| `lua/tests/tw/cfw_contract.lua` | The CFW data TW reads, pinned against the installed CFW: Entity:CFW_GetContraption(), con.ents (set of entities), con.entsbyclass[class] (set per... |
-| `lua/tests/tw/colony.lua` | The seed colony against the engine (lua/tw/sv_colony_run.lua): with tw_colony on, a base founds a settlement, its HQ is placed and spawned as a... |
-| `lua/tests/tw/config.lua` | TW settings as the engine sees them: every Var in sh_config.lua is a registered tw_* convar whose default lies in its own bounds. |
-| `lua/tests/tw/contact.lua` | Two version 2 tanks in the real game: one drives into the other. |
-| `lua/tests/tw/emplace.lua` | Emplacement model checks in the engine: a model with no cached answer is not loaded in the asking tick; the job emplace_models asks the engine and... |
-| `lua/tests/tw/matter.lua` | TW.Matter against the engine: what util.GetSurfaceData, util.GetModelInfo, real traces and (when present) ACF answer. |
-| `lua/tests/tw/paste_mass.lua` | The paste's mass modifier against the installed ACF and CFW (sv_paste.lua ApplyMod): the installed "mass" entity modifier, ACF's PhysObj:SetMass... |
-| `lua/tests/tw/persist.lua` | Per-map persistence on the real file system: until the map's save has been read once, a save writes nothing (a base spawned in the first seconds... |
-| `lua/tests/tw/soldier.lua` | TW soldiers against the engine and ACF: a tw_soldier has a physics object (ACF damages only entities with one, so without it ACF rounds and blasts... |
-| `lua/tests/tw/soldier_anims.lua` | A soldier asked to play an activity its model lacks stands in the model's reference pose (a T-pose in game). |
-| `lua/tests/tw/structure.lua` | tw_structure against the engine: one frozen entity whose convexes are the standing pieces. |
-| `lua/tests/tw/vehicle_v2.lua` | Version 2 tanks pasted in the real game with the installed ACF-3, against their plan. |
-| `lua/tests/tw/vehicle_v2_trials.lua` | Fair trials of one tank recipe built by both generators, fought for real in the dev arena (TW.Trials, TW.Arena) at the test spot. |
-| `lua/tests/tw/water.lua` | TW's water test against the engine: Units.Wet(x, y, ground, true) is util.PointContents 24 u over the ground, and a cached answer equals a fresh one. |
 | `lua/tw/cl_air.lua` | Air traffic, client side (flights from sv_air.lua). |
 | `lua/tw/cl_ambience.lua` | Distant war, client side (events from sv_ambience.lua). |
 | `lua/tw/cl_battlecam.lua` | The battle cam on screen: tw_battlecam (and, with tw_battlecam_dead 1, while you are dead) puts you on a small drone over the war. |
@@ -298,9 +271,6 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/cl_territory.lua` | Territory on the client: the sector cells as last sent (sv_sectors.lua Publish, only on a change) and the regions the generals fight over, grouped... |
 | `lua/tw/cl_tracer.lua` | TW's bullet tracer, effect "tw_tracer" (the TracerName of tw_soldier's bullets): the same warm spark streak the distant war draws... |
 | `lua/tw/dev/cl_live.lua` | Live testing, client side (dev only: lua/tw/dev is never shipped; loaded when the file is present). |
-| `lua/tw/dev/cl_live_measure.lua` | Emptied: a failed client measuring attempt (the server-side tw_live_bounds in sv_live_models.lua replaces it). |
-| `lua/tw/dev/cl_live_measure2.lua` | Emptied: a failed client measuring attempt (the server-side tw_live_bounds in sv_live_models.lua replaces it). |
-| `lua/tw/dev/cl_live_models.lua` | Emptied: a failed client measuring attempt (the server-side tw_live_bounds in sv_live_models.lua replaces it). |
 | `lua/tw/dev/cl_live_sees.lua` | Dev tool, level 5 of dev/FOUNDATIONS.md (the player sees), the client's part: what this machine actually drew. |
 | `lua/tw/dev/only_tb23.lua` | Dev only: roster = test beds 2 and 3 (4 off) to judge them alone. |
 | `lua/tw/dev/probe_engines.lua` | Dev probe (tw_live_report engines): where each TW vehicle's ACF engine is, on the server and on the client (ACF plays the engine's sound from the... |
@@ -327,18 +297,11 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/dev/sv_live_cmd.lua` | File command channel (dev/tools/live.py): `gmod.exe -hijack` does not reach every client (a Steam-launched 64-bit game ignored it), so live.py... |
 | `lua/tw/dev/sv_live_colony.lua` | Live probe "colony" (dev/docs/LIVE.md): films the colony's buildings on the first human's client, so the client layer... |
 | `lua/tw/dev/sv_live_hulk.lua` | Live probe "hulkparts" (a wreck must look like the vehicle it was, never a hidden cube or a tiny part): lists what each live TW vehicle is drawn... |
-| `lua/tw/dev/sv_live_mock.lua` | Dev experiment (lua/tw/dev is never shipped): stands a mock-up of stock HL2 props on the ground so a building's look can be judged on screen... |
-| `lua/tw/dev/sv_live_models.lua` | Dev tool: lists the stock models under a few folders into data/tw_live/models.json so building kits name only models that exist (`tw_live_models`). |
 | `lua/tw/dev/sv_live_sees.lua` | Dev tool, level 5 of dev/FOUNDATIONS.md (the player sees): asks the host's machine what it drew (cl_live_sees.lua) and puts it beside what the... |
 | `lua/tw/dev/sv_live_truth.lua` | Dev tool: `tw_live_truth` reads level 1 of every pillar at once (lua/tw/sv_truth.lua) and writes data/tw_live/truth.json, with what each read cost... |
 | `lua/tw/dev/sv_live_world.lua` | World snapshot for the live overseer (see everything objectively, without screenshots). |
 | `lua/tw/dev/sv_pack.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/dev/sv_paste_prof.lua` | Developer tool, never shipped (addon.json ignores lua/tw/dev): times the engine and ACF calls inside the paster's factory call and, on request,... |
-| `lua/tw/dev/sv_probe_aim.lua` | Dev probe: tw_live_aim [seconds] samples every war vehicle every 2 s and counts why it is not firing, split by whether it is standing still ->... |
-| `lua/tw/dev/sv_probe_rig.lua` | Rig spot probe (sv_extract.lua Place): for every held post's unbuilt pieces, each tried spot's ground trace, height off the post, slope, water... |
-| `lua/tw/dev/sv_probe_trip.lua` | Dev probe: tw_live_trip x y z [seconds] sends one war vehicle (the one nearest the goal that fits the lanes) there, holds that order against the... |
-| `lua/tw/dev/sv_probe_zones.lua` | Zone probe (sv_extract.lua): every resource site with its kind, holder, post, rig stage, pieces standing and reason. |
-| `lua/tw/dev/sv_smooth.lua` | Smoothness probe for headless runs (developer tool, not shipped, not in the loader). |
 | `lua/tw/dev/sv_spikes.lua` | Spike recorder (developer tool, loaded only with tw_dev): when the frame time climbs or one frame stalls, it writes what was going on to... |
 | `lua/tw/dev/use_testbeds.lua` | Dev only: the owner's ACF-3 volumetric test beds 2, 3 and 4 become the whole roster (bundled dupes off). |
 | `lua/tw/licenses.lua` | Licence texts. |
@@ -354,7 +317,6 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sh_memory.lua` | Battlefield memory, shared half: what is remembered and how it is told. |
 | `lua/tw/sh_presets.lua` | War presets: one choice that sets up a whole war. |
 | `lua/tw/sh_task.lua` | Background work, shown while it runs (tw_task_popups, off by default): each job from its first second to its end, with how long it has run, how... |
-| `lua/tw/sv_abstract.lua` | The abstract resolver: bodies nobody can see, resolved as outcomes from the same numbers a body uses (hurt, harm, worth W, self regard, place... |
 | `lua/tw/sv_acf_clans.lua` | The ACF clans (TOTAL_WARFARE.md stroke F): with ACF installed two more factions appear, OPFOR and BLUFOR, mostly mechanized. |
 | `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
 | `lua/tw/sv_acf_damage.lua` | The ACF provider's damage rules: the lethal-check patch that lets TW vehicles fire with nobody seated, spawn protection against ACF damage, the... |

@@ -184,7 +184,7 @@ TW.ClientCV = {
 }
 
 -- Vehicle types: the same type names the vehicle mod uses for its bundled public dupes
--- (its pack.txt files). Traits drive how each type fights:
+-- (its pack index). Traits drive how each type fights:
 --   StopToShoot  halt briefly for an accurate main-gun shot
 --   Angle        hull angle offset (deg) presented to the threat while holding (0 = nose on)
 --   Standoff     hold and shoot once a visible target is farther than this (units); 0 = never
@@ -234,11 +234,10 @@ local function Level(convar)
 	local value = convar and ((convar.GetInt and convar:GetInt()) or (convar.GetFloat and convar:GetFloat()))
 	return tonumber(value) and math.Clamp(math.floor(value), 1, 4) or 4
 end
-TW.SkillScale = {
-	Aim = function() return AIM_MULT[Level(TW.CV.SkillAim)] end,
-	Proficiency = function() return PROFICIENCY[Level(TW.CV.SkillAim)] end,
-	Rival = function() return RIVAL_MULT[Level(TW.CV.SkillRival)] end,
-}
+TW.SkillScale = {}
+function TW.SkillScale.Aim() return AIM_MULT[Level(TW.CV.SkillAim)] end
+function TW.SkillScale.Proficiency() return PROFICIENCY[Level(TW.CV.SkillAim)] end
+function TW.SkillScale.Rival() return RIVAL_MULT[Level(TW.CV.SkillRival)] end
 --- Writes the dials into TW.Skill in place: every crew holds this one table and reads it on each use.
 function TW.ApplySkill()
 	TW.Skill.AimError = SKILL_BASE.AimError * TW.SkillScale.Aim()

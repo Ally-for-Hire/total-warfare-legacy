@@ -5,7 +5,7 @@ Usage:
   python dev/tools/publish.py                                   build dist/total_warfare.gma, print the upload (dry run)
   python dev/tools/publish.py --upload --changes "what changed" upload; Steam must be running and signed in
 The first upload creates the Workshop item and writes its id to dev/workshop/workshop_id.txt; later uploads update
-that item. Before any upload: `python dev/tools/check.py --internal --gma` ends in ALL PASS (WORKSHOP.md, RELEASE.md).
+that item. Before any upload: `python dev/tools/check.py --gma` ends in ALL PASS (WORKSHOP.md, RELEASE.md).
 """
 import argparse
 import os

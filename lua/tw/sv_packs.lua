@@ -1,9 +1,9 @@
 -- Reader for ACF's bundled public dupe packs (ACF-3 data_static/acf_public_dupes).
--- Each pack folder has a pack.txt of SQL INSERT statements (schema in schema.txt):
+-- Each pack folder has an index: pack.json, { name, author, dupes = { { path, name, type, mobility, description,
+-- measured = { cost, weight } } } }, or in older ACF a pack.txt of SQL INSERT statements (schema in schema.txt):
 --   PackData(packid, packname, author, contact)
 --   DupeData(path, name, cost, weight, type, mobility, packid, description)
--- ACF's own browser runs these through sql.Query on the client. TW parses them in plain Lua
--- instead, so the server never touches its sql database and the parser is unit-testable.
+-- TW parses the SQL in plain Lua, so the server never touches its sql database and the parser is unit-testable.
 
 TW.Packs = TW.Packs or {}
 local Packs = TW.Packs
@@ -95,15 +95,34 @@ function Packs.ParseSQL(s)
 	return out
 end
 
+--- The pack row and the dupe rows of the pack in folder Dir, from pack.json or else pack.txt; nil when it has neither.
+function Packs.Index(readFile, dir)
+	local text = readFile(dir .. "/pack.json")
+	local pack = text and util.JSONToTable(text)
+	if istable(pack) and istable(pack.dupes) then
+		local rows = {}
+		for _, dupe in ipairs(pack.dupes) do
+			local measured = istable(dupe) and istable(dupe.measured) and dupe.measured or {}
+			if istable(dupe) then
+				rows[#rows + 1] = { path = dupe.path, name = dupe.name, type = dupe.type, mobility = dupe.mobility,
+					description = dupe.description, cost = measured.cost, weight = measured.weight }
+			end
+		end
+		return { packname = pack.name, author = pack.author }, rows
+	end
+	text = readFile(dir .. "/pack.txt")
+	if not text then return end
+	local parsed = Packs.ParseSQL(text)
+	return (parsed.PackData or {})[1] or {}, parsed.DupeData or {}
+end
+
 --- Lists bundled vehicles: { {ID, File, Pack, PackName, Author, Name, Type, RawType, Mobility, Cost, WeightT, Description}, ... }
 function Packs.Scan(readFile, findDirs)
 	local items = {}
 	for _, dir in ipairs(findDirs(Packs.Root)) do
-		local text = readFile(Packs.Root .. "/" .. dir .. "/pack.txt")
-		if text then
-			local parsed = Packs.ParseSQL(text)
-			local packRow = (parsed.PackData or {})[1] or {}
-			for _, row in ipairs(parsed.DupeData or {}) do
+		local packRow, rows = Packs.Index(readFile, Packs.Root .. "/" .. dir)
+		if packRow then
+			for _, row in ipairs(rows) do
 				if isstring(row.path) and not row.path:find("..", 1, true) then
 					local weight = tonumber(row.weight) or 0
 					-- Packs disagree on units: some list tonnes, others kilograms.

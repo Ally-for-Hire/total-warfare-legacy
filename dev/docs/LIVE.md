@@ -107,7 +107,7 @@ drawn) would otherwise be pictured where it was last seen. Do the same in any ne
 
 Everything visual in TW (a soldier, a vehicle, a build, a scar, a whole fight) is checked by **looking**, with the
 owner's `glance` skill, never judged from coordinates or part lists alone. This section is the one home of that rule;
-CLAUDE.md, dev/PLAN.md section 5, dev/FOUNDATIONS.md and the handoffs point here.
+CLAUDE.md and dev/FOUNDATIONS.md point here.
 
 The method, one view at a time: write a node (view: from where, facing where, how wide; regions: up to seven things with
 shape, size, colour; relations: in front of, resting on, inside, overlapping, gap; unknowns: too fine -> zoom, hidden ->

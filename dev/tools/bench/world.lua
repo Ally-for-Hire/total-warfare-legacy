@@ -1,4 +1,4 @@
--- Bench world (dev/docs/BENCH.md): bases, ACF-like contraptions driven through TW's real sv_unit.lua, a kinematic stand-in
+-- Bench world: bases, ACF-like contraptions driven through TW's real sv_unit.lua, a kinematic stand-in
 -- for VPhysics (a plate accelerates and turns from the AIO inputs TW writes), and a model of the per-tick ACF work TW's
 -- state controls (turret slew per active turret, engine think per active engine; counts from addons/acf-3 source).
 local M = ...

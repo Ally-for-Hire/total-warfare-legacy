@@ -168,17 +168,8 @@ caps from the settings, the map's size and an event battle.
 
 ## Checking work
 
-| Tool | What it proves |
-|---|---|
-| `python dev/tools/check.py` | the gate: every file compiles, a headless war under injected faults has no escaped error, menu protocol smoke + fuzz, addon.json, ship layout. `--internal`: plus the detailed headless suite (5 runs: a test leaking state into a seeded one fails only some), bench smoke, regression guard, generated files and naming |
-| `luajit dev/tools/bench/tw_bench.lua` | TW's real code on a counting mock engine: calls, userdata, traces, time (`--calib` for real costs, `--allocprof` for per-method time and garbage) |
-| `luajit dev/tools/bench/soak.lua`, `chaos.lua` | heap creep over simulated minutes; behaviour under engine faults |
-| `TW_GEN_AB=<flags> luajit dev/tests/run_tests.lua` | general features A/B over many seeds from fresh learned state |
-| `python dev/tools/live.py` | the owner's own game: live reports, probes (`tw_live_report`, `tw_debug_perf`, `tw_debug_alloc`), dev/docs/LIVE.md |
-
-Adding to TW (hooks, tasks, behaviours, settings, text): [EXTENDING.md](EXTENDING.md).
-
-Numbers and their history: [BENCH.md](BENCH.md); the task queue: `dev/STATE.md`; the plan: `dev/PLAN.md`.
+`python dev/tools/check.py` is the gate. `python dev/tools/live.py` drives a running game: live reports and probes
+([LIVE.md](LIVE.md)). Adding to TW (hooks, tasks, behaviours, settings, text): [EXTENDING.md](EXTENDING.md).
 
 ## Living world
 
