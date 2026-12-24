@@ -1469,6 +1469,79 @@ do
 	TW.CV, Inf.ATTargets, Inf.ATHostile, Inf.SetOrder = OldCV, nil, nil, nil
 end
 
+-- Ordinary damage on ACF vehicles (sv_acf_blows.lua): a hit is spent on the plates in its way, what is left goes on ----------
+do
+	local OldACF, OldVM, OldTrace, OldMatter, OldOwner, OldHostile = ACF, {}, util.TraceLine, TW.Matter, TW.TWOwner, TW.BasesHostile
+	TW.TWOwner = function(e) return e and e.TW_Squad and e.TW_Squad.Base end
+	TW.BasesHostile = function(a, b) return a ~= b end
+	for _, k in ipairs({ "IsZero", "Normalize", "__unm" }) do OldVM[k] = VMeta[k] end
+	VMeta.__unm = function(v) return Vector(-v.x, -v.y, -v.z) end
+	VMeta.Normalize = function(v) local l = v:Length() v.x, v.y, v.z = v.x / l, v.y / l, v.z / l end
+	VMeta.IsZero = function(v) return v.x == 0 and v.y == 0 and v.z == 0 end
+	DMG_BULLET, DMG_BUCKSHOT, DMG_SLASH, DMG_CLUB, DMG_BLAST, DMG_AIRBOAT, DMG_SNIPER, DMG_ENERGYBEAM, DMG_DISSOLVE = 2, 536870912, 4, 128, 64, 33554432, 1073741824, 1024, 67108864
+	game.GetWorld = function() return NULL end
+	local Con, Hurt, Unit = { ACF_IsACFContraption = function() return true end }, {}, { Footprint = 200, HalfW = 60 }
+	local function Part(x, mm)
+		return { X = x, MM = mm, TW_Unit = Unit, IsPlayer = function() return false end, IsNPC = function() return false end, IsNextBot = function() return false end,
+			CFW_GetContraption = function() return Con end, WorldSpaceCenter = function() return Vector(x, 0, 0) end, GetPos = function() return Vector(x, 0, 0) end }
+	end
+	local Plate, Crew = Part(50, 10), Part(0, 0)
+	-- the plate covers the front (x 50) alone; a wall stands further out and must not end the line
+	util.TraceLine = function(t)
+		local o, best = t.output, nil
+		o.Hit, o.Entity = false, nil
+		for _, e in ipairs({ Plate, Crew }) do
+			local on = Plate.All or t.start.y == 0 and t.endpos.y == 0 and (t.start.x - e.X) * (t.endpos.x - e.X) <= 0 or e == Crew
+			if on and t.filter(e) and (not best or math.abs(e.X - t.start.x) < math.abs(best.X - t.start.x)) then best = e end
+		end
+		if best then o.Hit, o.Entity, o.HitPos = true, best, Vector(best.X, 0, 0) end
+		if not t.ignoreworld then o.Hit, o.Entity = true, NULL end
+		return o
+	end
+	ACF = { APKill = function() end, Damage = {
+		getBulletDamage = function(b, tr) return { GetThickness = function() return tr.Entity.MM end, Pen = b:GetPenetration(), Area = b.ProjArea }, { SetType = function() end } end,
+		dealDamage = function(e, r) Hurt[#Hurt + 1] = { e, r.Pen, r.Area } return {} end } }
+	TW.Matter = { Source = { LineArmour = function(e) return e.MM end } }
+	dofile(Root .. "lua/tw/sv_acf_blows.lua")
+	local function Hit(ent, amount, kind, by)
+		Hurt = {}
+		Hooks.EntityTakeDamage.TW_ACFBlows(ent, { GetDamage = function() return amount end, IsDamageType = function(_, k) return bit.band(k, kind) ~= 0 end,
+			GetAttacker = function() return by end, GetInflictor = function() return by end, GetDamagePosition = function() return Vector(50, 0, 0) end, GetDamageForce = function() return Vector(-1, 0, 0) end })
+		return #Hurt
+	end
+	Check(Hit(Plate, 8, DMG_BULLET) == 1, "blows: a weak bullet stops in the plate")
+	Check(Hit(Plate, 25, DMG_BULLET) == 2 and Hurt[2][1] == Crew and Hurt[2][2] == 15, "blows: a strong one goes on to the crew with what is left")
+	Check(Hit(Plate, 25, DMG_BLAST) == 1, "blows: a blast is counted once a part, the engine hits the others itself")
+	Check(Hit(Plate, 56, DMG_BUCKSHOT) == 1 and Hurt[1][2] == 8, "blows: a shotgun goes through as its pellets do, not as their sum")
+	Check(Hit(Plate, 25, 1) == 0 and Hit(Plate, 25, 32) == 0, "blows: a crush or a fall is no shot")
+	ACF.AllowSourceDamage = true
+	Check(Hit(Plate, 25, DMG_BULLET) == 0, "blows: an ACF that does it itself is left to it")
+	ACF.AllowSourceDamage = nil
+	Plate.TW_Unit = nil
+	Check(Hit(Plate, 25, DMG_BULLET, { WorldSpaceCenter = Vector }) == 0 and Hit(Plate, 25, DMG_BULLET, { TW_Squad = { Base = "red" }, WorldSpaceCenter = Vector }) == 2, "blows: a build outside the war is hurt by war soldiers alone")
+	Plate.TW_Unit, Unit.Base = Unit, "red"
+	Check(Hit(Plate, 25, DMG_BULLET, { TW_Squad = { Base = "red" }, WorldSpaceCenter = Vector }) == 0 and Hit(Plate, 25, DMG_BULLET, { TW_Squad = { Base = "blue" }, WorldSpaceCenter = Vector }) == 2, "blows: a stray round of its own side does nothing")
+	Unit.Baseplate = Crew
+	Crew.GetForward, Crew.GetRight = function() return Vector(1, 0, 0) end, function() return Vector(0, 1, 0) end
+	Unit.CombatParts = { Crews = { Crew } }
+	Crew.IsAlive = true
+	local Soft = TW.Blows.Soft(Unit, 1)
+	Check(Soft and Soft.Need == 0 and Soft.Side ~= 1, "blows: the soft side is the one no plate covers")
+	Check(TW.Blows.Bites(Unit, 12, 1), "blows: an open vehicle is prey")
+	local Layers = TW.Blows.LAYERS
+	Plate.X, Plate.All, TW.Blows.LAYERS, Unit.TW_Soft = 0, true, 1, nil -- a plate on every side, and no more parts looked at than it
+	Check(TW.Blows.Soft(Unit, 1) == nil, "blows: a line that never got to the crew says nothing of its armour")
+	Plate.X, Plate.All, TW.Blows.LAYERS = 50, nil, Layers
+	Unit.TW_Soft = { Until = 99, Need = 40, Side = 2, Crew = Crew }
+	Check(not TW.Blows.Bites(Unit, 38, 1) and TW.Blows.Bites(Unit, 48, 1), "blows: a hull is prey only for a creature that gets through it")
+	Crew.IsAlive, Unit.TW_Soft = false, nil
+	Check(not TW.Blows.Bites(Unit, 48, 1), "blows: nobody living inside, no prey")
+	Check(TW.Blows.Spot(Unit):Distance(Crew:GetPos()) == 0, "blows: with no soft side known it goes for the middle")
+	Hooks.EntityTakeDamage.TW_ACFBlows = nil
+	ACF, util.TraceLine, TW.Matter, TW.TWOwner, TW.BasesHostile = OldACF, OldTrace, OldMatter, OldOwner, OldHostile
+	VMeta.IsZero, VMeta.Normalize, VMeta.__unm = OldVM.IsZero, OldVM.Normalize, OldVM.__unm
+end
+
 -- Choke learning (mobility-3): wedge cells per hull width class steer A* and spawn spots ---------------------------------
 do
 	local U = TW.Units

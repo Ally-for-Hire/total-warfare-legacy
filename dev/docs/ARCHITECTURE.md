@@ -168,7 +168,8 @@ caps from the settings, the map's size and an event battle.
 
 ## Checking work
 
-`python dev/tools/check.py` is the gate. `python dev/tools/evenwar.py` shows how even the sides are. `python dev/tools/live.py` drives a running game: live reports and probes
+`python dev/tools/check.py` is the gate. `python dev/tools/evenwar.py` shows how even the sides are, on real maps' ground (`dev/tools/bench/fields.txt`,
+made by `fields.py` from the walking graphs the mod saves) and with none, few or all of the vehicles' hits. `python dev/tools/live.py` drives a running game: live reports and probes
 ([LIVE.md](LIVE.md)). Adding to TW (hooks, tasks, behaviours, settings, text): [EXTENDING.md](EXTENDING.md).
 
 ## Living world
