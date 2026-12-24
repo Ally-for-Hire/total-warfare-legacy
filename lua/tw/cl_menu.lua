@@ -1,4 +1,4 @@
--- The Total Warfare Menu, built in the spawn menu's tool panel: Spawnmenu > Tools > Construction > Total Warfare Menu.
+-- The Total Warfare tool, built in the spawn menu's tool panel: Spawnmenu > Tools > Construction > Total Warfare.
 -- Stock Derma controls only, so it looks like any other tool panel: your side, Watch Battle (while a war runs), alerts,
 -- the sides, the next war, the presets (sh_presets.lua), AI skill, settings. "Show debug settings" adds the server's
 -- read-outs, maintenance, director events and every setting, generated from the registry by cl_menu_spec.lua. tw_menu
@@ -6,7 +6,7 @@
 -- Server state arrives in sections (sv_net.lua SendState) while the panel is on screen; commands go back through TW.Cmd.
 TW.MenuState = TW.MenuState or {}
 local Spec = TW.MenuSpec
-local TOOL = "TW_Menu" -- the tool panel's name in the spawn menu
+local TOOL = "total_warfare" -- the tool (lua/weapons/gmod_tool/stools/total_warfare.lua), whose panel this is
 
 -- Every visible string goes through LT (translated by its English text).
 local function LT(text, ...) return TW.LT and TW.LT(text, ...) or (select("#", ...) > 0 and string.format(text, ...) or text) end
@@ -261,6 +261,36 @@ local function Build(panel)
 	local head = Note(panel, LT("On no side"))
 	local access = Note(panel, LT("Read-only: an admin changes the war and its settings."), ERROR)
 
+	-- What a click brings in: a side and how it comes (the tool's own settings), or a splinter group.
+	local bring = Section(panel, "Throw in")
+	local list = vgui.Create("DListView")
+	list:SetMultiSelect(false)
+	list:SetTall(150)
+	list:AddColumn(LT("Side"))
+	list:AddColumn(LT("How it comes"))
+	bring:AddItem(list)
+	local HOW = { march = LT("Marches in"), raid = LT("Raids from the flank"), canister = LT("Falls in canisters"), burrow = LT("Digs out of the ground"),
+		folk = LT("Hides among citizens") }
+	list.OnRowSelected = function(_, _, row) RunConsoleCommand("total_warfare_side", row.TW_Id) end
+	local listSig
+	local function RebuildSidesList(factions)
+		local sig = {}
+		for _, faction in ipairs(factions) do if faction.Ready then sig[#sig + 1] = faction.Id end end
+		sig = table.concat(sig, "|")
+		if sig == listSig then return end
+		listSig = sig
+		list:Clear()
+		local chosen = GetConVar("total_warfare_side")
+		for _, faction in ipairs(factions) do
+			if faction.Ready then
+				local row = list:AddLine(faction.Name, HOW[faction.Arrive] or HOW.march)
+				row.TW_Id = faction.Id
+				if chosen and chosen:GetString() == faction.Id then row:SetSelected(true) end
+			end
+		end
+	end
+	bring:CheckBox(LT("As a splinter group of the nearest side"), "total_warfare_splinter")
+
 	-- Watch Battle and End war: only while a war runs.
 	local watch = Section(panel, "Battle")
 	Visible(watch, false)
@@ -439,6 +469,7 @@ local function Build(panel)
 		local myBase = state.MyFaction and state.MyFaction ~= "" and FindRow(state.Bases, "ID", state.MyFaction)
 		head:SetText(myBase and LT("Fighting for %s. Supply %d.", myBase.Name or "?", math.floor(tonumber(myBase.Points) or 0)) or LT("On no side"))
 		access:SetVisible(not info.CanEdit)
+		RebuildSidesList(istable(state.Factions) and state.Factions or {})
 		Visible(watch, info.On)
 		endBtn:SetEnabled(info.CanEdit)
 		RebuildAlerts(istable(state.Problems) and state.Problems or {})
@@ -471,9 +502,7 @@ local function Build(panel)
 	if next(TW.MenuState) then Update(TW.MenuState) end
 end
 
-hook.Add("PopulateToolMenu", "TW_Menu", function()
-	spawnmenu.AddToolMenuOption("Main", "Construction", TOOL, "Total Warfare Menu", "", "", Build)
-end)
+TW.BuildMenu = Build
 
 -- A reload of this file rebuilds a panel already made, so its controls run the new code.
 if IsValid(g_SpawnMenu) and controlpanel and controlpanel.Get then
@@ -492,4 +521,4 @@ local function Open()
 end
 TW.OpenMenu = Open
 
-concommand.Add("tw_menu", function() Open() end, nil, "Open the Total Warfare Menu (Spawnmenu > Tools > Construction).")
+concommand.Add("tw_menu", function() Open() end, nil, "Open the Total Warfare tool (Spawnmenu > Tools > Construction).")

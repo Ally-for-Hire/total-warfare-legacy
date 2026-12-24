@@ -29,6 +29,8 @@ Inf.Kinds = {
 -- (sh_arch.lua) fighting beside the men. Combine squads lead with an
 -- Elite, keep a prison-guard shotgunner and, at full strength, a hunter; rebel squads carry a vortigaunt and a medic.
 -- Cover each kind's engineers build (sv_fort.lua), in turn along a wall; a kind without Cover builds the plain barrier.
+-- How each kind comes to the war (sv_arrive.lua A.Ways; none: it marches in).
+Inf.Kinds.rebels.Arrive, Inf.Kinds.police.Arrive = "folk", "raid"
 Inf.Kinds.combine.Cover = { "models/props_combine/combine_barricade_med01a.mdl", "models/props_combine/combine_barricade_med02a.mdl", "models/props_combine/combine_barricade_med03a.mdl" }
 Inf.Kinds.rebels.Cover = { "models/props_wasteland/barricade001a.mdl", "models/props_c17/concrete_barrier001a.mdl", "models/props_wasteland/barricade002a.mdl" }
 Inf.Kinds.combine.Special = { [1] = { Name = "elite", Model = "models/combine_super_soldier.mdl", Health = 1.6 },
@@ -38,8 +40,8 @@ for i = 1, 9 do MEDIC_MODELS[i] = string.format("models/humans/group03m/male_0%d
 Inf.Kinds.rebels.Special = { [2] = { Name = "vortigaunt", Arch = "vortigaunt" }, [3] = { Name = "medic", Model = MEDIC_MODELS, Medic = true } }
 -- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
 -- mix. SquadMult: a creature squad is that many times a squad's size for the same price (they win by numbers). Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
-Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90, SquadMult = 1.5 }
-Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlionworker", "antlion", "antlionguard" }, Health = 60, SquadMult = 2 }
+Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90, SquadMult = 1.5, Arrive = "canister" }
+Inf.Kinds.antlions = { Class = "npc_antlion", Swarm = true, Weapons = { "antlion", "antlion", "antlionworker", "antlion", "antlionguard" }, Health = 60, SquadMult = 2, Arrive = "burrow" }
 for id, kind in pairs(Before or {}) do if kind.Source then Inf.Kinds[id] = kind end end
 Inf.KindOrder = {}
 for _, kind in ipairs(TW.InfantryKinds) do
@@ -643,13 +645,14 @@ function Inf.Short(base)
 end
 
 -- The opening army: until a side has once had its standing army it marches out free, a squad every DEPLOY_S, so a war
--- starts at its size and not minutes later. Never where a player would see it arrive: then it is bought as ever.
+-- starts at its size and not minutes later.
 Inf.DEPLOY_S = 3
+--- A squad for Base by its side's entrance (sv_arrive.lua), from its HQ and forward posts in turn.
+local function Bring(base, role)
+	return (TW.Arrive and TW.Arrive.Bring or Inf.SpawnSquad)(base, TW.Expand and TW.Expand.SpawnAt(base), role)
+end
 local function Deploy(base, squads, now)
-	local at = TW.Expand and TW.Expand.SpawnAt(base)
-	local spot = at or base:GetPos() + base:GetForward() * 220
-	if player and #player.GetHumans() > 0 and TW.SoldierWatched and TW.SoldierWatched(spot) then return false end
-	local squad = Inf.SpawnSquad(base, at, "rifle")
+	local squad = Bring(base, "rifle")
 	if not squad then return false end
 	squads[#squads + 1] = squad
 	base.TWState.NextSquad = now + Inf.DEPLOY_S
@@ -712,7 +715,7 @@ function Inf.Produce(base, squads, now)
 	if not base.TWState.Deployed and rifles < SquadsPerBase() and base.GetForward and Deploy(base, squads, now) then return end
 	local role, price = NextBuy(base, squads, now)
 	if not role then return end
-	local squad = Inf.SpawnSquad(base, TW.Expand and TW.Expand.SpawnAt(base), role) -- HQ and forward posts in turn
+	local squad = Bring(base, role)
 	base.TWState.NextSquad = now + 8
 	if squad then
 		base:SetPoints(base:GetPoints() - price)

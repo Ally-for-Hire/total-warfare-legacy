@@ -84,6 +84,7 @@ L.at_squad_size = { "Soldiers per team" }
 L.at_launchers = { "Launchers per team" }
 L.at_squad_price = { "Team price (points)", "A rifle squad costs 45" }
 L.at_ammo = { "Missiles per soldier", "0 = unlimited" }
+L.war_minutes = { "War length per base", "Minutes a war lasts for each base in it; 0 = no limit and no evening out of the sides" }
 L.base_health = { "Base health", "Damage a base takes before it is destroyed; 0 = bases cannot be destroyed" }
 L.at_pen = { "Warhead penetration" }
 L.at_speed = { "Missile speed (u/s)" }

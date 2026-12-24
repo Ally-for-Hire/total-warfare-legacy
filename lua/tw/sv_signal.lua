@@ -61,7 +61,7 @@ S.Kind("fire", { Reach = 300, Half = 1.5 })
 --- on it.
 function S.Send(kind, pos, strength, by, from, now)
 	local row = S.Kinds[kind]
-	local side = by and (by.TW_Unit and by.TW_Unit.Base or by.TW_Squad and by.TW_Squad.Base)
+	local side = by and (by.TW_Unit and by.TW_Unit.Base or by.TW_Squad and by.TW_Squad.Base or by.TW_IsBase and by or nil)
 	local who = side or by or S.ANYONE
 	local id = S.Ids[who]
 	if not id then

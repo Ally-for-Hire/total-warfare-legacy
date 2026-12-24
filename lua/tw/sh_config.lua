@@ -10,7 +10,7 @@ local GROUP_OF, APPLY_OF = {}, {}
 for group, names in pairs({
 	main = { "performance", "enabled", "max_units", "max_npcs", "pace", "lethality", "player_role" },
 	war = { "spawn_interval", "engage_range", "resupply", "resupply_radius", "wreck_time", "min_players",
-		"bypass_player_check", "hunt_players", "player_friend", "rival", "skill_aim", "skill_detect", "skill_rival", "map_scale", "battle_mass", "req_drop", "req_cap", "req_income", "factions", "base_health" },
+		"bypass_player_check", "hunt_players", "player_friend", "rival", "skill_aim", "skill_detect", "skill_rival", "map_scale", "battle_mass", "req_drop", "req_cap", "req_income", "factions", "base_health", "war_minutes" },
 	territory = { "spawn_exclusion", "territory_layer", "territory_layer_z", "safe_zone", "safe_zone_time" },
 	access = { "menu_admin_only", "ai_insert_max" },
 	infantry = { "infantry", "squads_per_base", "squad_size", "soldier_vehicle_damage", "infantry_damage",
@@ -99,6 +99,7 @@ TW.CV = {
 	MixedAT        = Var("squad_mixed_at", 0, "1 = rifle squads also carry one or two anti-tank soldiers (the older mixed squads), as well as the teams.", 0, 1),
 	Debug          = Var("debug_draw", 0, "Draw TW paths/targets with debugoverlay (listen/singleplayer). (tw_debug is the debug status command.)", 0, 1),
 	BattleMass     = Var("battle_mass", 3, "An event battle (tw_war_start battle, or Start a battle in the menu) fields this many times the usual soldiers and squads (never more than the biggest map already does) with every vehicle slot filled, all deployed at once.", 1, 6),
+	WarMinutes     = Var("war_minutes", 5, "Minutes a war lasts for each base in it: two bases are decided within 10, three within 15. As the time runs out the base doing worst wears down. 0 = no limit, and no evening out of the sides.", 0, 60),
 	MapScale       = Var("map_scale", 1, "1 = war size follows map size: the soldier, squad and zone numbers are these settings on a map about 10000 units across, fewer on a smaller map and up to 3x on a bigger one (infantry only on a map too small to drive on). Vehicles: fewer on a small map, never more than tw_max_units. 0 = exactly as set.", 0, 1),
 	BypassPlayer   = Var("bypass_player_check", 1, "1 = TW vehicles may fire without a seated player (the vehicle mod's crew rules still apply).", 0, 1),
 	CompatPatches  = Var("compat_patches", 1, "1 = TW's compatibility patches over the vehicle mod and prop protection are active (README: What TW changes outside itself). 0 removes them within 15 s; TW's owner-less vehicles may then fail to spawn or take no damage.", 0, 1),
@@ -166,7 +167,7 @@ TW.ClientCV = {
 	Ambience      = ClientVar("ambience", 1, "Hear and see distant TW battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
 	BattleCamDead = ClientVar("battlecam_dead", 0, "1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays.", false, nil, nil, { Group = "camera" }),
 	Radio         = ClientVar("radio", 0, "Hear your side's radio (contact, unit down, displacing).", true, nil, nil, { Group = "sound" }),
-	MenuDebug     = ClientVar("menu_debug", 0, "1 = the Total Warfare Menu also shows every setting and the Systems read-outs.", false, 0, 1),
+	MenuDebug     = ClientVar("menu_debug", 0, "1 = the Total Warfare tool also shows every setting and the Systems read-outs.", false, 0, 1),
 }
 
 -- Vehicle types: the same type names the vehicle mod uses for its bundled public dupes

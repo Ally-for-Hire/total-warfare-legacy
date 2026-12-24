@@ -86,6 +86,7 @@ when it is out of date).
 | `tw_territory_layer_z` | 0 | -65536 - 65536 | The height the territory lies at while tw_territory_layer is 1. | lua/tw/sh_config.lua |
 | `tw_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/tw/sh_config.lua |
 | `tw_vnav` | 1 | 0 - 1 | 1 = vehicles route on TW's own vehicle lanes (built once per map, cached). | lua/tw/sh_config.lua |
+| `tw_war_minutes` | 5 | 0 - 60 | Minutes a war lasts for each base in it: two bases are decided within 10, three within 15. As the time runs out the base doing worst wears down. 0 = no limit, and no evening out of the sides. | lua/tw/sh_config.lua |
 | `tw_ways` | 1 | 0 - 1 | 1 = soldiers find their own way over every floor, ledge, gap and ladder instead of the navmesh. | lua/tw/sh_config.lua |
 | `tw_wreck_time` | 6 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/tw/sh_config.lua |
 
@@ -97,7 +98,7 @@ when it is out of date).
 | `tw_battlecam_dead` | 0 | 1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays. | lua/tw/sh_config.lua |
 | `tw_hud` | 1 | The war's notes and radio lines in your console. | lua/tw/sh_config.lua |
 | `tw_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/tw/sh_config.lua |
-| `tw_menu_debug` | 0 | 1 = the Total Warfare Menu also shows every setting and the Systems read-outs. | lua/tw/sh_config.lua |
+| `tw_menu_debug` | 0 | 1 = the Total Warfare tool also shows every setting and the Systems read-outs. | lua/tw/sh_config.lua |
 | `tw_radio` | 0 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |
 | `tw_spot_key` | 0 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/tw/sh_config.lua |
 
@@ -164,7 +165,7 @@ when it is out of date).
 | `tw_live_report` | Live testing: write data/tw_live/report.json, or a probe: seats, prof, alloc, hitches, gc, gcspy, calib, war, ... (dev/docs/LIVE.md). | lua/tw/dev/sv_live.lua |
 | `tw_live_sees` | (no help text) | lua/tw/dev/sv_live_sees.lua |
 | `tw_memory_clear` | Wipes this map's battlefield memory: the chronicle, the place names and the hulks. | lua/tw/sv_memory.lua |
-| `tw_menu` | Open the Total Warfare Menu (Spawnmenu > Tools > Construction). | lua/tw/cl_menu.lua |
+| `tw_menu` | Open the Total Warfare tool (Spawnmenu > Tools > Construction). | lua/tw/cl_menu.lua |
 | `tw_mine` | Bury an anti-tank mine in the ground you aim at (costs your side supply). | lua/tw/sv_fort.lua |
 | `tw_nav_rebuild` | Rebuild TW's navigation for this map (slow; the result is cached). | lua/tw/sv_nav.lua |
 | `tw_ping` | Mark the region you are aiming at (or region number [push\|ignore]) for your side for 2 minutes. | lua/tw/sv_escort.lua |
@@ -249,7 +250,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/cl_hud.lua` | What the server tells a player outside the menu: war notes and the generals' radio lines. |
 | `lua/tw/cl_know.lua` | What TW knows, level 2, the client's part (sv_know.lua): this machine tells the server once what content it has, so the server uses a part only if... |
 | `lua/tw/cl_memory.lua` | Battlefield memory (client): the chronicle and place names of the war so far, for the menu, and the scorch marks on the ground (cl_scars.lua). |
-| `lua/tw/cl_menu.lua` | The Total Warfare Menu, built in the spawn menu's tool panel: Spawnmenu > Tools > Construction > Total Warfare Menu. |
+| `lua/tw/cl_menu.lua` | The Total Warfare tool, built in the spawn menu's tool panel: Spawnmenu > Tools > Construction > Total Warfare. |
 | `lua/tw/cl_menu_spec.lua` | The Settings area's plan (cl_menu.lua draws it): one page per registry group (sh_config.lua TW.CVInfo and TW.ClientCVInfo), each setting's short... |
 | `lua/tw/cl_scars.lua` | Scars (client): what the war left on the ground, drawn by TW, not as engine decals (the engine keeps 2048 decals and drops the oldest, so in a... |
 | `lua/tw/cl_structure_life.lua` | A finished building shows it is lived in (sv_kits.lua K.STYLES Life): glowing windows and a lamp in the side's light, and a beacon over the roof... |
@@ -312,6 +313,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_ambience.lua` | Distant war: the war is heard and glimpsed from anywhere on the map. |
 | `lua/tw/sv_apply.lua` | The world does, level 4 (dev/FOUNDATIONS.md): the level-3 decisions (sv_rules.lua, R.Now) applied to the game. |
 | `lua/tw/sv_army.lua` | The infantry army (dev/docs/GENERAL.md "Infantry army"): a side with no vehicle, and none to be had, gives its general its rifle squads. |
+| `lua/tw/sv_arrive.lua` | Arrivals: how each side comes to the war. |
 | `lua/tw/sv_assault.lua` | Assaults: the war's big moments. |
 | `lua/tw/sv_banter.lua` | General banter: the generals trash-talk each other on a fading HUD radio feed (cl_hud.lua, not the chat box), and every line is a true signal of... |
 | `lua/tw/sv_battlecam.lua` | The battle cam's news desk (rules: sh_battlecam.lua; camera: cl_battlecam.lua). |
@@ -402,6 +404,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_know_players.lua` | What each side knows of the players, level 6 Minds (dev/FOUNDATIONS.md "Level 6 finished"): a side a player is hostile to knows him as it knows an... |
 | `lua/tw/sv_ledger.lua` | The equipment ledger: every roster entry (key "provider:entry") keeps a record, overall and per map: fielded, lost, the value of what it destroyed... |
 | `lua/tw/sv_lifts.lua` | Vehicle lifts: map platforms (vertical func_door / func_movelinear big enough for a hull) join lane floors that no ramp does (gm_genesis: the only... |
+| `lua/tw/sv_match.lua` | The match: keeps a war short and even. |
 | `lua/tw/sv_matchup.lua` | Matchup: can my guns get through that vehicle, and its guns through mine? ACF's own numbers: each carried round's MaxPen (what ACF's E2 library... |
 | `lua/tw/sv_matter.lua` | Matter: what lies on a line and what it does. |
 | `lua/tw/sv_medic.lua` | Medics (Inf.Kinds[kind].Special with Medic): every PERIOD s a living medic heals the most hurt squadmate within REACH by HEAL, never past its maximum. |
@@ -482,3 +485,4 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_works.lua` | Works: everything a side builds in the world, in one registry. |
 | `lua/tw/sv_world.lua` | Nobody fights under the map. |
 | `lua/tw/sv_wounded.lua` | How a man dies when someone is there to see it. |
+| `lua/weapons/gmod_tool/stools/total_warfare.lua` | The Total Warfare tool: click the ground and an army comes in there (TW.War.ThrowIn, sv_war_place.lua). |

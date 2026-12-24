@@ -649,6 +649,37 @@ local Strike = DamageInfo and DamageInfo() or nil
 -- Burrow (archetypes with Burrow): under the ground for Time s, out of sight and of every trace, then up on the walkable
 -- node nearest a spot short of the enemy. The squad's order and the chase resume once it is up.
 local SURFACE_S = 0.3
+--- Keeps the man out of the world (unseen, not solid, nobody's target, still) until Surface.
+function ENT:Hold()
+	self.TW_Held, self.Burrowed = true, true
+	self:SetNoDraw(true)
+	self:SetNotSolid(true)
+end
+--- He comes up where he stands.
+function ENT:Surface()
+	self:SetNoDraw(false)
+	self:SetNotSolid(false)
+	self.TW_Held, self.Burrowed = nil, nil
+	if not (self.Arch and self.Arch.Burrow) then return end
+	Emit(self, "NPC_Antlion.BurrowOut")
+	if ACT_ANTLION_BURROW_OUT then self:RestartGesture(ACT_ANTLION_BURROW_OUT) end
+end
+
+--- Dresses the man as Model, a citizen with empty hands whom no enemy looks at; nil: he is himself again, gun in hand.
+function ENT:Disguise(model)
+	self.TW_Plain = model
+	self:SetModel(model or self.TWModel)
+	self:SetCollisionBounds(Vector(-13, -13, 0), Vector(13, 13, 72)) -- a new model brings its own
+	self.Burrowed, self.CurAct = model and true or nil, nil
+	if model then
+		self:Disarm()
+		self.AnimSet = { run = ACT_RUN, walk = ACT_WALK, runAim = ACT_RUN, walkAim = ACT_WALK, idle = ACT_IDLE, angry = ACT_IDLE }
+	else
+		self:SelectWeapon(self.WeaponClass)
+		self.NextShot, self.NextScan = CurTime() + 0.4, 0
+	end
+end
+
 function ENT:Burrow(to, now)
 	local burrow = self.Arch.Burrow
 	self.BurrowAt, self.Burrowed = now + burrow.Gap, true
@@ -663,12 +694,7 @@ function ENT:Burrow(to, now)
 		local node = nav and nav.Ready and nav.Nearest(short)
 		self:SetPos((node and nav.Pos[node] or short) + Vector(0, 0, 4))
 		timer.Simple(SURFACE_S, function() -- shown once clients hold the new spot, or he is seen sliding to it
-			if not IsValid(self) then return end
-			self:SetNoDraw(false)
-			self:SetNotSolid(false)
-			self.Burrowed = nil
-			Emit(self, "NPC_Antlion.BurrowOut")
-			if ACT_ANTLION_BURROW_OUT then self:RestartGesture(ACT_ANTLION_BURROW_OUT) end
+			if IsValid(self) then self:Surface() end
 		end)
 	end)
 end
@@ -750,7 +776,7 @@ end
 
 function ENT:Think()
 	local now = CurTime()
-	if self.TW_Down or self.TW_Dead then self:NextThink(now + 0.25) return true end
+	if self.TW_Down or self.TW_Dead or self.TW_Held then self:NextThink(now + 0.25) return true end
 	if now >= self.NextScan then
 		self.NextScan = now + SCAN_EVERY * (0.8 + math_random() * 0.4) * (self.TW_Post and 0.7 or 1) -- watching a line, he reacts sooner
 		self:Scan()
@@ -1051,7 +1077,7 @@ function ENT:NewGoalAnim(now)
 end
 
 function ENT:BehaveUpdate()
-	if self.TW_Ride or self.TW_Down then return end -- riding a hull: parented, it does not walk
+	if self.TW_Ride or self.TW_Down or self.TW_Held then return end -- riding a hull: parented, it does not walk
 	local now = CurTime()
 	if (self.TW_Scale or self.TW_LeapUntil) and TW.Horde.Moving(self, now) then return end
 	if now >= NavAt then NavAt, NavLoaded = now + NAV_EVERY, navmesh.IsLoaded() end
@@ -1266,6 +1292,9 @@ end
 function ENT:OnTakeDamage(dmg)
 	local rules, apply = TW.Rules, TW.Apply
 	if not rules then return end
+	if self.TW_Held then dmg:SetDamage(0) return end -- not here yet
+	if self.TW_Plain and TW.Arrive then TW.Arrive.Rise(self.TW_Squad) end
+	if TW.Match then dmg:ScaleDamage(TW.Match.ScaleHit(self.TW_Base, dmg)) end -- even sides (sv_match.lua)
 	local hp, amount = self:Health(), dmg:GetDamage()
 	if apply then apply.Hits = (apply.Hits or 0) + 1 end
 	if amount > 0 then self:NextThink(CurTime() + 0.05) end -- awake at once: a shove is checked before it carries him off (H.Calm)

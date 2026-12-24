@@ -319,3 +319,49 @@ local function Place(ply, count, add, useNav, mapWide, edge)
 end
 
 War.Place = Place
+
+War.THROWN = { Points = 300, Income = 1.5 } -- what a thrown-in side starts with, and its income's factor
+War.CLOSEST = 700 -- u between two bases
+
+--- Brings faction Id's base in at Pos for Ply, and its army with it by its own entrance (sv_arrive.lua). Splinter: a group
+--- that broke away from the nearest side instead (Id with none there): part of that army goes over to it, and it steals.
+--- Returns the base, or nil.
+function War.ThrowIn(ply, pos, id, splinter)
+	if not (IsValid(ply) and TW.CanEdit(ply)) then return end
+	local others = TW.ActiveBases()
+	local blocked = War.Facts and War.Blocked(War.Facts())
+	if blocked then return War.Say(ply, blocked, true) end
+	if #others >= NC.MaxBases then return War.Say(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. ").", true) end
+	local near, distSqr = TW.Least(others, function(base) return base:GetPos():DistToSqr(pos) end)
+	if near and distSqr < War.CLOSEST * War.CLOSEST then return War.Say(ply, "Too close to another base.", true) end
+	local parent = splinter and near or nil
+	local faction = parent and TW.FactionData.OfBase(parent) or TW.FactionData.Get(id)
+	if not (faction and TW.FactionData.Ready(faction)) then return War.Say(ply, "That side cannot be fielded here.", true) end
+	local ground
+	for _, nz in ipairs(NC.GROUND_NZ) do ground = ground or Ground(pos, nz) end
+	if not ground then return War.Say(ply, "A base needs clear, flat, dry ground.", true) end
+
+	local nav = TW.Nav
+	if not (nav.Ready and not nav.Stale()) and not TW.JobRunning("nav_build") then nav.Build(nav.Stale()) end
+	TW.Battle = true -- the army comes in mass (sv_governor.lua)
+	local base = BaseAt(ground, near and near:GetPos() or ply:GetPos(), ply)
+	if not base then return War.Say(ply, "The server could not create a base (entity limit?).", true) end
+	local side = { Faction = faction.Id, Points = War.THROWN.Points, Income = War.THROWN.Income, Thieves = splinter }
+	if parent then
+		local col = faction.Color
+		side.Name, side.Color = parent:GetFactionName():gsub(" Splinter$", "") .. " Splinter", { col.r * 0.45, col.g * 0.45, col.b * 0.45 }
+	end
+	TW.Presets.ApplySides({ base }, { Id = "thrown", Sides = { side } })
+	if near then
+		local safe = NC.ExclusionFor(math.sqrt(distSqr), TW.CV.Exclusion:GetFloat())
+		base:SetExclusion(safe)
+		if near:GetWarMade() then near:SetExclusion(math.min(near:GetExclusion(), safe)) end
+	end
+	if TW.Fort then TW.Fort.Rise(base, ground.x, ground.y, ground.z) end
+	if parent then TW.Arrive.Defect(parent, base) end
+	undo.Create("Total Warfare")
+	undo.AddEntity(base)
+	undo.SetPlayer(ply)
+	undo.Finish()
+	return base
+end
