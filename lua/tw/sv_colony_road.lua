@@ -9,7 +9,7 @@ C.SPACING, C.MAX_ROADS = 64, 512 -- default floor spacing, road points in all
 C.ROAD_TOL, C.ROAD_STEPS = 16, 1024 -- how far a thinned road may stray from its route, route steps read
 C.ROAD_WAIT, C.ROAD_TRIES = 30, 3 -- seconds a road request may take, requests before a building counts unconnected
 
-local function Finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+local Finite = TW.Finite
 
 --- The point a road starts from: St's door pushed out along its facing by ROUTE_MARGIN + Spacing (one floor spacing),
 --- outside the building's own block. Returns x, y, z.
@@ -55,11 +55,7 @@ end
 
 --- Where a road from (X, Y) should end: the nearest road point, or the first building's door front. Returns x, y, z.
 function C.RoadGoal(s, x, y, spacing)
-	local best, bestD
-	for _, r in ipairs(s.Roads) do
-		local d = (r.x - x) ^ 2 + (r.y - y) ^ 2
-		if not bestD or d < bestD then best, bestD = r, d end
-	end
+	local best = TW.Least(s.Roads, function(r) return (r.x - x) ^ 2 + (r.y - y) ^ 2 end)
 	if best then return best.x, best.y, best.z end
 	local root = s.Works[1] or s.Build
 	if root then return C.DoorFront(root, spacing) end

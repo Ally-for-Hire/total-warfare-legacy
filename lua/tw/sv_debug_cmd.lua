@@ -50,13 +50,7 @@ local function FindUnit(ply, arg)
 	if not IsValid(ply) then return nil, "'look' needs a player; give a unit id" end
 	local trace = ply:GetEyeTrace()
 	if IsValid(trace.Entity) and trace.Entity.TW_Unit then return trace.Entity.TW_Unit end
-	local nearest, nearestDistSqr = nil, 800 * 800
-	for _, unit in ipairs(items) do
-		if unit.Pos then
-			local distSqr = unit.Pos:DistToSqr(trace.HitPos)
-			if distSqr < nearestDistSqr then nearest, nearestDistSqr = unit, distSqr end
-		end
-	end
+	local nearest = TW.Least(items, function(unit) return unit.Pos and unit.Pos:DistToSqr(trace.HitPos) end, 800 * 800)
 	return nearest, nearest == nil and "no TW unit under or near your crosshair" or nil
 end
 

@@ -149,8 +149,4 @@ function H.Tick(now)
 	end
 end
 
-if timer and timer.Create then
-	timer.Create("TW_Hitch", H.EVERY, 0, function()
-		if TW.CV.Enabled:GetBool() then H.Tick(CurTime()) end
-	end)
-end
+TW.Every("TW_Hitch", H.EVERY, H.Tick)

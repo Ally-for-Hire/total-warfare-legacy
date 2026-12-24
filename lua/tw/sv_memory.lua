@@ -81,8 +81,7 @@ function M.Save()
 	for _, hulk in ipairs(M.Hulks) do data.Hulks[#data.Hulks + 1] = hulk.Rec end
 	for _, mark in ipairs(M.Marks) do data.Marks[#data.Marks + 1] = mark.Rec end
 	data.Ruins = M.RuinRecords and M.RuinRecords() or {} -- sv_memory_ruins.lua
-	file.CreateDir("tw_bases/maps")
-	file.Write(MapFile(), util.TableToJSON(data))
+	TW.SaveFile(MapFile(), data)
 	M.IsDirty = false
 	return true
 end

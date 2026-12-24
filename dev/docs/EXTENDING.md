@@ -36,15 +36,15 @@ end)
 
 ## Add periodic work
 
-Use a plain GMod timer, named `TW_<Name>`, that respects `tw_enabled`:
-
 ```lua
-timer.Create("TW_MyTask", 2, 0, function() -- every 2 s
-	if not TW.CV.Enabled:GetBool() then return end
-	local now = CurTime()
+TW.Every("TW_MyTask", 2, function(now) -- every 2 s while tw_enabled is on
 	...
 end)
 ```
+
+`lua/tw/sh_common.lua` has the other things every part needs: `TW.Least(list, cost, under, ok)` picks the nearest, cheapest or
+best of a list, `TW.SaveFile` / `TW.LoadFile` keep a table in `data/`, `TW.Finite` checks a number, and
+`TW.Ask(name, help, act)` is a console command that answers the player who typed it.
 
 Keep it cheap. For long work use a job (`TW.Job("name", function() ... TW.Yield() ... end)`): a coroutine resumed
 once a tick that pauses at `TW.Yield()` after 2 ms. `tw_debug_alloc` shows the garbage vehicle methods make.
@@ -80,8 +80,6 @@ light (dev/docs/MODEL.md):
 - Traces are the expensive engine calls (6-8 us each in the owner's game): cache, spread them over slow ticks, or
   bound them (see `Unit:HullDown` and the branch-and-bound in `Unit:Sense`).
 - "Who is near" goes through `TW.Grid.Near`.
-- Name it: give it a tactic word (`TW.Tactics` in sh_config.lua, `Unit:Tactic` in sv_unit_sense.lua) so tests and
-  debugging can read it.
 - Test it headless: `dev/tests/hulldown_test.lua` builds a unit table with `setmetatable({...}, TW.Units.Meta)` and stubs
   traces with the `TestTrace(T, O)` hook of `dev/tests/run_tests.lua`. Register the file at the end of `run_tests.lua`.
 
@@ -124,8 +122,8 @@ also a model in `BOT_MODELS`. The warm-up builds every kind and weapon at map st
 Creature shots: an archetype's optional `Tracer` and `Impact` (engine effect names) show its ranged attack: a line to the
 target and a burst where it lands, skipped while no player can see the creature.
 
-Cover by kind: `Cover = { model, ... }` on a kind sets what its engineers build (`sv_fort.lua` `F.CoverModel`, in turn along a
-wall; a model that is not installed falls back to the plain concrete barrier). Combine raise Combine barricades, the Resistance
+Cover by kind: `Cover = { model, ... }` on a kind sets what its engineers build (`sv_fort.lua` `F.WallModel`: the
+longest installed one; with none installed, the plain concrete barrier). Combine raise Combine barricades, the Resistance
 scrap barricades; swarm kinds build no cover at all.
 
 Specialists by squad slot: `Special = { [slot] = { Name, Model (path or function), Health (multiple), Medic, Arch } }` on a

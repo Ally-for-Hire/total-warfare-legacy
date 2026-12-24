@@ -94,15 +94,12 @@ end
 --- Base's nearest unseen vehicle with nothing better to do, or nil.
 local function Vehicle(base, at, now)
 	for unit in pairs(W.Rolling) do if unit.Base == base then return nil end end
-	local best, bestD
-	for _, u in ipairs(TW.Units.All()) do
-		if u.Base == base and u.Alive and u.Activated and u.Pos and u.Role ~= "SPG" and not u.Errand and not u.Target
-			and (W.Rested[u] or 0) <= now and not (u.Order and u.Order.Type == "retreat") and math.abs(u.Pos.z - at.z) < 600 then
-			local d = u.Pos:DistToSqr(at)
-			if d > THERE2 and d < DRIVE2 and (not bestD or d < bestD) and not D.Seen(u.Pos) then best, bestD = u, d end
-		end
-	end
-	return best
+	return (TW.Least(TW.Units.All(), function(u)
+		if not (u.Base == base and u.Alive and u.Activated and u.Pos and u.Role ~= "SPG" and not u.Errand and not u.Target
+			and (W.Rested[u] or 0) <= now and not (u.Order and u.Order.Type == "retreat") and math.abs(u.Pos.z - at.z) < 600) then return end
+		local d = u.Pos:DistToSqr(at)
+		return d > THERE2 and d
+	end, DRIVE2, function(u) return not D.Seen(u.Pos) end))
 end
 
 --- Sends a squad to At; Side ~= 0 brings it in from that flank.
@@ -165,13 +162,10 @@ local function Ripple(now)
 		W.Wave = wave
 	end
 	local front = (now - wave.Born) * WAVE_SPEED
-	local nextZone, nextD
-	for _, zone in ipairs(TW.Regions and TW.Regions.All() or {}) do
-		if not wave.Done[zone] then
-			local d = wave.At:DistToSqr(zone:GetPos())
-			if d > THERE2 and d <= front * front and (not nextD or d < nextD) then nextZone, nextD = zone, d end
-		end
-	end
+	local nextZone = TW.Least(TW.Regions and TW.Regions.All() or {}, function(zone)
+		local d = not wave.Done[zone] and wave.At:DistToSqr(zone:GetPos())
+		return d and d > THERE2 and d <= front * front and d
+	end)
 	if not nextZone then return end
 	wave.Done[nextZone] = true
 	local pos = nextZone:GetPos()

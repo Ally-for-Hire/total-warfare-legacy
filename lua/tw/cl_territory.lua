@@ -70,9 +70,6 @@ function T.At(x, y)
 	for _, region in ipairs(T.Regions) do if region.Bx == bx and region.By == by then return region end end
 end
 
---- The name of the region under live assault (sv_assault.lua), or "".
-function T.AssaultName() return GetGlobal2String and GetGlobal2String("TW_AssaultName", "") or "" end
-
 if net and net.Receive then
 	net.Receive(TW.Net.Sectors, function()
 		local sec = T.Sec

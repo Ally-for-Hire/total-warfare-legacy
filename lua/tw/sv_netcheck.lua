@@ -17,7 +17,7 @@ NC.MaxEntIndex = 8192
 
 -- Scalars -----------------------------------------------------------------------------------------------------
 
-function NC.Finite(value) return type(value) == "number" and value == value and value > -huge and value < huge end
+function NC.Finite(value) return TW.Finite(value) end
 
 --- A finite number clamped to Lo..Hi, or Def (default nil) when the value is not a finite number.
 function NC.Num(value, lo, hi, def)

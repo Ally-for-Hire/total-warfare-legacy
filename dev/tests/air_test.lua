@@ -26,9 +26,6 @@ return function(check, root)
 	check(air.Assault(combine, zone, 10 + air.GAP - 1) == false and #sent == 2, "air: no second assault flight within GAP s")
 	check(air.Assault(combine, zone, 10 + air.GAP) == true and #sent == 4, "air: the next assault after GAP s flies again")
 	check(air.Assault(combine, nil, 999) == false, "air: no flight without a zone")
-	TW.Assault = { Active = { [combine] = { Target = zone }, [rebels] = { Target = zone } } }
-	air.Patrol()
-	check(#sent == 5 and sent[5] == air.KIND.Gunship, "air: a patrol sends one gunship per assault of a flying side")
 	net, TW.FactionData, TW.Assault = savedNet, savedFD, savedAssault
 
 	-- The client's lights (cl_air.lua). Live: they vanished mid-flight (the map's far clip cut a light drawn past it) and

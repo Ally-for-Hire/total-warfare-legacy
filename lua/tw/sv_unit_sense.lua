@@ -679,27 +679,6 @@ function Unit:Platoon(now)
 	return self.Overwatch
 end
 
--- Tactic label (what the tests and debugging read of the Phase 4 tactics): what this vehicle is
--- doing right now, most specific first. An index into TW.Tactics; reads state only, no traces.
-local TASK_TACTIC = { assault = "assault", stage = "staging", pressure = "pressure", defend = "defending", reserve = "reserve", evade = "evading", support = "fire support", scout = "scouting" }
-local STUCK_WHY = { flipped = true, nopath = true, blocked_unit = true, blocked_world = true, nodrive = true, stuck_driving = true }
-function Unit:Tactic(now)
-	local tactics = TW.TacticIdx
-	local order = self.Order
-	if self.Target and self.Target.Visible then return tactics["engaging"] end
-	if order and order.Relocated and not self.Arrived then return tactics["breaking contact"] end
-	if self.Overwatch then return tactics["overwatch"] end
-	if (self.BoundFriends or 0) > 0 and now - (self.BoundAt or -99) < 2 then return tactics["bounding"] end
-	if self.PathWhy == "hulldown" and not self.Arrived then return tactics["to hull-down"] end
-	if self.InHold and self.HullDownSpot then return tactics["hull-down"] end
-	if STUCK_WHY[self.Why] then return tactics["stuck"] end
-	if (self.PlatFriends or 0) > 0 and not self.InHold and not self.Arrived and now - (self.BoundAt or -99) < 2 then return tactics["column"] end
-	local task = order and TASK_TACTIC[order.Task]
-	if task then return tactics[task] end
-	if self.InHold or self.Arrived then return tactics["holding"] end
-	if self.Moving then return tactics["moving"] end
-	return 0
-end
 
 --- Is gun G pointing at Aim within its tolerance? From is where the line to Aim starts (the cached muzzle for the main
 --- gun: it lies on the gun's own axis, so the direction is the same; other guns use their position). In numbers: the only

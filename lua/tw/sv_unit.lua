@@ -1008,9 +1008,9 @@ function Units.DriveAll(now)
 	end
 end
 
-timer.Create("TW_UnitSlow", SLOW_DT, 0, function() if TW.CV.Enabled:GetBool() then Units.SlowAll(CurTime()) end end)
-timer.Create("TW_UnitFast", FAST_DT, 0, function() if TW.CV.Enabled:GetBool() then Units.FastAll(CurTime()) end end)
-timer.Create("TW_UnitDrive", DRIVE_DT, 0, function() if TW.CV.Enabled:GetBool() then Units.DriveAll(CurTime()) end end)
+TW.Every("TW_UnitSlow", SLOW_DT, Units.SlowAll)
+TW.Every("TW_UnitFast", FAST_DT, Units.FastAll)
+TW.Every("TW_UnitDrive", DRIVE_DT, Units.DriveAll)
 
 concommand.Add("tw_clear_units", function(ply)
 	if not TW.Allowed(ply, "destructive") then return end

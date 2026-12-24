@@ -93,6 +93,8 @@ def build():
             nxt = CMD.search(text, m.end())
             helptext = inline.group(1) if inline else (h.group(1) if h and (not nxt or h.start() < nxt.start()) else "")
             cmds.setdefault(name, (helptext, rel))
+        for m in re.finditer(r'TW\.Ask\(\s*' + STR + r'\s*,\s*' + STR, text):  # a player's request (sh_common.lua)
+            cmds.setdefault(m.group(1), (m.group(2), rel))
         for m in HOOK.finditer(text):
             hooks.setdefault(m.group(1), set()).add(rel)
         # Superadmin debug commands register through Command("name", "usage", fn) (sv_debug_cmd.lua) or Dbg.Command (elsewhere).

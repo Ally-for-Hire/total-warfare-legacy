@@ -99,14 +99,8 @@ end
 
 -- The nearest enemy base's direction from here, the way a fight would come.
 local function Toward(squad)
-	local best, near
-	for _, base in ipairs(TW.ActiveBases and TW.ActiveBases() or {}) do
-		if TW.BasesHostile and TW.BasesHostile(squad.Base, base) then
-			local d = base:GetPos():DistToSqr(squad.Pos)
-			if not near or d < near then best, near = base:GetPos(), d end
-		end
-	end
-	return best
+	local base = TW.NearestEnemyBase(squad.Base, squad.Pos)
+	return base and base:GetPos()
 end
 
 local function Cands(squad, occ, now)
@@ -180,13 +174,7 @@ local function Dispatch(squad, occ, now)
 	local job = O.Pick(needs, math.random())
 	local target = job and Target(squad, occ, job, now)
 	if not target then return end
-	local best, near
-	for _, man in ipairs(squad.Members) do
-		if Free(man, squad) then
-			local d = man:GetPos():DistToSqr(target)
-			if not near or d < near then best, near = man, d end
-		end
-	end
+	local best = TW.Least(squad.Members, function(man) return Free(man, squad) and man:GetPos():DistToSqr(target) end)
 	if not best then return end
 	occ.Sent[Key(target.x, target.y)] = now
 	occ.Turn = occ.Turn + 0.7 -- the next ring is offset, so the same eight points are not always the ones that come up

@@ -20,7 +20,7 @@ local floor, abs = math.floor, math.abs
 
 A.MAX_STEPS = 3600 -- tunable: longest run in steps; a longer Seconds is cut here so one call stays bounded
 
-local function Num(v) return type(v) == "number" and v == v and abs(v) ~= math.huge end
+local Num = TW.Finite
 local function Pos(v) return Num(v) and v > 0 and v or 0 end
 local function Cell(c) return Num(c) and c >= 1 and c == floor(c) end
 

@@ -34,13 +34,9 @@ function G.Send(squad)
 		end
 	end
 	if ours >= math.max(1, math.floor(#TW.Infantry.ForBase(base) / G.SHARE)) then return false end
-	local best, near
-	for _, place in ipairs(places) do
-		if not taken[place] and (not place.By or place.By == squad) then
-			local d = from:Distance(place.Pos)
-			if d < G.TRAVEL and (not near or d < near) and Mine(base, place) then best, near = place, d end
-		end
-	end
+	local best = TW.Least(places, function(place)
+		return not taken[place] and (not place.By or place.By == squad) and from:Distance(place.Pos)
+	end, G.TRAVEL, function(place) return Mine(base, place) end)
 	if not best then return false end
 	TW.Infantry.SetOrder(squad, { Type = "garrison", Place = best, Pos = Vector(best.Pos.x, best.Pos.y, best.Ground) })
 	return true

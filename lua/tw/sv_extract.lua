@@ -454,10 +454,8 @@ local function Send()
 end
 
 if SERVER and util and util.AddNetworkString then util.AddNetworkString("TW_Zones") end
-if timer and timer.Create then
-	timer.Create("TW_Extract", X.EVERY, 0, function() if TW.CV.Enabled:GetBool() then X.Think() end end)
-	timer.Create("TW_ExtractSend", X.SEND_S, 0, function() if TW.CV.Enabled:GetBool() then Send() end end)
-end
+TW.Every("TW_Extract", X.EVERY, X.Think)
+TW.Every("TW_ExtractSend", X.SEND_S, Send)
 if hook and hook.Add then
 	hook.Add("EntityTakeDamage", "TW_Extract", function(ent, dmg)
 		local zone = ent.TW_Rig

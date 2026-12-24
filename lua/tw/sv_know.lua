@@ -179,7 +179,7 @@ local function SavePath() return "tw_know/" .. game.GetMap() .. ".json" end
 
 -- The map's chronicle from earlier sessions: a file is untrusted input, so only well-formed records are kept.
 local function Load()
-	local list = util.JSONToTable(file.Read(SavePath(), "DATA") or "") or {}
+	local list = TW.LoadFile(SavePath(), 8e6) or {}
 	local kept = {}
 	for _, e in ipairs(list) do
 		if istable(e) and isnumber(e.T) and isnumber(e.X) and isnumber(e.Y) and isnumber(e.Z) and isstring(e.Side) then
@@ -193,8 +193,7 @@ end
 local function Save()
 	if not dirty or CurTime() - savedAt < K.SAVE_S then return end
 	dirty, savedAt = false, CurTime()
-	file.CreateDir("tw_know")
-	file.Write(SavePath(), util.TableToJSON(K.Chronicle))
+	TW.SaveFile(SavePath(), K.Chronicle)
 end
 
 -- Every happening, as it is recorded: who could know it ---------------------------------------------------------------

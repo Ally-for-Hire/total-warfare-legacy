@@ -211,9 +211,7 @@ function Sup.Killed(npc, attacker)
 	end
 end
 
-if timer and timer.Create then
-	timer.Create("TW_Supply", Sup.EVERY, 0, function() if TW.CV.Enabled:GetBool() then Sup.Think(Sup.EVERY) end end)
-end
+TW.Every("TW_Supply", Sup.EVERY, function() Sup.Think(Sup.EVERY) end)
 if hook and hook.Add then hook.Add("TW_NPCKilled", "TW_Supply", function(npc, attacker) Sup.Killed(npc, attacker) end) end
 if hook and hook.Add then hook.Add("InitPostEntity", "TW_SupplyModels", function() -- spawned once: a first spawn loads more than the model
 	local crate = ents.Create("prop_physics")

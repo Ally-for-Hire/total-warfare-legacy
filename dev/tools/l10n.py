@@ -1,7 +1,6 @@
 """Write resource/localization/en/tw_total_warfare.properties from the source: every player-facing phrase TW looks up.
 
   HUD text:  TW.L("key", "English default", ...)            -> tw.<key>=English default
-  Tactics:   TW.Tactics in sh_config.lua                     -> tw.tactic.<word>=word
   Menu text: LT("English", ...) and the menu helpers' labels -> tw.menu.<slug>=English  (slug: TW.LSlug in sh_config.lua)
 
 Usage: python dev/tools/l10n.py           write the English file
@@ -44,7 +43,6 @@ def build():
             for m in re.finditer(r'TW\.L\(\s*' + STR + r'\s*,\s*' + STR, read("lua/tw/" + name)):
                 hud.setdefault(m.group(1), unescape(m.group(2)))
     cfg = read("lua/tw/sh_config.lua")
-    tactics = re.findall(STR, re.search(r"TW\.Tactics = \{(.*?)\}", cfg, re.S).group(1))
     kinds = re.search(r"TW\.InfantryKinds = \{(.*?)\n\}", cfg, re.S)  # menu labels of the infantry kinds (LT(k.Label))
     for m in re.finditer(r'Label\s*=\s*' + STR, kinds.group(1) if kinds else ""):
         menu.setdefault(slug(unescape(m.group(1))), unescape(m.group(1)))
@@ -89,8 +87,6 @@ def build():
             links[pid] = unescape(ll.group(1))
     out = list(HEAD) + ["", "# HUD"]
     out += [f"tw.{k}={hud[k]}" for k in sorted(hud)]
-    out += ["", "# Tactic labels (tw_hud_tactics)"]
-    out += [f"tw.tactic.{t.replace(' ', '_')}={t}" for t in tactics]
     out += ["", "# TW Menu"]
     out += [f"tw.menu.{k}={menu[k]}" for k in sorted(menu)]
     out += ["", "# Problem list (by problem id), its fix buttons (by fix) and link buttons (by problem id)"]

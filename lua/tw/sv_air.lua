@@ -38,16 +38,6 @@ function Air.Assault(base, region, now)
 	return true
 end
 
---- A gunship over every zone a flying side is assaulting now.
-function Air.Patrol()
-	local assaults = TW.Assault and TW.Assault.Active or {}
-	for base, assault in pairs(assaults) do
-		if IsValid(base) and IsValid(assault.Target) and Air.Flies(base) then
-			Air.Fly(Air.KIND.Gunship, base:GetPos() + Vector(0, 0, 250), assault.Target:GetPos(), math.random() * 20)
-		end
-	end
-end
-
 -- removed by name so a hot reload stops flights already scheduled
 hook.Remove("TW_AssaultLaunched", "TW_Air")
 timer.Remove("TW_AirPatrol")

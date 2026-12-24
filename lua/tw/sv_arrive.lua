@@ -30,17 +30,12 @@ end
 --- The side that sends: the nearest, but one with blood to settle with him counts as BLOOD times nearer. Creatures send nobody: they have no words.
 function A.PickBase(ply)
 	local at = ply:GetPos()
-	local best, bestScore
-	for _, base in ipairs(TW.ActiveBases()) do
+	return (TW.Least(TW.ActiveBases(), function(base)
 		local kind = TW.Infantry.Kinds[TW.Infantry.KindFor(base)]
-		if not (kind and kind.Swarm) then
-			local name = base:GetFactionName()
-			local record = TW.Acquaint and TW.Acquaint.Of(ply, name)
-			local score = base:GetPos():Distance(at) / (record and record.Killed > 0 and A.BLOOD or 1)
-			if not bestScore or score < bestScore then best, bestScore = base, score end
-		end
-	end
-	return best
+		if kind and kind.Swarm then return end
+		local record = TW.Acquaint and TW.Acquaint.Of(ply, base:GetFactionName())
+		return base:GetPos():Distance(at) / (record and record.Killed > 0 and A.BLOOD or 1)
+	end))
 end
 
 -- Where nobody watches a man appear. Out of sight: unseen by the Players rule and behind something from his eyes. Behind:

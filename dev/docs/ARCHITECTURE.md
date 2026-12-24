@@ -12,8 +12,8 @@ the rule -> the world does -> the player sees), are in [FOUNDATIONS.md](../FOUND
 
 TW runs on plain GMod timers and hooks, each in the file it belongs to:
 
-1. **Timers**: periodic work is `timer.Create("TW_<Name>", seconds, 0, fn)`: commander, territory, HUD messages,
-   infantry think, grief scan and others. Each starts by checking `tw_enabled`.
+1. **Timers**: periodic work is `TW.Every("TW_<Name>", seconds, fn)` (`sh_common.lua`), which runs only while `tw_enabled` is on: commander, territory, HUD messages,
+   infantry think, grief scan and others. Work that must go on while TW is off uses a plain timer.
 2. **Vehicles**: three timers over every vehicle (`Units.SlowAll`, `Units.FastAll`, `Units.DriveAll`, at the bottom
    of `sv_unit.lua`).
 3. **Hooks**: the paste step is a `Tick` hook; everything that reacts uses GMod's own events (damage, spawns,

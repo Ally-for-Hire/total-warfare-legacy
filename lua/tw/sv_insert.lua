@@ -150,26 +150,17 @@ function insert.Recall(ply)
 	return recalled
 end
 
-if concommand then
-	concommand.Add("tw_ai_insert", function(ply)
-		local ok, reason = insert.Insert(ply)
-		if TW.NotifyPlayer then
-			TW.NotifyPlayer(ply, ok and "The AI is driving your vehicle for your side. Get in, or tw_ai_recall, to take it back." or reason,
-				ok and Color(130, 230, 140) or Color(255, 110, 90))
-		end
-	end, nil, "Give the ACF vehicle you are aiming at to the TW AI of your side.")
-	concommand.Add("tw_ai_recall", function(ply)
-		local count = insert.Recall(ply)
-		if TW.NotifyPlayer and count == 0 then TW.NotifyPlayer(ply, "The AI is not driving any of your vehicles.") end
-	end, nil, "Take back every vehicle you gave to the TW AI.")
-	concommand.Add("tw_enlist", function(ply)
-		local ok, reason = insert.Enlist(ply)
-		if TW.NotifyPlayer then
-			TW.NotifyPlayer(ply, ok and "Your design is enlisted: bases now build copies of it for the war. Keep your original." or reason,
-				ok and Color(130, 230, 140) or Color(255, 110, 90))
-		end
-	end, nil, "Enlist the ACF vehicle you are aiming at: bases build copies of your design.")
-end
+TW.Ask("tw_ai_insert", "Give the ACF vehicle you are aiming at to the TW AI of your side.", function(ply)
+	local ok, why = insert.Insert(ply)
+	return ok, ok and "The AI is driving your vehicle for your side. Get in, or tw_ai_recall, to take it back." or why
+end)
+TW.Ask("tw_ai_recall", "Take back every vehicle you gave to the TW AI.", function(ply)
+	return false, insert.Recall(ply) == 0 and "The AI is not driving any of your vehicles." or nil
+end)
+TW.Ask("tw_enlist", "Enlist the ACF vehicle you are aiming at: bases build copies of your design.", function(ply)
+	local ok, why = insert.Enlist(ply)
+	return ok, ok and "Your design is enlisted: bases now build copies of it for the war. Keep your original." or why
+end)
 if hook then
 	hook.Add("PlayerDisconnected", "TW_InsertRelease", function(ply) insert.Recall(ply) end)
 end

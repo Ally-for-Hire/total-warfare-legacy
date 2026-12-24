@@ -319,14 +319,11 @@ function G:PhasePressure(t)
 	for _, zone in ipairs(front) do
 		if pressCost >= army * cfg.PressureFrac then break end
 		if zone.Owner ~= 1 and zone.Enemy <= cfg.ProbeCost and zone ~= cur and not pressed[zone.Id] then
-			local pick, pickS = nil, huge
-			for _, unit in ipairs(free) do
-				if not self.Of[unit.Id] then
-					local ty = TW.Types[unit.Class] -- fast capturers (sh_config Capturer) go first
-					local score = unit.Cost * (ty and ty.Capturer and 0.7 or 1) + sqrt(D2(unit.Pos, zone.Pos)) / 20
-					if score < pickS then pick, pickS = unit, score end
-				end
-			end
+			local pick = TW.Least(free, function(unit)
+				if self.Of[unit.Id] then return end
+				local ty = TW.Types[unit.Class] -- fast capturers (sh_config Capturer) go first
+				return unit.Cost * (ty and ty.Capturer and 0.7 or 1) + sqrt(D2(unit.Pos, zone.Pos)) / 20
+			end)
 			if not pick then break end
 			self:Assign(pick, self:NewGroup("pressure", zone.Id))
 			pressCost, pressed[zone.Id] = pressCost + pick.Cost, true

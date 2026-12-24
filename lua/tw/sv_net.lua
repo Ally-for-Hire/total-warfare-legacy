@@ -161,9 +161,7 @@ local function SendState(ply)
 	if #parts > 0 then SendRaw(ply, "{" .. table.concat(parts, ",") .. "}") end
 end
 
-timer.Create("TW_MenuSnapshots", 1, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
-	local now = CurTime()
+TW.Every("TW_MenuSnapshots", 1, function(now)
 	for ply, sub in pairs(Subs) do
 		if not IsValid(ply) or now > sub.Until then Subs[ply] = nil
 		else SendState(ply) end

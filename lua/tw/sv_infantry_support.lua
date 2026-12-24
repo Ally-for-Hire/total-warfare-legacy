@@ -49,14 +49,8 @@ local function SideFor(ply, here, held)
 	if IsValid(mine) then return mine end
 	if held[1] then return held[1].Base end
 	if held[2] then return held[2].Base end
-	local best, near = nil, JOIN * JOIN
-	for _, squad in ipairs(Inf.Squads) do
-		if Free(squad) then
-			local d = At(squad):DistToSqr(here)
-			if d < near then best, near = squad.Base, d end
-		end
-	end
-	return best
+	local squad = TW.Least(Inf.Squads, function(squad) return Free(squad) and At(squad):DistToSqr(here) end, JOIN * JOIN)
+	return squad and squad.Base
 end
 
 -- Whoever hurt the player, or the player hurt, is fair game for every support rifle that can see them.
@@ -99,13 +93,9 @@ function Inf.Support(ply, now)
 	if not IsValid(side) then return end
 	for slot = 1, SLOTS do
 		if not held[slot] then
-			local best, near = nil, JOIN * JOIN
-			for _, squad in ipairs(Inf.Squads) do
-				if Free(squad) and not TW.BasesHostile(side, squad.Base) then
-					local d = At(squad):DistToSqr(here)
-					if d < near then best, near = squad, d end
-				end
-			end
+			local best = TW.Least(Inf.Squads, function(squad)
+				return Free(squad) and not TW.BasesHostile(side, squad.Base) and At(squad):DistToSqr(here)
+			end, JOIN * JOIN)
 			if best then
 				if Inf.Attach then Inf.Attach(best, nil) end
 				best.EscortPly, best.Volunteer, best.HuntAnchor = ply, slot, nil
@@ -127,9 +117,9 @@ if cvars and cvars.AddChangeCallback then
 	end, "TW_Friend")
 end
 
-timer.Create("TW_InfantrySupport", EVERY, 0, function()
-	if not (TW.CV.Enabled:GetBool() and TW.Escort) then return end
-	for _, ply in ipairs(player.GetHumans()) do Inf.Support(ply, CurTime()) end
+TW.Every("TW_InfantrySupport", EVERY, function(now)
+	if not TW.Escort then return end
+	for _, ply in ipairs(player.GetHumans()) do Inf.Support(ply, now) end
 end)
 
 -- Who is trading fire with the player. Reads only.

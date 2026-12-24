@@ -88,17 +88,13 @@ local function Near2D(a, b, r) local dx, dy = a.x - b.x, a.y - b.y return dx * d
 --- Where a mortar at Pos fires: the nearest of Spotted (positions its side's soldiers see) between MORTAR_MIN and
 --- MORTAR_MAX of it with no friend (Friends: positions) within SAFE_R. Returns the position and its distance, or nil.
 function Em.MortarTarget(pos, spotted, friends)
-	local best, bestDist = nil, math.huge
-	for _, spot in ipairs(spotted) do
-		local dx, dy = spot.x - pos.x, spot.y - pos.y
-		local dist = math.sqrt(dx * dx + dy * dy)
-		if dist >= Em.MORTAR_MIN and dist <= Em.MORTAR_MAX and dist < bestDist then
-			local clear = true
-			for _, friend in ipairs(friends) do if Near2D(friend, spot, Em.SAFE_R) then clear = false break end end
-			if clear then best, bestDist = spot, dist end
-		end
-	end
-	return best, best and bestDist
+	return TW.Least(spotted, function(spot)
+		local dist = math.sqrt((spot.x - pos.x) ^ 2 + (spot.y - pos.y) ^ 2)
+		return dist >= Em.MORTAR_MIN and dist <= Em.MORTAR_MAX and dist
+	end, nil, function(spot)
+		for _, friend in ipairs(friends) do if Near2D(friend, spot, Em.SAFE_R) then return false end end
+		return true
+	end)
 end
 
 --- How far a mortar shell may land from its aim at Dist: a share of the range, never less than SCATTER_MIN.
@@ -164,15 +160,10 @@ end
 
 --- The aircraft a SAM site at Pos fires at: the nearest target that Hostile(t) and Air(t.P) within AA_RANGE, or nil.
 function Em.AATarget(pos, targets, hostile, air)
-	local best, bestSqr = nil, Em.AA_RANGE * Em.AA_RANGE
-	for _, target in ipairs(targets or {}) do
+	return (TW.Least(targets or {}, function(target)
 		local p = target.P
-		if p then
-			local distSqr = (p.x - pos.x) ^ 2 + (p.y - pos.y) ^ 2 + (p.z - pos.z) ^ 2
-			if distSqr < bestSqr and hostile(target) and air(p) then best, bestSqr = target, distSqr end
-		end
-	end
-	return best
+		return p and (p.x - pos.x) ^ 2 + (p.y - pos.y) ^ 2 + (p.z - pos.z) ^ 2
+	end, Em.AA_RANGE * Em.AA_RANGE, function(target) return hostile(target) and air(target.P) end))
 end
 
 --- True when Side saw a hostile aircraft within AIR_MEMORY of Now.
@@ -594,15 +585,11 @@ if TW.Works then
 	end
 end
 
-if timer and timer.Create then
-	local nextBuild = 0
-	timer.Create("TW_Emplace", 1, 0, function()
-		if not TW.CV.Enabled:GetBool() then return end
-		local now = CurTime()
-		if now >= nextBuild then nextBuild = now + Em.BUILD_EVERY Em.BuildPass() end
-		if #Em.List > 0 then Em.Think(now) end
-	end)
-end
+local NextBuild = 0
+TW.Every("TW_Emplace", 1, function(now)
+	if now >= NextBuild then NextBuild = now + Em.BUILD_EVERY Em.BuildPass() end
+	if #Em.List > 0 then Em.Think(now) end
+end)
 --- True for a part of a prop nest: no shot breaks a crate out from under its gun; a blast wrecks the whole nest
 --- through the works (TW.Works.Wreck) instead.
 function Em.Shield(ent)

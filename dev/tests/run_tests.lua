@@ -68,7 +68,7 @@ local function Reported(m)
 end
 ErrorNoHalt, ErrorNoHaltWithStack = Reported, Reported
 navmesh = nil
-file = { Exists = function() return false end }
+file = { Exists = function() return false end, Read = function() end }
 game = { GetMap = function() return "test" end, SinglePlayer = function() return false end, GetTimeScale = function() return 1 end }
 util = {} -- traces see open ground unless a test says otherwise (sv_nav smoothing, sv_unit probes)
 local function OpenTrace(t) -- TestWall(T) -> fraction lets one test place a wall; TestTrace(T, O) fills the result itself
@@ -110,6 +110,8 @@ do -- Which *_test.lua files run. Default: the core list (dev/tests/core.txt). T
 	dofile = function(path, ...)
 		local name = type(path) == "string" and path:match("dev/tests/([%w_]+_test)%.lua$")
 		if name and (Skip[name] or not (All or Run[name])) then return function() end end
+		-- the game loads sh_common.lua before every other file, whatever table a test has put in TW's place
+		if TW and not TW.Every and type(path) == "string" and path:find("lua/tw/", 1, true) then Load(Root .. "lua/tw/sh_common.lua") end
 		return Load(path, ...)
 	end
 	print(All and "tests: all" or "tests: core" .. ((os.getenv("TW_TEST_ONLY") or "") ~= "" and " + " .. os.getenv("TW_TEST_ONLY") or ""))
@@ -139,7 +141,7 @@ do -- load the real type table from sh_config.lua with just enough mocks
 	dofile(Root .. "lua/tw/sh_config.lua")
 	dofile(Root .. "lua/tw/sh_doctrine.lua") -- doctrine profiles, as the loader does before the factions
 	SavedPB.Types, SavedPB.TypeOrder, SavedPB.NormalizeType, SavedPB.TypeTraits = TW.Types, TW.TypeOrder, TW.NormalizeType, TW.TypeTraits
-	SavedPB.Tactics, SavedPB.TacticIdx, SavedPB.L, SavedPB.LSlug, SavedPB.LT = TW.Tactics, TW.TacticIdx, TW.L, TW.LSlug, TW.LT
+	SavedPB.L, SavedPB.LSlug, SavedPB.LT = TW.L, TW.LSlug, TW.LT
 	SavedPB.DiffOf, SavedPB.Skill = TW.DiffOf, SavedPB.Skill or TW.Skill
 	SavedPB.Doctrine = TW.Doctrine
 	SavedPB.Print, SavedPB.MsgN, SavedPB.Msg, SavedPB.MsgC = TW.Print, TW.MsgN, TW.Msg, TW.MsgC
@@ -2350,6 +2352,24 @@ end
 -- the volume its cross-sections say.
 dofile(Root .. "lua/tw/sv_plates.lua")
 -- Bodies cut from planes: a box's six planes give the box; a slanted plane takes off the right volume; all stay sealed.
+local function PointKey(p) return string.format("%.3f,%.3f,%.3f", p.x + 1e-7, p.y + 1e-7, p.z + 1e-7) end
+--- Edges with no matching reversed edge on a neighbouring face; 0 means the body is sealed.
+local function OpenEdges(body)
+	local edges = {}
+	for _, face in ipairs(body.faces) do
+		local corners = face.corners
+		for i, p in ipairs(corners) do
+			local key = PointKey(p) .. ">" .. PointKey(corners[i % #corners + 1])
+			edges[key] = (edges[key] or 0) + 1
+		end
+	end
+	local open = 0
+	for key, uses in pairs(edges) do
+		local from, to = key:match("^(.-)>(.*)$")
+		if uses ~= 1 or edges[to .. ">" .. from] ~= 1 then open = open + 1 end
+	end
+	return open
+end
 do
 	local Plates = TW.Plates
 	local function Plane(nx, ny, nz, px, py, pz) return Plates.Plane({ x = nx, y = ny, z = nz }, { x = px, y = py, z = pz }) end
@@ -2360,34 +2380,12 @@ do
 		Plane(0, 0, 1, 0, 0, 1), Plane(0, 0, -1, 0, 0, -1), Plane(1, 1, 0, 0.5, 0.5, 0) }, box)
 	local untouched = Plates.Convex("big", { Plane(1, 0, 0, 20, 0, 0) }, box)
 	local gone = Plates.Convex("none", { Plane(1, 0, 0, -20, 0, 0) }, box)
-	Check(cube and #cube.faces == 6 and math.abs(Plates.Volume(cube) - 8) < 1e-6 and Plates.OpenEdges(cube) == 0,
+	Check(cube and #cube.faces == 6 and math.abs(Plates.Volume(cube) - 8) < 1e-6 and OpenEdges(cube) == 0,
 		"plates: six planes cut a sealed 2x2x2 cube from the box")
-	Check(cut and #cut.faces == 7 and math.abs(Plates.Volume(cut) - 7) < 1e-6 and Plates.OpenEdges(cut) == 0,
+	Check(cut and #cut.faces == 7 and math.abs(Plates.Volume(cut) - 7) < 1e-6 and OpenEdges(cut) == 0,
 		"plates: a slanted plane takes its corner off the cube and the body stays sealed")
 	Check(untouched and math.abs(Plates.Volume(untouched) - 8000) < 1e-6 and gone == nil,
 		"plates: a plane outside the box leaves it whole; one past it leaves nothing")
-	local square = { { 0, 0 }, { 0, 2 }, { 2, 2 }, { 2, 0 } }
-	local plan = { { -1, 0 }, { 1, 0 }, { 1, 2 }, { -1, 2 } }
-	local block = Plates.Outlined("block", { side = square, plan = plan })
-	local nosed = Plates.Outlined("nosed", { side = { { 0, 0 }, { 2, 0 }, { 2, 1 }, { 1, 2 }, { 0, 2 } }, plan = plan })
-	local arrow = Plates.Outlined("arrow", { side = square, plan = { { -1, 0 }, { 1, 0 }, { 1, 1 }, { 0, 2 }, { -1, 1 } } })
-	local function Sealed(body, faces, volume)
-		return body and #body.faces == faces and math.abs(Plates.Volume(body) - volume) < 1e-6 and Plates.OpenEdges(body) == 0
-	end
-	Check(Sealed(block, 6, 8), "plates: a square side across a square plan is a sealed cube, whichever way the outline winds")
-	Check(Sealed(nosed, 7, 7), "plates: one cut point on the side outline takes the nose corner off")
-	Check(Sealed(arrow, 7, 6), "plates: a plan whose sides slant back to a point gives the arrow front")
-	local long = { { -1, 0 }, { 1, 0 }, { 1, 10 }, { -1, 10 } }
-	local section = { z0 = 0, z1 = 10, y0 = 0, y1 = 4, frontShare = 0.3, backShare = 0.2 }
-	local plainSide = Plates.Profile(section)
-	section.front = { { 1, 0.5 } }
-	local pointed = Plates.Profile(section)
-	Check(Sealed(Plates.Outlined("plain", { side = plainSide, plan = long }), 6, 80) and Plates.IsConvex(plainSide),
-		"plates: a block with no cut points keeps square ends")
-	Check(Sealed(Plates.Outlined("pointed", { side = pointed, plan = long }), 7, 68) and Plates.IsConvex(pointed),
-		"plates: one front point turns the front section into an upper and lower glacis meeting at the nose")
-	local leaning = Plates.Outlined("leaning", { side = square, plan = plan, front = { { -1, 0 }, { 1, 0 }, { 0.5, 2 }, { -0.5, 2 } } })
-	Check(Sealed(leaning, 6, 6), "plates: a front outline narrower at the top leans both sides in")
 end
 do
 	local Style, Layout, Plates = TW.Style, TW.Layout, TW.Plates
@@ -2440,7 +2438,7 @@ do
 				local rings = Plates.Rings(shape)
 				for b, body in ipairs(Plates.Mesh(shape)) do
 					local volume = Plates.Volume(body)
-					if Plates.OpenEdges(body) > 0 then open = open + 1 end
+					if OpenEdges(body) > 0 then open = open + 1 end
 					if volume <= 0 then inverted = inverted + 1 end
 					if abs(volume - SectionVolume(rings[b].rings)) > 0.005 * abs(volume) then wrongVolume = wrongVolume + 1 end
 					for _, face in ipairs(body.faces) do
@@ -2839,6 +2837,7 @@ dofile(Root .. "dev/tests/contain_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/reason_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/arrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/place_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/common_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/abstract_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/heaven_write_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/choose_test.lua")(Check, Root)

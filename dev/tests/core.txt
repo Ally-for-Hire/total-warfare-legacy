@@ -12,3 +12,4 @@ base_removed_test
 stuck_test
 menu_spec_test
 story_test
+common_test

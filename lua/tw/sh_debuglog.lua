@@ -12,7 +12,7 @@ D.Kinds = { spawn = true, order = true, path = true, stall = true, recycle = tru
 	plan = true, capture = true, lost = true, missile = true, fault = true, error = true, invariant = true,
 	action = true, squad = true, target = true, note = true }
 
-local function Finite(value) return type(value) == "number" and value == value and value > -huge and value < huge end
+local Finite = TW.Finite
 D.Finite = Finite
 
 -- Ring buffer ------------------------------------------------------------------------------------------------------

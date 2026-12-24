@@ -22,7 +22,30 @@ for _, mat in ipairs(Driver.Plate()) do if not mat.reactive then M.MATS[#M.MATS 
 local RHA = Driver.Armor("RHA")
 local STEEL = RHA.rho -- the density the builder (build.lua Add) counts every plate at
 
-M.Layups = Driver.Layups
+--- Every layup that makes up the normal thicknesses Tk (against rods) and Tc (against shaped charges), in RHA metres: a
+--- strike face a (m) of one material over an RHA backing b (m). ACF's thickness is line of sight times the material's
+--- multiplier (damage_sv.lua getBulletDamage), so a face of a metres presents a * ke and a * ce. Points and mass are
+--- linear in a between the places where a bound stops binding, so the cheapest layup of a material sits at one of
+--- those: no face (RHA alone), a face that carries the kinetic need, the chemical need, or both.
+function M.Layups(tk, tc)
+	local rha = Driver.Armor("RHA")
+	local out = {}
+	if not rha then return out end
+	local function Try(mat, a)
+		local b = math.max(0, tk - mat.ke * a, tc - mat.ce * a)
+		if a + b <= 0 then return end
+		out[#out + 1] = { mat = mat, a = a, b = b, mass = a * mat.rho + b * rha.rho, points = a * mat.cost + b * rha.cost }
+	end
+	Try(rha, 0)
+	for _, mat in ipairs(Driver.Plate()) do
+		if mat ~= rha and not mat.reactive then
+			for _, a in ipairs({ tk / mat.ke, tc / mat.ce, math.max(tk / mat.ke, tc / mat.ce) }) do
+				if a > 0 and a < math.huge then Try(mat, a) end
+			end
+		end
+	end
+	return out
+end
 
 --- What a tonne more costs in ACF points: the engine power that keeps today's power to weight, at ACF.EngineKwPerPoint.
 --- The running gear and fuel that a heavier vehicle also needs are not priced yet. mass: the vehicle's tonnes so far.

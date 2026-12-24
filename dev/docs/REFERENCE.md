@@ -346,6 +346,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sh_bare.lua` | Scope: part of the procedural vehicle generator, which serves ACF-3 only and is not a flagship feature (dev/docs/VEHICLE_GEN.md, "Scope"). |
 | `lua/tw/sh_battlecam.lua` | The battle cam is a director flying a drone. |
 | `lua/tw/sh_broad.lua` | Broad strokes: players give hard limits and broad strokes, the mod does the specifics. |
+| `lua/tw/sh_common.lua` | What every part of TW needs, written once. |
 | `lua/tw/sh_config.lua` | Shared configuration: convars, roles, difficulty tables, net message names. |
 | `lua/tw/sh_debuglog.lua` | Pure core of the TW debugger: event ring, filters, JSON encoder, argument checks, rate limits, overlay codec, invariant rules and the... |
 | `lua/tw/sh_doctrine.lua` | Doctrines (TOTAL_WARFARE.md section 0, stroke B): how a faction fights, as one profile every system reads, so a faction's doctrine changes the... |

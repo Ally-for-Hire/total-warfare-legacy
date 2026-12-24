@@ -224,12 +224,10 @@ if hook and hook.Add then
 		if TW.NotifySide then TW.NotifySide(unit.Base, "A veteran crew (" .. kills .. " kills) takes the new " .. tostring(unit.Entry and unit.Entry.Name or "vehicle") .. ".", Color(130, 230, 140)) end
 	end)
 end
-timer.Create("TW_SquadMerge", Inf.MERGE_EVERY, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
+TW.Every("TW_SquadMerge", Inf.MERGE_EVERY, function()
 	for _, pair in ipairs(Inf.MergePlan(Inf.Squads or {})) do Inf.Merge(pair[1], pair[2]) end
 end)
-timer.Create("TW_Surrender", 2, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
+TW.Every("TW_Surrender", 2, function()
 	local players, now, squads = player.GetHumans(), CurTime(), Inf.Squads or {}
 	for _, squad in ipairs(squads) do
 		local ply = Inf.SurrenderTo(squad, players, now, TW.PlayerHostileTo)
@@ -242,8 +240,7 @@ timer.Create("TW_Surrender", 2, 0, function()
 		if IsValid(captor) then Inf.Surrender(squad, ply, captor) end
 	end
 end)
-timer.Create("TW_CrewHome", 3, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
+TW.Every("TW_CrewHome", 3, function()
 	for i = #(Inf.Squads or {}), 1, -1 do
 		local squad = Inf.Squads[i]
 		if squad and squad.Captive and IsValid(squad.Base) and squad.Pos and squad.Pos:DistToSqr(squad.Base:GetPos()) <= Inf.CREW_HOME_R * Inf.CREW_HOME_R then

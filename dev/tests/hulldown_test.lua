@@ -79,21 +79,6 @@ return function(check, root)
 	u:SetOrder(nil)
 	check(u.HdI == nil and u.HdYaw == nil and u.HullDownSpot == nil, "hull-down: a new order clears the search")
 
-	-- Tactic labels (tw_hud_tactics): the most specific state wins; the vocabulary fits its 4-bit wire field.
-	check(#TW.Tactics <= 31, "tactics: the vocabulary fits its 5-bit field")
-	local function Tac(f) return TW.Tactics[setmetatable(f, TW.Units.Meta):Tactic(100)] end
-	check(Tac({ Target = { Visible = true }, Overwatch = true }) == "engaging", "tactics: a visible target beats everything")
-	check(Tac({ Order = { Relocated = true } }) == "breaking contact", "tactics: a relocation under way is breaking contact")
-	check(Tac({ Overwatch = true, Order = { Task = "assault" } }) == "overwatch", "tactics: halted covering is overwatch")
-	check(Tac({ BoundFriends = 1, BoundAt = 99.5, Order = { Task = "assault" } }) == "bounding", "tactics: the moving half is bounding")
-	check(Tac({ BoundFriends = 1, BoundAt = 90, Order = { Task = "assault" } }) == "assault", "tactics: a stale bound count is not bounding")
-	check(Tac({ PlatFriends = 2, BoundAt = 99.5, Order = { Task = "assault" } }) == "column", "tactics: a platoon travelling together is in column")
-	check(Tac({ PathWhy = "hulldown" }) == "to hull-down" and Tac({ InHold = true, HullDownSpot = true }) == "hull-down", "tactics: hull-down move and spot")
-	check(Tac({ Why = "blocked_world", Order = { Task = "stage" } }) == "stuck", "tactics: a stall shows as stuck")
-	check(Tac({ Order = { Task = "stage" }, InHold = true }) == "staging" and Tac({ Order = { Task = "evade" } }) == "evading", "tactics: the general's task names the rest")
-	check(Tac({ InHold = true }) == "holding" and Tac({ Moving = true }) == "moving" and Tac({}) == nil, "tactics: plain hold, move, nothing")
-	check(Tac({ Order = { Task = "scout" }, InHold = true }) == "scouting", "tactics: the light tank watching the objective is scouting")
-	check(Tac({ Order = { Task = "support" } }) == "fire support", "tactics: artillery held back is fire support")
 	util.TraceLine, util.TraceHull, util.PointContents, CurTime = savedTL, savedTH, savedPC, savedCT
 
 	-- Holding is never a stall: a vehicle holding and turning to face its threat ends the drive step without the wish to

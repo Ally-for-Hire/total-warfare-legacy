@@ -271,13 +271,7 @@ function G.Think(now)
 	for _, squad in ipairs(squads) do
 		local order = not busy[squad] and G.Holding(squad, now)
 		if order then
-			local best, near
-			for _, place in ipairs(places) do
-				if not place.By then
-					local d = squad.Pos:Distance(place.Pos) - place.Radius
-					if d < G.REACH and (not near or d < near) then best, near = place, d end
-				end
-			end
+			local best = TW.Least(places, function(place) return not place.By and squad.Pos:Distance(place.Pos) - place.Radius end, G.REACH)
 			if best then
 				best.By, best.Order = squad, order
 				busy[squad] = true

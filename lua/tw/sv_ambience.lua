@@ -80,7 +80,7 @@ end
 
 function A.Pending() return queueN end
 
-timer.Create("TW_Ambience", SEND_DT, 0, function() if TW.CV.Enabled:GetBool() then A.Flush(CurTime()) end end)
+TW.Every("TW_Ambience", SEND_DT, A.Flush)
 
 -- Radio barks: a side's players hear its radio when one of its vehicles spots an enemy (1), when it loses one (2) and
 -- when one breaks contact and relocates (3). At most one per side and kind every BARK_GAP s, so the radio stays rare.

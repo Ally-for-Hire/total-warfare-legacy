@@ -336,7 +336,7 @@ Gen.Wish = Gen.Wish or {}
 local Wish = Gen.Wish
 Wish.Of = Wish.Of or {} -- [side] = { [writer] = { { Cell, V, From, To }, ... } }
 
-local function Num(v) return type(v) == "number" and v == v and v ~= huge and v ~= -huge end
+local Num = TW.Finite
 
 --- The map cell under Pos ({x, y, z} or a Vector), or nil (no Know, no map yet, or no cell there).
 function Wish.Cell(pos)

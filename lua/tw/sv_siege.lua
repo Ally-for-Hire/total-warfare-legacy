@@ -52,13 +52,11 @@ end
 
 --- The candidate ({x, y, z}) whose nearest point of Foes ({x, y}) is farthest away, or nil with no candidates.
 function S.FarPoint(cands, foes)
-	local best, bestNear
-	for _, cand in ipairs(cands or {}) do
+	return (TW.Least(cands or {}, function(cand)
 		local near = math.huge
 		for _, foe in ipairs(foes) do near = math.min(near, (cand.x - foe.x) ^ 2 + (cand.y - foe.y) ^ 2) end
-		if not bestNear or near > bestNear then best, bestNear = cand, near end
-	end
-	return best
+		return -near
+	end))
 end
 
 --- Enemy and friendly weight within R of Base. Units, Squads and Players are the war's; Hostile(a, b) says two bases are
@@ -203,8 +201,4 @@ function S.Tick(now)
 	end
 end
 
-if timer and timer.Create then
-	timer.Create("TW_Siege", S.EVERY, 0, function()
-		if TW.CV.Enabled:GetBool() then S.Tick(CurTime()) end
-	end)
-end
+TW.Every("TW_Siege", S.EVERY, S.Tick)

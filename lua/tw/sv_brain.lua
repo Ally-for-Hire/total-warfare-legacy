@@ -245,13 +245,12 @@ function Brain.Save(path)
 			end
 		end
 	end
-	file.CreateDir("tw/brains")
-	file.Write(path, util.TableToJSON(Brain.Store))
+	TW.SaveFile(path, Brain.Store)
 end
 
 function Brain.Load(path)
-	local saved = file and util.JSONToTable(file.Read(path, "DATA") or "") or nil
-	if type(saved) ~= "table" then return false end
+	local saved = TW.LoadFile(path, 8e6)
+	if not saved then return false end
 	-- Untrusted file: only string names and outcomes of bounded length, record tables, finite non-negative counts.
 	local function validCount(value) value = tonumber(value) return value and value == value and value >= 0 and value < 1e9 and value or nil end
 	for name, outcomes in pairs(saved) do

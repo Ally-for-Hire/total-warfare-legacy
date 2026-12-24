@@ -15,7 +15,7 @@ for _ in pairs(W.Blocks) do W.BlockN = W.BlockN + 1 end
 local abs, floor, ceil, min, max, rad = math.abs, math.floor, math.ceil, math.min, math.max, math.rad
 local EMPTY = {}
 
-local function Finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+local Finite = TW.Finite
 
 -- Whether point P (x, y, z) stands on the floor block F covers (a list block: on any of its parts).
 local function Inside(f, p)

@@ -120,15 +120,11 @@ W.HOLD_HOT, W.HOLD_REACH = 2, 6000 -- a hot fort counts as HOLD_HOT near ones; d
 --- The fort Base's squad at From should hold: of Forts ({ Owner, Pos, Done, Hot }) its side's finished ones not in
 --- Claimed, the hot first, then the nearest; nil when there is none.
 function W.PickHold(forts, base, from, claimed)
-	local best, bestScore
-	for _, fort in ipairs(forts) do
-		if fort.Owner == base and fort.Done and not claimed[fort] then
-			local dist = math.sqrt((fort.Pos.x - from.x) ^ 2 + (fort.Pos.y - from.y) ^ 2)
-			local score = (fort.Hot and W.HOLD_HOT or 1) / (1 + dist / W.HOLD_REACH)
-			if not best or score > bestScore then best, bestScore = fort, score end
-		end
-	end
-	return best
+	return (TW.Least(forts, function(fort)
+		if fort.Owner ~= base or not fort.Done or claimed[fort] then return end
+		local dist = math.sqrt((fort.Pos.x - from.x) ^ 2 + (fort.Pos.y - from.y) ^ 2)
+		return -(fort.Hot and W.HOLD_HOT or 1) / (1 + dist / W.HOLD_REACH)
+	end))
 end
 
 -- Engine side ------------------------------------------------------------------------------------------------------

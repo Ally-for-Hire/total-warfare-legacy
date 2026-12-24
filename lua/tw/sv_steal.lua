@@ -44,14 +44,8 @@ end
 
 --- The stealable vehicle nearest Squad within SEEK_R, or nil.
 function St.Pick(squad, units, now, squads, hostile)
-	local best, bestSqr = nil, St.SEEK_R * St.SEEK_R
-	for _, unit in ipairs(units) do
-		if unit.Pos then
-			local distSqr = unit.Pos:DistToSqr(squad.Pos)
-			if distSqr < bestSqr and St.Stealable(unit, squad.Base, now, squads, hostile) then best, bestSqr = unit, distSqr end
-		end
-	end
-	return best
+	return (TW.Least(units, function(unit) return unit.Pos and unit.Pos:DistToSqr(squad.Pos) end, St.SEEK_R * St.SEEK_R,
+		function(unit) return St.Stealable(unit, squad.Base, now, squads, hostile) end))
 end
 
 --- How many of Squad's men stand within GRAB_R of Pos.
@@ -130,8 +124,4 @@ function St.Tick(now)
 end
 
 if hook and hook.Add then hook.Add("TW_BaseRemoved", "TW_Steal", function(base) St.Jobs[base] = nil end) end
-if timer and timer.Create then
-	timer.Create("TW_Steal", St.EVERY, 0, function()
-		if TW.CV.Enabled:GetBool() then St.Tick(CurTime()) end
-	end)
-end
+TW.Every("TW_Steal", St.EVERY, St.Tick)

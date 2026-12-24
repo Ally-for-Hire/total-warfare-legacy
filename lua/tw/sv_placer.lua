@@ -23,7 +23,7 @@ local BOUNDS = { Slope = { -10, 10 }, Road = { -10, 10 }, Height = { -10, 10 }, 
 local MIN_SCORE = 0.001
 local abs, sqrt, exp, cos, sin, rad, min, max, ceil = math.abs, math.sqrt, math.exp, math.cos, math.sin, math.rad, math.min, math.max, math.ceil
 
-local function Finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+local Finite = TW.Finite
 local function Clamp(v, lo, hi) return min(hi, max(lo, v)) end
 
 -- The wants for one call: the defaults, overridden by bounded numbers from Want.

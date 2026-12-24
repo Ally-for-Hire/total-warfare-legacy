@@ -1390,5 +1390,5 @@ function Nav.Drain()
 	end
 end
 
-timer.Create("TW_NavCacheFlush", 30, 0, function() if TW.CV.Enabled:GetBool() then PruneBad(CurTime()) end end)
+TW.Every("TW_NavCacheFlush", 30, PruneBad)
 

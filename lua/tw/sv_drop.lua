@@ -63,12 +63,7 @@ end
 
 --- The nearest of Wrecks within R of Pos, or nil (spare squads walk over to strip it: sv_infantry.lua AssignSpare).
 function drop.NearWreck(wrecks, pos, radius)
-	local best, bestDistSqr = nil, radius * radius
-	for _, wreck in ipairs(wrecks) do
-		local distSqr = (wreck.Pos.x - pos.x) ^ 2 + (wreck.Pos.y - pos.y) ^ 2
-		if distSqr < bestDistSqr then best, bestDistSqr = wreck, distSqr end
-	end
-	return best
+	return (TW.Least(wrecks, function(wreck) return (wreck.Pos.x - pos.x) ^ 2 + (wreck.Pos.y - pos.y) ^ 2 end, radius * radius))
 end
 
 --- How far from the centre of a zone of radius R a crate lands: inside a unit's claim reach while it takes the zone.
@@ -210,5 +205,5 @@ if hook and hook.Add then
 	hook.Remove("TW_UnitDied", "TW_Salvage") -- no wrecks, so nothing to strip; a reload drops the old hook
 end
 drop.Wrecks = {}
-timer.Create("TW_DropClaim", 2, 0, function() if TW.CV.Enabled:GetBool() then Claim(CurTime()) end end)
-timer.Create("TW_Salvage", 2, 0, function() if TW.CV.Enabled:GetBool() then SalvageTick(CurTime()) end end)
+TW.Every("TW_DropClaim", 2, Claim)
+TW.Every("TW_Salvage", 2, SalvageTick)

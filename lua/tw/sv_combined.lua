@@ -140,13 +140,9 @@ function C.Support(squads, units, now)
 		if not (backed[squad] or squad.Escort or squad.Riding or squad.Swarm) and squad.Pos and (busy[base] or 0) < C.SUPPORT_MAX then
 			local enemy = C.Contact(squad)
 			if enemy then
-				local best, near = nil, C.SUPPORT_R * C.SUPPORT_R
-				for _, unit in ipairs(units) do
-					if unit.Base == base and now >= (unit.NoSupportUntil or 0) and Idle(unit) then
-						local d = D2(unit.Pos, squad.Pos)
-						if d < near then best, near = unit, d end
-					end
-				end
+				local best = TW.Least(units, function(unit)
+					return unit.Base == base and now >= (unit.NoSupportUntil or 0) and Idle(unit) and D2(unit.Pos, squad.Pos)
+				end, C.SUPPORT_R * C.SUPPORT_R)
 				if best then
 					local e = enemy:GetPos()
 					local dx, dy = squad.Pos.x - e.x, squad.Pos.y - e.y
@@ -165,9 +161,6 @@ function C.Support(squads, units, now)
 	end
 end
 
-if timer and timer.Create then
-	timer.Create("TW_Combined", 2, 0, function()
-		if not (TW.CV.Enabled:GetBool() and TW.Infantry and TW.Units) then return end
-		C.Support(TW.Infantry.Squads, TW.Units.List, CurTime())
-	end)
-end
+TW.Every("TW_Combined", 2, function(now)
+	if TW.Infantry and TW.Units then C.Support(TW.Infantry.Squads, TW.Units.List, now) end
+end)

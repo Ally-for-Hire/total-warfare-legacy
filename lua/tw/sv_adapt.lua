@@ -77,7 +77,7 @@ function Adapt.New(opts)
 	return sel
 end
 
-local function Finite(n) return type(n) == "number" and n == n and n > -huge and n < huge end
+local Finite = TW.Finite
 
 local function Slot(sel, ctx, key, make)
 	local ctxStats = sel.Stats[ctx]

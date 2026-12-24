@@ -97,8 +97,7 @@ end
 
 local Announced = {}
 
-timer.Create("TW_WarProblems", 5, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
+TW.Every("TW_WarProblems", 5, function()
 	if #player.GetHumans() == 0 then return end
 	local activeIds = {}
 	for _, problem in ipairs(NC.Diagnose(War.Facts())) do

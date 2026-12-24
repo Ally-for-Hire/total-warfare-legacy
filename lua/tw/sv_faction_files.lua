@@ -20,11 +20,9 @@ end
 function F.Save(id)
 	local faction, path = F.Get(id), F.Path(id)
 	if not faction or not path then return false, "no such faction" end
-	file.CreateDir("tw_bases")
-	file.CreateDir(F.DIR)
 	local col = faction.Color or { r = 255, g = 255, b = 255 }
-	file.Write(path, util.TableToJSON({ Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine, Troops = faction.Troops, Works = faction.Works, StartSupply = faction.StartSupply,
-		Color = { r = col.r, g = col.g, b = col.b }, Roster = faction.Roster }))
+	TW.SaveFile(path, { Id = Safe(faction.Id), Name = faction.Name, Look = faction.Look, Voice = faction.Voice, Doctrine = faction.Doctrine, Troops = faction.Troops, Works = faction.Works, StartSupply = faction.StartSupply,
+		Color = { r = col.r, g = col.g, b = col.b }, Roster = faction.Roster })
 	return true
 end
 

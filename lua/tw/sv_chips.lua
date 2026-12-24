@@ -163,8 +163,7 @@ function Chips.Drive(unit)
 	end
 end
 
-timer.Create("TW_ChipBindings", 0.1, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
+TW.Every("TW_ChipBindings", 0.1, function()
 	if not next(Chips.ByCtrl) then return end
 	for _, unit in ipairs(TW.Units and TW.Units.All() or {}) do
 		Chips.Drive(unit)

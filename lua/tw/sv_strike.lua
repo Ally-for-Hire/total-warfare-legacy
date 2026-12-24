@@ -178,7 +178,7 @@ function S.Fire(now)
 		end
 	end
 end
-timer.Create("TW_StrikeBattery", 0.5, 0, function() if TW.CV.Enabled:GetBool() then S.Fire(CurTime()) end end)
+TW.Every("TW_StrikeBattery", 0.5, S.Fire)
 
 --- How many live vehicles hostile to Base stand within R of Pos (2D), and their centre.
 function S.Raiders(base, pos, r, units)
@@ -235,7 +235,7 @@ function S.Defend(now)
 		end
 	end
 end
-timer.Create("TW_StrikeDefend", 5, 0, function() if TW.CV.Enabled:GetBool() then S.Defend(CurTime()) end end)
+TW.Every("TW_StrikeDefend", 5, S.Defend)
 
 -- Forward observers: a squad that sees a hostile vehicle worth a barrage (Price >= the HE cost) within OBS_R calls its
 -- own side's guns on it (S.Call, the guns must be in reach), when no friend is inside the blast and the side keeps
@@ -271,7 +271,7 @@ function S.Observe(now)
 		end
 	end
 end
-timer.Create("TW_StrikeObserve", 10, 0, function() if TW.CV.Enabled:GetBool() then S.Observe(CurTime()) end end)
+TW.Every("TW_StrikeObserve", 10, S.Observe)
 
 --- A player of a side calls strike Kind at Pos (the war map): paid from that side's supply, one call per
 --- PLAYER_COOLDOWN s per player. False (and why) when refused.

@@ -35,16 +35,13 @@ end
 
 local function Load()
 	if Q.Data then return Q.Data end
-	local raw = (file.Size(FILE, "DATA") or -1) <= BYTES and file.Read(FILE, "DATA")
-	Q.Data = Q.Clean(raw and util.JSONToTable(raw) or nil)
+	Q.Data = Q.Clean(TW.LoadFile(FILE, BYTES))
 	return Q.Data
 end
 
 function Q.Save()
 	timer.Remove("TW_Acquaint")
-	if not Q.Data then return end
-	file.CreateDir("tw_bases")
-	file.Write(FILE, util.TableToJSON(Q.Data))
+	if Q.Data then TW.SaveFile(FILE, Q.Data) end
 end
 
 --- What Side remembers of Ply ({ Met, Killed, Place }), or nil.

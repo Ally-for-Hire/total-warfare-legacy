@@ -109,8 +109,7 @@ end
 Inf.RelateAll = RelateAll -- prisoners change sides (sv_infantry_ride.lua Inf.Surrender)
 
 -- Player dispositions change over time (aggro timers, faction joins): refresh cheaply.
-timer.Create("TW_InfantryRelations", 1, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
+TW.Every("TW_InfantryRelations", 1, function()
 	local players = player.GetAll()
 	if #players == 0 then return end
 	for _, squad in ipairs(Inf.Squads) do
@@ -773,14 +772,9 @@ function Inf.Walkable(from, to)
 end
 --- The hostile base nearest Pos among Bases (Hostile(a, b) decides sides) that can be walked to, or nil.
 function Inf.ProbeTarget(base, pos, bases, hostile)
-	local best, bestD
-	for _, other in ipairs(bases) do
-		if other ~= base and IsValid(other) and hostile(base, other) and Inf.Walkable(pos, other:GetPos()) then
-			local d = other:GetPos():DistToSqr(pos)
-			if not bestD or d < bestD then best, bestD = other, d end
-		end
-	end
-	return best
+	return (TW.Least(bases, function(other)
+		return other ~= base and IsValid(other) and hostile(base, other) and Inf.Walkable(pos, other:GetPos()) and other:GetPos():DistToSqr(pos)
+	end))
 end
 local function GuerrillaHolds(sectors, order, base)
 	local cell = order.Sector

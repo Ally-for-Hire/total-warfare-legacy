@@ -9,6 +9,7 @@ getmetatable(Any).__index = function() return Any end
 getmetatable(Any).__call = function() return Any end
 local env = setmetatable({}, { __index = function(_, k) local v = _G[k] if v ~= nil then return v end return Any end })
 env._G, env.TW, env.SERVER, env.CLIENT = env, {}, true, false
+setfenv(assert(loadfile("lua/tw/sh_common.lua")), env)()
 local chunk = assert(loadfile("lua/tw/sh_memory.lua"))
 setfenv(chunk, env)
 chunk()

@@ -127,15 +127,10 @@ end
 
 --- The nearest vehicle in Units free to fly wing for a player of Base at Here, or nil.
 function Escort.WingPick(here, units, base, hostile)
-	local best, bestDistSqr = nil, REACH2
-	for _, unit in ipairs(units) do
-		if unit.Alive and unit.Activated and unit.Pos and TW.Units.Commandable(unit) and not (unit.Order and unit.Order.Type == "retreat")
-			and IsValid(unit.Base) and not hostile(unit.Base, base) then
-			local distSqr = unit.Pos:DistToSqr(here)
-			if distSqr < bestDistSqr then best, bestDistSqr = unit, distSqr end
-		end
-	end
-	return best
+	return (TW.Least(units, function(unit)
+		return unit.Alive and unit.Activated and unit.Pos and TW.Units.Commandable(unit) and not (unit.Order and unit.Order.Type == "retreat")
+			and IsValid(unit.Base) and not hostile(unit.Base, base) and unit.Pos:DistToSqr(here)
+	end, REACH2))
 end
 
 --- Where a wingman keeps station: behind and to the right of a player at Pos facing Fwd.
@@ -190,7 +185,7 @@ local function WingThink(now)
 		end
 	end
 end
-timer.Create("TW_WingFollow", 3, 0, function() if TW.CV.Enabled:GetBool() then WingThink(CurTime()) end end)
+TW.Every("TW_WingFollow", 3, WingThink)
 
 -- Spotting (tw_spot, or the player's tw_spot_key, middle mouse by default): the enemy vehicle or squad closest to a player's crosshair within SPOT_COS and SPOT_RANGE, in terrain line
 -- of sight, is tagged on every HUD for SPOT_LIFE s (unit feed Spot) and reported to the player's side: its general
@@ -284,37 +279,25 @@ function Escort.HoldOrder(escorts, at, here)
 	return any and (follow and "follow" or "hold") or nil
 end
 
-if concommand then
-	concommand.Add("tw_spot", function(ply)
-		if not IsValid(ply) then return end
-		local ok, why = Escort.Spot(ply, CurTime())
-		if not ok and why and TW.NotifyPlayer then TW.NotifyPlayer(ply, why) end
-	end, nil, "Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it).")
-	concommand.Add("tw_ping", function(ply, _, args)
-		local idx = tonumber(args and args[1])
-		local ignore = args and args[2] == "ignore"
-		local ok, r = Escort.Ping(ply, idx and TW.Regions.List[idx] or nil, ignore and "ignore" or nil)
-		if TW.NotifyPlayer then
-			local name = ok and (r.GetName and r:GetName() or "that region")
-			TW.NotifyPlayer(ply, ok and (ignore and ("Your side will leave " .. name .. " alone for 2 minutes.")
-				or ("Your side will push for " .. name .. " for 2 minutes, when it can win it.")) or r,
-				ok and Color(130, 230, 140) or nil)
-		end
-	end, nil, "Mark the region you are aiming at (or region number [push|ignore]) for your side for 2 minutes.")
-	concommand.Add("tw_request_armor", function(ply)
-		local ok, r = Escort.Wing(ply)
-		if TW.NotifyPlayer then
-			TW.NotifyPlayer(ply, ok and ("A " .. (r.Role or "vehicle") .. " is coming to fly wing for you. Ask again to dismiss it.") or r, ok and Color(130, 230, 140) or nil)
-		end
-	end, nil, "Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss).")
-	concommand.Add("tw_request_escort", function(ply)
-		local ok, r = Escort.Request(ply)
-		if TW.NotifyPlayer then
-			local vet = ok and ({ "veteran ", "elite " })[r.Vet or 0] or ""
-			TW.NotifyPlayer(ply, ok and ("A " .. vet .. "squad is on its way to escort you. Ask again to dismiss it.") or r, ok and Color(130, 230, 140) or nil)
-		end
-	end, nil, "Call your side's best nearby infantry squad to escort you (again to dismiss).")
-end
+TW.Ask("tw_spot", "Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it).", function(ply)
+	local ok, why = Escort.Spot(ply, CurTime())
+	return ok, not ok and why or nil
+end)
+TW.Ask("tw_ping", "Mark the region you are aiming at (or region number [push|ignore]) for your side for 2 minutes.", function(ply, args)
+	local index, ignore = tonumber(args[1]), args[2] == "ignore"
+	local ok, r = Escort.Ping(ply, index and TW.Regions.List[index] or nil, ignore and "ignore" or nil)
+	if not ok then return false, r end
+	local name = r.GetName and r:GetName() or "that region"
+	return true, ignore and "Your side will leave " .. name .. " alone for 2 minutes." or "Your side will push for " .. name .. " for 2 minutes, when it can win it."
+end)
+TW.Ask("tw_request_armor", "Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss).", function(ply)
+	local ok, r = Escort.Wing(ply)
+	return ok, ok and "A " .. (r.Role or "vehicle") .. " is coming to fly wing for you. Ask again to dismiss it." or r
+end)
+TW.Ask("tw_request_escort", "Call your side's best nearby infantry squad to escort you (again to dismiss).", function(ply)
+	local ok, r = Escort.Request(ply)
+	return ok, ok and "A " .. (({ "veteran ", "elite " })[r.Vet or 0] or "") .. "squad is on its way to escort you. Ask again to dismiss it." or r
+end)
 if hook then
 	hook.Add("PlayerDisconnected", "TW_EscortRelease", function(ply) Escort.Release(Escort.Of(ply)) end)
 	hook.Add("TW_NPCKilled", "TW_Orders", function(npc, attacker)

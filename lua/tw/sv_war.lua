@@ -101,9 +101,7 @@ hook.Add("TW_NavReady", "TW_WarPending", function()
 	end
 end)
 
-timer.Create("TW_WarPending", 3, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
-	local now = CurTime()
+TW.Every("TW_WarPending", 3, function(now)
 	for ply, pending in pairs(Pending) do
 		if not IsValid(ply) then Pending[ply] = nil
 		elseif now > pending.Until then
@@ -149,12 +147,9 @@ end, nil, "End the current war: the bases it placed and their units are removed;
 
 --- The side that needs a hand most: fewest vehicles, then least supply and ground.
 function War.WeakestBase()
-	local best, bestScore
-	for _, base in ipairs(TW.ActiveBases()) do
-		local score = base:GetUnitCount() * 100 + base:GetPoints() / 10 + (TW.Sectors and TW.Sectors.Share(base) or 0) * 300
-		if not best or score < bestScore then best, bestScore = base, score end
-	end
-	return best
+	return (TW.Least(TW.ActiveBases(), function(base)
+		return base:GetUnitCount() * 100 + base:GetPoints() / 10 + (TW.Sectors and TW.Sectors.Share(base) or 0) * 300
+	end))
 end
 
 -- Welcome ------------------------------------------------------------------------------------------------------------------
@@ -192,7 +187,7 @@ local function TipTick()
 		end
 	end
 end
-timer.Create("TW_WarTips", War.TIP_EVERY, 0, function() if TW.CV.Enabled:GetBool() then TipTick(CurTime()) end end)
+TW.Every("TW_WarTips", War.TIP_EVERY, TipTick)
 
 if not War.Place and include then include("tw/sv_war_place.lua") end -- hot reload: placement and the problem list load with the war
 if not War.RunFix and include then include("tw/sv_problems.lua") end
