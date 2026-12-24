@@ -26,7 +26,7 @@ The last row is the release blocker. Everything below it exists to close it.
 2. Measure the performance floor (66 tick, 60 fps, prop2mesh rendering on) in a full war on a small and a large map; put the numbers in the Workshop text.
 3. Confirm the Workshop names and links of the required items (ACF-3, Wiremod, Primitive, prop2mesh, Tank Track Tool). "Tank Track Tool" was named here from the class `sent_tanktracks_auto` and is unconfirmed.
 4. Confirm which ACF-3 the Workshop serves has the All-In-One controller (`acf_controller`). PB was built against the 2026 `dev` branch layout; without the controller PB refuses to start a war and says why.
-5. Decide the copyright line in `LICENSE` (it reads "PB NPC Bases contributors").
+5. Copyright line: `LICENSE` and `lua/tw/licenses.lua` name Ally-for-Hire (2026-12-24).
 6. Screenshots, trailer link, and the Workshop page text (WORKSHOP.md).
 7. Re-run the gate with `--gma`, rebuild `dist/`, upload: `python dev/tools/publish.py --upload` (dry run without the flag; the first upload creates the item and saves its id to `dev/workshop/workshop_id.txt`, later ones need `--changes "..."`). Replace the placeholder icon `dev/workshop/icon.jpg` (512x512 JPEG) with a real screenshot first.
 

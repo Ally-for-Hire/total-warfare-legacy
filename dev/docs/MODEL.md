@@ -1,4 +1,4 @@
-# PB as a formal problem
+# The mod as a formal problem
 
 What PB has to compute, the least any correct implementation must do for each feature, what PB does, and where the gap
 is. Measurements: `dev/tools/bench/pb_bench.lua` (offline, counting mock engine, dev/docs/BENCH.md) and the owner's live

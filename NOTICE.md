@@ -1,6 +1,6 @@
 # Third-party notices
 
-TW NPC Bases is released under the MIT License (see `LICENSE`). It needs ACF-3 and works with AdvDupe2 dupe files, and
+Total Warfare is released under the MIT License (see `LICENSE`). It works with ACF-3 and with AdvDupe2 dupe files, and
 bundles no third-party files. Two things are credited:
 
 - **ACF-3** (https://github.com/ACF-Team/ACF-3), MIT License, Copyright (c) 2019 Stooberton. `lua/tw/sv_acf_guards.lua`

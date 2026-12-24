@@ -2,11 +2,11 @@
 -- with the code in every package (the Workshop package leaves .md and other text files out).
 -- The texts below are verbatim copies and are not to be edited. gmod-guard: ignore-file GMOD_CONTEXT_COMMENT
 --
--- 1. TW NPC Bases itself (every file of this addon, except as noted in 2 and 3):
+-- 1. Total Warfare itself (every file of this addon, except as noted in 2 and 3):
 --
 -- MIT License
 --
--- Copyright (c) 2026 TW NPC Bases contributors
+-- Copyright (c) 2026 Ally-for-Hire
 --
 -- Permission is hereby granted, free of charge, to any person obtaining a copy
 -- of this software and associated documentation files (the "Software"), to deal

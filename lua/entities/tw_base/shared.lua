@@ -1,8 +1,8 @@
 ENT.Type           = "anim"
 ENT.Base           = "base_anim"
 ENT.PrintName      = "Total Warfare Base"
-ENT.Author         = "TW NPC Bases"
-ENT.Category       = "TW NPC Bases"
+ENT.Author         = "Total Warfare"
+ENT.Category       = "Total Warfare"
 ENT.Spawnable      = true
 ENT.AdminOnly      = true
 ENT.RenderGroup    = RENDERGROUP_OPAQUE

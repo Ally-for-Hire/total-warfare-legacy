@@ -46,8 +46,8 @@ return function(check, root)
 		check(okAll, "notices: the paster and decoder credit AdvDupe2, name its licence and say they were changed")
 		-- TW's own licence (MIT) and every third-party licence text ship with the code.
 		local lic, shipped = Src("LICENSE"), Src("lua/tw/licenses.lua")
-		check(lic:find("^MIT License") ~= nil and lic:find("Permission is hereby granted, free of charge", 1, true) ~= nil and lic:find("Total Warfare", 1, true) ~= nil,
-			"licence: TW is MIT licensed")
+		check(lic:find("^MIT License") ~= nil and lic:find("Permission is hereby granted, free of charge", 1, true) ~= nil and shipped:find(lic:match("Copyright [^\r\n]+"), 1, true) ~= nil,
+			"licence: TW is MIT licensed, and both copies name the same holder")
 		check(shipped:find("MIT License", 1, true) ~= nil and shipped:find("Copyright (c) 2019 Stooberton", 1, true) ~= nil and shipped:find("Version 2.0, January 2004", 1, true) ~= nil
 			and shipped:find("END OF TERMS AND CONDITIONS", 1, true) ~= nil and shipped:find("9. Accepting Warranty or Additional Liability", 1, true) ~= nil,
 			"licence: TW's, ACF-3's and the Apache 2.0 text ship inside the Lua")

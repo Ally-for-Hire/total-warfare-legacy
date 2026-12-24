@@ -1,4 +1,4 @@
-# Debugging PB NPC Bases
+# Debugging Total Warfare
 
 Everything here is server console or superadmin only, validated and rate-limited, and reads fine in a headless
 dedicated-server console. When it is off it costs nothing: the observer hooks test one boolean and no task runs.
