@@ -22,13 +22,12 @@ return function(check, root)
 	end
 	local rows = trials.Table(tally)
 	check(rows[1].Key == "strong" and rows[1].Wins == 9 and rows[2].Key == "weak", "trials: two known-unequal entries rank correctly")
-	check(trials.Separated(tally, "strong", "weak"), "trials: nine of ten is enough evidence to separate them")
 
 	-- evidence, not a timer: 3 of 3 does not outrank 9 of 10, and does not separate from a fair rival
 	local small = trials.New()
 	for _ = 1, 3 do trials.Record(small, { A = "lucky", B = "rival" }, "A") end
 	for _ = 1, 3 do trials.Record(small, { A = "rival", B = "other" }, "A") end
-	check(trials.Lower(3, 3) < trials.Lower(9, 10) and not trials.Separated(small, "lucky", "rival"), "trials: three wins in three rank below nine in ten and are not yet proof")
+	check(trials.Lower(3, 3) < trials.Lower(9, 10), "trials: three wins in three rank below nine in ten")
 
 	-- more games, same rate: sure grows
 	check(trials.Lower(90, 100) > trials.Lower(9, 10), "trials: the same win rate over more games is more certain")

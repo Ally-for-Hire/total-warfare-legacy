@@ -71,12 +71,7 @@ local function ArcFor(arcs, story)
 	for _, arc in ipairs(arcs) do -- a story stays with its storyline while it has not run far from it
 		if arc.Ids[story.Id] and Far2(arc, story.Pos) < Cam.JOIN * Cam.JOIN * 2.25 then return arc end
 	end
-	local near, best = nil, Cam.JOIN * Cam.JOIN
-	for _, arc in ipairs(arcs) do
-		local d = Far2(arc, story.Pos)
-		if d < best then near, best = arc, d end
-	end
-	return near
+	return (TW.Least(arcs, function(arc) return Far2(arc, story.Pos) end, Cam.JOIN * Cam.JOIN))
 end
 
 local function Join(arc, story)
@@ -185,11 +180,7 @@ function Cam.Next(drama, all, current, age, history, now)
 	if drama.Opening then
 		if current and age < Cam.MIN_SHOT then return nil end
 		drama.Opening = false
-		local best, worth
-		for _, story in ipairs(arc.Live) do
-			local w = Cam.Worth(story, history, now)
-			if not best or w > worth then best, worth = story, w end
-		end
+		local best = TW.Least(arc.Live, function(story) return -Cam.Worth(story, history, now) end)
 		if best then return best end
 	end
 	local lead, pool, mine = 0, {}, {}

@@ -109,9 +109,7 @@ local function BlastClear(npc, squad, landPos)
 end
 
 local Buf, Q = {}, {}
-timer.Create("TW_InfantryAt", 1, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
-	local now = CurTime()
+TW.Every("TW_InfantryAt", 1, function(now)
 	local cands
 	local cool, reach = TW.CV.ATCooldown:GetFloat(), Inf.ATReach()
 	Inf.EachMember(function(npc, squad)

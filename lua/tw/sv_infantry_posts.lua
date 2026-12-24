@@ -145,14 +145,8 @@ end
 
 -- Where the enemy comes from: the nearest hostile base, else ahead of the way the squad came.
 local function Front(squad, at)
-	local best, near
-	for _, base in ipairs(TW.ActiveBases and TW.ActiveBases() or {}) do
-		if TW.BasesHostile(squad.Base, base) then
-			local d = base:GetPos():DistToSqr(at)
-			if not near or d < near then best, near = base:GetPos(), d end
-		end
-	end
-	return best or at + Vector(1000, 0, 0)
+	local base = TW.NearestEnemyBase(squad.Base, at)
+	return base and base:GetPos() or at + Vector(1000, 0, 0)
 end
 
 -- The best few spots for a role, then one of them: the greener the squad, the wider the pick.

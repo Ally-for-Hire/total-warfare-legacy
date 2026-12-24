@@ -62,16 +62,6 @@ function T.Table(tally)
 	return out
 end
 
---- Whether the table separates two entries: the better one's lower bound is above the other's win rate.
-function T.Separated(tally, keyA, keyB)
-	local rows = T.Table(tally)
-	local a, b
-	for _, row in ipairs(rows) do if row.Key == keyA then a = row elseif row.Key == keyB then b = row end end
-	if not (a and b) then return false end
-	local better, worse = a.Lower >= b.Lower and a or b, a.Lower >= b.Lower and b or a
-	return better.Lower > worse.Rate
-end
-
 --- A match's winner from what is left: a side wiped out loses (both: a draw). At the time limit the side keeping a
 --- clearly larger share of its start (MARGIN) wins; closer than that is a draw.
 T.MARGIN = 0.25

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.11.0 (2026-12-24)
+
+The same war from less code. Nothing plays differently.
+
+- What each part wrote for itself is written once, in `lua/tw/sh_common.lua`: the clock that runs while TW is on, picking
+  the nearest or best of a list, saving a table and reading it back, checking a number, and a console command that answers
+  the player who typed it.
+- Functions nothing in the mod called are gone; the ones only tests measured with moved to the tests.
+- A refused `tw_ping`, `tw_spot`, `tw_request_armor` or `tw_request_escort` is answered in red, as every other refusal is.
+
 ## 0.10.0 (2026-12-24)
 
 Vehicles and generals feel the ground too.

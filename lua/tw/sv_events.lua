@@ -128,6 +128,4 @@ if hook and hook.Add then
 	end)
 	hook.Add("TW_BaseRemoved", "TW_Events", function(side) Ev.Live[side], Ev.Memo[side] = nil, nil end)
 end
-if timer and timer.Create then
-	timer.Create("TW_Events", Ev.EVERY, 0, function() if TW.CV.Enabled:GetBool() then Ev.Think(CurTime()) end end)
-end
+TW.Every("TW_Events", Ev.EVERY, Ev.Think)

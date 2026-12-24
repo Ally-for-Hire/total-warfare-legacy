@@ -239,4 +239,4 @@ hook.Add("TW_RegionTaken", "TW_BattleCam", function(region, base)
 end)
 
 timer.Remove("TW_BattleAction")
-timer.Create("TW_BattleCam", 1, 0, function() if TW.CV.Enabled:GetBool() then Cam.Tick(CurTime()) end end)
+TW.Every("TW_BattleCam", 1, Cam.Tick)

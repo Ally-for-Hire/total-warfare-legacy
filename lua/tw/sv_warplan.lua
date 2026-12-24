@@ -363,6 +363,4 @@ function W.Directive(base, squad, now)
 	return target.Pos, "offensive"
 end
 
-if timer and timer.Create then
-	timer.Create("TW_Warplan", W.EVERY, 0, function() if TW.CV.Enabled:GetBool() then W.Think(CurTime()) end end)
-end
+TW.Every("TW_Warplan", W.EVERY, W.Think)

@@ -153,6 +153,7 @@ return function(check, root)
 		"arsenal material: a file cannot give raiders steel they may not use")
 	check(ar.MaterialText(matList) == ", sides HHRHA", "arsenal material: the side-row text names the material")
 
+	local Legal = dofile(root .. "dev/tests/dupe_legal.lua")
 	-- Legality faults, one of each, on a made-up dupe.
 	local function Ent(class, parent, alpha, mods)
 		mods = mods or {}
@@ -163,12 +164,12 @@ return function(check, root)
 		[4] = Ent("primitive_shape", 1, 255, { ACF_ArmorMesh = { Materials = { "RHA", "Default" } } }), [5] = Ent("prop_physics", 1, 0) },
 		Constraints = { { Type = "Weld", Entity = { { Index = 5 }, { Index = 1 } } } } }
 	local found = {}
-	for _, fault in ipairs(ar.Legal(bad)) do found[fault.Test] = (found[fault.Test] or 0) + 1 end
+	for _, fault in ipairs(Legal(bad)) do found[fault.Test] = (found[fault.Test] or 0) + 1 end
 	check(found.PhysicalVisibility == 1 and found.ParentedVisibility == 1 and found.Unarmored == 1 and found.ParentedConstraints == 1 and found.P2MController == 1,
 		"arsenal legal: visible physical prop (wheels exempt), visible parented plate, Default armour, parented and welded, no prop2mesh")
 	for i = 6, 20 do bad.Entities[i] = Ent("prop_physics", nil, 0) end
 	found = {}
-	for _, fault in ipairs(ar.Legal(bad)) do found[fault.Test] = true end
+	for _, fault in ipairs(Legal(bad)) do found[fault.Test] = true end
 	check(found.PhysicalCount, "arsenal legal: more than 11 physical entities")
 
 	-- Builder credit: what killed it and from which side, most hits first.
@@ -214,9 +215,9 @@ return function(check, root)
 		local vsrc = io.open(root .. "lua/tw/sv_vehicles.lua"):read("*a")
 		check(vsrc:find("entry.Designed and entry.Chassis", 1, true) ~= nil, "arsenal design: V.Decode decodes a design from its chassis")
 		-- Legality (A11 step 1): the public tracked chassis passes ACF's dupe-level paste tests, and so does every design of it.
-		check(#ar.Legal(load()) == 0, "arsenal legal: the public lt85 passes ACF's dupe-level paste tests")
+		check(#Legal(load()) == 0, "arsenal legal: the public lt85 passes ACF's dupe-level paste tests")
 		local legalDesign = ar.Design({ Dupe = load() }, { Front = 1.6, Side = 0.6, Mat = { Side = "NERA" }, Ammo = 0.2 })
-		check(#ar.Legal(legalDesign.Dupe) == 0, "arsenal legal: a design of a legal chassis stays legal")
+		check(#Legal(legalDesign.Dupe) == 0, "arsenal legal: a design of a legal chassis stays legal")
 	else
 		check(false, "arsenal: the lt85 fixture loads (" .. tostring(dupe) .. ")")
 	end

@@ -266,60 +266,6 @@ function Plates.Convex(name, planes, box)
 	return #faces >= 4 and { name = name, faces = faces } or nil
 end
 
--- The planes of a convex outline drawn in one view, each edge pushed straight through the third axis.
--- outline: { { a, b }, ... } on the axes named a and b, either winding.
-local function OutlinePlanes(outline, a, b, planes)
-	local area = 0
-	for i, p in ipairs(outline) do
-		local q = outline[i % #outline + 1]
-		area = area + p[1] * q[2] - q[1] * p[2]
-	end
-	local outward = area > 0 and 1 or -1
-	for i, p in ipairs(outline) do
-		local q = outline[i % #outline + 1]
-		local alongA, alongB = q[1] - p[1], q[2] - p[2]
-		if alongA * alongA + alongB * alongB > ON_PLANE then
-			local normal, point = Point(0, 0, 0), Point(0, 0, 0)
-			normal[a], normal[b] = alongB * outward, -alongA * outward
-			point[a], point[b] = p[1], p[2]
-			planes[#planes + 1] = Plates.Plane(normal, point)
-		end
-	end
-end
-
-local function Span(outline, index)
-	local low, high = math.huge, -math.huge
-	for _, p in ipairs(outline) do low, high = min(low, p[index]), max(high, p[index]) end
-	return low, high
-end
-
---- A body drawn in views and cut, as a blueprint is: the side outline { { z, y }, ... } pushed across, the plan outline
---- { { x, z }, ... } pushed up and the optional front outline { { x, y }, ... } pushed along, then each extra plane in
---- cuts. Each outline must be convex. nil when nothing is left.
-function Plates.Outlined(name, views, cuts)
-	local planes = {}
-	OutlinePlanes(views.side, "z", "y", planes)
-	OutlinePlanes(views.plan, "x", "z", planes)
-	if views.front then OutlinePlanes(views.front, "x", "y", planes) end
-	for _, plane in ipairs(cuts or {}) do planes[#planes + 1] = plane end
-	local x0, x1 = Span(views.plan, 1)
-	local y0, y1 = Span(views.side, 2)
-	local z0, z1 = Span(views.side, 1)
-	return Plates.Convex(name, planes, { x0 = x0 - 1, x1 = x1 + 1, y0 = y0 - 1, y1 = y1 + 1, z0 = z0 - 1, z1 = z1 + 1 })
-end
-
---- True when the outline turns the same way at every corner.
-function Plates.IsConvex(outline)
-	local turn = 0
-	for i, p in ipairs(outline) do
-		local q, r = outline[i % #outline + 1], outline[(i + 1) % #outline + 1]
-		local cross = (q[1] - p[1]) * (r[2] - q[2]) - (q[2] - p[2]) * (r[1] - q[1])
-		if cross * turn < -ON_PLANE then return false end
-		if abs(cross) > ON_PLANE then turn = cross end
-	end
-	return true
-end
-
 --- The side outline { { z, y }, ... } of a block cut the tank way. The length z0..z1 splits into back, middle and front
 --- by backShare and frontShare. The front section is its points { { along, down }, ... }: a chain from the roof at the
 --- section's start, through each point in turn, to the floor at its start (along 1 is the nose, down 1 the floor).
@@ -420,22 +366,4 @@ function Plates.Volume(body)
 		end
 	end
 	return volume
-end
-
---- Edges with no matching reversed edge on a neighbouring face; 0 means the body is sealed.
-function Plates.OpenEdges(body)
-	local edges = {}
-	for _, face in ipairs(body.faces) do
-		local corners = face.corners
-		for i, p in ipairs(corners) do
-			local key = PointKey(p) .. ">" .. PointKey(corners[i % #corners + 1])
-			edges[key] = (edges[key] or 0) + 1
-		end
-	end
-	local open = 0
-	for key, uses in pairs(edges) do
-		local from, to = key:match("^(.-)>(.*)$")
-		if uses ~= 1 or edges[to .. ">" .. from] ~= 1 then open = open + 1 end
-	end
-	return open
 end

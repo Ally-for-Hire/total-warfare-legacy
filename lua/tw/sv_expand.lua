@@ -242,9 +242,7 @@ function E.Think()
 	end
 end
 
-if timer and timer.Create then
-	timer.Create("TW_Expand", E.EVERY, 0, function() if TW.CV.Enabled:GetBool() then E.Think() end end)
-end
+TW.Every("TW_Expand", E.EVERY, E.Think)
 if hook and hook.Add then
 	hook.Add("EntityRemoved", "TW_Expand", function(ent)
 		if not ent.TW_Post then return end

@@ -264,6 +264,4 @@ hook.Add("TW_BaseRemoved", "TW_Colony", function(base)
 	end
 end)
 
-timer.Create("TW_Colony", C.TICK, 0, function()
-	if TW.CV.Enabled:GetBool() and TW.CV.Colony:GetBool() then C.Tick(CurTime(), C.TICK) end
-end)
+TW.Every("TW_Colony", C.TICK, function(now) if TW.CV.Colony:GetBool() then C.Tick(now, C.TICK) end end)

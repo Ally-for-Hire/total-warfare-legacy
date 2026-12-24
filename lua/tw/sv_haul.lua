@@ -300,6 +300,4 @@ if hook and hook.Add then
 		if H.Jobs[ent] then H.Lose(H.Jobs[ent], "gone") end
 	end)
 end
-timer.Create("TW_Haul", H.EVERY, 0, function()
-	if not (TW.CV and TW.CV.Enabled) or TW.CV.Enabled:GetBool() then H.Tick(CurTime()) end
-end)
+TW.Every("TW_Haul", H.EVERY, H.Tick)

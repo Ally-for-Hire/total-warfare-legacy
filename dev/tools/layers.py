@@ -35,7 +35,7 @@ SOLDIER = [
     "sv_infantry", "sv_infantry_aim", "sv_infantry_at", "sv_infantry_brain", "sv_infantry_cover", "sv_infantry_horde", "sv_infantry_horde_move", "sv_infantry_horde_wave", "sv_infantry_pieces", "sv_infantry_vault", "sv_brush", "sv_infantry_hitrun", "sv_infantry_support", "sv_infantry_posts", "sv_infantry_idle", "sv_infantry_occupy", "sv_infantry_heat", "sv_infantry_hear", "sv_garrison", "sv_garrison_send", "sv_infantry_armor", "sv_infantry_missile", "sv_infantry_nerve", "sv_infantry_tube",
     "sv_infantry_ride", "sv_infantry_board", "sv_seats", "sv_infantry_swep", "sv_infantry_targets", "sv_infantry_warmup", "sv_infection", "sv_medic", "sv_technicals",
 ]
-CORE = ["sh_config", "sh_broad", "sh_debuglog", "sh_arch", "sh_factions", "sv_faction_files", "sv_cascade", "sv_predict", "sv_choose", "sv_belief", "sv_patches", "sv_tick", "sv_speed", "sh_task", "sv_governor", "sv_persist", "sv_brain",
+CORE = ["sh_common", "sh_config", "sh_broad", "sh_debuglog", "sh_arch", "sh_factions", "sv_faction_files", "sv_cascade", "sv_predict", "sv_choose", "sv_belief", "sv_patches", "sv_tick", "sv_speed", "sh_task", "sv_governor", "sv_persist", "sv_brain",
         "sv_adapt", "sv_debug", "sv_debug_cmd", "sv_debug_overlay",
         "sv_truth", "sv_know", "sv_know_grid", "sv_know_players", "cl_know", "sv_rules", "sv_place", "sv_abstract", "sv_apply"]  # the foundations, levels 1-6 (dev/FOUNDATIONS.md)
 ENGINE = [

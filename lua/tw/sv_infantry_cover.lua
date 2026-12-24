@@ -118,14 +118,8 @@ end
 --- Nearest hostile vehicle within Radius of the squad (shared AT target list), or nil.
 function Inf.VehicleThreat(squad, from, now, radius)
 	if not Inf.ATTargets then return end
-	local best, bestDistSq = nil, radius * radius
-	for _, target in ipairs(Inf.ATTargets(now)) do
-		if target.P then
-			local distSq = target.P:DistToSqr(from)
-			if distSq < bestDistSq and Inf.ATHostile(squad, target) then best, bestDistSq = target, distSq end
-		end
-	end
-	return best
+	return (TW.Least(Inf.ATTargets(now), function(target) return target.P and target.P:DistToSqr(from) end, radius * radius,
+		function(target) return Inf.ATHostile(squad, target) end))
 end
 
 ---- Whether vehicle target T hunts Squad: a TW vehicle aiming at one of its soldiers, or any vehicle (a player's by its
@@ -313,13 +307,9 @@ end
 --- Sapper and target ({ Ent, Pos, Speed, Base | Ply }) for Squad now, or nil (spends the cooldown when one goes).
 function Inf.SatchelTarget(squad, targets, now, hostile)
 	if now < (squad.NextSatchel or 0) or not squad.Pos or squad.Bailed or squad.Captive or squad.Riding then return end
-	local best, bestDistSq = nil, Inf.SATCHEL_REACH * Inf.SATCHEL_REACH
-	for _, target in ipairs(targets) do
-		if target.Speed < Inf.SATCHEL_STILL and hostile(squad.Base, target) then
-			local distSq = target.Pos:DistToSqr(squad.Pos)
-			if distSq < bestDistSq then best, bestDistSq = target, distSq end
-		end
-	end
+	local best = TW.Least(targets, function(target)
+		return target.Speed < Inf.SATCHEL_STILL and hostile(squad.Base, target) and target.Pos:DistToSqr(squad.Pos)
+	end, Inf.SATCHEL_REACH * Inf.SATCHEL_REACH)
 	if not best then return end
 	for _, n in ipairs(squad.Members) do
 		if IsValid(n) and not n.TW_AT then
@@ -380,12 +370,10 @@ local function SatchelHostile(base, target)
 end
 
 if hook and hook.Add then
-	if concommand and concommand.Add then
-		concommand.Add("tw_satchel", function(ply)
-			local ok, why = Inf.PlayerSatchel(ply)
-			if TW.NotifyPlayer then TW.NotifyPlayer(ply, ok and "Charge planted: it goes in " .. Inf.SATCHEL_FUSE .. " s. Get clear." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
-		end, nil, "Plant a satchel charge on the enemy vehicle you are touching (costs your side supply).")
-	end
+	TW.Ask("tw_satchel", "Plant a satchel charge on the enemy vehicle you are touching (costs your side supply).", function(ply)
+		local ok, why = Inf.PlayerSatchel(ply)
+		return ok, ok and "Charge planted: it goes in " .. Inf.SATCHEL_FUSE .. " s. Get clear." or why
+	end)
 	hook.Add("PlayerUse", "TW_Satchel", function(ply, ent)
 		if not Inf.TearOff(ent) then return end
 		if TW.NotifyPlayer then TW.NotifyPlayer(ply, "You tore the charge off.", Color(130, 230, 140)) end
@@ -396,13 +384,10 @@ if hook and hook.Add then
 		if squad and #squad.Members > 1 then squad.Launcher = { Pos = npc:GetPos(), Ammo = npc.TW_ATAmmo, Until = CurTime() + Inf.PICKUP_LIFE } end
 	end)
 end
-timer.Create("TW_AtPickup", 1, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
-	local now = CurTime()
+TW.Every("TW_AtPickup", 1, function(now)
 	for _, squad in ipairs(Inf.Squads or {}) do if squad.Launcher then Inf.Pickup(squad, now) end end
 end)
-timer.Create("TW_Satchel", 1, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
+TW.Every("TW_Satchel", 1, function()
 	local squads = Inf.Squads or {}
 	if #squads == 0 then return end
 	TargetN = 0

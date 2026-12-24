@@ -242,6 +242,6 @@ function D.Think()
 	end
 end
 if SERVER and timer then
-	timer.Create("TW_DoctrineAdapt", D.ADAPT_EVERY, 0, function() if TW.CV and TW.CV.Enabled:GetBool() then D.Think() end end)
+	TW.Every("TW_DoctrineAdapt", D.ADAPT_EVERY, function() D.Think() end)
 	hook.Add("TW_BaseRemoved", "TW_Doctrine", function(side) D.Live[side] = nil end)
 end

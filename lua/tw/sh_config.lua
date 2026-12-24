@@ -310,12 +310,6 @@ function TW.LT(text, ...)
 	return TW.L(key, text, ...)
 end
 
--- Tactic words for what a vehicle is doing (Unit:Tactic): an index into this list (0 = none); at most 31.
-TW.Tactics = { "engaging", "breaking contact", "overwatch", "bounding", "hull-down", "to hull-down", "assault", "staging",
-	"pressure", "defending", "reserve", "evading", "holding", "fire support", "stuck", "scouting", "moving", "column", "mounted" }
-TW.TacticIdx = {}
-for index, word in ipairs(TW.Tactics) do TW.TacticIdx[word] = index end
-
 --- CAMI's verdict on Ply for Priv, or nil when no provider answered during the call. The answer comes through the
 --- callback (ULib's handler calls it and throws on nil, H51); a provider that answers later leaves the rank to decide.
 local function CamiAccess(ply, priv)

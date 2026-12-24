@@ -55,8 +55,7 @@ function grief.Clear()
 	return removed
 end
 
-timer.Create("TW_GriefScan", SCAN_DT, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
+TW.Every("TW_GriefScan", SCAN_DT, function()
 	local live = {}
 	for _, base in ipairs(TW.ActiveBases()) do
 		live[base] = true

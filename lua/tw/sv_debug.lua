@@ -394,8 +394,8 @@ function Dbg.Apply()
 	Dbg.On = on
 	if on then
 		Dbg.T0 = Dbg.T0 or CurTime()
-		timer.Create("TW_DebugPoll", 0.5, 0, function() if TW.CV.Enabled:GetBool() then Poll(CurTime()) end end)
-		timer.Create("TW_DebugInvariants", 5, 0, function() if TW.CV.Enabled:GetBool() then CheckInvariants(CurTime()) end end)
+		TW.Every("TW_DebugPoll", 0.5, Poll)
+		TW.Every("TW_DebugInvariants", 5, CheckInvariants)
 		timer.Create("TW_DebugAutosave", 30, 0, function() Dbg.Dump("live") end) -- <map>_live.json: a killed server still leaves a recent dump
 		Safe(PruneDir)
 		Log("note", nil, nil, "flight recorder on (" .. game.GetMap() .. ")")

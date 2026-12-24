@@ -15,7 +15,7 @@ P.MAX_CELL = 2 ^ 31 - 1
 
 P.Rows = P.Rows or {} -- [side] = { n = rows held, cells = { [cell] = { { V, From, To }, ... } } }
 
-local function Num(v) return type(v) == "number" and v == v and abs(v) ~= math.huge end
+local Num = TW.Finite
 local function Side(s) return type(s) == "string" and s ~= "" end
 local function Cell(c) return Num(c) and c >= 1 and c <= P.MAX_CELL and c == floor(c) end
 

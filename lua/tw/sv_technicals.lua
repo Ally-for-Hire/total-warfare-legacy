@@ -260,7 +260,5 @@ if hook and hook.Add then
 		if tech.Health <= 0 then T.Wreck(tech, CurTime(), dmg:GetAttacker()) end
 		return true
 	end)
-	timer.Create("TW_TechnicalsPlan", 1, 0, function()
-		if TW.CV.Enabled:GetBool() and TW.Infantry and TW.Nav and TW.Nav.Ready then T.Think(CurTime()) end
-	end)
+	TW.Every("TW_TechnicalsPlan", 1, function(now) if TW.Infantry and TW.Nav and TW.Nav.Ready then T.Think(now) end end)
 end

@@ -385,9 +385,7 @@ local function ThinkSquad(squad, now)
 end
 
 Inf.SquadReach = SquadReach
-timer.Create("TW_InfantryThink", 0.25, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
-	local now = CurTime()
+TW.Every("TW_InfantryThink", 0.25, function(now)
 	-- Each squad thinks once a second (its NextThink), spread over the timer's four runs a second.
 	for _, squad in ipairs(Inf.Squads) do
 		if now >= squad.NextThink then

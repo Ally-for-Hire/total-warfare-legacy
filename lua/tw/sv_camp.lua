@@ -79,8 +79,4 @@ function C.Tick()
 	end
 end
 
-if timer and timer.Create then
-	timer.Create("TW_Camp", C.EVERY, 0, function()
-		if TW.CV.Enabled:GetBool() then C.Tick() end
-	end)
-end
+TW.Every("TW_Camp", C.EVERY, C.Tick)

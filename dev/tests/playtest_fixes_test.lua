@@ -342,7 +342,6 @@ return function(check, root)
 		local function Calm(t, ...) for _, u in ipairs({ ... }) do u.ThreatTime = nil u:Platoon(t) end end
 		Calm(200, c, d) d.Pos = Vector(1100, 0, 0) Calm(201, c, d) Calm(202, c, d)
 		check(c.Closing and not c.Overwatch and not d.Closing, "platoon: 2000 u ahead of a closing friend, the leader closes up without halting")
-		check(TW.Units.Meta.Tactic(c, 202) == TW.TacticIdx["column"], "platoon: travelling with friends shows as column")
 		d.Pos = Vector(2300, 0, 0) Calm(203, c, d) Calm(204, c, d)
 		check(not c.Closing, "platoon: once the friend is near, the leader drives on")
 		d.Pos = Vector(-2000, 0, 0) Calm(205, c, d) Calm(206, c, d) Calm(207, c, d)

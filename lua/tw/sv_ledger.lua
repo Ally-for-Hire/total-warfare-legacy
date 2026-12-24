@@ -98,18 +98,14 @@ end
 
 --- Writes the ledger (called now and then, and at shutdown).
 function L.Save()
-	if not (file and file.Write and util and util.TableToJSON) then return false end
-	file.CreateDir("tw_bases")
-	file.Write(L.PATH, util.TableToJSON(L.Rec))
+	TW.SaveFile(L.PATH, L.Rec)
 	return true
 end
 
 --- Reads the ledger (untrusted file: numbers only, bounded count), fades it, replaces the records. Returns how many keys.
 function L.Load()
-	if not (file and file.Exists and file.Exists(L.PATH, "DATA")) then return 0 end
-	local text = file.Read(L.PATH, "DATA")
-	local data = type(text) == "string" and #text < 4000000 and util.JSONToTable(text) or nil
-	if type(data) ~= "table" then return 0 end
+	local data = TW.LoadFile(L.PATH, 4e6)
+	if not data then return 0 end
 	local count = 0
 	local function Num(v) return (type(v) == "number" and v == v and v >= 0 and v < 1e9) and v or 0 end
 	for key, rec in pairs(data) do

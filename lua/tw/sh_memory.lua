@@ -65,7 +65,7 @@ M.Templates = {
 
 -- Text ---------------------------------------------------------------------------------------------------------------
 
-local function Num(x) return type(x) == "number" and x == x and x > -math.huge and x < math.huge end
+local Num = TW.Finite
 local function InWorld(x, y, z) return Num(x) and Num(y) and Num(z) and math.abs(x) < M.WORLD and math.abs(y) < M.WORLD and math.abs(z) < M.WORLD end
 local function Count(x) return Num(x) and math.max(0, math.min(MAX_COUNT, math.floor(x))) or 0 end
 
@@ -118,12 +118,7 @@ end
 
 --- The kind with the most weighted heat (the first in HeatKinds on a tie), or nil with none.
 function M.Dominant(rec)
-	local best, bestValue = nil, 0
-	for _, kind in ipairs(M.HeatKinds) do
-		local value = (rec.H[kind] or 0) * M.Weights[kind]
-		if value > bestValue then best, bestValue = kind, value end
-	end
-	return best
+	return (TW.Least(M.HeatKinds, function(kind) return -(rec.H[kind] or 0) * M.Weights[kind] end, 0))
 end
 
 --- The side with the most events (alphabetical on a tie), or "".

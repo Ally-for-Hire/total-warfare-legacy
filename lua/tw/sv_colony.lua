@@ -20,7 +20,7 @@ C.TIER_EVERY = 4 -- finished buildings per tier (TW.Kits tiers: 0 camp, 1 outpos
 C.All = C.All or {}
 C.NextId = C.NextId or 0
 
-local function Finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+local Finite = TW.Finite
 
 --- A new settlement of Side centred at (X, Y, Z) facing Yaw (the base's; default 0), registered; nil for no side or a
 --- non-finite point.

@@ -196,10 +196,6 @@ return function(check, root)
 	check(fValue.Footing(100, 0, 0, 100, 20, 0, function(x) return x < 80 and 0 or nil end) == nil, "fort footing: an end over water: it stands level")
 	check(fValue.Footing(100, 0, 0, 100, 20, 0, function(_, y) return y > 0 and 16 or 0 end) == nil, "fort footing: a kerb under one face is no slope: it stands level")
 	check(fValue.Footing(100, 0, 0, 100, 20, 0, function(x) return x * 0.8 end) == nil, "fort footing: ground too steep to lean on: it stands level")
-	local kit = { Cover = { "a.mdl", "b.mdl" } }
-	check(fValue.CoverModel(kit, 1) == "a.mdl" and fValue.CoverModel(kit, 2) == "b.mdl" and fValue.CoverModel(kit, 3) == "a.mdl", "fort: a kind's cover models take turns along the wall")
-	check(fValue.CoverModel(nil, 1) == fValue.MODEL and fValue.CoverModel({}, 2) == fValue.MODEL, "fort: a kind without cover builds the plain barrier")
-	check(fValue.CoverModel(kit, 1, function(m) return m ~= "a.mdl" end) == fValue.MODEL, "fort: a cover model that is not installed falls back to the plain barrier")
 
 	sValue.Screens = {}
 	local piece = { Valid = true }

@@ -136,9 +136,8 @@ TW = { Version = "test", Net = { Cmd = "tw_cmd", State = "tw_state", Units = "tw
 	Amb = "tw_amb", Zone = "tw_zone", Aggro = "tw_aggro", Bark = "tw_bark", Say = "tw_say", Sectors = "tw_sectors" },
 	TypeOrder = { "MBT", "LT", "IFV", "SPG", "AA", "Transport" }, Types = {}, Difficulty = { { Name = "Recruit", Income = 1 }, { Name = "Regular", Income = 1 }, { Name = "Veteran", Income = 1 }, { Name = "Ace", Income = 1 } } }
 for _, T in ipairs(TW.TypeOrder) do TW.Types[T] = { Label = T } end
-do -- TW.Tactics is the wire vocabulary of the tactic labels: taken from sh_config.lua itself, not a copy
+do -- taken from sh_config.lua itself, not a copy
 	local F = assert(io.open("lua/tw/sh_config.lua")) local Src = F:read("*a") F:close()
-	TW.Tactics = assert(loadstring("return " .. Src:match("TW%.Tactics = (%b{})")))()
 	TW.SPEED_MAX = tonumber(Src:match("TW%.SPEED_MAX = (%d+)")) -- the War speed buttons of the menu
 	-- TW.L (player-facing text) from sh_config.lua too: the HUD builds its strings with it.
 	assert(loadstring(Src:match("(local Phrase, .-function TW%.L%(.-\nend)\n")))() -- with its phrase cache
@@ -211,6 +210,7 @@ local Admin = { Valid = true, Admin = true, GetInfoNum = function() return 1 end
 local Pleb = { Valid = true, Admin = false, GetInfoNum = function() return 1 end, GetPos = function() return Vector(0, 0, 0) end, SteamID64 = function() return "2" end, Nick = function() return "Pleb" end, IsPlayer = function() return true end }
 TW.Humans = { Admin, Pleb }
 
+dofile(Rel("lua/tw/sh_common.lua"))
 dofile(Rel("lua/tw/sv_netcheck.lua"))
 dofile(Rel("lua/tw/sv_providers.lua"))
 dofile(Rel("lua/tw/sv_acf_provider.lua"))

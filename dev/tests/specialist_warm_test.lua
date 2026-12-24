@@ -89,6 +89,7 @@ return function(check, root)
 	local stubTW = stub()
 	stubTW.Vehicles, stubTW.Packs = {}, { CleanLibrary = function() return {} end }
 	local env = setmetatable({ TW = stubTW, file = { Read = function() end } }, { __index = _G })
+	setfenv(assert(loadfile(root .. "lua/tw/sh_common.lua")), env)()
 	local chunk = assert(loadfile(root .. "lua/tw/sv_vehicles.lua"))
 	setfenv(chunk, env)
 	chunk()

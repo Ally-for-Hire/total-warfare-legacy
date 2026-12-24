@@ -7,7 +7,6 @@ local W = TW.Watch or {}
 TW.Watch = W
 W.FIGHT_RADIUS = 2000 -- hostile fighters this close make a fight
 W.SPOTS = 6           -- fights offered in turn
-W.SAMPLE = 80         -- most fighters W.Busiest judges (it compares every pair)
 W.State = W.State or setmetatable({}, { __mode = "k" }) -- [player] = { Pos, Ang, Spot }
 
 --- Fight spots from Fighters ({ Ent, Pos, Base }): each fighter scored by the hostile fighters within FIGHT_RADIUS, best
@@ -49,16 +48,6 @@ local function Fighters()
 end
 
 local function Hostile(a, b) return a ~= b and (not TW.BasesHostile or TW.BasesHostile(a, b)) end
-
---- The busiest fight ({ Ent, Pos, Score }), then every spot, among Fighters (default: every live TW fighter), judged on at most SAMPLE of
---- them spread evenly, so a timer can ask often; nil when nobody is fighting.
-function W.Busiest(fighters, hostile)
-	fighters = fighters or Fighters()
-	local step, sample = math.max(1, math.ceil(#fighters / W.SAMPLE)), {}
-	for i = 1, #fighters, step do sample[#sample + 1] = fighters[i] end
-	local spots = W.Spots(sample, hostile or Hostile)
-	return spots[1], spots
-end
 
 function W.Start(ply)
 	if W.State[ply] then return end

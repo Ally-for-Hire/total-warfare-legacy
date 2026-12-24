@@ -150,14 +150,9 @@ end
 --- The model a kind builds its walls from: the longest installed piece of its Cover list (short pieces read as a row of
 --- teeth, not a wall), else F.MODEL. Valid (optional) rejects a model that is not installed.
 function F.WallModel(kindDef, valid)
-	local best, bestLength = nil, 0
-	for _, model in ipairs(kindDef and kindDef.Cover or {}) do
-		if not valid or valid(model) then
-			local length = F.ModelSpan(model)
-			if length > bestLength then best, bestLength = model, length end
-		end
-	end
-	return best or F.MODEL
+	return (TW.Least(kindDef and kindDef.Cover or {}, function(model)
+		return (not valid or valid(model)) and -F.ModelSpan(model)
+	end, 0)) or F.MODEL
 end
 
 --- Whether a model is installed, asked of the engine once per model (cached): every fort pass picks each site's wall
@@ -209,15 +204,6 @@ function F.Footing(x, y, yaw, length, depth, z, ground)
 	local lean = math.tan(math.rad(F.FOOT_LEAN))
 	if math.abs(endB - endA) > length * lean or math.abs(faceB - faceA) > depth * lean then return nil end
 	return (endA + endB + faceA + faceB) / 4, endB - endA, faceB - faceA
-end
-
---- The cover model the Index-th piece of Kind's wall uses: the kind's Cover list in turn (sv_infantry.lua), else F.MODEL.
---- Valid (optional) rejects a model that is not installed.
-function F.CoverModel(kindDef, index, valid)
-	local list = kindDef and kindDef.Cover
-	local model = list and list[(index - 1) % #list + 1]
-	if model and (not valid or valid(model)) then return model end
-	return F.MODEL
 end
 
 local function AnyAble(members, able)
@@ -601,13 +587,8 @@ function F.Strays(pieces, now)
 end
 
 local function EnemyYaw(owner, pos)
-	local best, bestDistSqr = nil, math.huge
-	for _, base in ipairs(TW.ActiveBases()) do
-		if TW.BasesHostile(owner, base) then
-			local distSqr = base:GetPos():DistToSqr(pos)
-			if distSqr < bestDistSqr then best, bestDistSqr = base:GetPos(), distSqr end
-		end
-	end
+	local base = TW.NearestEnemyBase(owner, pos)
+	local best = base and base:GetPos()
 	return best and math.deg(math.atan2(best.y - pos.y, best.x - pos.x))
 end
 F.EnemyYaw = EnemyYaw
@@ -877,14 +858,12 @@ function F.Think(now)
 	end
 end
 
-timer.Create("TW_Fort", 5, 0, function() if TW.CV.Enabled:GetBool() then F.Think(CurTime()) end end)
-timer.Create("TW_Mines", 0.25, 0, function() if TW.CV.Enabled:GetBool() then F.MineTick(CurTime()) end end)
-if concommand and concommand.Add then
-	concommand.Add("tw_mine", function(ply)
-		local ok, why = F.PlayerMine(ply)
-		if TW.NotifyPlayer then TW.NotifyPlayer(ply, ok and "Mine buried. Hostile vehicles that drive over it set it off." or why, ok and Color(130, 230, 140) or Color(255, 110, 90)) end
-	end, nil, "Bury an anti-tank mine in the ground you aim at (costs your side supply).")
-end
+TW.Every("TW_Fort", 5, F.Think)
+TW.Every("TW_Mines", 0.25, F.MineTick)
+TW.Ask("tw_mine", "Bury an anti-tank mine in the ground you aim at (costs your side supply).", function(ply)
+	local ok, why = F.PlayerMine(ply)
+	return ok, ok and "Mine buried. Hostile vehicles that drive over it set it off." or why
+end)
 --- The war is over: every cell's cover, every mine and every forward post (with its cache and nests) goes, so nothing
 --- is left standing on the map. Bases'
 --- own cover goes with each base (EntityRemoved).

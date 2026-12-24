@@ -13,7 +13,7 @@ S.ROUTE_MARGIN = 16 -- routes keep this far (units) off a structure's footprint:
 local DONE, FOUNDATION = #S.STAGES, 2
 local abs, cos, sin, rad, min, max, floor, ceil = math.abs, math.cos, math.sin, math.rad, math.min, math.max, math.floor, math.ceil
 
-local function Finite(v) return type(v) == "number" and v == v and v ~= math.huge and v ~= -math.huge end
+local Finite = TW.Finite
 local function Clamp(v, lo, hi, def) if not Finite(v) then return def end return min(hi, max(lo, v)) end
 
 --- A structure from Def { Kind, Owner, Cost, X, Y, Z, Yaw, Pieces = { { X, Y, Z, HX, HY, HZ, Stage, HP } } }, or nil

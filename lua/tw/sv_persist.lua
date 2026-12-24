@@ -16,7 +16,7 @@ local function TVec(pos) return Vector(pos.x or 0, pos.y or 0, pos.z or 0) end
 -- finite positions inside the largest Source world, finite yaw, a config table (ApplyConfig clamps its fields), string
 -- ids of bounded length, bounded counts. Older files' Zones list (capture zones, gone) is ignored. Anything else is dropped, never passed to the engine. Pure (tested).
 local WORLD, MAX_BASES = 65536, 32
-local function Num(x) return type(x) == "number" and x == x and x > -math.huge and x < math.huge end
+local Num = TW.Finite
 local function Pos(vec) return type(vec) == "table" and Num(vec.x) and Num(vec.y) and Num(vec.z) and math.abs(vec.x) < WORLD and math.abs(vec.y) < WORLD and math.abs(vec.z) < WORLD end
 function Persist.Clean(data)
 	if type(data) ~= "table" then return nil end
@@ -57,8 +57,7 @@ function Persist.Save()
 			data.Bases[#data.Bases + 1] = { Pos = VecT(base:GetPos()), Yaw = base:GetAngles().y, Cfg = cfg }
 		end
 	end
-	file.CreateDir("tw_bases/maps")
-	file.Write(MapFile(), util.TableToJSON(data, true))
+	TW.SaveFile(MapFile(), data, true)
 	return true
 end
 
@@ -129,15 +128,12 @@ local Dirty = false
 function Persist.SaveAdapt()
 	if not Dirty or not TW.Commander or not TW.Commander.Buy then return end
 	Dirty = false
-	file.CreateDir("tw_bases/adapt")
-	file.Write(AdaptFile(), util.TableToJSON(TW.Adapt.ExportAll())) -- every learner registered with Adapt.Persist
+	TW.SaveFile(AdaptFile(), TW.Adapt.ExportAll()) -- every learner registered with Adapt.Persist
 end
 
 function Persist.LoadAdapt()
-	local raw = file.Read(AdaptFile(), "DATA")
-	local data = raw and #raw < 2e6 and util.JSONToTable(raw)
-	if type(data) ~= "table" then return end
-	TW.Adapt.ImportAll(data)
+	local data = TW.LoadFile(AdaptFile(), 2e6)
+	if data then TW.Adapt.ImportAll(data) end
 end
 
 hook.Add("TW_UnitDied", "TW_PersistAdapt", function() Dirty = true end)

@@ -619,9 +619,9 @@ function VN.Load()
 	if not (cache.Cl and cache.E and cache.L and VN.ValidLayout(cache)) then return false end
 	VN.FromArrays(cache)
 	-- Trust is keyed by node: it belongs to the build it was learned on.
-	local trustFile = util.JSONToTable(file.Read(TrustPath(), "DATA") or "") or {}
+	local trustFile = TW.LoadFile(TrustPath(), 8e6) or {}
 	VN.Trust = {}
-	if type(trustFile) == "table" and trustFile.Built == cache.Built and type(trustFile.T) == "table" then
+	if trustFile.Built == cache.Built and type(trustFile.T) == "table" then
 		for k, v in pairs(trustFile.T) do
 			local key, val = tonumber(k), tonumber(v)
 			if key and val then VN.Trust[key] = math.Clamp(val, TRUST_MIN, TRUST_MAX) end
@@ -634,8 +634,7 @@ end
 function VN.SaveTrust()
 	if not VN.TrustDirty then return end
 	VN.TrustDirty = false
-	file.CreateDir("tw/vnav")
-	file.Write(TrustPath(), util.TableToJSON({ Built = VN.Built, T = VN.Trust }))
+	TW.SaveFile(TrustPath(), { Built = VN.Built, T = VN.Trust })
 end
 
 -- Experience ---------------------------------------------------------------------------------------------------------

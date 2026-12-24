@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.10.0"
+TW.Version = "0.11.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -60,6 +60,7 @@ local function DevClient(name)
 		Load("tw/dev/" .. name)
 	end
 end
+Shared("sh_common.lua")
 Shared("sh_config.lua")
 Shared("sh_broad.lua")
 Shared("sh_debuglog.lua")
@@ -84,7 +85,7 @@ Server("sv_know.lua") -- what TW knows, level 2: cells, observers, rows, profile
 Server("sv_know_players.lua") -- what each side knows of the players (level 6 Minds)
 Server("sv_rules.lua") -- the rules, level 3: what each pillar decides from what TW knows
 Server("sv_place.lua") -- place value by time: the only thing a side's generals write, and the scale bodies weigh it on
-Server("sv_abstract.lua") -- unseen rows resolved as outcomes from the same numbers; also the generals' forecast
+Server("sv_abstract.lua") -- unseen rows resolved as outcomes from the same numbers (nothing calls it yet)
 Server("sv_apply.lua") -- the world does, level 4: the rules applied where the game already does each job
 Server("sv_adapt.lua")
 Server("sv_brain.lua")

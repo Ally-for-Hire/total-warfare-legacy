@@ -196,12 +196,6 @@ end
 
 --- The worth of the cells Base holds (as last counted).
 function S.Held(base) return S.HeldBy[base] or 0 end
---- The worth of the cells any side holds.
-function S.HeldAll()
-	local sum = 0
-	for _, value in pairs(S.HeldBy) do sum = sum + value end
-	return sum
-end
 --- Base's share of the map's worth, 0..1: its domination.
 function S.Share(base) return S.Total > 0 and S.Held(base) / S.Total or 0 end
 
@@ -544,7 +538,5 @@ end
 hook.Add("PlayerInitialSpawn", "TW_Sectors", function(ply)
 	timer.Simple(5, function() if IsValid(ply) and S.N > 0 then S.Publish(ply) end end)
 end)
-timer.Create("TW_Sectors", S.STEP_S, 0, function()
-	if TW.CV.Enabled:GetBool() and #TW.ActiveBases() > 0 then S.Step(S.STEP_S) end
-end)
+TW.Every("TW_Sectors", S.STEP_S, function() if #TW.ActiveBases() > 0 then S.Step(S.STEP_S) end end)
 if (S.N == 0 or not S.Spot[1]) and TW.Nav and TW.Nav.Ready then S.Rebuild() end -- hot reload after the nav is built

@@ -59,7 +59,6 @@ return function(check, root)
 	sectors.Step(2)
 	check(half > 0 and sectors.Prog[mid] < half and sectors.Owner[mid] == a, "sectors: the holder standing in its cell wears the attacker's progress down")
 	squads[1] = nil
-	check(sectors.HeldAll() == sectors.Held(a) + sectors.Held(b), "sectors: HeldAll sums every side's cells")
 	a.Valid = false
 	sectors.Step(2)
 	check(sectors.Held(a) == 0, "sectors: a base that is gone holds nothing")

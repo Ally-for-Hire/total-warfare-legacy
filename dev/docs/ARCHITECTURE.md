@@ -12,8 +12,8 @@ the rule -> the world does -> the player sees), are in [FOUNDATIONS.md](../FOUND
 
 TW runs on plain GMod timers and hooks, each in the file it belongs to:
 
-1. **Timers**: periodic work is `timer.Create("TW_<Name>", seconds, 0, fn)`: commander, territory, HUD messages,
-   infantry think, grief scan and others. Each starts by checking `tw_enabled`.
+1. **Timers**: periodic work is `TW.Every("TW_<Name>", seconds, fn)` (`sh_common.lua`), which runs only while `tw_enabled` is on: commander, territory, HUD messages,
+   infantry think, grief scan and others. Work that must go on while TW is off uses a plain timer.
 2. **Vehicles**: three timers over every vehicle (`Units.SlowAll`, `Units.FastAll`, `Units.DriveAll`, at the bottom
    of `sv_unit.lua`).
 3. **Hooks**: the paste step is a `Tick` hook; everything that reacts uses GMod's own events (damage, spawns,
@@ -88,7 +88,8 @@ order only on the cell that order names: a side's rows say what is wanted of the
 
 `Abstract.Resolve(rows, ctx)` resolves rows nobody can see (`R.Tier` says Abstract) as outcomes from the same numbers:
 each step a row weighs staying against each exit on `Place.Sum`, then damage is applied with `R.Hit` semantics. It is
-pure (no engine, no input edits, randomness only from `ctx.Seed`), so heaven also uses it to forecast its options.
+pure (no engine, no input edits, randomness only from `ctx.Seed`), so heaven could forecast its options with it.
+Nothing calls it yet: a general who rehearsed his attacks with it did no better in the headless war (dev/STATE.md row 884).
 `out.Steps` and `out.Cut` say whether a run was cut at `Abstract.MAX_STEPS`; a row with bad Hp or Cell comes back
 `Refused` (never alive: no event, not in `Lost`).
 

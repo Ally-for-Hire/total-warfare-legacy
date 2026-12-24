@@ -1,7 +1,9 @@
 -- The battle cam (sh_/sv_/cl_battlecam*.lua): the director's cuts and framing, the news desk's stories, and on screen
 -- that any key leaves, a respawn leaves, and the HUD and body are held only while the camera is really drawing.
 return function(check, root)
-	local function Load(file, env)
+	local Load
+	function Load(file, env)
+		if not env.TW.Every and file ~= "sh_common.lua" then Load("sh_common.lua", env) end
 		local chunk = assert(loadfile(root .. "lua/tw/" .. file))
 		setfenv(chunk, env)
 		chunk()

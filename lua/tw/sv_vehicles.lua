@@ -28,8 +28,7 @@ end)
 function V.Save()
 	local saved = {}
 	for id, entry in pairs(V.Library) do if not (entry.Designed or entry.Generated) then saved[id] = entry end end -- designs live in the arsenal file; generated vehicles are built again each map (sv_foundry.lua)
-	file.CreateDir("tw_bases")
-	file.Write(LIB_FILE, util.TableToJSON(saved, true))
+	TW.SaveFile(LIB_FILE, saved, true)
 end
 
 --- Publishes the arsenal's designs (sv_arsenal.lua) into the library: every drivable chassis gets a seeded design per
@@ -49,8 +48,7 @@ function V.PublishDesigns()
 end
 
 function V.Load()
-	local raw = file.Read(LIB_FILE, "DATA")
-	V.Library = TW.Packs.CleanLibrary(raw and #raw < 8e6 and util.JSONToTable(raw) or nil, SEARCH_ROOTS) -- untrusted file
+	V.Library = TW.Packs.CleanLibrary(TW.LoadFile(LIB_FILE, 8e6), SEARCH_ROOTS) -- untrusted file
 	for _, entry in pairs(V.Library) do if istable(entry) then entry.Immobile, entry.NeverMoved, entry.Wedged = nil, nil, nil end end -- immobility is per map (V.Immobile), strikes per session (TW.Units.Struck)
 end
 V.Load()
@@ -730,9 +728,7 @@ V.PasterFails = V.PasterFails or 0
 V.PasterPausedUntil = V.PasterPausedUntil or 0
 V.RecordPaste = Record -- the AdvDupe2 dev harness records its pastes too
 
-timer.Create("TW_VehiclePaste", 0.25, 0, function()
-	if not TW.CV.Enabled:GetBool() then return end
-	local now = CurTime()
+TW.Every("TW_VehiclePaste", 0.25, function(now)
 	if #V.Queue == 0 or TW.Paste.Active or now < V.PasterPausedUntil then return end
 	-- A paid vehicle never waits for veh_warmup (it only saves lag): loading cold, it ran past a whole 15-minute war.
 	if TW.JobRunning("veh_prep") then return end -- one vehicle being built (below); ends on its own
