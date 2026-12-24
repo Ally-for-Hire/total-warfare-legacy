@@ -1,4 +1,4 @@
--- Ruins (dev/docs/REDESIGN.md section 3, phase 3): a work a blast wrecks (sv_works.lua: TW_WorkLost with "wrecked")
+-- Ruins: a work a blast wrecks (sv_works.lua: TW_WorkLost with "wrecked")
 -- leaves a pile of stock rubble where it stood. A ruin is a mark: frozen, debris collision (it blocks no vehicle and no
 -- soldier), no damage, no physgun or tool, at most M.RUINS_MAX per map (the oldest goes first), saved with the map as
 -- the optional Ruins list (sh_memory.lua M.Clean) and laid again after a load or a cleanup. One pile per RUIN_GAP: a wall
@@ -15,22 +15,6 @@ local function InWall(pos, except)
 		if ent ~= except and IsValid(ent) and ent.TW_Fort then return true end
 	end
 	return false
-end
-
-local function SpawnRuin(rec)
-	local ent = ents.Create("prop_physics")
-	if not IsValid(ent) then return nil end
-	ent:SetModel(rec.M)
-	ent:SetPos(Vector(rec.X, rec.Y, rec.Z))
-	ent:SetAngles(Angle(0, rec.W, 0))
-	ent:Spawn()
-	local phys = ent:GetPhysicsObject()
-	if not IsValid(phys) then ent:Remove() return nil end
-	phys:EnableMotion(false)
-	ent:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
-	ent.TW_Ruin, ent.PhysgunDisabled, ent.DoNotDuplicate = true, true, true
-	ent.CanTool = function() return false end
-	return ent
 end
 
 -- Removes a ruin this file took away, so the removal is not counted as a player's.
@@ -63,7 +47,7 @@ function M.Ruin(work)
 	end
 	local yaw = work.Ent.GetAngles and work.Ent:GetAngles().y or 0
 	local rec = M.Clean({ Ruins = { { M = M.RuinModel(pos.x, pos.y), X = pos.x, Y = pos.y, Z = pos.z, W = yaw, K = work.Kind } } }).Ruins[1]
-	local ent = rec and SpawnRuin(rec)
+	local ent = rec and M.SpawnProp(rec, "TW_Ruin")
 	if not ent then return nil end
 	M.Ruins[#M.Ruins + 1] = { Ent = ent, Rec = rec }
 	M.TrimRuins()
@@ -92,7 +76,7 @@ function M.RestoreRuins()
 	M.Ruins = {}
 	for _, ruin in ipairs(list) do
 		Retire(ruin.Ent)
-		local ent = not InWall(Vector(ruin.Rec.X, ruin.Rec.Y, ruin.Rec.Z)) and SpawnRuin(ruin.Rec)
+		local ent = not InWall(Vector(ruin.Rec.X, ruin.Rec.Y, ruin.Rec.Z)) and M.SpawnProp(ruin.Rec, "TW_Ruin")
 		if ent then M.Ruins[#M.Ruins + 1] = { Ent = ent, Rec = ruin.Rec } end
 	end
 	M.TrimRuins()

@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.7.9"
+TW.Version = "0.8.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -60,11 +60,6 @@ local function DevClient(name)
 		Load("tw/dev/" .. name)
 	end
 end
-local function DevShared(name)
-	DevClient(name)
-	DevServer(name)
-end
-
 Shared("sh_config.lua")
 Shared("sh_broad.lua")
 Shared("sh_debuglog.lua")
@@ -123,21 +118,21 @@ Server("sv_arsenal.lua") -- chassis designs (ARSENAL.md): V.Decode edits a desig
 Server("sv_vehicles.lua")
 -- The procedural vehicle generator (dev/docs/VEHICLE_GEN.md): style, fit, mounts, plates, armour slabs, look, chassis;
 -- the foundry (sv_foundry.lua) builds each faction's own vehicles with it.
-for _, name in ipairs({ "sv_style.lua", "sv_mount.lua", "sv_layout.lua", "sv_plates.lua", "sv_slabs.lua", "sv_look.lua", "sv_kit.lua", "sv_rounds_table.lua", "sv_rounds.lua", "sv_fit_table.lua", "sv_fit.lua", "sv_chassis.lua", "sv_toolkit.lua", "sv_form.lua", "sv_designer.lua", "sv_pack.lua" }) do
+for _, name in ipairs({ "sv_style.lua", "sv_layout.lua", "sv_plates.lua", "sv_slabs.lua", "sv_kit.lua", "sv_rounds_table.lua", "sv_rounds.lua", "sv_fit_table.lua", "sv_fit.lua", "sv_chassis.lua", "sv_toolkit.lua" }) do
 	Server(name)
 end
--- The counter loop's ACF door, designer and occupant registration (after sv_toolkit.lua: the driver's fallback snapshot).
-for _, name in ipairs({ "sv_acf_driver.lua", "sv_counter.lua", "sv_acf_occupant.lua" }) do
+-- The ACF door and occupant registration (after sv_toolkit.lua: the driver's fallback snapshot).
+for _, name in ipairs({ "sv_acf_driver.lua", "sv_acf_occupant.lua" }) do
 	Server(name)
 end
--- Vehicles designed from requirements (dev/docs/GENERATOR.md); the foundry fields them as a faction's tank Mk II and III.
-for _, name in ipairs({ "sv_loft.lua", "sv_views.lua", "sv_arrange.lua", "sv_mission.lua", "sv_support.lua", "sv_support_air.lua", "sv_concept_parts.lua",
-	"sv_concept_form.lua", "sv_concept.lua", "sv_detail.lua", "sv_detail_kinds.lua", "sv_detail_air.lua", "sv_concept_vehicle.lua" }) do
-	Server(name)
-end
-Shared("sh_marks.lua") -- markings: the server finds them, the client draws them (cl_marks.lua)
 Shared("sh_bare.lua") -- bare vehicles: the armour is drawn plain, the side's flag flies over each one
 Server("sv_foundry.lua") -- each faction's generated vehicles, in its own style, in the vehicle library
+for _, name in ipairs({ "sv_builder_need.lua", "sv_builder_pack.lua", "sv_builder_shell.lua", "sv_builder.lua" }) do -- its first maker
+	Server(name)
+end
+for _, name in ipairs({ "sv_form.lua", "sv_designer.lua", "sv_pack.lua", "sv_foundry_v2.lua" }) do -- the older generator, for comparison
+	DevServer(name)
+end
 Server("sv_foreign.lua") -- NPCs and NextBots that are not TW's, for the grid
 Server("sv_grid.lua")
 Server("sv_carry.lua")
@@ -208,7 +203,6 @@ Server("sv_stage_watch.lua") -- the war builds where it is watched
 Server("sv_flow.lua") -- the war's tempo: buildup, strike and lull, read from what it does
 Server("sv_faction_files.lua") -- saves and loads faction files (after the providers: files name them)
 Server("sv_soldier_provider.lua") -- registers the soldier engine as a provider
-Server("sv_caps.lua") -- what an unknown mod's unit can be made to do (found by looking, never by knowing the mod)
 Server("sv_world.lua")
 Server("sv_general.lua")
 Server("sv_general_think.lua") -- the general's think phases, right after sv_general.lua (they extend TW.General.Meta)
@@ -299,7 +293,6 @@ DevServer("sv_live_sees.lua") -- tw_live_sees: level 5, what is on his screen
 DevServer("sv_evidence.lua") -- the glance mailbox (data/tw_evidence), dev/docs/LIVE.md "Seeing"
 DevServer("sv_choice_log.lua") -- predicted and actual hit of every shot (tw_choice_log 1; data/tw_live/choices.txt)
 
-Client("cl_style.lua")
 Client("cl_territory.lua")
 Client("cl_memory.lua") -- hulk brackets and the place toast
 Client("cl_scars.lua") -- what the war left on the ground: blood, craters, burns
@@ -316,16 +309,11 @@ Client("cl_battlecam.lua") -- the battle cam: films the director's stories
 Client("cl_battlecam_screen.lua") -- its captions, and holding back your HUD and body
 Client("cl_tracer.lua")
 Client("cl_structure_life.lua") -- finished buildings glow, smoke and beam: the colony seen from afar
-Client("cl_menu_kit.lua") -- TW Command: helpers and the area registry, then each area, then the frame
 Client("cl_menu_spec.lua") -- the Settings area's plan, from the settings registry
-Client("cl_menu_settings.lua")
 Client("cl_reason.lua") -- who the man is and why he is here, over his head (after cl_holo.lua)
-Client("cl_menu_systems.lua")
-Client("cl_menu_war.lua") -- the War page: watch, presets, AI skill, settings
 Client("cl_menu.lua")
 Client("cl_debug.lua")
 Client("cl_know.lua") -- tells the server what content this machine has (sv_know.lua)
-Client("cl_marks.lua")
 Client("cl_plate_debris.lua") -- a killed armour plate falls as itself, not the error model
 Client("cl_extract.lua") -- signs over resource zones: kind, holder, rig stage and why (sv_extract.lua)
 DevClient("cl_live.lua")

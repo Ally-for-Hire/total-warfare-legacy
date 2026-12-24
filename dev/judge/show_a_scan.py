@@ -321,7 +321,7 @@ class Scan:
         """Registry settings that the menu's data-driven Settings pages draw: name -> reason or None."""
         pages, labels = self.spec_pages()
         pageset = {(d.get("Realm"), d["Id"]) for d in pages}
-        ms = "lua/tw/cl_menu_settings.lua"
+        ms = "lua/tw/cl_menu.lua"
         cs = self.calls.get(ms, [])
         # the machinery must exist: server rows send TW.Cmd("cvar", {name = row.Name}); client rows SetConVar
         server_ok = any(n == "TW.Cmd" and args and strval(args[0]) == "cvar" for n, args, _, _ in cs)

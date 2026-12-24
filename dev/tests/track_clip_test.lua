@@ -1,15 +1,13 @@
--- The drawn shell against the running gear: no face of a drawn hull, turret, panel, fender, skirt or fitting may enter
--- the space the track belt, its wheels and return rollers take. On the dressed version 2 tanks dress_test.lua covers and on
--- one dressed version 1 design of each class. The track is tanktracktool's (sent_tanktracks_auto): the belt's outer face
--- stands TRACK_HEIGHT past each wheel's radius; the end wheels, road wheels and rollers are centred on the belt.
+-- The plain armour against the running gear: no face of a hull or turret may enter the space the track belt, its wheels
+-- and return rollers take, on one styled design of each class. The track is tanktracktool's (sent_tanktracks_auto): the
+-- belt's outer face stands TRACK_HEIGHT past each wheel's radius; the end wheels, road wheels and rollers are centred on the belt.
 return function(check, root)
-	for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis", "sv_toolkit",
-		"sv_form", "sv_designer", "sv_pack", "sv_foundry", "sv_dress", "sv_dress_skin", "sv_dress_form", "sv_dress_wear" }) do
-		local module = name:gsub("^sv_", ""):gsub("^dress_.*", "dress")
+	for _, name in ipairs({ "sv_style", "sv_layout", "sv_plates", "sv_slabs", "sv_kit", "sv_chassis", "sv_toolkit", "sv_foundry" }) do
+		local module = name:gsub("^.*sv_", "")
 		module = module:sub(1, 1):upper() .. module:sub(2)
-		if not TW[module] or (module == "Toolkit" and not TW.Toolkit.engines) or (module == "Dress" and not TW.Dress.Wear) then dofile(root .. "lua/tw/" .. name .. ".lua") end
+		if not TW[module] or (module == "Toolkit" and not TW.Toolkit.engines) then dofile(root .. "lua/tw/" .. name .. ".lua") end
 	end
-	local chassis, dress, style, plates, foundry = TW.Chassis, TW.Dress, TW.Style, TW.Plates, TW.Foundry
+	local chassis, style, plates, foundry = TW.Chassis, TW.Style, TW.Plates, TW.Foundry
 	local max, min, cos, sin, pi, sqrt, abs = math.max, math.min, math.cos, math.sin, math.pi, math.sqrt, math.abs
 
 	-- the track template's values (ACF-3 data_static/acf_public_dupes/bathroom_pass/to_let_bol.txt)
@@ -123,68 +121,17 @@ return function(check, root)
 		check(total == 0, string.format("track clip: %s enters the running gear (inches): %s", label, table.concat(list, ", ")))
 	end
 
-	-- the bodies Dress.Wear draws, taken from its own collected lists
-	local function All(collected)
-		local out = {}
-		for _, list in ipairs({ collected.skin, collected.kit }) do for _, body in ipairs(list) do out[#out + 1] = body end end
-		return out
-	end
-
-	local savedPrint, dressed = TW.Print, 0
+	local savedPrint = TW.Print
 	TW.Print = function() end
 
-	-- version 2: dress_test.lua's three designs, worn as Foundry.DupeV2 wears them
-	for level = 0, 2 do
-		local choice = TW.Designer.Choose({ school = "protected", level = level, seed = 4301, vary = 1, room = 0 })
-		local design = choice and TW.Pack.Design(choice, { seed = 4301 })
-		if design and design.hull.shell and design.turret.shell then
-			local move = chassis.FromPack(design).move
-			local function Moved(body, name)
-				local faces = {}
-				for i, face in ipairs(body.faces) do
-					local copy, corners = {}, {}
-					for k, v in pairs(face) do copy[k] = v end
-					for j, c in ipairs(face.corners) do corners[j] = move(c) end
-					copy.corners = corners
-					faces[i] = copy
-				end
-				return { name = name, faces = faces }
-			end
-			local hull, turret = Moved(design.hull.shell, "hull"), Moved(design.turret.shell, "turret")
-			local x0, x1, z0, z1 = math.huge, -math.huge, math.huge, -math.huge
-			for _, face in ipairs(hull.faces) do
-				for _, p in ipairs(face.corners) do x0, x1, z0, z1 = min(x0, p.x), max(x1, p.x), min(z0, p.z), max(z1, p.z) end
-			end
-			local lowW = max(-x0, x1)
-			local gear = chassis.RunningGear({ z0 = z0, z1 = z1, lowW = lowW, W = math.huge, bigWheels = false }, 6) -- as Chassis.SpecOf
-			local gun = design.byName.gun
-			local entry
-			for _, e in ipairs(TW.Toolkit.guns) do if e.id == gun.acf.id then entry = e end end
-			local _, _, collected = dress.Wear({ hull = hull, turret = turret, seed = 4301, tier = level + 1, class = "tank",
-				trackOut = gear.trackX + gear.trackWidth / 2, wheelTop = chassis.GROUND + 2 * chassis.WHEEL_RADIUS,
-				ringZ = move(design.turret.ring.pos).z, ringSize = design.turret.ring.size, at = move(gun.origin), sign = gun.facing == "rear" and -1 or 1,
-				reach = (entry.lo_in[1] + entry.size_in[1]) * gun.acf.caliber / entry.cal.Base, half = gun.acf.caliber / 25.4 * 0.75,
-				driver = move(design.byName.driver.origin), paints = TW.Look.Paints("woodland", level + 1), skirtPlates = true, era = level == 2 })
-			if collected then
-				dressed = dressed + 1
-				Report("v2 level " .. level, All(collected), gear)
-			end
-		end
-	end
-	check(dressed == 3, "track clip: three version 2 tanks dressed, got " .. dressed)
-
-	-- version 1: one design a class, worn as Foundry.DressV1 wears it, on the running gear Chassis.Spec gives its shape
+	-- one design a class, its armour on the running gear Chassis.Spec gives its shape
 	local classes = 0
 	for _, class in ipairs({ "tank", "ifv", "apc", "spg", "aa", "supply" }) do
-		local recipe = { Class = class, Seed = 5037, Tier = 2, Livery = "woodland" }
-		local design = foundry.Design(recipe)
+		local design = foundry.Design({ Class = class, Seed = 5037, Tier = 2, Livery = "woodland" })
 		local shape = style.Shape(design, 2)
-		local _, _, collected = foundry.DressV1(recipe, design, shape, plates.Mesh(shape))
-		if collected then
-			classes = classes + 1
-			Report("v1 " .. class, All(collected), chassis.RunningGear(shape, design.wheels))
-		end
+		classes = classes + 1
+		Report("styled " .. class, plates.Mesh(shape), chassis.RunningGear(shape, design.wheels))
 	end
-	check(classes == 6, "track clip: six version 1 classes dressed, got " .. classes)
+	check(classes == 6, "track clip: six styled classes measured, got " .. classes)
 	TW.Print = savedPrint
 end

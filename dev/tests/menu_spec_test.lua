@@ -1,4 +1,4 @@
--- The menu's Settings area (cl_menu_spec.lua, cl_menu_settings.lua) is built from the settings registry (sh_config.lua):
+-- The menu's Settings area (cl_menu_spec.lua) is built from the settings registry (sh_config.lua):
 -- every server setting (TW.CVInfo) and every player setting (TW.ClientCVInfo) has exactly one row, on the page of its
 -- group, in registry order, with a control that fits its value. A setting nobody labelled fails here, not in game.
 return function(check, root)
@@ -68,24 +68,12 @@ return function(check, root)
 	TW.CVInfo.tw_test_unlabelled = nil
 	check(#caught == 1 and caught[1]:find("tw_test_unlabelled", 1, true), "menu spec: a new setting with no label is caught")
 
-	local src = io.open(root .. "lua/tw/cl_menu_settings.lua", "rb")
-	local text = src and src:read("*a") or ""
-	if src then src:close() end
-	local named = {}
-	for _, info in ipairs({ registry, clientRegistry }) do
-		for name in pairs(info) do
-			if text:find('"tw_' .. name .. '"', 1, true) or text:find('"' .. name .. '"', 1, true) then named[#named + 1] = name end
-		end
-	end
-	check(text:find("Spec = TW.MenuSpec", 1, true) and text:find("Spec.Rows(", 1, true) and text:find("Spec.Search(", 1, true) and #named == 0,
-		"menu spec: the Settings area draws its rows from the spec and names no setting by hand (" .. table.concat(named, " ") .. ")")
-
 	-- Settings that once lived outside the registry (their own CreateConVar) are rows now, with the kind their bounds give.
 	local function Kind(name) local row = Row(name) return row and row.Kind end
 	check(Kind("builder") == "toggle" and Kind("haul") == "toggle" and Kind("rival") == "toggle" and Kind("infantry_command") == "toggle",
 		"menu spec: tw_builder, tw_haul, tw_rival and tw_infantry_command are on/off rows")
-	check(Kind("vehicle_gen") == "slider" and Kind("arrive") == "slider" and Kind("reason") == "slider" and Kind("preload") == "toggle",
-		"menu spec: tw_vehicle_gen, tw_arrive and tw_reason are number rows, tw_preload a toggle")
+	check(Kind("arrive") == "slider" and Kind("reason") == "slider" and Kind("preload") == "toggle",
+		"menu spec: tw_arrive and tw_reason are number rows, tw_preload a toggle")
 	check(Row("builder").Realm == "server" and Row("builder").Info.Apply == "new" and Row("haul").Info.Apply == "new",
 		"menu spec: tw_builder and tw_haul say they apply to what is made next")
 	check(seen["client:reason_tags"] and seen["client:rival_readout"], "menu spec: the player's own tag and Rival readout settings are rows")

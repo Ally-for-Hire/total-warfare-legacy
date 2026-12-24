@@ -16,14 +16,8 @@ return function(check, root)
 	check(low >= 0.3 and dips > 0, "holo: flicker dips now and then but never below readable (" .. low .. ")")
 	check(dips <= 3 * 60, "holo: never more than 3 dips a second, no strobe (" .. dips .. " in 60 s)")
 	check(h.Flicker(3.7, 12.34, true) == h.Flicker(9, 99, true), "holo: calm holds the light steady")
-	local torn = 0
-	for step = 0, 600 do if h.Tear(5, step / 10, false) ~= 0 then torn = torn + 1 end end
-	check(torn > 0 and select(1, h.Tear(5, 1, true)) == 0, "holo: panels tear sometimes, never when calm")
 	local p1, p2, p3 = h.Handover(1000, 3500), h.Handover(3200, 3500), h.Handover(9000, 3500)
 	check(p1 == 1 and p2 > 0 and p2 < 1 and p3 == 0, "holo: a panel shows whole up close, fades out before Near, and is gone beyond")
-	local dim, bright = 1, 0
-	for step = 0, 600 do local v = h.Pulse(2, step / 100, false) dim, bright = math.min(dim, v), math.max(bright, v) end
-	check(dim > 0.15 and bright <= 1 and bright - dim > 0.3 and h.Pulse(2, 5, true) == h.Pulse(8, 1, true), "holo: a far light breathes, never goes out, and holds still when calm")
 	check(h.Approach(0, 1, 0.1, 4) == 0.4 and h.Approach(0.9, 1, 1, 4) == 1 and h.Approach(1, 0, 0.125, 4) == 0.5 and h.Approach(0.5, 0, -1, 4) == 0.5,
 		"holo: a hidden panel fades out and a seen one in, never jumping and never past its end")
 	check(h.PanelScale(500, 0.2, 1400) == 0.2 and h.PanelScale(2800, 0.2, 1400) == 0.4, "holo: a panel keeps its size up close and grows far away")

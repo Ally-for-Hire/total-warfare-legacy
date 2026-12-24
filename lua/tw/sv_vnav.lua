@@ -1,4 +1,4 @@
--- TW vehicle lanes (dev/docs/VNAV.md): a vehicle-only navigation lattice. The NPC navmesh is sized for people, so wide
+-- TW vehicle lanes: a vehicle-only navigation lattice. The NPC navmesh is sized for people, so wide
 -- hulls were routed into gaps they could not pass. Lanes are built by sweeping vehicle-sized hulls, cached per map,
 -- and corrected by experience: edges vehicles drove cleanly become proven, wedges count against an edge until it is
 -- dropped. Routing prefers proven, roomy ground and pays for exposure to known enemies.

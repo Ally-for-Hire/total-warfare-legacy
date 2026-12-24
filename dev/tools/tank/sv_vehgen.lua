@@ -4,8 +4,8 @@
 -- settles, checked against hard limits, chosen among layouts by what the buyer values. Plain Lua, no dependencies;
 -- offline through dev/tools/tank/tank.lua, in game as TW.VehGen (nothing includes it yet).
 --   TW.VehGen.Job(req, rng) -> step(seconds, clock): resume it each frame within a budget until it returns true.
-local Geom = TW and TW.VehGeom or dofile("lua/tw/sv_vehgen_geom.lua")
-local Pass = TW and TW.VehPass or dofile("lua/tw/sv_vehgen_pack.lua")
+local Geom = TW and TW.VehGeom or dofile("dev/tools/tank/sv_vehgen_geom.lua")
+local Pass = TW and TW.VehPass or dofile("dev/tools/tank/sv_vehgen_pack.lua")
 local Body, Box, Bar = Geom.Body, Geom.Box, Geom.Bar
 local running, yield = coroutine.running, coroutine.yield
 local function Pause() if running() then yield() end end

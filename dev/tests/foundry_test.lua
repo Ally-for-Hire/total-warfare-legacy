@@ -4,44 +4,7 @@ return function(check, root)
 	local saved = TW.Foundry
 	TW.Foundry = nil
 	dofile(root .. "lua/tw/sv_foundry.lua")
-	-- the dress every class wears (Foundry.DressV1), as the game loads it; headless there is no include
-	if not (TW.Dress and TW.Dress.Wear) then
-		for _, name in ipairs({ "sv_dress", "sv_dress_skin", "sv_dress_form", "sv_dress_wear" }) do dofile(root .. "lua/tw/" .. name .. ".lua") end
-	end
 	local foundry = TW.Foundry
-	do -- chamfers come in the order the body's edges are met, so a recipe draws the same mesh on every load
-		local function Face(normal, ...) return { normal = normal, corners = { ... } } end
-		local function P(x, y, z) return { x = x * 10, y = y * 10, z = z * 10 } end
-		local function N(x, y, z) return { x = x, y = y, z = z } end
-		local box = { faces = {
-			Face(N(0, 1, 0), P(0, 1, 0), P(0, 1, 1), P(1, 1, 1), P(1, 1, 0)), Face(N(0, -1, 0), P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1)),
-			Face(N(1, 0, 0), P(1, 0, 0), P(1, 1, 0), P(1, 1, 1), P(1, 0, 1)), Face(N(-1, 0, 0), P(0, 0, 0), P(0, 0, 1), P(0, 1, 1), P(0, 1, 0)),
-			Face(N(0, 0, 1), P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)), Face(N(0, 0, -1), P(0, 0, 0), P(0, 1, 0), P(1, 1, 0), P(1, 0, 0)) } }
-		local planes = TW.Dress.ChamferPlanes(box, 0)
-		local got = {}
-		for _, plane in ipairs(planes) do got[#got + 1] = string.format("%d,%d,%d", math.floor(plane.n.x * 2 + 0.5), math.floor(plane.n.y * 2 + 0.5), math.floor(plane.n.z * 2 + 0.5)) end
-		-- the top's four edges first (-x, +z, +x, -z), then the bottom's, then the upright ones as the sides are met
-		local want = { "-1,1,0", "0,1,1", "1,1,0", "0,1,-1", "0,-1,-1", "1,-1,0", "0,-1,1", "-1,-1,0", "1,0,-1", "1,0,1", "-1,0,1", "-1,0,-1" }
-		check(table.concat(got, " ") == table.concat(want, " "), "foundry: a body's chamfers come in edge order (" .. table.concat(got, " ") .. ")")
-	end
-	do -- the dressed gun: never shorter than designed, nor short for the drawn turret (its face stands further forward)
-		local kitShape, savedPrint, short, tried = TW.Dress.KitShape, print, {}, 0
-		for seed = 1, 12 do
-			local recipe = { Class = "ifv", Seed = seed * 7919, Tier = 2, Livery = "steppe" }
-			local design = foundry.Design(recipe)
-			local shape, drawn = TW.Style.Shape(design, 2), nil
-			TW.Dress.KitShape = function(v) local a, c = kitShape(v) drawn = a return a, c end
-			print = function() end
-			foundry.DressV1(recipe, design, shape, TW.Plates.Mesh(shape))
-			print, TW.Dress.KitShape = savedPrint, kitShape
-			if drawn then
-				tried = tried + 1
-				local want = math.max(shape.barrel, 0.8 * (drawn.T.zf - drawn.T.zr))
-				if drawn.barrel < want - 0.5 then short[#short + 1] = string.format("%d: %.0f < %.0f", seed, drawn.barrel, want) end
-			end
-		end
-		check(tried >= 8 and #short == 0, "foundry: a dressed fighting vehicle's gun is not a stub (" .. tried .. " tried; " .. table.concat(short, ", ") .. ")")
-	end
 
 	local combine = { Id = "combine", Name = "Combine Overwatch", Roster = { { Provider = "soldier", Entry = "combine", Role = "line" } } }
 	local horde = { Id = "zombies", Name = "Zombie Horde", Roster = {} }
@@ -61,32 +24,22 @@ return function(check, root)
 	check(mk2 and mk3 and mk2.Generated.Class == "tank" and mk2.Generated.Seed ~= tank.Generated.Seed and mk3.Generated.Seed ~= mk2.Generated.Seed
 		and tank.Generated.Fallback == foundry.Seed("combine", 1) and mk2.Name ~= tank.Name,
 		"foundry: a class's marks are distinct designs with their own names, each falling back to the class's base seed")
-	check(mk2.Generated.Concept == "mbt" and mk3.Generated.Concept == "light_tank" and not tank.Generated.Concept
-		and not entries["gen:combine/ifv/2"].Generated.Concept,
-		"foundry: a faction's tank Mk II and III are designed from requirements, Mk I and other classes are not")
-	do -- a requirements design is built only inside a job; elsewhere, or when it refuses, version 1 stands in
-		local held, refuse = TW.Concept, false
-		TW.Concept = { Chassis = function(name) if refuse then return nil, "no" end return { name = name } end,
-			Dupe = function(built) return { Entities = {}, From = built.name } end }
-		local function InJob()
-			local co = coroutine.create(function() return foundry.Dupe(mk2.Generated) end)
-			local ok, out
-			repeat ok, out = coroutine.resume(co) until coroutine.status(co) == "dead"
-			assert(ok, out)
-			return out
+	do -- a recipe goes to the first maker that handles it and builds; a refusal or an error passes it on
+		local held, asked = foundry.Makers, {}
+		foundry.Makers = {}
+		local function Add(name, order, handles, make)
+			foundry.Maker({ Name = name, Order = order, Handles = handles, Make = function(recipe) asked[#asked + 1] = name return make(recipe) end })
 		end
-		local savedPrint = print
-		print = function() end
-		local shut = InJob() -- the look gate is shut: designed vehicles stay out of the war
-		foundry.DESIGNED = true
-		local made = InJob()
-		local outside = foundry.Dupe(mk2.Generated)
-		refuse = true
-		local refused = InJob()
-		print, TW.Concept, foundry.DESIGNED = savedPrint, held, false
-		check(not shut or shut.From == nil, "foundry: a designed vehicle is not fielded while the look gate is shut")
-		check(made and made.From == "mbt" and (not outside or outside.From == nil) and (not refused or refused.From == nil),
-			"foundry: the requirements design is served inside a job only, and a refusal falls back")
+		Add("last", 100, nil, function() return { Entities = {}, From = "last" } end)
+		Add("other", 5, function(recipe) return recipe.Class == "aa" end, function() return { Entities = {}, From = "other" } end)
+		Add("throws", 10, nil, function() error("broken") end)
+		Add("refuses", 20, nil, function() return nil, "too heavy" end)
+		local dupe = foundry.Dupe({ Class = "tank", Seed = 1, Tier = 1 })
+		check(dupe and dupe.From == "last" and table.concat(asked, " ") == "throws refuses last", "foundry: makers are asked in order until one builds (" .. table.concat(asked, " ") .. ")")
+		Add("last", 100, nil, function() return nil, "no hull" end)
+		local none, why = foundry.Dupe({ Class = "tank", Seed = 1, Tier = 1 })
+		check(#foundry.Makers == 4 and none == nil and why == "no hull", "foundry: a maker added again replaces itself, and the last refusal is the reason given")
+		foundry.Makers = held
 	end
 	local salt = foundry.Salt
 	foundry.Salt = salt + 1
@@ -97,43 +50,8 @@ return function(check, root)
 	check(foundry.Arm(combine) and not foundry.Arm(combine) and combine.Roster[2].Entry == "works_combine" and combine.Roster[2].Provider == "acf",
 		"foundry: the faction is armed from its works pack once")
 
-	local styles = {}
-	for _, style in pairs(foundry.STYLES) do styles[style.Livery] = true end
-	local liveries = TW.Look and TW.Look.LIVERIES or {}
-	check(liveries.overwatch and liveries.metro and liveries.scrap and styles.overwatch and styles.scrap,
-		"foundry: each shipped style paints in its own livery")
-	if TW.Look and TW.Look.Paints then
-		local surfaces, distinct = {}, true
-		for _, style in pairs(foundry.STYLES) do
-			local surface = TW.Look.Paints(style.Livery, style.Tier).paint.material
-			if surfaces[surface] or surface == TW.Look.MATERIAL then distinct = false end
-			surfaces[surface] = true
-		end
-		check(distinct and TW.Look.Paints("woodland", 2).paint.material == TW.Look.MATERIAL
-			and TW.Look.Paints("overwatch", 3).camo2.material == TW.Look.Paints("overwatch", 3).paint.material,
-			"foundry: each faction's armour wears its own surface (Combine metal, city steel, rust); the other liveries keep the default")
-		local painted = TW.Look.Paints("overwatch", 3)
-		check(painted.paint.material ~= "models/props_combine/metal_combinebridge001"
-			and painted.steel.material ~= "models/debug/debugwhite" and painted.dark.material ~= "models/debug/debugwhite"
-			and painted.rubber.material ~= "models/debug/debugwhite" and painted.canvas.material ~= "models/debug/debugwhite",
-			"foundry: no vehicle reads as a black slab (Combine armour is worn grey steel; the kit's metal, rubber and canvas are textured)")
-	end
-
 	local style = TW.Style
-	if style and style.FORMS and TW.Layout then -- faction forms: the sides are told apart by outline, and every shipped design fits
-		local within, across = 0, 1
-		for _, class in ipairs({ "tank", "ifv", "apc" }) do
-			local masks = {}
-			for id, works in pairs(foundry.STYLES) do
-				masks[id] = style.Silhouette(style.Vehicle(1000, { class = class, schools = works.Schools, doctrine = works.Bias, form = works.Form, tier = works.Tier }), 2)
-			end
-			for a in pairs(masks) do for b in pairs(masks) do if a < b then across = math.min(across, style.Distance(masks[a], masks[b])) end end end
-			local combine = foundry.STYLES.combine
-			within = math.max(within, style.Distance(masks.combine, style.Silhouette(style.Vehicle(2000, { class = class,
-				schools = combine.Schools, doctrine = combine.Bias, form = combine.Form, tier = combine.Tier }), 2)))
-		end
-		check(across > 0.25 and across > 2 * within, string.format(
-			"foundry: each faction's form gives its own outline (closest two sides %.2f apart, two designs of one side %.2f)", across, within))
+	if style and style.FORMS and TW.Layout then -- every shipped design fits
 		local misfits, designs, fellBack = {}, 0, 0
 		local savedSalt = foundry.Salt
 		for _, salt in ipairs({ 0, 1234, 777777 }) do -- the salt a load draws: every mark of every load must fit

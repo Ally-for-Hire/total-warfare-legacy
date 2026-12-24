@@ -22,13 +22,4 @@ return function(check, root)
 	TW, CreateConVar = savedTW, savedCreate
 	check(n >= 30, "menu: the settings sliders were found (" .. n .. ")")
 	check(#own == 0, "menu: no slider sets its own range; the registry's bounds apply (" .. table.concat(own, " ") .. ")")
-	local fh = io.open(root .. "lua/tw/cl_menu_settings.lua", "rb")
-	local src = fh:read("*a")
-	fh:close()
-	local calls, fromRow = 0, 0
-	for args in src:gmatch("Slider%(([^)]*)%)") do
-		calls = calls + 1
-		if args == "row.Min, row.Max, row.Dec" then fromRow = fromRow + 1 end
-	end
-	check(calls >= 2 and calls == fromRow, "menu: every settings slider takes the row's own bounds (" .. fromRow .. " of " .. calls .. ")")
 end

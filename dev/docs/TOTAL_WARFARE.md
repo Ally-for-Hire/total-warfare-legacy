@@ -1,5 +1,9 @@
 # Total Warfare: the redesign plan
 
+Files named here that are not in the tree were removed in 0.8.0: `git show 41610dc:<path>`.
+
+Documents named here that are not in `dev/docs/` are in git: `git show 41610dc:dev/docs/<name>`.
+
 Owner direction (2026-11-30), in their words: "completely shift our focus and redesign the entire mod. its going to be
 called 'Total Warfare' and its going to be HUGE AWESOME NPCS WARS with compatibility for any mod on any map (or really
 like 99%. we can take alot of shortcuts) and its going to be factions v factions. its going to have an amazing acf

@@ -144,13 +144,12 @@ local function Rival(base)
 	end
 end
 
--- Sent only to players whose TW HUD and faction intel are on (tw_hud, tw_hud_intel): banter is a faction's decisions.
-local function Say(base, text)
-	Banter.Said = (Banter.Said or 0) + 1
+--- Sends Text as Base's line to every player whose HUD is on; Intel: only to those who also asked for faction intel.
+function Banter.Send(base, text, intel)
 	if not TW.Net.Say then return end
 	local recipients = {}
 	for _, human in ipairs(player.GetHumans()) do
-		if human:GetInfoNum("tw_hud", 1) ~= 0 and human:GetInfoNum("tw_hud_intel", 0) ~= 0 then recipients[#recipients + 1] = human end
+		if human:GetInfoNum("tw_hud", 1) ~= 0 and (not intel or human:GetInfoNum("tw_hud_intel", 0) ~= 0) then recipients[#recipients + 1] = human end
 	end
 	if #recipients == 0 then return end
 	net.Start(TW.Net.Say)
@@ -158,6 +157,12 @@ local function Say(base, text)
 	net.WriteString(base:GetFactionName():sub(1, 60))
 	net.WriteString(text:sub(1, 200))
 	net.Send(recipients)
+end
+
+-- Banter is a faction's decisions, so it goes only to players with faction intel on.
+local function Say(base, text)
+	Banter.Said = (Banter.Said or 0) + 1
+	Banter.Send(base, text, true)
 end
 
 Banter.State = Banter.State or {} -- [faction name] = { At = last line time, Last = { [kind] = last line } }

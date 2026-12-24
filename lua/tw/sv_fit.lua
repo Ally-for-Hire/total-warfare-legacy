@@ -151,14 +151,20 @@ local function Reaching(a, b, limit)
 	return depth
 end
 
---- Every pair of parts that reach into each other by more than ACF allows.
-function Fit.Overlaps(dupe)
+-- The ids of the parts with a shape, in order, and each one's convexes.
+local function Parts(dupe)
 	local ids, parts = {}, {}
 	for id, e in pairs(dupe.Entities) do
 		local convexes = Fit.Convexes(e)
 		if convexes then ids[#ids + 1], parts[id] = id, convexes end
 	end
 	table.sort(ids)
+	return ids, parts
+end
+
+--- Every pair of parts that reach into each other by more than ACF allows.
+function Fit.Overlaps(dupe)
+	local ids, parts = Parts(dupe)
 	local found = {}
 	for i = 1, #ids do
 		for j = i + 1, #ids do
@@ -234,12 +240,7 @@ end
 function Fit.Settle(dupe, keep)
 	local found = Fit.Overlaps(dupe)
 	if #found == 0 then return found end
-	local ids, parts = {}, {}
-	for id, e in pairs(dupe.Entities) do
-		local convexes = Fit.Convexes(e)
-		if convexes then ids[#ids + 1], parts[id] = id, convexes end
-	end
-	table.sort(ids)
+	local ids, parts = Parts(dupe)
 	local function Move(id, partner, limit)
 		local e = dupe.Entities[id]
 		local at = e.PhysicsObjects[0]

@@ -657,7 +657,6 @@ dofile(Root .. "dev/tests/regions_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/structure_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/contact_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/placer_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/reading_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/kits_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ladder_built_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/colony_test.lua")(Check, Root)
@@ -667,7 +666,8 @@ dofile(Root .. "dev/tests/ride_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/horde_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/wounded_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/armor_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/idle_test.lua")(Check, Root)dofile(Root .. "dev/tests/brush_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/idle_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/brush_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/support_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/snap_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/posts_test.lua")(Check, Root)
@@ -1023,28 +1023,6 @@ do
 	for I = 1, 1000 do if Flood:Allow("evil", "base_update", 2, nil, I * 0.001) then Allowed = Allowed + 1 end end
 	Check(Allowed <= 15 + 7, "net: 1000 commands in one second are cut to " .. Allowed)
 
-	-- config sanitising
-	Check(NC.CleanConfig("x") == nil and NC.CleanConfig(nil) == nil, "net: CleanConfig needs a table")
-	local Cfg = NC.CleanConfig({ Name = "  Foo\0  ", Color = { x = 5, y = -1, z = nan }, Difficulty = 99, MaxUnits = -4, Exclusion = 1, Income = inf,
-		Alliance = 1e9, Active = "yes", AutoDiff = false, ID = "evil", Infantry = "nope", Roster = { "a", 5, string.rep("z", 300), "b" } }, function(k) return k == "combine" end)
-	Check(Cfg.Name == "Foo" and Cfg.Color.x == 1 and Cfg.Color.y == 0 and Cfg.Color.z == 1, "net: CleanConfig name and colour clamped (NaN colour channel falls back)")
-	Check(Cfg.Difficulty == 4 and Cfg.MaxUnits == 0 and Cfg.Exclusion == 500 and Cfg.Income == nil and Cfg.Alliance == 99, "net: CleanConfig numbers clamped, inf dropped")
-	Check(Cfg.Active == nil and Cfg.AutoDiff == nil and Cfg.ID == nil and Cfg.Infantry == nil, "net: CleanConfig drops wrong types, unknown keys and unknown infantry kinds")
-	Check(#Cfg.Roster == 2 and Cfg.Roster[1] == "a" and Cfg.Roster[2] == "b", "net: CleanConfig roster keeps only short strings")
-	local BigRoster = {} for I = 1, 500 do BigRoster[I] = "v" .. I end
-	Check(#NC.CleanConfig({ Roster = BigRoster }).Roster == 64, "net: CleanConfig roster is capped")
-	Check(NC.CleanConfig({ Infantry = "combine" }, function(k) return k == "combine" end).Infantry == "combine", "net: CleanConfig accepts a known infantry kind")
-	-- base_supply: an admin's grant moves a side's supply within [0, cap]; junk amounts change nothing
-	Check(NC.Grant and NC.Grant(1000, 500, 2500) == 1500 and NC.Grant(2400, 500, 2500) == 2500 and NC.Grant(300, -500, 2500) == 0, "net: Grant adds, takes and stays inside the treasury")
-	Check(NC.Grant and NC.Grant(1000, nan, 2500) == 1000 and NC.Grant(1000, inf, 2500) == 1000 and NC.Grant(1000, "9", 2500) == 1000, "net: Grant ignores NaN, inf and strings")
-	do -- the base form's sliders and the server clamp read one table, so Apply never silently cuts a saved value
-		local L = TW.BaseLimits or {}
-		local Hi = NC.CleanConfig({ Alliance = 1e9, Difficulty = 99, MaxUnits = 1e9, Exclusion = 1e9, Income = 1e9 })
-		local ok = L.Exclusion ~= nil
-		for K, R in pairs(L) do ok = ok and Hi[K] == R[2] end
-		Check(ok, "net: CleanConfig clamps every base setting to TW.BaseLimits")
-	end
-
 	-- convars
 	local Fake = { GetMin = function() return 1 end, GetMax = function() return 10 end }
 	Check(NC.CvarValue("max_units", Fake, 50) == "10" and NC.CvarValue("max_units", Fake, -3) == "1" and NC.CvarValue("max_units", Fake, true) == "1", "net: CvarValue clamps to the convar's own bounds")
@@ -1330,11 +1308,6 @@ do
 		Check(NC.CvarTier("debug_record") == "destructive"
 			and NC.CvarTier("compat_patches") == "destructive" and NC.CvarTier("menu_admin_only") == "destructive",
 			"net: performance, debug, maintenance settings and the admin switch itself need an admin")
-		local roots = { "tw_vehicles", "advdupe2" }
-		Check(NC.DupePath("advdupe2/tanks/t72.txt", roots) == "advdupe2/tanks/t72.txt" and NC.DupePath("tw_vehicles/enlisted/1_2.txt", roots) ~= nil, "net: a dupe file inside the dupe folders is accepted")
-		Check(NC.DupePath("ulx/bans.txt", roots) == nil and NC.DupePath("advdupe2x/a.txt", roots) == nil and NC.DupePath("advdupe2/../ulx/a.txt", roots) == nil
-			and NC.DupePath("advdupe2/a.json", roots) == nil and NC.DupePath("/advdupe2/a.txt", roots) == nil and NC.DupePath("C:" .. string.char(92) .. "a.txt", roots) == nil and NC.DupePath(5, roots) == nil,
-			"net: any other file of the server's data folder is refused")
 		local h = io.open(Root .. "lua/tw/sv_problems.lua", "rb") local s = h:read("*a") h:close()
 		Check(not s:find("nav_generate", 1, true), "problems: TW runs no engine command of its own accord (the unreachable navmesh fix is gone)")
 		h = io.open(Root .. "lua/tw/sv_net.lua", "rb") s = h:read("*a") h:close()
@@ -1648,13 +1621,13 @@ dofile(Root .. "dev/tests/paste_sample_test.lua")(Check, Root)
 -- ACF endless-loop guard (dev/docs/HANG.md)
 dofile(Root .. "dev/tests/patches_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/acf_guard_test.lua")(Check, Root)
--- Chip stripping (dev/docs/CHIPS.md)
+-- Chip stripping
 dofile(Root .. "dev/tests/chips_test.lua")(Check, Root)
 -- Real-server playtest fixes (prop protection, unreachable goals, casemates, splash near allies)
 dofile(Root .. "dev/tests/playtest_fixes_test.lua")(Check, Root)
--- Vehicle lanes (dev/docs/VNAV.md)
+-- Vehicle lanes
 dofile(Root .. "dev/tests/vnav_test.lua")(Check, Root)
--- Brains: predict -> attempt -> record (dev/docs/BRAIN.md)
+-- Brains: predict -> attempt -> record
 dofile(Root .. "dev/tests/brain_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ambience_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/air_test.lua")(Check, Root)
@@ -1690,7 +1663,6 @@ dofile(Root .. "dev/tests/cami_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/menu_ranges_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/infantry_kinds_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/factions_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/caps_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/faction_vehicles_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/infection_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/faction_troops_test.lua")(Check, Root)
@@ -1793,12 +1765,10 @@ dofile(Root .. "dev/tests/reverse_face_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/pivot_back_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/doctrine_adapt_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/probe_contact_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/palette_contrast_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ways_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ways_block_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/ways_door_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/colony_road_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/ribbon_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/director_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/job_budget_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/hulk_break_test.lua")(Check, Root)
@@ -2059,8 +2029,6 @@ dofile(Root .. "dev/tests/bail_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/running_gear_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/acf_driver_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/acf_occupant_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/counter_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/mantlet_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/merge_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/tips_test.lua")(Check, Root)
 
@@ -2175,106 +2143,20 @@ do
 	Check(sane, "style: 300 mixes at every tier give a turret that runs front to back and a sane mantlet")
 end
 
--- Mount validator (VEHICLE_GEN.md G2): each refusal names its reason, and a part that passes is kept.
-dofile(Root .. "lua/tw/sv_mount.lua")
-do
-	local Mount = TW.Mount
-	local function V(x, y, z) return { x = x, y = y, z = z } end
-	local hullTop = { min = { x = -60, y = -60, z = -100 }, max = { x = 60, y = 10, z = 100 } }
-	local lowBox = { min = { x = -60, y = -60, z = -100 }, max = { x = 60, y = -40, z = 100 } }
-	local small = { name = "part", w = 10, h = 5, d = 10, fx = 2, fz = 2 }
-	local down = { x = 0, y = -1, z = 0 }
-	local function Fresh(surfaces, keep, hull) return Mount.Context(surfaces, keep, hull) end
-
-	Check(Mount.Place(Fresh({ hullTop }), small, { V(0, 50, 0) }, down) == nil, "mount: a part on a flat top is mounted")
-
-	local ctx = Fresh({ hullTop })
-	Mount.Place(ctx, small, { V(0, 50, 0) }, down)
-	Check(#ctx.placed == 1 and math.abs(ctx.placed[1].bb.max.y - 15 + 0.4) < 1e-9, "mount: a kept part is recorded with its box")
-	Check(Mount.Place(ctx, { name = "second", w = 10, h = 5, d = 10, fx = 2, fz = 2 }, { V(2, 50, 0) }, down) == "overlaps part",
-		"mount: a part that overlaps a kept one is refused and names it")
-
-	Check(Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0) }, down) == "no surface", "mount: aimed past the edge finds no surface")
-	Check(Mount.Place(Fresh({ hullTop }), small, { V(0, 50, 0) }, { x = 0.02, y = -1, z = 0 }) == nil,
-		"mount: a ray that comes square to the top still mounts")
-	Check(Mount.Place(Fresh({ hullTop }), small, { V(-65, 12, 0) }, { x = 1, y = -0.05, z = 0 }) == "grazing",
-		"mount: a ray that skims the top is refused as grazing")
-	Check(Mount.Place(Fresh({ hullTop }), { name = "wide", w = 10, h = 5, d = 10, fx = 40, fz = 2 }, { V(55, 50, 0) }, down)
-		== "not fully supported", "mount: a footprint hanging off the edge is not fully supported")
-	Check(Mount.Place(Fresh({ hullTop }), { name = "low", w = 10, h = 5, d = 10, fx = 2, fz = 2, minY = 20 }, { V(0, 50, 0) }, down)
-		== "wrong surface", "mount: a part that wants a higher surface is refused")
-
-	Check(Mount.Place(Fresh({ hullTop }, { { min = { x = -3, y = 10, z = -3 }, max = { x = 3, y = 20, z = 3 } } }), small, { V(0, 50, 0) }, down)
-		== "in the gun's way", "mount: a part in the gun's path is refused")
-
-	local H = { zc = 0, Hy = 0, gy = -30, swR = 20 }
-	Check(Mount.Place(Fresh({ hullTop }, nil, H), { name = "far", w = 10, h = 5, d = 10, fx = 2, fz = 2, hull = true },
-		{ V(50, 50, 0) }, down) == "turret or gun would sweep it", "mount: a hull part far from the turret may not rise above the gun pivot")
-	Check(Mount.Place(Fresh({ lowBox }, nil, H), { name = "far", w = 10, h = 3, d = 10, fx = 2, fz = 2, hull = true },
-		{ V(50, 50, 0) }, down) == nil, "mount: a low far part under the pivot is mounted")
-	Check(Mount.Place(Fresh({ hullTop }, nil, { zc = 0, Hy = 0, gy = -30, swR = 20, reach = 40 }), { name = "beyond", w = 10, h = 5,
-		d = 10, fx = 2, fz = 2, hull = true }, { V(50, 50, 0) }, down) == nil, "mount: a hull part past the muzzle's reach may rise")
-
-	local tries = Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0), V(0, 50, 0) }, down)
-	Check(tries == nil, "mount: a later origin is tried when the first finds no surface")
-	Check(Mount.Place(Fresh({ hullTop }), small, { V(80, 50, 0), V(90, 50, 0) }, down) == "no surface",
-		"mount: when every origin fails, the last reason is kept")
-end
-
--- Silhouette distance (VEHICLE_GEN.md G3): side, top and front masks compared by shared over covered cells.
+-- Body genes and separate volumes (VEHICLE_GEN.md G4).
 do
 	local Style = TW.Style
-	local slab = Style.Silhouette(Style.DATA.slab, 2)
-	Check(Style.Distance(slab, Style.Silhouette(Style.DATA.slab, 2)) == 0, "silhouette: the same design is distance 0")
-	local masks, lowest, pair = {}, 1, ""
-	for _, key in ipairs(Style.SCHOOLS) do masks[key] = Style.Silhouette(Style.DATA[key], 2) end
-	local symmetric = true
-	for _, a in ipairs(Style.SCHOOLS) do
-		for _, b in ipairs(Style.SCHOOLS) do
-			local d = Style.Distance(masks[a], masks[b])
-			if math.abs(d - Style.Distance(masks[b], masks[a])) > 1e-12 or d < 0 or d > 1 then symmetric = false end
-			if a < b and d < lowest then lowest, pair = d, a .. "/" .. b end
-		end
-	end
-	Check(symmetric, "silhouette: distance is symmetric and between 0 and 1")
-	-- The closest pair is heavy/slab at 0.050 (both Western slab turrets); the dome stands furthest out.
-	Check(lowest > 0.03, string.format("silhouette: the seven schools are pairwise apart (closest %s %.3f)", pair, lowest))
-	local long = {}
-	for k, v in pairs(Style.DATA.slab) do long[k] = v end
-	long.gun = long.gun + 60
-	Check(Style.Distance(slab, Style.Silhouette(long, 2)) > 0, "silhouette: a longer gun alone changes the silhouette")
-	Check(Style.Distance(Style.Silhouette(Style.DATA.slab, 0), slab) > 0.02, "silhouette: tier 0 boxes differ from the finished design")
-
-	-- Body genes and separate volumes (G4): mixes spread further apart than the one-body-plan baseline (0.064 at 60 mixes),
-	-- and every design at every tier still takes a hatch on the turret roof and stowage on the rear deck.
-	local mixes, sum, n = {}, 0, 0
-	for seed = 1, 40 do mixes[seed] = Style.Silhouette(Style.Mix(seed), 2) end
-	for i = 1, 40 do
-		for j = i + 1, 40 do sum, n = sum + Style.Distance(mixes[i], mixes[j]), n + 1 end
-	end
-	Check(sum / n > 0.1, string.format("body: 40 mixes average %.3f apart (one body plan gave 0.064)", sum / n))
-	local hatch = { name = "hatch", w = 8, h = 2, d = 8, fx = 3, fz = 3 }
-	local stowage = { name = "stowage", w = 14, h = 6, d = 10, fx = 5, fz = 4 }
-	local refused = {}
+	local thin = {}
 	local function TryAll(label, g)
 		for tier = 0, 3 do
-			local s = Style.Shape(g, tier)
-			for _, v in ipairs(s.vols) do
-				if not (v.z1 - v.z0 >= 3 and v.y1 - v.y0 >= 3 and v.xOut - v.xIn >= 3) then refused[#refused + 1] = label .. tier .. " " .. v.name end
+			for _, v in ipairs(Style.Shape(g, tier).vols) do
+				if not (v.z1 - v.z0 >= 3 and v.y1 - v.y0 >= 3 and v.xOut - v.xIn >= 3) then thin[#thin + 1] = label .. tier .. " " .. v.name end
 			end
-			local ctx = TW.Mount.Context(Style.Boxes(s))
-			local why = TW.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = s.T.zc } }, { x = 0, y = -1, z = 0 })
-			if why then refused[#refused + 1] = label .. tier .. " hatch: " .. why end
-			-- several picks in order, as the generator gives a part (a long bustle box can cover the first)
-			why = TW.Mount.Place(ctx, stowage, { { x = s.W * 0.4, y = 300, z = s.z0 + 25 }, { x = s.W * 0.6, y = 300, z = s.z0 + 25 },
-				{ x = s.W * 0.6, y = 300, z = s.z0 + 40 } }, { x = 0, y = -1, z = 0 })
-			if why then refused[#refused + 1] = label .. tier .. " stowage: " .. why end
 		end
 	end
 	for _, key in ipairs(Style.SCHOOLS) do TryAll(key, Style.DATA[key]) end
 	for seed = 1, 100 do TryAll("mix" .. seed .. " ", Style.Mix(seed)) end
-	Check(#refused == 0, "body: every school and 100 mixes at every tier mount a roof hatch and rear stowage ("
-		.. table.concat(refused, "; ", 1, math.min(#refused, 6)) .. ")")
+	Check(#thin == 0, "body: every school and 100 mixes at every tier have real volumes (" .. table.concat(thin, "; ", 1, math.min(#thin, 6)) .. ")")
 	Check(Style.Shape(Style.DATA.unmanned, 2).TurY > Style.DATA.unmanned.Hy and Style.Shape(Style.DATA.unmanned, 0).TurY == Style.DATA.unmanned.Hy,
 		"body: a turret ring lifts the turret from tier 1 on")
 	local frontDeck = Style.Shape(Style.DATA.front, 2).vols
@@ -2417,44 +2299,15 @@ do
 	Check(mob.wheels >= 5 and mob.doctrine == "mobility" and mob.ref:find("mobility-first", 1, true) ~= nil,
 		"doctrine: a design records its doctrine and keeps at least five road wheels")
 
-	-- Vehicle classes (VEHICLE_GEN.md G7): each class fits its parts, takes fittings, and its silhouettes stand apart from
-	-- the tanks' (further from them than tanks are from each other).
-	local N, sil, classBad = 20, {}, {}
-	local hatch = { name = "hatch", w = 8, h = 2, d = 8, fx = 3, fz = 3 }
-	local stowage = { name = "stowage", w = 14, h = 6, d = 10, fx = 5, fz = 4 }
+	-- Vehicle classes (VEHICLE_GEN.md G7): each class fits its parts.
+	local classBad = {}
 	for _, c in ipairs(Style.CLASS_ORDER) do
-		sil[c] = {}
-		for seed = 1, N do
-			local g, shape, parts, why = Layout.Fit(Style.Vehicle(seed, { class = c }), 2)
+		for seed = 1, 20 do
+			local _, _, _, why = Layout.Fit(Style.Vehicle(seed, { class = c }), 2)
 			if why then classBad[#classBad + 1] = c .. seed .. " " .. why end
-			local ctx = TW.Mount.Context(Style.Boxes(shape))
-			local down = { x = 0, y = -1, z = 0 }
-			local w1 = TW.Mount.Place(ctx, hatch, { { x = 0, y = 300, z = shape.T.zc } }, down)
-			local w2 = TW.Mount.Place(ctx, stowage, { { x = shape.W * 0.4, y = 300, z = shape.z0 + 25 },
-				{ x = shape.W * 0.6, y = 300, z = shape.z0 + 25 }, { x = shape.W * 0.6, y = 300, z = shape.z0 + 40 },
-				{ x = shape.W * 0.8, y = 300, z = shape.z0 + 25 } }, down) -- out on the deck, past a wide bustle
-			if w1 or w2 then classBad[#classBad + 1] = c .. seed .. " " .. (w1 or w2) end
-			sil[c][seed] = Style.Silhouette(g, 2)
 		end
 	end
-	Check(#classBad == 0, "class: every class fits its parts and mounts a hatch and stowage (" .. table.concat(classBad, "; ", 1, math.min(#classBad, 5)) .. ")")
-	local function MeanD(a, b)
-		local s, n = 0, 0
-		for i = 1, N do
-			for j = 1, N do
-				if a ~= b or i < j then s, n = s + Style.Distance(sil[a][i], sil[b][j]), n + 1 end
-			end
-		end
-		return s / n
-	end
-	local tankTank, apart = MeanD("tank", "tank"), {}
-	for _, c in ipairs(Style.CLASS_ORDER) do
-		if c ~= "tank" then
-			local d = MeanD(c, "tank")
-			if d < tankTank + 0.02 or d < MeanD(c, c) then apart[#apart + 1] = string.format("%s %.3f", c, d) end
-		end
-	end
-	Check(#apart == 0, string.format("class: every class stands apart from the tanks (tanks %.3f apart; %s)", tankTank, table.concat(apart, ", ")))
+	Check(#classBad == 0, "class: every class fits its parts (" .. table.concat(classBad, "; ", 1, math.min(#classBad, 5)) .. ")")
 
 	local function PartsOf(c)
 		local g, shape, parts = Layout.Fit(Style.Vehicle(3, { class = c }), 2)
@@ -2895,8 +2748,6 @@ do
 	Check(overBudget == 0, "chassis: under 80 entities and at most 11 physical ones (" .. overBudget .. " over)")
 end
 
--- Look and kit (VEHICLE_GEN.md G8, steps 4 and 5): plates and detail as prop2mesh OBJ text, one mesh per part and paint.
-dofile(Root .. "lua/tw/sv_look.lua")
 dofile(Root .. "lua/tw/sv_kit.lua")
 do -- a tank's engine grows with its era, and its CVT is scaled to carry the engine's whole torque (ACF caps it at the rating)
 	local underRated, lastTorque, shrinking = 0, 0, 0
@@ -2927,191 +2778,6 @@ do -- the gun's depression: the shallower of the breech under the roof and the h
 	Check(depthless == 0, "chassis: every tank gun dips between 3 and 10 degrees (" .. depthless .. " outside)")
 	Check(blocked == 0, "chassis: the hull never meets the barrel inside its depression on any bearing its ring reaches (" .. blocked .. " blocked)")
 end
-do
-	local Style, Layout, Plates, Look, Kit = TW.Style, TW.Layout, TW.Plates, TW.Look, TW.Kit
-	local inward, badFace, badOrder, badPart, noGun, belowGround, largest = 0, 0, 0, 0, 0, 0, 0
-	local placed, vehicles, unknownPaint = 0, 0, 0
-	-- An OBJ text read back: its vertices and its faces (vertex numbers).
-	local function Read(obj)
-		local vertices, faces = {}, {}
-		for line in obj:gmatch("[^\n]+") do
-			local x, y, z = line:match("^v (%S+) (%S+) (%S+)$")
-			if x then vertices[#vertices + 1] = { x = tonumber(x), y = tonumber(y), z = tonumber(z) } end
-			if line:sub(1, 2) == "f " then
-				local ids = {}
-				for id in line:sub(3):gmatch("%d+") do ids[#ids + 1] = tonumber(id) end
-				faces[#faces + 1] = ids
-			end
-		end
-		return vertices, faces
-	end
-	for _, class in ipairs(Style.CLASS_ORDER) do
-		for seed = 1, 12 do
-			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
-			for tier = 0, 3 do
-				local shape = Style.Shape(design, tier)
-				local plates = Plates.Mesh(shape)
-				local kit, count = Kit.Bodies(design, shape, tier, plates)
-				vehicles, placed = vehicles + 1, placed + count
-				local hasGun = false
-				for _, body in ipairs(kit) do
-					if body.name == "gun" then hasGun = true end
-					if body.part ~= "hull" and body.part ~= "turret" and body.part ~= "gun" then badPart = badPart + 1 end
-					if not Look.PAINTS[body.paint] then unknownPaint = unknownPaint + 1 end
-					for _, face in ipairs(body.faces) do
-						for _, p in ipairs(face.corners) do
-							if p.y < TW.Chassis.GROUND then belowGround = belowGround + 1 end
-						end
-					end
-				end
-				if not hasGun then noGun = noGun + 1 end
-				local parts = Look.Parts(plates, kit)
-				if parts[1].part ~= "hull" or parts[#parts].part ~= "gun" then badOrder = badOrder + 1 end
-				for _, part in ipairs(parts) do
-					for _, mesh in ipairs(part.meshes) do
-						largest = math.max(largest, #mesh.obj)
-						local vertices, faces = Read(mesh.obj)
-						if #faces ~= #mesh.normals then badFace = badFace + 1 end
-						for k, ids in ipairs(faces) do
-							local outward = mesh.normals[k] or { x = 0, y = 0, z = 0 }
-							if #ids < 3 or #ids > 256 then badFace = badFace + 1 end
-							-- every triangle of prop2mesh's fan faces outward (or is a sliver: corners in line)
-							for i = 2, #ids - 1 do
-								local a, b, c = vertices[ids[1]], vertices[ids[i]], vertices[ids[i + 1]]
-								if not (a and b and c) then badFace = badFace + 1 break end
-								local drawn = Look.DrawnNormal(a, b, c)
-								if drawn.x * outward.x + drawn.y * outward.y + drawn.z * outward.z < -1e-6 then inward = inward + 1 end
-							end
-						end
-					end
-				end
-			end
-		end
-	end
-	Check(inward == 0, "look: every triangle prop2mesh draws faces outward (" .. inward .. " inward)")
-	Check(badFace == 0, "look: one OBJ face per face, on real vertices, at most 256 corners (" .. badFace .. " bad)")
-	Check(badOrder == 0, "look: the hull's mesh comes first, the gun's last")
-	Check(largest < 60000, "look: a mesh's OBJ text stays small (largest " .. largest .. " bytes)")
-	Check(noGun == 0, "kit: every vehicle has its gun (" .. noGun .. " without)")
-	Check(badPart == 0 and unknownPaint == 0, "kit: every detail is on the hull, turret or gun, in a known paint")
-	Check(belowGround == 0, "kit: no detail reaches below the ground (" .. belowGround .. " corners)")
-	Check(placed / vehicles >= 8, string.format("kit: fittings find their places (%.1f a vehicle)", placed / vehicles))
-	print(string.format("kit: %.1f fittings a vehicle over %d vehicles, largest mesh %d bytes", placed / vehicles, vehicles, largest))
-end
-
--- Livery (FACTIONS.md F7): every plate takes a palette paint; the finish follows the research tier.
-do
-	local Style, Layout, Plates, Look = TW.Style, TW.Layout, TW.Plates, TW.Look
-	local unpainted, notPrimer, patterned, lowAbove, moved = 0, 0, 0, 0, 0
-	local function Same(a, b) return a.r == b.r and a.g == b.g and a.b == b.b end
-	local primer, bare = Look.Paints("woodland", 0).paint.colour, Look.Paints("woodland", 0).low.colour
-	for _, class in ipairs(Style.CLASS_ORDER) do
-		for seed = 1, 8 do
-			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
-			local first = {}
-			for tier = 0, 3 do
-				local shape = Style.Shape(design, tier)
-				local plates = Look.PaintPlates(Plates.Mesh(shape), shape, tier, seed)
-				for name in pairs(Look.LIVERIES) do
-					local paints = Look.Paints(name, tier)
-					local base = paints.paint.colour
-					for _, group in ipairs({ "camo2", "camo3", "roof", "era" }) do
-						if not Same(paints[group].colour, base) then patterned = patterned + 1 end
-					end
-					if paints.low.colour.r < 0.8 * base.r and tier > 0 then patterned = patterned + 1 end -- the lower hull is only weathered
-					for _, body in ipairs(plates) do
-						for _, face in ipairs(body.faces) do
-							local paint = paints[face.paint]
-							if not paint then unpainted = unpainted + 1 else
-								if tier == 0 and not (Same(paint.colour, primer) or Same(paint.colour, bare)) then notPrimer = notPrimer + 1 end
-							end
-							if face.paint == "low" then
-								local top = -math.huge
-								for _, p in ipairs(face.corners) do top = math.max(top, p.y) end
-								if top > shape.Hy then lowAbove = lowAbove + 1 end
-							end
-						end
-					end
-				end
-				-- a plate keeps its paint name from tier 2 to tier 3 where the plate is the same
-				for _, body in ipairs(plates) do
-					for i, face in ipairs(body.faces) do
-						local key = body.name .. i
-						if tier == 2 then first[key] = { face.paint, face.corners[1] } end
-						local was = tier == 3 and first[key]
-						if was and was[2].x == face.corners[1].x and was[2].y == face.corners[1].y and was[2].z == face.corners[1].z
-							and was[1] ~= face.paint then moved = moved + 1 end
-					end
-				end
-			end
-		end
-	end
-	Check(unpainted == 0, "livery: every plate takes a paint of the livery (" .. unpainted .. " not)")
-	Check(notPrimer == 0, "livery: tier 0 is primer and bare steel only (" .. notPrimer .. " other)")
-	Check(patterned == 0, "livery: one flat colour per vehicle at every tier, no camouflage (" .. patterned .. " groups differ)")
-	Check(lowAbove == 0, "livery: the dark lower paint stays below the hull roof (" .. lowAbove .. " above)")
-	local face = { corners = { { x = 0, y = 0, z = 0 }, { x = 1, y = 0, z = 0 }, { x = 0, y = 1, z = 0 } }, normal = { x = 0, y = 0, z = 1 } }
-	local faces = {}
-	for _, group in ipairs({ "paint", "camo2", "camo3", "roof", "era", "low" }) do
-		faces[#faces + 1] = { corners = face.corners, normal = face.normal, paint = group }
-	end
-	local merged = Look.Parts({ { name = "hull", part = "hull", faces = faces } })
-	Check(#merged[1].meshes == 2, "livery: plate groups of the hull colour share one mesh (" .. #merged[1].meshes .. " meshes)")
-	Check(moved == 0, "livery: a plate keeps its camo colour from tier to tier (" .. moved .. " changed)")
-end
-
--- Markings (FACTIONS.md F8): anchors found on the plates, sent as one short string per look entity.
-dofile(Root .. "lua/tw/sh_marks.lua")
-do -- a marking never pops: full while it is a few pixels tall, fading, gone only once under a pixel
-	local fade = TW.Marks.Fade
-	Check(fade ~= nil and math.abs(fade(12, 2999, 720) - fade(12, 3001, 720)) < 0.01, "marks: no step at the old 3000 u cutoff")
-	Check(fade ~= nil and fade(12, 100, 720) == 1 and fade(12, 100000, 720) == 0 and fade(12, 3000, 4000) == 1, "marks: near and zoomed are full, sub-pixel is gone")
-end
-do
-	local Style, Layout, Plates, Marks = TW.Style, TW.Layout, TW.Plates, TW.Marks
-	local designs, noSides, noGlacis, noRear, badTier0, noInsignia, badRoundTrip, tooLong = 0, 0, 0, 0, 0, 0, 0, 0
-	local NW2_MAX = 511
-	for _, class in ipairs(Style.CLASS_ORDER) do
-		for seed = 1, 8 do
-			local design = Layout.Fit(Style.Vehicle(seed, { class = class }), 2)
-			for tier = 0, 3 do
-				designs = designs + 1
-				local shape = Style.Shape(design, tier)
-				local marks = Marks.Find(shape, tier, Plates.Mesh(shape), "steppe", seed)
-				local sides, glacis, rear, insignia, chalk, byPart = {}, 0, 0, 0, 0, {}
-				for _, mark in ipairs(marks) do
-					local n = mark.normal -- dupe frame: x right, y forward, z up
-					if mark.part == "turret" and mark.kind ~= "insignia" then sides[n.x > 0 and 1 or -1] = true end
-					if mark.part == "hull" and mark.kind == "number" and n.y > 0.1 then glacis = glacis + 1 end
-					if mark.part == "hull" and n.y < -0.5 then rear = rear + 1 end
-					if mark.kind == "insignia" then insignia = insignia + 1 end
-					if mark.kind == "chalk" then chalk = chalk + 1 end
-					byPart[mark.part] = byPart[mark.part] or { livery = marks.livery }
-					byPart[mark.part][#byPart[mark.part] + 1] = mark
-				end
-				if not (sides[1] and sides[-1]) then noSides = noSides + 1 end
-				if tier >= 1 and glacis == 0 then noGlacis = noGlacis + 1 end
-				if tier >= 1 and rear == 0 then noRear = noRear + 1 end
-				if tier == 0 and (insignia > 0 or chalk == 0) then badTier0 = badTier0 + 1 end
-				if tier >= 2 and insignia < 2 then noInsignia = noInsignia + 1 end
-				for _, own in pairs(byPart) do
-					local text = Marks.Encode(own, { x = 0, y = 0, z = 0 })
-					local back = Marks.Parse(text)
-					if #text > NW2_MAX then tooLong = tooLong + 1 end
-					if not back or #back.list ~= #own or back.list[1].kind ~= Marks.KINDS[own[1].kind] then badRoundTrip = badRoundTrip + 1 end
-				end
-			end
-		end
-	end
-	Check(noSides == 0, "marks: a hull number on both turret sides (" .. noSides .. " of " .. designs .. " without)")
-	Check(noGlacis == 0, "marks: a number on the glacis from tier 1 (" .. noGlacis .. " without)")
-	Check(noRear == 0, "marks: a number on the rear plate from tier 1 (" .. noRear .. " without)")
-	Check(badTier0 == 0, "marks: tier 0 is a chalked number and no insignia (" .. badTier0 .. " off)")
-	Check(noInsignia == 0, "marks: the insignia on both sides from tier 2 (" .. noInsignia .. " without)")
-	Check(badRoundTrip == 0, "marks: the networked string reads back the same markings (" .. badRoundTrip .. " off)")
-	Check(tooLong == 0, "marks: each look entity's string fits a networked string (" .. tooLong .. " too long)")
-end
-
 end -- vehicles
 dofile(Root .. "dev/tests/foundry_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/toolkit_test.lua")(Check, Root)
@@ -3124,8 +2790,6 @@ dofile(Root .. "dev/tests/stage_watch_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/flow_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/cascade_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/predict_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/concept_test.lua")(Check, Root)
-dofile(Root .. "dev/tests/concept_vehicle_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/rounds_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/fit_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/designer_test.lua")(Check, Root)

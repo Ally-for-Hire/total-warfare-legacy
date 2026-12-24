@@ -2,7 +2,7 @@
 -- The builder: a purpose in, a vehicle that works out. Parts are placed (sv_builder_pack.lua), wrapped in armour
 -- (sv_builder_shell.lua) and weighed; the weight picks the engine and the track; round again until the engine holds.
 -- The dupe is written by the chassis's ACF writer (Chassis.Dupe) and Slabs' armour props: the wire format, not the shape.
--- tw_builder 1 makes the foundry use it (sv_foundry.lua).
+-- It is the foundry's first maker (Foundry.Maker, sv_foundry.lua) while tw_builder is 1.
 TW = TW or {}
 local B = TW.Builder or {}
 TW.Builder = B
@@ -269,6 +269,18 @@ function B.Dupe(recipe)
 		TW.Seats.AddTroops(built, boxes, design.need.spec.troops)
 	end
 	return built, nil, design
+end
+
+local ON = TW.CV and TW.CV.Builder
+if TW.Foundry and TW.Foundry.Maker then
+	TW.Foundry.Maker({ Name = "builder", Order = 10, Make = B.Dupe,
+		Handles = function(recipe) return ON ~= nil and ON:GetBool() and B.Handles(recipe) end })
+end
+if cvars and cvars.AddChangeCallback then
+	cvars.AddChangeCallback("tw_builder", function()
+		local library = TW.Vehicles and TW.Vehicles.Library
+		if library then TW.Foundry.Forget(library) end
+	end, "TW_FoundryBuilder")
 end
 
 return B

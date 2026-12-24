@@ -1,4 +1,4 @@
--- The Settings area's plan (cl_menu_settings.lua draws it): one page per registry group (sh_config.lua TW.CVInfo and
+-- The Settings area's plan (cl_menu.lua draws it): one page per registry group (sh_config.lua TW.CVInfo and
 -- TW.ClientCVInfo), each setting's short title and hint, and the control that fits its value. Pure data and lookups, no
 -- panels, so dev/tests/menu_spec_test.lua checks that every registered setting has exactly one row. A new setting needs
 -- only its line in L below; its page comes from its group. Titles are English and translated when drawn (LT).
@@ -54,7 +54,6 @@ L.player_friend = { "Players are friends", "No side targets you on foot; in a wa
 L.map_scale = { "War size follows map size", "Fewer units on small maps; up to 3x the infantry and 6 vehicles on big ones" }
 L.battle_mass = { "Battle size (x the usual infantry)" }
 L.vehicle_livery = { "Vehicles wear their side's colour", "Bundled and generated vehicles; your own dupes keep their look" }
-L.vehicle_gen = { "Vehicle generator", "1 = today's generator; 2 = packed-design tanks (applies to the vehicles created next)" }
 L.builder = { "Purpose-built vehicles", "On: tanks, fighting vehicles, carriers and the Rival's hunters are designed from their purpose; off: the generator above" }
 L.req_drop = { "Points in an assault's crate", "Dropped into each region a side assaults" }
 L.req_cap = { "Most requisition a side can bank", "ACF AAS uses 500; lower makes every vehicle matter more" }

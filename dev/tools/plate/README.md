@@ -52,7 +52,7 @@ crew station has a way out) and writes the outside and a cutaway; draw with
    driver's view; what it gives up, and the lower glacis (shell only), are printed as weak spots.
    `run.lua out.json <seed> <scale>` scales every threat; `run.lua out.json <seed> ladder` raises the heavy tank's threat
    in tenths and prints the add-on tonnes and points at each step, and NEW HULL NEEDED where a face no longer fits or
-   the weight passes what the road wheels carry (`TW.RunningGear.WheelLoad`, lua/tw/sv_running_gear.lua).
+   the weight passes what the road wheels carry (`TW.RunningGear.WheelLoad`, dev/tools/plate/sv_running_gear.lua).
    Kit items are built of their real pieces (`Shape` in kit.lua: links with shoe, pads, guide horn, connectors; tools in
    brackets; cables doubled with eyes and clips; the protection launcher with arm, housing, turntable and head).
    Known: the turret's lowest edge (2 cm over the roof) sweeps over the closed driver's hatch (5 cm, hinge 8 cm) as it

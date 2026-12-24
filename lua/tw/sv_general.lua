@@ -459,7 +459,7 @@ end
 
 
 --- An assault ended (taken, fell back, or the objective vanished): teach the threshold what it bought, cost exchange first.
--- The general as a brain (dev/docs/BRAIN.md): an objective is an attempt "take:<zone>" whose tool is the force new
+-- The general as a brain: an objective is an attempt "take:<zone>" whose tool is the force new
 -- resources go to (the purchase want). EndAssault resolves it: taken at a fair price = done; taken while losing over
 -- COSTLY x what it killed plus COSTLY_FLOOR = failed "costly"; not taken = failed, caused by the killer class that cost
 -- the most during the attempt (NoteLoss), or "held" when nothing died. Remedies: what is believed to answer a cause.

@@ -1,4 +1,4 @@
--- Flow: the war's tempo, read from what the war already does and published for the camera (dev/docs/FLOW.md).
+-- Flow: the war's tempo, read from what the war already does and published for the camera.
 -- Skirmish (always), Buildup (a war plan's squads are on their way), Strike (an assault is live, or a plan's squads have
 -- reached its target), Lull (a plan's rest). Read only: it orders nothing, so no side is helped or held back.
 -- TW.Flow.Phase / At / Since are what the battle cam reads; tw_drama 0 stops nothing here (it only reads).

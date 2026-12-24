@@ -191,7 +191,7 @@ function Inf.KindFor(base)
 	return Inf.KindOrder[(idx - 1) % #Inf.KindOrder + 1]
 end
 
---- ACF projectiles and the pack's base entity read the owner's player identity; NPCs have none (dev/docs/SWEPS.md).
+--- ACF projectiles and the pack's base entity read the owner's player identity; NPCs have none.
 function Inf.ShimOwner(npc)
 	npc.Nick = function() return "TW Infantry" end
 	npc.SteamID = function() return "NPC" end

@@ -60,7 +60,7 @@ Open:
 
 ## State 2026-12-09 d: one generator, runnable in game (offline-proven, not loaded)
 
-- The generator's core now lives in `lua/tw/sv_tankgen.lua` (sets `TW.TankGen` when included; nothing includes it
+- The generator's core now lives in `dev/tools/tank/sv_tankgen.lua` (sets `TW.TankGen` when included; nothing includes it
   yet). `dev/tools/tank/tank.lua` is only the offline runner and `dofile`s it. With fixed seeds the runner's text and
   JSON are byte-identical to before the move (verified 2026-12-09).
 - Time-slicing: `TW.TankGen.Job(req, rng)` returns `step(budget, clock)`; call it each frame until it returns true

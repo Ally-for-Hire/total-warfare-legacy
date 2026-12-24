@@ -53,7 +53,7 @@ once a tick that pauses at `TW.Yield()` after 2 ms. `tw_debug_alloc` shows the g
 
 Vehicle code lives in `sv_unit.lua` as `Unit:` methods called from the three lanes (Slow 2 Hz, Fast 10 Hz, Drive
 15 Hz, see ARCHITECTURE.md). Pick the slowest lane that works. Rules that keep TW
-light (dev/docs/PERF.md, dev/docs/MODEL.md):
+light (dev/docs/MODEL.md):
 
 - No new Vector/Angle/table per call on hot paths: compute in numbers, reuse buffers.
 - Traces are the expensive engine calls (6-8 us each in the owner's game): cache, spread them over slow ticks, or
@@ -151,7 +151,7 @@ guard and the generated-file and naming checks. In the engine, `python dev/tools
 use `--repeat`).
 
 ## Write a provider (a mod Total Warfare can field)
-A provider is one file registered under a name. The contract is in `CONTRACTS.md`; the minimum is this:
+A provider is one file registered under a name. The minimum is this:
 
 ```lua
 TW.Providers.Register("mymod", {
@@ -162,7 +162,7 @@ TW.Providers.Register("mymod", {
 })
 ```
 A unit that only spawns still fights at the bottom rung: it is made hostile where its entity allows it, it is sent to the
-objective when it offers a way to move (`sv_caps.lua` looks: a stock NPC, or a nextbot with `GoTo`), and it holds ground
+objective when it offers a way to move (a stock NPC, or a nextbot with `GoTo`), and it holds ground
 by standing on it. You may add the optional operations (`Repair`, `Blast`, `Smoke`, `Measure`, `Contraption`, `Problems`,
 `Facts`) as the mod allows; see `sv_acf_provider.lua` for the fullest example. Anything in the spawn menu's NPC list needs
 no provider at all: the `spawnmenu` provider already fields it, and `tw_compat <entry>` says what a war can ask of it.

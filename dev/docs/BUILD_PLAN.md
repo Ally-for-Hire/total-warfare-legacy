@@ -271,7 +271,7 @@ Each step ends with footage for the owner: keep, change or cut.
 - The folder is the live game: add new files to the loader first, write each file in one step, reload through
   `data/tw_live/cmd.txt`, never restart a war the player is in. An error inside a timer removes it for good.
 - No whole-tree git commands, no push or Workshop upload without the owner's say.
-- Many agents at once: slice and brief them with `dev/docs/AGENT_PROMPT.md`.
+- Many agents at once: slice and brief them.
 
 ## 8. Open decisions and risks
 

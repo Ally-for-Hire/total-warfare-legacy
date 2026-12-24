@@ -1,10 +1,10 @@
--- Pack (lua/tw/sv_pack.lua): where a vehicle's parts go. Sizes against values worked out by hand from the catalogue, the
+-- Pack (lua/tw/dev/sv_pack.lua): where a vehicle's parts go. Sizes against values worked out by hand from the catalogue, the
 -- facing map, the sweep against random elevations, first-fit placement, then whole designs: legal under an overlap test
 -- written here (not Pack.Check), every part placed, fuel and rounds as asked, the same answer twice, and the search against
 -- a brute-force one. TW_PACK_REPORT=1 prints a table per school and level.
 return function(check, root)
-	for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis", "sv_toolkit", "sv_form", "sv_designer", "sv_pack" }) do
-		local module = name:gsub("^sv_", "")
+	for _, name in ipairs({ "sv_style", "sv_layout", "sv_plates", "sv_slabs", "sv_kit", "sv_chassis", "sv_toolkit", "dev/sv_form", "dev/sv_designer", "dev/sv_pack" }) do
+		local module = name:gsub("^.*sv_", "")
 		module = module:sub(1, 1):upper() .. module:sub(2)
 		if not TW[module] or (module == "Toolkit" and not TW.Toolkit.engines) then dofile(root .. "lua/tw/" .. name .. ".lua") end
 	end
@@ -561,7 +561,7 @@ return function(check, root)
 		end
 	end
 	-- Balance weighs each shell's armour where its slabs are, not at the middle of the volume it wraps: a 440 mm front plate
-	-- and 55 mm sides put the hull's armour well forward (dev/docs/REALISM.md; realism audit found tanks ~20 in nose-heavy).
+	-- and 55 mm sides put the hull's armour well forward (realism audit found tanks ~20 in nose-heavy).
 	do
 		local choice = designer.Choose(TW.Foundry and TW.Foundry.Brief({ Class = "tank", Seed = 1001, Tier = 2 })
 			or { school = "protected", level = 1, seed = 1001, room = 0, vary = 1 })
@@ -641,6 +641,10 @@ return function(check, root)
 			check(gear > 0.17 and gear < 0.19, string.format("pack: running gear is 18%% of the tank (%.1f%% of %.0f kg)", gear * 100, design.mass.total))
 			-- The baseplate is the hull's floor: inside the shell's flat bottom (a sloped lower hull is narrower there than the
 			-- inner box), so no solid plate hangs out under the armour to snag terrain or take hits outside it.
+			if not TW.Chassis.SpecOf then
+				if not TW.Foundry then dofile(root .. "lua/tw/sv_foundry.lua") end
+				dofile(root .. "lua/tw/dev/sv_foundry_v2.lua")
+			end
 			local spec = TW.Chassis.SpecOf(design)
 			local move = TW.Chassis.FromPack(design).move
 			local bottom
@@ -681,6 +685,4 @@ return function(check, root)
 			check(Near(design.balance, expected, 1e-6), string.format("pack: design.balance %.4f is the centre of mass with armour at its slabs, %.4f", design.balance, expected))
 		end
 	end
-	dofile(root .. "dev/tests/dress_test.lua")(check, root) -- the drawn shell and fittings over the packed designs
-	dofile(root .. "dev/tests/classes_test.lua")(check, root) -- the same chooser and packer for vehicles other than tanks
 end

@@ -1,6 +1,6 @@
--- Proves lua/tw/sv_tankgen.lua can run inside a frame budget: a design run in steps equals one run straight through,
+-- Proves dev/tools/tank/sv_tankgen.lua can run inside a frame budget: a design run in steps equals one run straight through,
 -- and no step overruns its budget by much.   luajit dev/tools/tank/job_test.lua   (from the repo root)
-local Core = dofile("lua/tw/sv_tankgen.lua")
+local Core = dofile("dev/tools/tank/sv_tankgen.lua")
 local situations = dofile("dev/tools/tank/situations.lua")
 local BUDGET = 0.004 -- seconds a frame may give it
 local failed = 0

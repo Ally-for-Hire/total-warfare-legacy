@@ -53,8 +53,8 @@ Pack.SHEETS = {
 		arc = { up = 20, down = 10, least = 3 }, -- elevation and depression wanted when the choice asks none (sv_chassis.lua ELEVATION_MAX, ELEVATION_MIN), depression at least (DEPRESSION_LEAST)
 		reach = 100, -- D1 + D2 for full manual loading (ACF Normalize(D1 + D2, 300, 100), LoaderBestDist)
 		reachMost = 300, -- D1 + D2 where ACF's loading factor reaches nothing (LoaderWorstDist)
-		steer = { low = 1.25, high = 1.8 }, -- track on the ground over track spacing (dev/docs/TANK_DESIGNER.md step 9)
-		balance = { low = 0.42, high = 0.58 }, -- centre of mass along the road wheel span: real tanks keep within 5% of the middle, 8% at most (dev/docs/REALISM.md)
+		steer = { low = 1.25, high = 1.8 }, -- track on the ground over track spacing
+		balance = { low = 0.42, high = 0.58 }, -- centre of mass along the road wheel span: real tanks keep within 5% of the middle, 8% at most
 		ergo = { Driver = 1, Gunner = 1, Commander = 1, Loader = 1 }, -- least crew_models ergo score a role accepts
 		crewMass = 80, -- kg (catalogue crew)
 		pivots = { 0, 0.5, 1 }, -- trunnion behind the gun's origin, as a share of the breech's distance
@@ -80,7 +80,7 @@ Pack.SHEETS = {
 		needs = { hullArc = 15, sideArc = 30, turretArc = 30, rear = 0.6, belly = 0.6, turretSide = 0.45 },
 		-- Running gear (tracks, wheels, torsion bars, final drives) is 15-21% of a real tank's weight (M1A2 ~9.2 t of 62; track
 		-- pair 4.6-5.3 t); the physics wheels carry WHEEL_MASS each and the rest is real ACF armour round each track run
-		-- (dev/docs/REALISM.md). A tank figure, used for every tracked vehicle.
+		-- A tank figure, used for every tracked vehicle.
 		runningShare = 0.18,
 		-- A real powerpack (engine, transmission, cooling, final drives) weighs 3.44 (M1, 3.855 t / 1120 kW) to 5.56 kg/kW
 		-- (Leopard 2, 6.12 t / 1100 kW); ACF's engine and gearbox are lighter, and the rest is a housing of real ACF armour round

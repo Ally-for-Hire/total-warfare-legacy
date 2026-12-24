@@ -1,5 +1,5 @@
 -- Live probe "colony" (dev/docs/LIVE.md): films the colony's buildings on the first human's client, so the client
--- layer (lua/entities/tw_structure.lua, dev/docs/CLIENT.md) is judged from screenshots, and lists what the server holds.
+-- layer (lua/entities/tw_structure.lua) is judged from screenshots, and lists what the server holds.
 local Live = TW.Live
 if not (Live and Live.Probes and Live.Film) then return end
 

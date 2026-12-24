@@ -8,8 +8,8 @@
 -- map lens from a street probe (data/tw_live/streets.json, written in game by `tw_live_report streets`).
 
 TW = {}
-for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis",
-	"sv_toolkit", "sv_form", "sv_designer", "sv_pack", "sv_foundry" }) do
+for _, name in ipairs({ "sv_style", "sv_layout", "sv_plates", "sv_slabs", "sv_kit", "sv_chassis",
+	"sv_toolkit", "dev/sv_form", "dev/sv_designer", "dev/sv_pack", "sv_foundry", "dev/sv_foundry_v2" }) do
 	dofile("lua/tw/" .. name .. ".lua")
 end
 local Bands = dofile("dev/tools/realism/bands.lua")

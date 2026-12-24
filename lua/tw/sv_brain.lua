@@ -1,4 +1,4 @@
--- TW brains (dev/docs/BRAIN.md): every decision is an attempt at an outcome, made with one tool from a fixed set.
+-- TW brains: every decision is an attempt at an outcome, made with one tool from a fixed set.
 --   predict -> attempt -> record, per owner (one brain per vehicle, squad...), purely probabilistic, no training:
 --   - predict: each tool's chance for this outcome = (successes + Prior * 2) / (tries + 2), from this owner's own record;
 --     the expected time comes from its own successes (else the tool's guess). A tool is drawn with weight chance^3.

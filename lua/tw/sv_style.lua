@@ -622,9 +622,6 @@ end
 -- is 1 - shared/covered cells per view, averaged over the views: 0 for the same silhouette, 1 for silhouettes that never
 -- overlap. Running gear and fittings are left out: every design has the same tracks, and fittings do not set the outline.
 local CELL = 4
-local GRID = { x0 = -72, x1 = 72, y0 = -92, y1 = 36, z0 = -164, z1 = 324 }
-local NX, NY, NZ = (GRID.x1 - GRID.x0) / CELL, (GRID.y1 - GRID.y0) / CELL, (GRID.z1 - GRID.z0) / CELL
-local GUN_R = 3.4 -- barrel radius (the prototype's)
 Style.SILHOUETTE_CELL = CELL
 
 -- The section a loft passes through at z (fields interpolated between the two neighbours), or nil outside it.
@@ -659,68 +656,6 @@ local function TurretHalf(sec, y)
 	return Between(sec[6], sec[7], sec[3], sec[5])
 end
 
---- The three masks of a design at a tier: { side = {}, top = {}, front = {} }, each a flat array of true/false cells.
-function Style.Silhouette(g, tier)
-	local shape = Style.Shape(g, tier)
-	local gunY, gunZ0 = shape.TurY + shape.T.h * 0.46, shape.T.zf + 7
-	local gunZ1 = gunZ0 + shape.barrel
-	local side, top, front, frontHalf = {}, {}, {}, {}
-	for yi = 1, NY do frontHalf[yi] = -1 end
-	for zi = 1, NZ do
-		local z = GRID.z0 + (zi - 0.5) * CELL
-		local hullSec, turSec = SectionAt(shape.hull, z), SectionAt(shape.tur, z)
-		local inGun = z >= gunZ0 and z <= gunZ1
-		for yi = 1, NY do
-			local y = GRID.y0 + (yi - 0.5) * CELL
-			local hullHalf = hullSec and HullHalf(hullSec, y, shape.lowW, shape.guard)
-			local turHalf = turSec and TurretHalf(turSec, y)
-			side[(zi - 1) * NY + yi] = (hullHalf or turHalf or (inGun and abs(y - gunY) <= GUN_R)) and true or false
-			if hullHalf and hullHalf > frontHalf[yi] then frontHalf[yi] = hullHalf end
-			if turHalf and turHalf > frontHalf[yi] then frontHalf[yi] = turHalf end
-		end
-		local topHalf = -1
-		if hullSec then topHalf = max(shape.lowW, hullSec[4], hullSec[5]) end
-		if turSec then topHalf = max(topHalf, turSec[2], turSec[3]) end
-		for xi = 1, NX do
-			local x = GRID.x0 + (xi - 0.5) * CELL
-			top[(zi - 1) * NX + xi] = abs(x) <= topHalf or (inGun and abs(abs(x) - shape.gunX) <= GUN_R)
-		end
-	end
-	for yi = 1, NY do
-		local y = GRID.y0 + (yi - 0.5) * CELL
-		for xi = 1, NX do
-			local x = GRID.x0 + (xi - 0.5) * CELL
-			front[(yi - 1) * NX + xi] = abs(x) <= frontHalf[yi] or (abs(x) - shape.gunX) ^ 2 + (y - gunY) ^ 2 <= GUN_R * GUN_R
-		end
-	end
-	-- the separate volumes: boxes, marked straight into each view
-	for _, v in ipairs(shape.vols) do
-		for zi = 1, NZ do
-			local z = GRID.z0 + (zi - 0.5) * CELL
-			if z >= v.z0 and z <= v.z1 then
-				for yi = 1, NY do
-					local y = GRID.y0 + (yi - 0.5) * CELL
-					if y >= v.y0 and y <= v.y1 then side[(zi - 1) * NY + yi] = true end
-				end
-				for xi = 1, NX do
-					local absX = abs(GRID.x0 + (xi - 0.5) * CELL)
-					if absX >= v.xIn and absX <= v.xOut then top[(zi - 1) * NX + xi] = true end
-				end
-			end
-		end
-		for yi = 1, NY do
-			local y = GRID.y0 + (yi - 0.5) * CELL
-			if y >= v.y0 and y <= v.y1 then
-				for xi = 1, NX do
-					local absX = abs(GRID.x0 + (xi - 0.5) * CELL)
-					if absX >= v.xIn and absX <= v.xOut then front[(yi - 1) * NX + xi] = true end
-				end
-			end
-		end
-	end
-	return { side = side, top = top, front = front }
-end
-
 local VIEWS = { "side", "top", "front" }
 
 --- Silhouette distance of two mask sets (Style.Silhouette): 0 the same, 1 nothing shared; mean of the three views.
@@ -746,26 +681,6 @@ function Style.GunPivot(shape)
 	if shape.pivot then return shape.pivot end
 	local t = shape.T
 	return { x = 0, y = shape.TurY + t.h * GUN_HEIGHT, z = t.zf + 3 }
-end
-
---- A coarse armour model of a shape for the mount validator (sv_mount.lua): the hull to its roof width, the turret to its
---- ring width, and every separate volume, as axis-aligned boxes.
-function Style.Boxes(shape)
-	local roofW = shape.hull[#shape.hull > 2 and 2 or 1][5]
-	local t = shape.T
-	local boxes = {
-		{ min = { x = -roofW, y = shape.hull[2][2], z = shape.z0 }, max = { x = roofW, y = shape.Hy, z = shape.z1 } },
-		{ min = { x = -t.rw, y = shape.TurY, z = t.zr }, max = { x = t.rw, y = shape.TurY + t.h, z = t.zf } },
-	}
-	for _, v in ipairs(shape.vols) do
-		if v.xIn == 0 then
-			boxes[#boxes + 1] = { min = { x = -v.xOut, y = v.y0, z = v.z0 }, max = { x = v.xOut, y = v.y1, z = v.z1 } }
-		else
-			boxes[#boxes + 1] = { min = { x = v.xIn, y = v.y0, z = v.z0 }, max = { x = v.xOut, y = v.y1, z = v.z1 } }
-			boxes[#boxes + 1] = { min = { x = -v.xOut, y = v.y0, z = v.z0 }, max = { x = -v.xIn, y = v.y1, z = v.z1 } }
-		end
-	end
-	return boxes
 end
 
 -- The loft's outline at a point, for the components-first fit (sv_layout.lua).

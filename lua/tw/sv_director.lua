@@ -135,17 +135,7 @@ end
 
 --- Sends Text as Base's radio to every player whose HUD is on.
 local function Radio(base, text)
-	if not (IsValid(base) and TW.Net.Say and text) then return end
-	local recipients = {}
-	for _, human in ipairs(player.GetHumans()) do
-		if human:GetInfoNum("tw_hud", 1) ~= 0 then recipients[#recipients + 1] = human end
-	end
-	if #recipients == 0 then return end
-	net.Start(TW.Net.Say)
-	net.WriteUInt(base:EntIndex(), MAX_EDICT_BITS)
-	net.WriteString(base:GetFactionName():sub(1, 60))
-	net.WriteString(text:sub(1, 200))
-	net.Send(recipients)
+	if IsValid(base) and text and TW.Banter then TW.Banter.Send(base, text) end
 end
 
 RadioTalk = function(entry)

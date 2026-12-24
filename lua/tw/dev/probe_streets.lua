@@ -1,4 +1,4 @@
--- Street probe for the realism audit (dev/docs/REALISM.md): what the loaded map's streets really leave a vehicle.
+-- Street probe for the realism audit: what the loaded map's streets really leave a vehicle.
 -- Walks the vehicle nav graph (TW.Nav) and, at the middle of each sampled link, traces left and right across it at hull
 -- and turret height: the clear width a vehicle crossing that link has. At nodes where the road turns it measures the same
 -- clear width across each of the two legs and the angle between them: what a hull needs to get round that corner. Writes data/tw_live/streets.json; the audit

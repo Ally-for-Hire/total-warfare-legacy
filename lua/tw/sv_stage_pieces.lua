@@ -20,8 +20,6 @@ function S.Level(a, b)
 	local there = Comp(nav, b)
 	return there == nil or Comp(nav, a) == there
 end
-function S.Walks(pos, base) return S.Level(pos, base:GetPos()) end
-
 local Down = { mask = MASK_SOLID_BRUSHONLY, output = {} }
 --- The ground under Pos (looking from 600 u above it), or nil.
 function S.Ground(pos, above, below)

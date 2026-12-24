@@ -24,13 +24,6 @@ function H.Flicker(seed, t, calm)
 	if H.Hash(floor(t * H.DIP_HZ) * 131 + seed * 977) < H.DIP_CHANCE then hum = hum * H.DIP_LOW end
 	return min(1, max(0, hum))
 end
---- A torn band of element Seed at time T: its sideways shift in px and its top as a share of the height; 0, 0 when whole.
-function H.Tear(seed, t, calm)
-	if calm then return 0, 0 end
-	local slot = floor(t * H.TEAR_HZ)
-	if H.Hash(slot * 71 + seed * 313) >= H.TEAR_CHANCE then return 0, 0 end
-	return (H.Hash(slot + seed) - 0.5) * 16, H.Hash(slot * 3 + seed)
-end
 --- World scale of a panel Dist away: true size up close, growing with distance so its words stay readable.
 function H.PanelScale(dist, base, near)
 	return base * max(1, (dist or 0) / near)
@@ -39,11 +32,6 @@ end
 --- How much of a panel shows at Dist: all of it up to the last quarter before Near, fading to nothing at Near.
 function H.Handover(dist, near)
 	return math.Clamp((near - dist) / (near * 0.25), 0, 1)
-end
---- A far light's slow pulse 0..1 (a 2.6 s breath, never a flash); calm: steady.
-function H.Pulse(seed, t, calm)
-	if calm then return 0.7 end
-	return 0.45 + 0.55 * (0.5 + 0.5 * sin(t * 2.4 + seed)) * H.Flicker(seed, t, false)
 end
 --- V moved toward Target by at most Rate per second over Dt: a fade that never jumps.
 function H.Approach(v, target, dt, rate)
@@ -92,18 +80,6 @@ function H.Seen(key, ent, at)
 	state.V = H.Approach(state.V, state.Clear and 1 or 0, now - state.At, 1 / SEEN_FADE)
 	state.At = now
 	return state.V
-end
-
---- Light from a projector: a line in the world.
-function H.Beam(from, to, r, g, b, a)
-	LineCol.r, LineCol.g, LineCol.b, LineCol.a = r, g, b, a
-	render.DrawLine(from, to, LineCol, true) -- depth-tested: the world hides the beam
-end
---- The projector itself: a soft point of light.
-function H.Emitter(pos, r, g, b, a, size)
-	SpriteCol.r, SpriteCol.g, SpriteCol.b, SpriteCol.a = r, g, b, a
-	render.SetMaterial(GLOW)
-	render.DrawSprite(pos, size, size, SpriteCol)
 end
 
 --- Start drawing a panel standing upright at Pos, turned to face the eye.
@@ -159,10 +135,3 @@ function H.Plate(w, h, r, g, b, a, t)
 	surface.DrawRect(x + w - arm, y + h - 2, arm, 2) surface.DrawRect(x + w - 2, y + h - arm, 2, arm)
 end
 
---- A thin bar: the track, then Share of it lit.
-function H.Bar(x, y, w, share, r, g, b, a)
-	surface.SetDrawColor(r, g, b, a * 0.25)
-	surface.DrawRect(x, y, w, 2)
-	surface.SetDrawColor(r, g, b, a)
-	surface.DrawRect(x, y - 1, w * math.Clamp(share, 0, 1), 4)
-end

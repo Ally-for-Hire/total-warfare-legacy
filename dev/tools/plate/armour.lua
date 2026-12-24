@@ -5,7 +5,7 @@
 -- every material ACF has, the layup of that material over RHA with the lowest ACF points plus the cost of the weight.
 -- Slope does not change a plate's volume under this rule (more area, less thickness); it matters through ricochet and
 -- standoff, which are not modelled yet, so no sweep, lean or gap is offered.
-local Geom = dofile("lua/tw/sv_vehgen_geom.lua")
+local Geom = dofile("dev/tools/tank/sv_vehgen_geom.lua")
 local Body, Volume = Geom.Body, Geom.Volume
 local sqrt, tan, rad, max, min, abs = math.sqrt, math.tan, math.rad, math.max, math.min, math.abs
 

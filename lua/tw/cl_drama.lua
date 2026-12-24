@@ -10,8 +10,6 @@ TW.DramaFx = TW.DramaFx or { Bodies = {}, Gibs = {} }
 local F = TW.DramaFx
 
 local function Remove(ent) if IsValid(ent) then ent:Remove() end end
-local function Trim(list, max, drop) while #list > max do drop(table.remove(list, 1)) end end
-
 -- Nothing vanishes on screen. EyePos / EyeVector are the last drawn view, so this covers the battle cam too; the cone
 -- is wider than any lens, and only the world hides a thing (a prop in the way still counts as seen).
 local CONE, Sight = 0.35, { mask = MASK_SOLID_BRUSHONLY }

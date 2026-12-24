@@ -316,7 +316,7 @@ def add_job_args(ap):
     ap.add_argument("--contain-bench", action="store_true", help="no bases: paste every generated vehicle in the library and both Rival hunters; per vital part, the share of rays from 48 directions that reach it before any armour")
     ap.add_argument("--bare-bench", action="store_true", help="no bases: build and paste one generated tank, IFV, APC and Rival hunter (fixed seeds): parts, looks, flag, face armour")
     ap.add_argument("--npc-bench", action="store_true", help="no bases: time NPC spawns per infantry kind, cold and warm")
-    ap.add_argument("--duel", choices=["LT", "IFV", "MBT", "SPG", "AA"], help="one Red infantry squad (1 AT) hunts one lone Blue vehicle of this role (dev/docs/MATCHUPS.md)")
+    ap.add_argument("--duel", choices=["LT", "IFV", "MBT", "SPG", "AA"], help="one Red infantry squad (1 AT) hunts one lone Blue vehicle of this role")
     ap.add_argument("--ladder", choices=["Red", "Blue"], help="same faction both sides; this one plays the previous AI (dev/tools/ladder.py)")
     ap.add_argument("--swep-bench", action="store_true", help="probe whether an NPC can hold and fire the ACF SWEPs")
     ap.add_argument("--swep-shim", action="store_true", help="swep bench: give the NPC a Nick() method before the weapon")

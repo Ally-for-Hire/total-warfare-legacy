@@ -3,7 +3,7 @@
 Every line is something the owner flagged on 2026-12-08, as a pass condition. The goal (owner): this process catches it
 before the owner does. A release needs every line passing.
 
-Run the measurable part with `luajit dev/tools/vehicle_geometry.lua` (below) `python dev/tools/release_gate.py` and `python dev/tools/war_watch.py` (7 minutes with `420`, 5 by default). The last two read the live reports and send nothing to the game.
+Run the measurable part with `python dev/tools/release_gate.py` and `python dev/tools/war_watch.py` (7 minutes with `420`, 5 by default). The last two read the live reports and send nothing to the game.
 
 **Caught by**: `gate` = the script above; `test` = a headless test, which checks the logic and not what is on screen;
 `watch` = `war_watch.py`, which judges a stretch of play (measured 2026-12-08 17:43-17:50 on gm_genesis);
@@ -54,7 +54,7 @@ vehicle sheets drawn 16:07-16:12. `?` = not checked. A fix seen in a sheet is no
 | L4 | The turret sits on its ring, with no gap or post under it | geometry (daylight only; a turret perched on a mound passes) | FAIL live: 15 of 42; staged: 2 of 42 |
 | L5 | Turret size matches the gun and crew; top view is clean | geometry (width of crewed turrets only) | width passes; by eye some still look small |
 | L6 | Nothing clips: gun through hull at any angle, parts inside parts (ACF disables them) | geometry (level gun forward, internal part boxes; other angles: eyes) | FAIL live: 1 of 52 guns; staged passes |
-| L7 | Hulls are low, not blocky, and each design differs at a glance | counter (`variety.py`, older tank path) | FAIL: carriers and turrets near identical |
+| L7 | Hulls are low, not blocky, and each design differs at a glance | by eye | FAIL: carriers and turrets near identical |
 | L8 | Tracks have a drive sprocket, idler and road wheels, and line up with the hull | eyes | in game: sprockets and idlers are drawn; the mockup sheets leave them out |
 | L9 | Troop carriers have a way in and out, and sheets show the rear | eyes | ? sheets have no rear view |
 | L10 | Autoloader, ammo and crew are mounted where they can work; ammo stays inside armour | counter (`Concept.Score`) | ? (`realism_audit` covers only the older tank path) |
@@ -77,13 +77,6 @@ vehicle sheets drawn 16:07-16:12. `?` = not checked. A fix seen in a sheet is no
 | W9 | Smooth: no tick over 100 ms; client above 40 fps in the slowest 1% | gate (server only) | FAIL: 1 tick over 100 ms |
 | W10 | No console or chat prints unless turned on | test `quiet_test` | ? |
 | W11 | No errors; the war moves and can be won | gate (errors only) | no errors; 10 of 16 zones neutral at 75 min |
-
-## Vehicle shapes
-
-`luajit dev/tools/vehicle_geometry.lua [seeds=1-6] [show]` (`geometry` above) measures every land kind the generator
-makes: L1, L3, L4, L5 and L6. Run it from the addon root, or from a staging copy to judge code before it goes live. The
-limits are judgement calls written beside each check. "Live" is the code in this folder, "staged" the vehicle work's
-unreleased copy, both measured 2026-12-08 around 16:25.
 
 ## Automatic checks to build next, in order of what they would have caught
 

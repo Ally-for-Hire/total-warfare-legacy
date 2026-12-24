@@ -4,7 +4,7 @@
 
 Faction-versus-faction wars on any map, fought by our own infantry engine (Half-Life 2 looks) and, when installed,
 **ACF-3** vehicles. Factions are data files; every roster entry keeps a ledger of results and its price follows them, so the war
-shows whose equipment is best. Extending: `dev/docs/CONTRACTS.md` and `dev/docs/EXTENDING.md`.
+shows whose equipment is best. Extending: `dev/docs/EXTENDING.md`.
 
 Persistent NPC faction bases for Garry's Mod + **ACF-3**. Each base fields the **public vehicles that
 ship with ACF-3** (`ACF-3/data_static/acf_public_dupes`, the same set as ACF's Community Dupe Browser),
@@ -23,7 +23,7 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
   `primitive_*`, `sent_prop2mesh`, `sent_tanktracks_auto`). A part the server cannot make is skipped and the Alerts list
   names it.
 - Advanced Duplicator 2 is optional: TW decodes and pastes dupes itself. Only `tw_enlist` ("Enlist my design") uses
-  AdvDupe2, to copy your vehicle. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest, dev/docs/CHIPS.md).
+  AdvDupe2, to copy your vehicle. Vehicle chips are stripped (suspension chips excepted; the AIO drives the rest).
 
 ## Quick start
 
@@ -235,8 +235,8 @@ Hooks for other addons: `TW_NavReady`, `TW_RegionTaken(region, base)`, `TW_Regio
 - **Live testing in your own game:** `dev/tools/live.py` and `tw_live_report` (dev/docs/LIVE.md): reports, lag and render
   profiles, paste watch with ACF autotest, ownership dumps.
 - **Brains:** every vehicle and squad decision is a bounded attempt with a tool set, recorded per vehicle type and
-  saved per map (dev/docs/BRAIN.md). **Vehicle lanes:** TW's own vehicle routing (dev/docs/VNAV.md). **Soldiers:**
-  TW's NextBot soldiers by default; `tw_infantry_engine 0` uses HL2 engine NPCs (dev/docs/SOLDIER.md).
+  saved per map. **Vehicle lanes:** TW's own vehicle routing. **Soldiers:**
+  TW's NextBot soldiers by default; `tw_infantry_engine 0` uses HL2 engine NPCs.
 - **Escort:** with a side joined, "Call or dismiss an infantry escort" in TW Command > Tuning (or `tw_request_escort`) brings
   your side's best squad nearby (veteran squads first) to follow you.
 - **Insert AI:** aim at your own ACF vehicle (AIO controller linked) and press "Give the vehicle I'm aiming at to my
@@ -246,9 +246,9 @@ Hooks for other addons: `TW_NavReady`, `TW_RegionTaken(region, base)`, `TW_Regio
   15 supply, one per 30 s; it goes off 5 s later. A charge on your own vehicle: get out and press Use on it to tear it off.
 - **Enlist your design:** same aim, "Enlist my design" (or `tw_enlist`): a copy joins the vehicle library and every base
   builds it for the war (needs AdvDupe2 on the server; 3 designs per player, the newest replaces the oldest).
-- **Weighing little (dev/docs/PERF.md):** stuck vehicles nobody can see are carried on to the next clear spot of their
+- **Weighing little:** stuck vehicles nobody can see are carried on to the next clear spot of their
   route (`tw_unseen_rescue`) instead of re-pasted, calm
-  turrets and idle soldiers think rarely. **Distant war (dev/docs/AMBIENCE.md):** far battles are heard (sound-delayed,
+  turrets and idle soldiers think rarely. **Distant war:** far battles are heard (sound-delayed,
   directional) and glimpsed; `tw_ambience 0` turns it off.
 
 ## Licence

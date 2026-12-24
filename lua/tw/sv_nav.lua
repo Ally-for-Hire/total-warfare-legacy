@@ -1396,8 +1396,3 @@ end
 
 timer.Create("TW_NavCacheFlush", 30, 0, function() if TW.CV.Enabled:GetBool() then PruneBad(CurTime()) end end)
 
---- Synchronous helper for setup code (zone generation). Not for per-tick use.
-function Nav.Connected(a, b)
-	local nodeA, nodeB = Nav.Nearest(a), Nav.Nearest(b)
-	return nodeA and nodeB and Nav.Comp[nodeA] == Nav.Comp[nodeB]
-end

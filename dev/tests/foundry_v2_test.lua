@@ -392,8 +392,8 @@ end
 
 return function(check, root)
 	-- the generator's modules this test needs, each loaded unless an earlier test already did (pack_test.lua runs later)
-	for _, name in ipairs({ "sv_style", "sv_mount", "sv_layout", "sv_plates", "sv_slabs", "sv_look", "sv_kit", "sv_chassis", "sv_toolkit", "sv_form", "sv_designer", "sv_pack" }) do
-		local module = name:gsub("^sv_", "")
+	for _, name in ipairs({ "sv_style", "sv_layout", "sv_plates", "sv_slabs", "sv_kit", "sv_chassis", "sv_toolkit", "dev/sv_form", "dev/sv_designer", "dev/sv_pack", "sv_foundry", "dev/sv_foundry_v2" }) do
+		local module = name:gsub("^.*sv_", "")
 		module = module:sub(1, 1):upper() .. module:sub(2)
 		if not TW[module] or (module == "Toolkit" and not TW.Toolkit.engines) then dofile(root .. "lua/tw/" .. name .. ".lua") end
 	end
@@ -406,7 +406,8 @@ return function(check, root)
 
 	util = util or {}
 	file = file or {}
-	local saved = { CRC = util.CRC, Compress = util.Compress, TableToJSON = util.TableToJSON, Read = file.Read, Count = table.Count }
+	local saved = { CRC = util.CRC, Compress = util.Compress, TableToJSON = util.TableToJSON, Read = file.Read, Count = table.Count, Angle = Angle }
+	Angle = Angle or function(p, y, r) return { p = p or 0, y = y or 0, r = r or 0 } end
 	table.Count = table.Count or function(tbl)
 		local count = 0
 		for _ in pairs(tbl) do count = count + 1 end
@@ -473,64 +474,19 @@ return function(check, root)
 		local again = foundry.DupeV2(built[1].recipe)
 		check(again ~= nil and ShowValue(again.Entities) == ShowValue(built[1].dupe.Entities), "foundry v2: the same recipe gives the same dupe")
 	end
-	-- Dressed (the war's prebuild): the same machine, only its look differs. Every armour and ACF part of the undressed
-	-- dupe is there, in the same place; the visual meshes may differ. A few recipes keep the test quick.
-	for _, name in ipairs({ "sv_dress", "sv_dress_skin", "sv_dress_form", "sv_dress_wear" }) do
-		local loaded = { sv_dress = TW.Dress, sv_dress_skin = TW.Dress and TW.Dress.Panels, sv_dress_form = TW.Dress and TW.Dress.Form,
-			sv_dress_wear = TW.Dress and TW.Dress.Wear }
-		if not loaded[name] then dofile(root .. "lua/tw/" .. name .. ".lua") end
-	end
-	local dressedOk, dressedTried, savedPrint = 0, 0, print
-	for index = 1, math.min(6, #built) do
-		local item = built[index]
-		print = function() end
-		local dressed = foundry.DupeV2(item.recipe, { dress = true })
-		print = savedPrint
-		dressedTried = dressedTried + 1
-		local function Machine(dupe)
-			local out = {}
-			for _, ent in ipairs(dupe.Entities) do
-				local phys = ent.PhysicsObjects and ent.PhysicsObjects[0] or {}
-				if ent.Class ~= "sent_prop2mesh" then out[#out + 1] = ent.Class .. ShowValue(phys.Pos) .. ShowValue(phys.Angle) end
-			end
-			table.sort(out)
-			return table.concat(out, ";")
-		end
-		if dressed and Machine(dressed) == Machine(item.dupe) then dressedOk = dressedOk + 1 end
-	end
-	check(dressedTried > 0 and dressedOk == dressedTried, "foundry v2: a dressed tank is the same machine as the plain one (" .. dressedOk .. " of " .. dressedTried .. ")")
-
-	local savedCV = TW.CV
-	TW.CV = setmetatable({ VehicleGen = { GetInt = function() return 2 end } }, { __index = savedCV })
+	-- the setting is off: a recipe's own Version still asks for version 2, and anything it cannot serve yet builds styled
 	local ifv = foundry.Dupe({ Class = "ifv", Seed = 2101, Tier = 0, Schools = { "slab" }, Livery = "woodland" })
-	local tank = foundry.Dupe(recipes[1])
-	-- a recipe's Version overrides the setting: the version 2 branch says so when it has nothing prebuilt
-	local said, savedPrint = {}, print
-	local function Asked(recipe)
-		said = {}
-		local savedLoud = rawget(TW.CV, "DebugPrint")
-		TW.CV.DebugPrint = { GetBool = function() return true end }
-		print = function(line) said[#said + 1] = tostring(line) end
-		local dupe = foundry.Dupe(recipe)
-		print, TW.CV.DebugPrint = savedPrint, savedLoud
-		for _, line in ipairs(said) do if line:find("v2 not built yet", 1, true) then return true, dupe end end
-		return false, dupe
-	end
-	local function WithVersion(version)
-		local copy = {}
-		for key, value in pairs(recipes[1]) do copy[key] = value end
-		copy.Version = version
-		return copy
-	end
-	local askedAtTwo, pinnedOne = Asked(WithVersion(1))
-	TW.CV = setmetatable({ VehicleGen = { GetInt = function() return 1 end } }, { __index = savedCV })
-	local askedAtOne, pinnedTwo = Asked(WithVersion(2))
-	TW.CV = savedCV
-	check(not askedAtTwo and pinnedOne ~= nil, "foundry v2: a recipe at Version 1 builds version 1 with the setting at 2")
-	check(askedAtOne and pinnedTwo ~= nil, "foundry v2: a recipe at Version 2 asks for version 2 with the setting at 1")
+	local v2
+	for _, maker in ipairs(foundry.Makers) do if maker.Name == "v2" then v2 = maker end end
+	local wants = {}
+	for key, value in pairs(recipes[1]) do wants[key] = value end
+	wants.Version = 2
+	check(v2 and not v2.Handles(recipes[1]) and v2.Handles(wants), "foundry v2: only a recipe at Version 2 asks for version 2 while the setting is off")
+	local tank = foundry.Dupe(wants)
 	util.CRC, util.Compress, util.TableToJSON, file.Read, table.Count = saved.CRC, saved.Compress, saved.TableToJSON, saved.Read, saved.Count
-	check(ifv ~= nil, "foundry v2: with the setting at 2, an ifv still builds through version 1")
-	check(tank ~= nil, "foundry v2: with the setting at 2, a tank not built ahead still builds through version 1")
+	Angle = saved.Angle
+	check(ifv ~= nil, "foundry v2: an ifv builds through the styled maker")
+	check(tank ~= nil, "foundry v2: a tank not built ahead builds through the styled maker")
 
 	local frontBrief = foundry.Brief({ Schools = { "front" }, Tier = 3, Seed = 9 })
 	check(frontBrief.school == "frontengine" and frontBrief.level == 2 and frontBrief.seed == 9,

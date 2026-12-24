@@ -3,7 +3,6 @@
 -- and the Wire links they fed. A link it understands becomes either an AIO job (the controller links the gearbox and
 -- then throttles, shifts and steers through it itself) or, where the AIO has no equivalent, a binding TW drives from
 -- the unit's drive intent (Unit.Actions, the same W/A/S/D the AIO gets). Other links are dropped and logged.
--- What each known chip did, from its source: dev/docs/CHIPS.md.
 
 TW = TW or {}
 TW.Chips = TW.Chips or {}
@@ -15,7 +14,6 @@ Chips.ByCtrl = setmetatable({}, { __mode = "k" }) -- controller entity -> resolv
 Chips.Suspension = { gmod_wire_hydraulic = true, gmod_wire_winch = true, gmod_wire_elastic = true, gmod_wire_muscle = true }
 local AIO = "aio" -- marker: this output is the AIO drivetrain's job (link the controller to the gearbox)
 
-local function Moving(actions) return actions.MoveForward or actions.MoveBack or actions.TurnLeft or actions.TurnRight end
 local function Const(value) return function() return value end end
 
 -- Known chips by @name: output -> value function (Actions, Speed km/h, target entity).
