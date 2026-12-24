@@ -16,18 +16,19 @@ return function(check, root)
 	TW.Every = function(name, s, fn) timer.Create(name, s, 0, fn) end
 	EffectData = function() return { SetOrigin = function() end, SetScale = function() end } end
 	Angle = function() return { Forward = function() return Vector(1, 0, 0) end } end
-	util = { Effect = function() end, TraceLine = function(t) return { Hit = true, HitPos = Vector(t.start.x, t.start.y, 0) } end }
-	SafeRemoveEntityDelayed = function() end
+	util = { Effect = function() end, TraceLine = function(t) return { Hit = true, HitPos = Vector(t.start.x, t.start.y, 0), HitNormal = { Angle = function() return { Right = function() end, RotateAroundAxis = function() end } end } } end }
+	SafeRemoveEntityDelayed = function(ent) if ent then ent.Valid = ent.class ~= "prop_physics" and ent.Valid end end
 
-	local can, crowd = nil, {}
+	local can
 	ents = { Create = function(class)
 		can = { Valid = true, class = class, kv = {}, EntIndex = function() return 7 end, GetInternalVariable = function(self, name) return name == "m_bLanded" and self.landed or false end }
-		for _, name in ipairs({ "SetAngles", "Spawn", "Activate" }) do can[name] = function() end end
+		for _, name in ipairs({ "SetAngles", "Spawn", "Activate", "SetModel", "SetCollisionGroup", "GetPhysicsObject" }) do can[name] = function() end end
 		function can:SetPos(p) self.pos = p end
+		function can:GetPos() return self.pos end
 		function can:SetKeyValue(k, v) self.kv[k] = v end
 		function can:Fire(input) self.fired = input end
 		return can
-	end, FindInSphere = function() return crowd end }
+	end }
 
 	local sky, seen = true, function() return false end
 	TW.Nav = { Ready = true, Comp = setmetatable({}, { __index = function() return 1 end }), Pos = {}, Outdoors = function() return sky end }
@@ -43,19 +44,16 @@ return function(check, root)
 		function m:GetModel() return self.model end
 		function m:Hold() self.TW_Held = true end
 		function m:Surface() self.TW_Held = nil end
-		function m:Disguise(plain) self.TW_Plain = plain end
-		function m:SetAngles() end
 		return m
 	end
 	local Inf = { Squads = {}, Kinds = {}, UseBots = function() return true end, KindFor = function(base) return base.kind end, RelateAll = function() end }
-	for _, way in ipairs({ "march", "raid", "canister", "burrow", "folk" }) do Inf.Kinds[way] = { Arrive = way } end
+	for _, way in ipairs({ "march", "raid", "canister", "burrow", "woodwork" }) do Inf.Kinds[way] = { Arrive = way } end
 	function Inf.SpawnSquad(base, at, role)
 		at = at or base:GetPos()
 		local squad = { Base = base, Role = role, At = at, Members = { Man(at), Man(at) } }
 		Inf.Squads[#Inf.Squads + 1] = squad
 		return squad
 	end
-	function Inf.AddMember(squad, _, pos) local m = Man(pos) squad.Members[#squad.Members + 1] = m return m end
 	function Inf.ForBase(base) local out = {} for _, s in ipairs(Inf.Squads) do if s.Base == base then out[#out + 1] = s end end return out end
 	TW.Infantry = Inf
 	dofile(root .. "lua/tw/sv_arrive.lua")
@@ -85,33 +83,40 @@ return function(check, root)
 	sky, can = false, nil
 	fell = A.Bring(home)
 	Run(21)
-	check(can == nil and not fell.Members[1].TW_Held, "arrive: under a roof they dig themselves out")
+	check(can.class == "prop_physics" and not fell.Members[1].TW_Held, "arrive: under a roof they dig themselves out")
 	sky, home.kind = true, "burrow"
 	check(math.abs(A.Bring(home).At.x) <= 700, "arrive: antlions first come up round their base")
 	home.TWState.Deployed = true
 	check(A.Bring(home).At.x > 2000, "arrive: and later under the front")
 
-	Inf.Squads = {}
-	home.kind = "folk"
-	local folk = A.Bring(home)
-	check(folk.Members[1].TW_Plain == "models/humans/group01/male_04.mdl", "arrive: rebels come as the same men in plain clothes")
-	Run(now + 5)
-	check(folk.Folk, "arrive: they keep it up while nobody is near")
-	local citizen, rebel = Man(Vector(0, 0, 0), "models/humans/group01/female_02.mdl"), Man(Vector(0, 0, 0))
-	for _, who in ipairs({ citizen, rebel }) do
-		who.GetClass, who.Health, who.GetAngles = function() return "npc_citizen" end, function() return 40 end, function() end
-		who.Remove = function(self) self.gone = true end
+	-- Holes: whoever stands by one with no enemy near may use it, and a blast shuts it.
+	local hole = A.Holes[1]
+	Inf.Squads = { { Base = foe, Members = { Man(hole:GetPos()) } } }
+	check(A.HeldHole(foe, foe:GetPos(), home:GetPos()) == hole and A.HeldHole(home, home:GetPos(), foe:GetPos()) == nil, "arrive: a hole is whoever's stands by it")
+	A.HOLE_CHANCE = 2
+	check(A.Bring(foe).At.x == hole:GetPos().x, "arrive: marchers come up through a hole they hold")
+	A.HOLE_CHANCE = 0.5
+	Inf.Squads[2] = { Base = home, Members = { Man(hole:GetPos()) } }
+	check(A.HeldHole(foe, foe:GetPos(), home:GetPos()) == nil, "arrive: nobody climbs out into the enemy")
+	Inf.Squads[2] = nil
+	local function Blast(damage) hook.GetTable().EntityTakeDamage.TW_Hole(hole, { GetDamage = function() return damage end }) end
+	Blast(100)
+	check(A.HeldHole(foe, foe:GetPos(), home:GetPos()) == hole, "arrive: it takes some damage")
+	Blast(60)
+	check(A.HeldHole(foe, foe:GetPos(), home:GetPos()) == nil, "arrive: a good blast shuts it")
+
+	-- The woodwork: out of the way of everybody.
+	Inf.Squads, home.TW_Draw = {}, { Come = "woodwork" }
+	home.kind = "march"
+	local spots, close = {}, 0
+	for i = 1, 5 do
+		local at = A.Bring(home).At
+		for _, other in ipairs(spots) do if at:Distance(other) < 1000 then close = close + 1 end end
+		spots[i] = at
+		close = close + (at:Distance(foe:GetPos()) < A.CLEAR_R and 1 or 0)
 	end
-	crowd = { citizen, rebel }
-	Inf.Squads[2] = { Base = foe, Members = { Man(Vector(900, 0, 0)) } }
-	Run(now + 1)
-	check(not folk.Folk and not folk.Members[1].TW_Plain and #folk.Members == 3 and citizen.gone and not rebel.gone, "arrive: near an enemy they strike, and plain citizens join them")
-	local bored = A.Bring(foe)
-	bored.Folk = nil
-	Inf.Squads = {}
-	folk = A.Bring(home)
-	Run(now + A.FOLK_S + 1)
-	check(not folk.Folk, "arrive: nobody hides for ever")
+	check(close == 0, "arrive: from the woodwork they come far apart, whatever kind drew it")
+	home.TW_Draw = nil
 
 	Inf.Squads = {}
 	for i = 1, 6 do Inf.Squads[i] = { Base = foe, Order = {}, Members = { Man(Vector(i * 100, 0, 0)) } } end
@@ -124,4 +129,5 @@ return function(check, root)
 
 	for _, key in ipairs(keys) do TW[key] = saved[key] end
 	ents, timer, CurTime, util, EffectData, SafeRemoveEntityDelayed, Angle = savedEnts, savedTimer, savedCur, savedUtil, savedFx, savedRemove, savedAngle
+	hook.Remove("EntityTakeDamage", "TW_Hole")
 end

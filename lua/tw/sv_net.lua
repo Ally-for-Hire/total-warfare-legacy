@@ -76,6 +76,7 @@ local function BuildShared(now)
 		cfg.Fallen = base.TW_FallAt ~= nil or nil
 		cfg.Hidden = TW.Camp and TW.Camp.Hidden(base) or nil -- the menu names a hidden camp, never where it is (sv_camp.lua)
 		cfg.Escalation = base.TW_Escalate and base.TW_Escalate.Level or nil
+		cfg.Men = base.TW_Draw and base.TW_Draw.Left + TW.Draw.Alive(base) or nil
 		cfg.Stats = base.TWState.Stats
 		cfg.LastError = base.TWState.LastError and NC.Humanize(base.TWState.LastError) or nil
 		local general = base.TWState.General

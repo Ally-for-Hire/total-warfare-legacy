@@ -665,21 +665,6 @@ function ENT:Surface()
 	if ACT_ANTLION_BURROW_OUT then self:RestartGesture(ACT_ANTLION_BURROW_OUT) end
 end
 
---- Dresses the man as Model, a citizen with empty hands whom no enemy looks at; nil: he is himself again, gun in hand.
-function ENT:Disguise(model)
-	self.TW_Plain = model
-	self:SetModel(model or self.TWModel)
-	self:SetCollisionBounds(Vector(-13, -13, 0), Vector(13, 13, 72)) -- a new model brings its own
-	self.Burrowed, self.CurAct = model and true or nil, nil
-	if model then
-		self:Disarm()
-		self.AnimSet = { run = ACT_RUN, walk = ACT_WALK, runAim = ACT_RUN, walkAim = ACT_WALK, idle = ACT_IDLE, angry = ACT_IDLE }
-	else
-		self:SelectWeapon(self.WeaponClass)
-		self.NextShot, self.NextScan = CurTime() + 0.4, 0
-	end
-end
-
 function ENT:Burrow(to, now)
 	local burrow = self.Arch.Burrow
 	self.BurrowAt, self.Burrowed = now + burrow.Gap, true
@@ -1293,8 +1278,6 @@ function ENT:OnTakeDamage(dmg)
 	local rules, apply = TW.Rules, TW.Apply
 	if not rules then return end
 	if self.TW_Held then dmg:SetDamage(0) return end -- not here yet
-	if self.TW_Plain and TW.Arrive then TW.Arrive.Rise(self.TW_Squad) end
-	if TW.Match then dmg:ScaleDamage(TW.Match.ScaleHit(self.TW_Base, dmg)) end -- even sides (sv_match.lua)
 	local hp, amount = self:Health(), dmg:GetDamage()
 	if apply then apply.Hits = (apply.Hits or 0) + 1 end
 	if amount > 0 then self:NextThink(CurTime() + 0.05) end -- awake at once: a shove is checked before it carries him off (H.Calm)

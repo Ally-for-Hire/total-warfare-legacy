@@ -247,6 +247,7 @@ local function SideStatus(cfg, isMine)
 	local parts = {}
 	if isMine then parts[#parts + 1] = LT("Your side") end
 	if cfg.Hold and cfg.Hold < 100 then parts[#parts + 1] = LT("Base health %d%%", cfg.Hold) end
+	if cfg.Men then parts[#parts + 1] = LT("%d men", cfg.Men) end
 	if (cfg.Escalation or 0) > 0 then parts[#parts + 1] = LT("Escalation %d of 3", cfg.Escalation) end
 	return table.concat(parts, " | ")
 end
@@ -261,16 +262,18 @@ local function Build(panel)
 	local head = Note(panel, LT("On no side"))
 	local access = Note(panel, LT("Read-only: an admin changes the war and its settings."), ERROR)
 
-	-- What a click brings in: a side and how it comes (the tool's own settings), or a splinter group.
+	-- What a click brings in (the tool's own settings): a side, the parts it is made of (sv_draw.lua) and how long it lasts.
 	local bring = Section(panel, "Throw in")
 	local list = vgui.Create("DListView")
 	list:SetMultiSelect(false)
 	list:SetTall(150)
 	list:AddColumn(LT("Side"))
-	list:AddColumn(LT("How it comes"))
+	list:AddColumn(LT("Usually"))
 	bring:AddItem(list)
-	local HOW = { march = LT("Marches in"), raid = LT("Raids from the flank"), canister = LT("Falls in canisters"), burrow = LT("Digs out of the ground"),
-		folk = LT("Hides among citizens") }
+	local COME = { { "march", LT("Marches in") }, { "raid", LT("Comes in on the flank") }, { "canister", LT("Falls in canisters") },
+		{ "burrow", LT("Digs out of the ground") }, { "woodwork", LT("Steps out of the woodwork") } }
+	local HOW = {}
+	for _, row in ipairs(COME) do HOW[row[1]] = row[2] end
 	list.OnRowSelected = function(_, _, row) RunConsoleCommand("total_warfare_side", row.TW_Id) end
 	local listSig
 	local function RebuildSidesList(factions)
@@ -289,6 +292,19 @@ local function Build(panel)
 			end
 		end
 	end
+	local function Part(name, title, rows, any)
+		local combo = bring:ComboBox(title, "total_warfare_" .. name)
+		combo:SetSortItems(false)
+		if any then combo:AddChoice(LT("Surprise me"), "any") end
+		for _, row in ipairs(rows) do combo:AddChoice(row[2], row[1]) end
+	end
+	Part("come", LT("How it comes"), COME, true)
+	Part("men", LT("More men from"), { { "brought", LT("Nowhere: it brings more") }, { "dead", LT("The dead around it") }, { "wide", LT("Being spread thin and wide") },
+		{ "ground", LT("The ground it holds") } }, true)
+	Part("nature", LT("What it is like"), { { "thieves", LT("Steals vehicles") }, { "splits", LT("Splits when losing") }, { "stubborn", LT("Never falls back") },
+		{ "hoards", LT("Hoards, then strikes at once") } }, true)
+	Part("length", LT("How long"), { { "quick", LT("Quick: until its men run out") }, { "long", LT("Long: as long as men keep coming") },
+		{ "endless", LT("Endless: if it falls, another moves in") } })
 	bring:CheckBox(LT("As a splinter group of the nearest side"), "total_warfare_splinter")
 
 	-- Watch Battle and End war: only while a war runs.

@@ -16,6 +16,7 @@ local function Steady(squad) return not (squad.Swarm or squad.Captive or squad.E
 
 --- Squad routs away from From (a position, or nil).
 function M.Rout(squad, from, now)
+	if TW.Draw and TW.Draw.Is(squad.Base, "Nature", "stubborn") then return M.Stand(squad, now) end
 	local home = Home(squad)
 	if not home then return end
 	squad.RoutUntil, squad.StageUntil, squad.Nerve = now + ROUT_S, nil, 0.55
