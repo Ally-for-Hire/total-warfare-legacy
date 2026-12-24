@@ -43,7 +43,7 @@ ENGINE = [
     "sv_emplace_parts", "sv_emplace", "sv_events", "sv_expand", "sv_factions", "sv_foreign", "sv_fort", "sv_haul", "sv_mind", "sv_senses", "sv_fort_why", "sv_works", "sv_structure", "sv_kits", "sv_kits_field", "sv_kits_gen", "sv_colony", "sv_colony_site", "sv_colony_road", "sv_colony_run", "sv_general",
     "sv_general_think", "sv_grief", "sv_intel", "sv_ledger", "sv_net", "sv_netcheck", "sv_problems",
     "sv_providers", "sv_quota", "sv_resupply", "sv_strike", "sv_supply", "sv_sound_warm", "sv_extract", "cl_extract", "sv_trials", "sv_war",
-    "sv_war_place", "sh_presets", "sv_presets", "sv_siege", "sv_match", "sv_arrive", "sv_camp", "sv_warplan", "sv_switch", "sv_watch", "sv_ripple", "sv_combined",
+    "sv_war_place", "sh_presets", "sv_presets", "sv_siege", "sv_draw", "sv_arrive", "sv_camp", "sv_warplan", "sv_switch", "sv_watch", "sv_ripple", "sv_combined",
 ]
 TERRAIN = ["sv_matter", "sv_signal", "sv_nav", "sv_vnav", "sv_vnav_coarse", "sv_lifts", "sv_graph", "sv_route", "sv_world", "sv_ways", "sv_ways_block", "sv_ways_far", "sv_ways_path", "sv_ways_follow", "sv_ways_ladders", "sv_field",
            "sv_grid", "sv_ground", "sv_sectors", "sv_regions", "sv_placer", ]

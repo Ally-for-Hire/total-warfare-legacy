@@ -4,7 +4,7 @@
 -- ride with the player and point the way (sv_hitch.lua).
 return function(check, root)
 	local saved = {
-		Match = TW.Match, Arrive = TW.Arrive, Nearest = TW.NearestEnemyBase, Presets = TW.Presets, Siege = TW.Siege, Camp = TW.Camp, Steal = TW.Steal, Hitch = TW.Hitch, War = TW.War, Escort = TW.Escort,
+		Arrive = TW.Arrive, Nearest = TW.NearestEnemyBase, Presets = TW.Presets, Siege = TW.Siege, Camp = TW.Camp, Steal = TW.Steal, Hitch = TW.Hitch, War = TW.War, Escort = TW.Escort,
 		Units = TW.Units, Infantry = TW.Infantry, ActiveBases = TW.ActiveBases, BasesHostile = TW.BasesHostile, PlayerBase = TW.PlayerBase,
 		Notify = TW.Notify, NotifySide = TW.NotifySide, NotifyPlayer = TW.NotifyPlayer, WarNav = TW.WarNavCandidates, Convars = TW.Convars, Unregister = TW.UnregisterBase,
 		Color = Color, SetGlobal2String = SetGlobal2String, Humans = player.GetHumans, random = math.random,
@@ -106,8 +106,6 @@ return function(check, root)
 
 	-- Siege -----------------------------------------------------------------------------------------------------------
 	dofile(root .. "lua/tw/sv_siege.lua")
-	dofile(root .. "lua/tw/sv_match.lua")
-	hook.Remove("TW_WarWon", "TW_Match") -- it writes a file
 	local S = TW.Siege
 	check(S.Step(100, 6, 0, 2) < 100 and S.Step(100, 6, 3, 2) == 100 and S.Step(50, 0, 0, 2) == 52 and S.Step(99.5, 0, 0, 2) == 100,
 		"siege: enemies alone in the yard wear the hold down; any defender holds it; an empty yard mends")
@@ -154,13 +152,6 @@ return function(check, root)
 	check(S.Hold(combine) == 100, "siege: its own side's shots and stray damage do nothing")
 	S.Hit(combine, 250, By(stranger))
 	check(S.Hold(combine) == 75, "siege: an enemy's damage comes off its health")
-	local match = TW.Match
-	check(match.Sides[combine].Hold == 25, "siege: what a player did is known as a player's")
-	match.Sides[rebelsB] = { Lean = 0, Edge = 2, Hold = 0, Army = 0 }
-	S.Hit(combine, 50, By({ Valid = true, IsPlayer = function() return false end, TW_Squad = { Base = rebelsB } }))
-	check(S.Hold(combine) == 65 and match.Sides[combine].Hold == 25, "siege: the weaker side's hits count for more")
-	match.Sides = {}
-	S.Set(combine, 75, 5)
 	combine.LocalToWorld = function(_, v) return Vector(8000 + v.x, v.y, v.z) end
 	local gunner = { Base = rebelsB, Pos = Vector(5000, 0, 0), CanSee = function() return true end }
 	local own = { Base = combine, Pos = Vector(7900, 0, 0), CanSee = function() return true end }
@@ -184,17 +175,22 @@ return function(check, root)
 	check(S.NextWar("invasion", 2) == "occupation" and S.NextWar("battle", 1) == nil and S.NextWar("nope", 1) == nil, "siege: the next war follows who won, and only presets that name one")
 	local stay = Base("Hand placed", 0, 9000)
 	stay.war = false
-	-- The clock: past half its time the base doing worst wears down to nothing by the time it is up, and nothing mends.
+	-- A base that is dug in takes longer, and still falls.
+	local savedDraw = TW.Draw
 	units, squads = {}, {}
-	TW.Infantry.Squads, stay.TW_Hold, rebelsB.TW_Hold = squads, 40, 90
-	match.Now, match.Worst = { N = 2, Falls = 1, End = 1600, From = 1000, Due = 1600 }, stay
-	S.Tick(1200)
-	check(S.Hold(stay) == 42 and match.Heat(1300) == 0.5, "clock: until then bases mend and nothing burns")
-	for now = 1300, 1596, 2 do S.Tick(now) end
-	check(S.Hold(stay) > 0 and S.Hold(stay) < 3 and S.Hold(rebelsB) == 92, "clock: the worst base wears down, the other stands")
-	S.Tick(1598) S.Tick(1600)
-	check(stay.TW_FallAt ~= nil and rebelsB.TW_FallAt == nil, "clock: it falls when the time is up")
-	stay.TW_FallAt, stay.TW_Hold, match.Now, match.Worst = nil, nil, nil, nil
+	TW.Infantry.Squads = squads
+	Squad(rebelsB, 100, 9000, 12)
+	local function Falls(tough)
+		TW.Draw = { Tough = function() return tough end }
+		stay.TW_FallAt, stay.TW_Hold = nil, nil
+		for pass = 1, 1000 do
+			S.Tick(2000 + pass * 2)
+			if stay.TW_FallAt then return pass end
+		end
+	end
+	local plain, dug = Falls(1), Falls(4)
+	check(plain and dug and dug > plain * 3.8 and dug < plain * 4.2, "siege: a base dug in takes four times as long and falls all the same")
+	TW.Draw, stay.TW_FallAt, stay.TW_Hold = savedDraw, nil, nil
 	TW.CV.BaseHealth.GetFloat = function() return 0 end
 	S.Hit(stay, 5000, By(stranger))
 	check(S.Hold(stay) == 100 and not S.Standing(stay), "siege: tw_base_health 0 leaves bases whole")
@@ -345,10 +341,9 @@ return function(check, root)
 	H.Tick(130 + H.OUT_S)
 	check(riders.EscortPly == nil and riders.Hitch == nil and ply.TW_HitchNext == 130 + H.OUT_S + H.COOLDOWN and Said(plySaid, "hop off"), "riders: then they go back to their unit, and none come for a while")
 	ACT_SIGNAL_LEFT = nil
-	for _, name in ipairs({ "TW_Siege", "TW_Match", "TW_Camp", "TW_Steal", "TW_Hitch" }) do timer.Remove(name) end -- no later test's clock runs them
+	for _, name in ipairs({ "TW_Siege", "TW_Camp", "TW_Steal", "TW_Hitch" }) do timer.Remove(name) end -- no later test's clock runs them
 	hook.Remove("TW_BaseRemoved", "TW_Steal")
-	for _, name in ipairs({ "TW_NPCKilled", "TW_UnitDied", "TW_WarWon" }) do hook.Remove(name, "TW_Match") end
-	TW.Match, TW.Arrive, TW.NearestEnemyBase = saved.Match, saved.Arrive, saved.Nearest
+	TW.Arrive, TW.NearestEnemyBase = saved.Arrive, saved.Nearest
 
 	TW.Presets, TW.Siege, TW.Camp, TW.Steal, TW.Hitch, TW.War, TW.Escort = saved.Presets, saved.Siege, saved.Camp, saved.Steal, saved.Hitch, saved.War, saved.Escort
 	TW.Units, TW.Infantry, TW.ActiveBases, TW.BasesHostile, TW.PlayerBase = saved.Units, saved.Infantry, saved.ActiveBases, saved.BasesHostile, saved.PlayerBase

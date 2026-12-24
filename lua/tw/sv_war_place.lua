@@ -320,33 +320,37 @@ end
 
 War.Place = Place
 
-War.THROWN = { Points = 300, Income = 1.5 } -- what a thrown-in side starts with, and its income's factor
+War.THROWN = { Points = 300, Income = 1.5 } -- supply a thrown-in side starts with, and its income's factor (a quick one: none)
 War.CLOSEST = 700 -- u between two bases
 
---- Brings faction Id's base in at Pos for Ply, and its army with it by its own entrance (sv_arrive.lua). Splinter: a group
---- that broke away from the nearest side instead (Id with none there): part of that army goes over to it, and it steals.
---- Returns the base, or nil.
-function War.ThrowIn(ply, pos, id, splinter)
-	if not (IsValid(ply) and TW.CanEdit(ply)) then return end
-	local others = TW.ActiveBases()
+--- Brings a side of Faction in at Pos: a base, and an army of what it draws (sv_draw.lua) by its own entrance
+--- (sv_arrive.lua). Opts: Want ({ Come, Men, Nature } picked, the rest is drawn), Length (sv_draw.lua D.Lengths), Face (a
+--- position it looks at), Ply, and Parent, a side it breaks away from: part of that army and of its men to come goes over
+--- to it (Fresh: it has its own men to come as well). Returns the base, or nil and why.
+function War.Bring(pos, faction, opts)
+	local others, draws = TW.ActiveBases(), TW.Draw
 	local blocked = War.Facts and War.Blocked(War.Facts())
-	if blocked then return War.Say(ply, blocked, true) end
-	if #others >= NC.MaxBases then return War.Say(ply, "That is the most armies this map can hold (" .. NC.MaxBases .. ").", true) end
+	if blocked then return nil, blocked end
+	if #others >= NC.MaxBases then return nil, "That is the most armies this map can hold (" .. NC.MaxBases .. ")." end
 	local near, distSqr = TW.Least(others, function(base) return base:GetPos():DistToSqr(pos) end)
-	if near and distSqr < War.CLOSEST * War.CLOSEST then return War.Say(ply, "Too close to another base.", true) end
-	local parent = splinter and near or nil
-	local faction = parent and TW.FactionData.OfBase(parent) or TW.FactionData.Get(id)
-	if not (faction and TW.FactionData.Ready(faction)) then return War.Say(ply, "That side cannot be fielded here.", true) end
+	if near and distSqr < War.CLOSEST * War.CLOSEST then return nil, "Too close to another base." end
+	if not (faction and TW.FactionData.Ready(faction)) then return nil, "That side cannot be fielded here." end
 	local ground
 	for _, nz in ipairs(NC.GROUND_NZ) do ground = ground or Ground(pos, nz) end
-	if not ground then return War.Say(ply, "A base needs clear, flat, dry ground.", true) end
+	if not ground then return nil, "A base needs clear, flat, dry ground." end
 
 	local nav = TW.Nav
 	if not (nav.Ready and not nav.Stale()) and not TW.JobRunning("nav_build") then nav.Build(nav.Stale()) end
 	TW.Battle = true -- the army comes in mass (sv_governor.lua)
-	local base = BaseAt(ground, near and near:GetPos() or ply:GetPos(), ply)
-	if not base then return War.Say(ply, "The server could not create a base (entity limit?).", true) end
-	local side = { Faction = faction.Id, Points = War.THROWN.Points, Income = War.THROWN.Income, Thieves = splinter }
+	local base = BaseAt(ground, near and near:GetPos() or opts.Face or ground + Vector(1, 0, 0), opts.Ply)
+	if not base then return nil, "The server could not create a base (entity limit?)." end
+
+	local parent, want = opts.Parent, table.Copy(opts.Want or {})
+	want.Length = opts.Length
+	if parent and not draws.Parts.Nature[want.Nature] then want.Nature = "thieves" end -- it starts with stolen men and goes on so
+	local kindOf = TW.Infantry.Kinds[faction.Look or ""] or {}
+	local draw = draws.Pick(faction.Look, kindOf.Arrive or "march", want)
+	local side = { Faction = faction.Id, Points = War.THROWN.Points, Income = draw.Length == "quick" and 0 or War.THROWN.Income }
 	if parent then
 		local col = faction.Color
 		side.Name, side.Color = parent:GetFactionName():gsub(" Splinter$", "") .. " Splinter", { col.r * 0.45, col.g * 0.45, col.b * 0.45 }
@@ -358,7 +362,27 @@ function War.ThrowIn(ply, pos, id, splinter)
 		if near:GetWarMade() then near:SetExclusion(math.min(near:GetExclusion(), safe)) end
 	end
 	if TW.Fort then TW.Fort.Rise(base, ground.x, ground.y, ground.z) end
-	if parent then TW.Arrive.Defect(parent, base) end
+
+	local men = draws.Size(draw, kindOf.SquadMult or 1, TW.CV.SideMen:GetFloat())
+	if parent then
+		TW.Arrive.Defect(parent, base)
+		local left = draws.Left(parent)
+		local taken = math.floor((left or men) * draws.SPLIT)
+		if left then draws.Take(parent, taken) end
+		men = opts.Fresh and men or taken
+	end
+	draws.Begin(base, draw, men, CurTime())
+	return base
+end
+
+--- The tool's click: Ply brings faction Id in at Pos, or (Splinter) a group that breaks away from the nearest side. Want
+--- and Length as in War.Bring. Returns the base, or nil.
+function War.ThrowIn(ply, pos, id, splinter, want, length)
+	if not (IsValid(ply) and TW.CanEdit(ply)) then return end
+	local parent = splinter and TW.Least(TW.ActiveBases(), function(base) return base:GetPos():DistToSqr(pos) end) or nil
+	local faction = parent and TW.FactionData.OfBase(parent) or TW.FactionData.Get(id)
+	local base, why = War.Bring(pos, faction, { Ply = ply, Face = ply:GetPos(), Parent = parent, Want = want, Length = length })
+	if not base then return War.Say(ply, why, true) end
 	undo.Create("Total Warfare")
 	undo.AddEntity(base)
 	undo.SetPlayer(ply)

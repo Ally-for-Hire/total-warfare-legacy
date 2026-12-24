@@ -30,7 +30,7 @@ Inf.Kinds = {
 -- Elite, keep a prison-guard shotgunner and, at full strength, a hunter; rebel squads carry a vortigaunt and a medic.
 -- Cover each kind's engineers build (sv_fort.lua), in turn along a wall; a kind without Cover builds the plain barrier.
 -- How each kind comes to the war (sv_arrive.lua A.Ways; none: it marches in).
-Inf.Kinds.rebels.Arrive, Inf.Kinds.police.Arrive = "folk", "raid"
+Inf.Kinds.rebels.Arrive, Inf.Kinds.police.Arrive = "woodwork", "raid"
 Inf.Kinds.combine.Cover = { "models/props_combine/combine_barricade_med01a.mdl", "models/props_combine/combine_barricade_med02a.mdl", "models/props_combine/combine_barricade_med03a.mdl" }
 Inf.Kinds.rebels.Cover = { "models/props_wasteland/barricade001a.mdl", "models/props_c17/concrete_barrier001a.mdl", "models/props_wasteland/barricade002a.mdl" }
 Inf.Kinds.combine.Special = { [1] = { Name = "elite", Model = "models/combine_super_soldier.mdl", Health = 1.6 },
@@ -388,6 +388,7 @@ end
 local SQUAD_RINGS = { 90, 40 }
 --- Soldiers in a squad of Role fielded by Base: the role's size, scaled for its kind (a horde wins by numbers).
 local function SquadSize(base, role)
+	if TW.Draw and role ~= "at" and TW.Draw.Is(base, "Men", "wide") then return 2 end -- thin and wide: they go in pairs
 	local size = role == "at" and TW.CV.ATSquadSize:GetInt() or TW.CV.SquadSize:GetInt()
 	return math.floor(size * (Inf.Kinds[Inf.KindFor(base)].SquadMult or 1) + 0.5)
 end
@@ -396,6 +397,9 @@ function Inf.SpawnSquad(base, atPos, role, count, work)
 	if TW.JobRunning("inf_warmup") or TW.JobRunning("side_preload") then return end -- finish or fail on their own; never block forever
 	role = role == "at" and "at" or "rifle"
 	local size = count or SquadSize(base, role)
+	local left = TW.Draw and TW.Draw.Left(base) -- the men it has still to come (sv_draw.lua)
+	if left == 0 then return end
+	size = math.min(size, left or size)
 	-- governor-scaled cap plus the war squads, shared fairly between the sides
 	if work then
 		if size > Inf.SpareRoom() then return end
@@ -430,6 +434,7 @@ function Inf.SpawnSquad(base, atPos, role, count, work)
 		if npc then squad.Members[#squad.Members + 1] = npc end
 	end
 	if #squad.Members == 0 then return end
+	if left then TW.Draw.Take(base, #squad.Members) end
 	if not squad.Swarm then
 		squad.Officer = squad.Members[1] -- leads the squad: killing it breaks the squad (Inf.Break)
 		squad.Officer.TW_Officer = true
@@ -472,6 +477,7 @@ function Inf.OnMemberGone(npc)
 end
 
 function Inf.RemoveSquad(squad)
+	if TW.Draw and IsValid(squad.Base) then TW.Draw.Take(squad.Base, -#squad.Members) end -- sent home, not lost
 	for i = #squad.Members, 1, -1 do
 		local member = squad.Members[i]
 		if IsValid(member) then member:Remove() end
@@ -486,6 +492,7 @@ function Inf.SetOrder(squad, order, now)
 	if (squad.BrokenUntil or 0) > (now or CurTime()) and not (order and order.Type == "retreat") then return end
 	-- a squad in a staged scene or a last stand (sv_stage.lua, sv_morale.lua) takes only their orders until it ends
 	if (squad.StageUntil or 0) > (now or CurTime()) and not (order and (order.Stage or order.Type == "retreat")) then return end
+	if order and order.Type == "retreat" and not order.Withdraw and TW.Draw and TW.Draw.Is(squad.Base, "Nature", "stubborn") then return end
 	squad.Order = order
 	squad.Arrived = false
 	if TW.Ripple then TW.Ripple.Ordered(squad, order, now or CurTime()) end -- sv_ripple.lua
@@ -493,6 +500,7 @@ end
 
 --- Breaks Squad at Now (its officer was killed): it lets go of its vehicle or player and falls back to its base.
 function Inf.Break(squad, now)
+	if TW.Draw and TW.Draw.Is(squad.Base, "Nature", "stubborn") then return end
 	if squad.EscortPly and TW.Escort then TW.Escort.Release(squad, "its officer fell") end
 	if squad.Escort then Inf.Attach(squad, nil) end
 	local home = IsValid(squad.Base) and squad.Base:GetPos() or squad.Pos
@@ -566,7 +574,20 @@ function Inf.RifleCap(base)
 	if cap <= 0 then return 0 end
 	local state = base.TWState
 	local free, empty = state and state.FreeSlots or 0, state and state.EmptyCarriers or 0
-	return math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT + empty))
+	cap = math.max(cap, math.min(Inf.WAR_MAX_SQUADS, cap + free * Inf.WAR_SQUADS_PER_SLOT + empty))
+	return TW.Draw and TW.Draw.Cap(base, cap, TW.CV.SquadSize:GetInt()) or cap
+end
+--- The standing army: what a side raises before anything else.
+local function Standing(base)
+	return TW.Draw and TW.Draw.Cap(base, SquadsPerBase(), TW.CV.SquadSize:GetInt()) or SquadsPerBase()
+end
+--- S seconds between squads, less for a side whose squads are smaller: men come at the same pace.
+local function Gap(base, s) return TW.Draw and TW.Draw.Is(base, "Men", "wide") and s * 2 / TW.CV.SquadSize:GetInt() or s end
+--- Whether Base could raise one more squad: it has men to come, or, without a count of them, the price.
+local function Pays(base)
+	local left = TW.Draw and TW.Draw.Left(base)
+	if left then return left > 0 end
+	return base:GetPoints() >= SQUAD_PRICE
 end
 
 --- How many of Units are carriers (Inf.CARRIER_PULL roles) fielded with no squad.
@@ -600,7 +621,7 @@ function Inf.Room(base)
 	local cap, own, kept = Inf.NPCCap(), men[base] or 0, 0
 	for _, other in ipairs(sides) do
 		local has, squad = men[other] or 0, SquadSize(other, "rifle")
-		if other ~= base and has < own and (has < squad or has < cap / #sides and other:GetPoints() >= SQUAD_PRICE) then kept = kept + squad end
+		if other ~= base and has < own and (has < squad and not (TW.Draw and TW.Draw.Left(other) == 0) or has < cap / #sides and Pays(other)) then kept = kept + squad end
 	end
 	return math.max(cap - Inf.NPCCount() - kept, 0)
 end
@@ -636,12 +657,12 @@ end
 --- Whether Base's standing army (tw_squads_per_base rifle or anti-tank squads) is short. The army comes first: until it
 --- is whole, squads wait for neither saving nor building (judge, gm_marsh: two squads a side, no shot in ten minutes).
 function Inf.Short(base)
-	if not (TW.CV.Infantry and TW.CV.Infantry:GetBool()) then return false end -- no infantry: nothing owed
+	if not (TW.CV.Infantry and TW.CV.Infantry:GetBool()) or TW.Draw and TW.Draw.Left(base) == 0 then return false end -- no infantry, or nobody left: nothing owed
 	local count = 0
 	for _, squad in ipairs(Inf.Squads) do
 		if squad.Base == base and not (squad.Captive or squad.Work) then count = count + 1 end
 	end
-	return count < SquadsPerBase()
+	return count < Standing(base)
 end
 
 -- The opening army: until a side has once had its standing army it marches out free, a squad every DEPLOY_S, so a war
@@ -655,7 +676,7 @@ local function Deploy(base, squads, now)
 	local squad = Bring(base, "rifle")
 	if not squad then return false end
 	squads[#squads + 1] = squad
-	base.TWState.NextSquad = now + Inf.DEPLOY_S
+	base.TWState.NextSquad = now + Gap(base, Inf.DEPLOY_S)
 	return true
 end
 
@@ -672,23 +693,26 @@ end
 --- and can pay twice their price; then rifle squads, each up to its own cap.
 local function NextBuy(base, squads, now)
 	local rifles, teams = Count(squads)
-	local atPrice, points = TW.CV.ATSquadPrice:GetFloat(), base:GetPoints()
+	local atPrice, price, points = TW.CV.ATSquadPrice:GetFloat(), SQUAD_PRICE, base:GetPoints()
+	local left = TW.Draw and TW.Draw.Left(base)
+	if left == 0 then return nil end
+	if left then atPrice, price, points = 0, 0, math.huge end -- counted men cost no supply (sv_draw.lua)
 	-- the first vehicle comes before more squads, never before the first: a side saving up still has men on the field
 	-- Past the first squad the first vehicle is waited for; past the standing army, whatever else is held (Inf.Short).
 	if rifles + teams > 0 and TW.Quota and TW.Quota.Held then
 		-- short of the standing army, only the first vehicle and a hunter being saved for (sv_rival.lua) are waited for
 		local short = math.max(base.TWState.VehicleReserve or 0, base.TWState.RivalHold or 0)
-		points = points - (rifles + teams < SquadsPerBase() and short or TW.Quota.Held(base))
+		points = points - (rifles + teams < Standing(base) and short or TW.Quota.Held(base))
 	end
 	-- War squads (Inf.RifleCap past tw_squads_per_base) are anti-tank teams while the general wants an answer to armour.
 	local rifleCap = Inf.RifleCap(base)
-	local warAT = base.TWState.WarAT and rifleCap - math.max(SquadsPerBase(), 0) or 0
-	local times = rifles + teams < SquadsPerBase() and 1 or 2 -- the standing army at its price; more only with as much again
+	local warAT = base.TWState.WarAT and math.max(rifleCap - Standing(base), 0) or 0
+	local times = rifles + teams < Standing(base) and 1 or 2 -- the standing army at its price; more only with as much again
 	local at = not Inf.Kinds[Inf.KindFor(base)].Swarm and teams < TW.CV.ATSquads:GetInt() + warAT
 	local rifle = rifles < rifleCap - warAT
 	if at and points >= atPrice * times and Inf.ArmorKnown(base, now) then return "at", atPrice end
-	if rifle and points >= SQUAD_PRICE * times then return "rifle", SQUAD_PRICE end
-	if rifle then return nil, SQUAD_PRICE * times end
+	if rifle and points >= price * times then return "rifle", price end
+	if rifle then return nil, price * times end
 	if at and Inf.ArmorKnown(base, now) then return nil, atPrice * times end
 end
 
@@ -711,12 +735,12 @@ end
 function Inf.Produce(base, squads, now)
 	if now < (base.TWState.NextSquad or 0) then return end
 	local rifles = Count(squads)
-	if SquadsPerBase() > 0 and rifles >= SquadsPerBase() then base.TWState.Deployed = true end
-	if not base.TWState.Deployed and rifles < SquadsPerBase() and base.GetForward and Deploy(base, squads, now) then return end
+	if Standing(base) > 0 and rifles >= Standing(base) then base.TWState.Deployed = true end
+	if not base.TWState.Deployed and rifles < Standing(base) and base.GetForward and Deploy(base, squads, now) then return end
 	local role, price = NextBuy(base, squads, now)
 	if not role then return end
 	local squad = Bring(base, role)
-	base.TWState.NextSquad = now + 8
+	base.TWState.NextSquad = now + Gap(base, 8)
 	if squad then
 		base:SetPoints(base:GetPoints() - price)
 		squads[#squads + 1] = squad

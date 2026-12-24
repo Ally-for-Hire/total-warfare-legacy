@@ -389,7 +389,6 @@ function Cmd.Tick(slice)
 			base.TWState.VehicleReserve = Quota.FirstReserve(#mine + s.Pending, Quota.CapNow(base), prices)
 			-- income less the army's upkeep (sv_intel.lua TW.BaseUpkeep); never below zero, never above the cap
 			local rate = TW.BaseIncome(base) - (TW.BaseUpkeep and TW.BaseUpkeep(base) or 0)
-			if TW.Match and rate > 0 then rate = rate * TW.Match.Edge(base) end -- even sides (sv_match.lua)
 			local points = base:GetPoints()
 			base:SetPoints(math.max(math.min(points, 0), math.min(TW.CV.SupplyCap:GetFloat(), points + rate * dt)))
 			if TW.Colony and TW.Colony.Earn then TW.Colony.Earn(base, rate * dt) end

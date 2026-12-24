@@ -2,7 +2,7 @@
 -- mod's menu (cl_menu.lua).
 TOOL.Category = "Construction"
 TOOL.Name = "#tool.total_warfare.name"
-TOOL.ClientConVar = { side = "combine", splinter = "0" }
+TOOL.ClientConVar = { side = "combine", splinter = "0", come = "any", men = "any", nature = "any", length = "quick" }
 TOOL.Information = { "left", "right", "reload" }
 
 if CLIENT then
@@ -18,7 +18,8 @@ local function Aimed(trace) return IsValid(trace.Entity) and trace.Entity.TW_IsB
 function TOOL:LeftClick(trace)
 	if not trace.Hit or trace.HitSky then return false end
 	if CLIENT then return true end
-	return TW.War.ThrowIn(self:GetOwner(), trace.HitPos, self:GetClientInfo("side"), self:GetClientNumber("splinter") == 1) ~= nil
+	return TW.War.ThrowIn(self:GetOwner(), trace.HitPos, self:GetClientInfo("side"), self:GetClientNumber("splinter") == 1,
+		{ Come = self:GetClientInfo("come"), Men = self:GetClientInfo("men"), Nature = self:GetClientInfo("nature") }, self:GetClientInfo("length")) ~= nil
 end
 
 function TOOL:RightClick(trace)

@@ -33,16 +33,25 @@ Paths under `dev/` (docs, tests, tools) are in the source repository only; the p
    the war is on. **As a splinter group** splits men off the nearest side instead. Right click joins the side of the base
    you aim at, reload removes that base.
 
-   | Side | How it comes |
+   | Side | How it usually comes |
    | --- | --- |
    | Zombies | in headcrab canisters, anywhere between the bases |
-   | Antlions | out of the ground, round their base and later under the front |
+   | Antlions | out of the ground, round their base and later under the front; the holes stay open |
    | Combine, OPFOR, BLUFOR | marching in from out of sight, in a column |
    | Civil Protection | from out of sight on the enemy's flank |
-   | Rebels | as unarmed citizens, who draw near an enemy; plain citizens nearby join them |
+   | Rebels | out of the woodwork, in pairs, all over the map |
 
-   A war lasts at most 5 minutes a base (`tw_war_minutes`): as the time runs out the base doing worst wears down until it
-   is destroyed. The sides are kept even with each other, but what you do is never evened out: your side wins if you make it.
+   That is only the usual. Every side is drawn from three parts, and each is left to chance or picked under **Throw in**:
+   how it comes; where more of its men come from (it just brings more, the dead around it, being spread thin and wide,
+   the ground it holds); and what it is like (steals vehicles, splits when losing, never falls back, hoards and then
+   strikes at once). A side has a number of men (`tw_side_men`, 40 before its parts add or take some; the menu shows how
+   many are left) and weak parts bring more of them. Nothing else evens the sides.
+
+   Whoever stands by a hole in the ground with no enemy near can come up through it, on any side. Blow it up to shut it.
+
+   **How long** a side lasts is yours too. Quick: until its men run out; what brings more of them runs dry as well. Long:
+   as long as men keep coming, with three times the men and a base that takes four times the beating. Endless: when its base falls, somebody else moves in, until you remove the bases. A base
+   with nobody left, no crew and no player on its side goes up a minute later.
 4. Or pick a war preset. TW places the sides, names, colours and vehicles, lays the territory and switches on what the
    preset needs (the living world, the Rival, drama):
 

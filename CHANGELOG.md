@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0 (2026-12-24)
+
+- **Sides are drawn, not fixed.** How a side comes, where more of its men come from and what it is like are three parts,
+  each picked in the tool or left to chance: 80 different sides, whatever uniform they wear. Each side leans to its usual.
+- **Men are counted.** A side brings about 40 (`tw_side_men`), weak parts bring more, and each man raised is one less.
+  Squads of a thrown-in side cost no supply. A base with nobody left goes up a minute later.
+- **Quick, long or endless.** A side lasts until its men run out, as long as men keep coming (more men, a tougher base), or for ever: when its base
+  falls somebody else moves in.
+- **Rebels go thin and wide.** They step out of corners all over the map in pairs, and the wider they are spread the more
+  join them. The citizen disguise is gone.
+- **Holes stay open.** Diggers leave one; any side that holds it can come up through it, and a blast shuts it.
+- **No timer, no hidden help.** `tw_war_minutes`, the base that wore down by itself, and the weighting of damage and
+  income are gone.
+
 ## 0.14.0 (2026-12-24)
 
 - **A tool that throws armies in.** Tools > Construction > Total Warfare: pick a side, click the ground, and its base and

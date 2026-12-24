@@ -71,6 +71,7 @@ when it is out of date).
 | `tw_rival` | 0 | 0 - 1 | 1 = the side fighting your war vehicle studies it, builds what beats its weakest armour and hunts you with it, escalating when you win. You see what it learned on your own vehicle. | lua/tw/sh_config.lua |
 | `tw_safe_zone` | 1 | 0 - 1 | 1 = spawn protection: a vehicle or soldier inside its own base radius cannot be damaged and does not fire for safe_zone_time s after it spawns, or until it first leaves. | lua/tw/sh_config.lua |
 | `tw_safe_zone_time` | 30 | 0 - 300 | Seconds of spawn protection inside the own base radius (safe_zone 1); after that, or once it leaves, it can be hurt anywhere. | lua/tw/sh_config.lua |
+| `tw_side_men` | 40 | 4 - 400 | Men a side thrown in with the tool brings, before what it is made of adds or takes some. More men, longer wars. | lua/tw/sh_config.lua |
 | `tw_skill_aim` | 4 | 1 - 4 | AI aim, 1 (raw recruits) to 4 (the best TW's crews can do): how wide gunners, riflemen and missile teams miss. | lua/tw/sh_config.lua |
 | `tw_skill_detect` | 4 | 1 - 4 | AI detection speed, 1 (slow) to 4 (instant): how long a crew takes from first seeing a target to opening fire. | lua/tw/sh_config.lua |
 | `tw_skill_rival` | 4 | 1 - 4 | Rival speed, 1 (slow) to 4 (fastest): how long the Rival studies your vehicle before it orders its counter. | lua/tw/sh_config.lua |
@@ -86,7 +87,6 @@ when it is out of date).
 | `tw_territory_layer_z` | 0 | -65536 - 65536 | The height the territory lies at while tw_territory_layer is 1. | lua/tw/sh_config.lua |
 | `tw_unseen_rescue` | 1 | 0 - 1 | 1 = a stuck vehicle nobody can see is lifted to the next clear spot on its route instead of being recycled. It is a teleport, done only where no player can see it. | lua/tw/sh_config.lua |
 | `tw_vnav` | 1 | 0 - 1 | 1 = vehicles route on TW's own vehicle lanes (built once per map, cached). | lua/tw/sh_config.lua |
-| `tw_war_minutes` | 5 | 0 - 60 | Minutes a war lasts for each base in it: two bases are decided within 10, three within 15. As the time runs out the base doing worst wears down. 0 = no limit, and no evening out of the sides. | lua/tw/sh_config.lua |
 | `tw_ways` | 1 | 0 - 1 | 1 = soldiers find their own way over every floor, ledge, gap and ladder instead of the navmesh. | lua/tw/sh_config.lua |
 | `tw_wreck_time` | 6 | 0 - 600 | Seconds a destroyed vehicle wreck stays before cleanup. | lua/tw/sh_config.lua |
 
@@ -340,6 +340,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_debug_overlay.lua` | TW debug overlays for superadmins: tw_debug_overlay <layers> (units,paths,nav,zones,spawn,missiles,plan \| all \| off). |
 | `lua/tw/sv_director.lua` | World director: an unseen presence over the map that soldiers and players come to believe in. |
 | `lua/tw/sv_drama.lua` | Drama (choreographed chaos and horror, never irritating): what the dying (sv_wounded.lua), nerve (sv_morale.lua) and stage (sv_stage.lua,... |
+| `lua/tw/sv_draw.lua` | The draw: what a thrown-in side is made of (War.Bring, sv_war_place.lua). |
 | `lua/tw/sv_drop.lua` | Supply drops: every announced assault (sv_assault.lua, hook TW_AssaultLaunched) drops a supply crate into its region under a smoke column. |
 | `lua/tw/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/tw/sv_emplace.lua` | Emplacements (TOTAL_WARFARE.md section 0, stroke A): a forward post whose cover is complete builds the emplacements its doctrine lists... |
@@ -404,7 +405,6 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_know_players.lua` | What each side knows of the players, level 6 Minds (dev/FOUNDATIONS.md "Level 6 finished"): a side a player is hostile to knows him as it knows an... |
 | `lua/tw/sv_ledger.lua` | The equipment ledger: every roster entry (key "provider:entry") keeps a record, overall and per map: fielded, lost, the value of what it destroyed... |
 | `lua/tw/sv_lifts.lua` | Vehicle lifts: map platforms (vertical func_door / func_movelinear big enough for a hull) join lane floors that no ramp does (gm_genesis: the only... |
-| `lua/tw/sv_match.lua` | The match: keeps a war short and even. |
 | `lua/tw/sv_matchup.lua` | Matchup: can my guns get through that vehicle, and its guns through mine? ACF's own numbers: each carried round's MaxPen (what ACF's E2 library... |
 | `lua/tw/sv_matter.lua` | Matter: what lies on a line and what it does. |
 | `lua/tw/sv_medic.lua` | Medics (Inf.Kinds[kind].Special with Medic): every PERIOD s a living medic heals the most hurt squadmate within REACH by HEAL, never past its maximum. |
