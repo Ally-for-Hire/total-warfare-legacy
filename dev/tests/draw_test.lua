@@ -52,11 +52,27 @@ return function(check, root)
 	check(D.Left(base) == 60, "draw: in a quick war a source runs dry (" .. D.Left(base) .. ")")
 	base = Side({ Men = "dead", Length = "long" })
 	for _ = 1, 500 do D.Give(base, 0.5) end
-	check(D.Left(base) == 290, "draw: in a long one it does not")
+	check(D.Left(base) == 80, "draw: in a long one it gives twice as much (" .. D.Left(base) .. ")")
+	base = Side({ Men = "dead", Length = "endless" })
+	for _ = 1, 500 do D.Give(base, 0.5) end
+	check(D.Left(base) == 290, "draw: in an endless one it never does")
+
+	-- Few good men or many poor ones.
+	TW.Infantry.KindFor = function(side) return side.Kind end
+	local few, many = D.Force("combine", 1, {}, "quick"), D.Force("zombies", 1.5, {}, "quick")
+	check(few < 1 and many > 1 and D.Force("strangers", 1.5, {}, "quick") == 1.5, "draw: a kind brings its own number of men, an unknown one its SquadMult")
+	local more, fewer = D.Force("zombies", 1.5, { { Kind = "combine" } }, "quick") / many, D.Force("combine", 1, { { Kind = "zombies" } }, "quick") / few
+	check(more > 1 and math.abs(more * fewer - 1) < 1e-9, "draw: whoever comes second brings what that foe takes")
+	base, share = Side({ Men = "ground", Length = "long" }), 0.5
+	base.TW_Draw.Rate = 2
+	Squad(base, 0)
+	for now = 2, 62, 2 do D.Step(base, now, 2) end
+	check(D.Left(base) == 50, "draw: a source gives twice the men to a side whose men are worth half (" .. D.Left(base) .. ")")
+	share = 0
 
 	-- Thin and wide.
 	local function Gained(at)
-		local side = Side({ Men = "wide", Length = "long" })
+		local side = Side({ Men = "wide", Length = "endless" })
 		for _, x in ipairs(at) do Squad(side, x) end
 		for now = 2, 240, 2 do D.Step(side, now, 2) end
 		return D.Left(side) - 40

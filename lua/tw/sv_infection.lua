@@ -26,6 +26,7 @@ hook.Add("TW_NPCKilled", "TW_Infection", function(victim, attacker)
 	local squad = what == "rise" and attacker.TW_Squad or victimSquad
 	local pos = victim:GetPos() + Vector(0, 0, 4)
 	timer.Simple(what == "rise" and Ifx.RISE_DELAY or 0.1, function()
-		if TW.Infantry then TW.Infantry.AddMember(squad, arch, pos) end
+		local up = TW.Infantry and TW.Infantry.AddMember(squad, arch, pos)
+		if up and what == "rise" and TW.Draw then TW.Draw.Take(squad.Base, 1) end -- one of the men it had still to come: free ones fed on big armies
 	end)
 end)
