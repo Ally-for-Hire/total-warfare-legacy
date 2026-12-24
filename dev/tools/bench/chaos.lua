@@ -1,4 +1,4 @@
--- Chaos gate (PLAN Phase 6, dev/docs/BENCH.md): TW's real server code in the bench world while the engine misbehaves.
+-- Chaos gate: TW's real server code in the bench world while the engine misbehaves.
 -- Every tick, at random: an AIO controller call throws (another addon erroring inside our call), a vehicle part is
 -- removed mid-fight, an engine position comes back NaN. The gate: no error ever escapes TW's tick, the scheduler keeps
 -- ticking, and every unit either keeps working or is shut down cleanly (no half-dead units).
@@ -20,6 +20,7 @@ local Logged = 0
 ErrorNoHaltWithStack = function() Logged = Logged + 1 end
 ErrorNoHalt = ErrorNoHaltWithStack
 TW = {}
+dofile(Root .. "lua/tw/sh_common.lua")
 dofile(Root .. "lua/tw/sh_config.lua")
 TW.FORD_DEPTH = 40 -- sv_nav.lua's value: this war loads no nav graph, and sv_ground.lua reads it
 for _, F in ipairs({ "sv_acf_compat.lua", "sv_tick.lua", "sv_governor.lua", "sv_adapt.lua", "sv_brain.lua", "sv_field.lua", "sv_grid.lua", "sv_route.lua" }) do dofile(Root .. "lua/tw/" .. F) end

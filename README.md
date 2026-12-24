@@ -1,6 +1,6 @@
 # Total Warfare
 
-*Formerly PB NPC Bases. Being redesigned into faction-versus-faction wars with units from any mod: see `dev/docs/TOTAL_WARFARE.md`. The names `pb_*` became `tw_*`; settings start at their defaults.*
+*Formerly PB NPC Bases: the names `pb_*` became `tw_*`.*
 
 Faction-versus-faction wars on any map, fought by our own infantry engine (Half-Life 2 looks) and, when installed,
 **ACF-3** vehicles. Factions are data files; every roster entry keeps a ledger of results and its price follows them, so the war
@@ -85,7 +85,7 @@ Vehicles are an ACF-3 extra. With ACF-3 installed, factions field ACF vehicles: 
 give them, or designs from TW's procedural generator. The generator is ACF support only, not a headline feature
 (`dev/docs/VEHICLE_GEN.md`, "Scope").
 
-The library is built from each ACF pack's `pack.txt` metadata (parsed in Lua, no SQL). TW uses
+The library is built from each ACF pack's own index (`pack.json`, or `pack.txt` in older ACF). TW uses
 ACF's own type names, and each type fights differently:
 
 | ACF type | Behavior |
@@ -202,21 +202,12 @@ Hooks for other addons: `TW_NavReady`, `TW_RegionTaken(region, base)`, `TW_Regio
 
 ## Development
 
-- `python dev/tools/check.py [--gma]` - the gate a change must pass: Lua compile, a headless war with no errors, client/server
-  messages, addon.json, ship layout (`--internal` adds the maintainers' detailed suite and guards),
-  and (with `--gma`) a Workshop package build. Changes since 0.1.0: CHANGELOG.md.
-- `luajit dev/tests/run_tests.lua` - the maintainers' headless suite. By default the core (585 wide checks, ~1.5 s,
-  listed in `dev/tests/core.txt`); `TW_TEST_ONLY=name_test` adds one feature test, `TW_TEST_ALL=1` runs all ~25k narrow checks.
-- Status: run live in headless dedicated-server wars on varied maps (`dev/tools/swarm.py`) and in owner playtests;
-  see "Known gaps" below.
+- `python dev/tools/check.py` is the gate a change must pass, about 15 seconds: Lua compile, headless tests, message fuzz, a
+  headless war with injected faults, static checks and the ship layout (`--gma` also builds the Workshop package).
 
-### Known gaps / next steps
+### Known gaps
 
-- 0.2.0 was checked on 2026-12-18 by the offline suite (25 436 checks), `dev/tools/check.py --internal --gma` and
-  10-minute default wars on a dedicated server (gm_construct, gm_flatgrass): no TW errors, vehicles and squads fight
-  and capture. Still seen there: single server ticks of 0.3-0.7 s when a model loads for the first time, and slow ticks
-  from other addons.
-  What needs a player's eyes is in `dev/docs/RELEASE_CHECKLIST.md`.
+- Single server ticks of 0.3-0.7 s when a model loads for the first time.
 - Steering gains, reach radius and aim tolerances are first-pass values.
 - `.ain` parsing follows the Source SDK 2013 v37 layout from memory of the format; verified only by
   bounds checks. Navmesh and grid sources do not depend on it.

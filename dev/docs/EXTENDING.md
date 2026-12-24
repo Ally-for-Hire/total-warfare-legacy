@@ -80,7 +80,7 @@ light (dev/docs/MODEL.md):
 - Traces are the expensive engine calls (6-8 us each in the owner's game): cache, spread them over slow ticks, or
   bound them (see `Unit:HullDown` and the branch-and-bound in `Unit:Sense`).
 - "Who is near" goes through `TW.Grid.Near`.
-- Test it headless: `dev/tests/hulldown_test.lua` builds a unit table with `setmetatable({...}, TW.Units.Meta)` and stubs
+- Test it headless: `dev/tests/stuck_test.lua` builds a unit table with `setmetatable({...}, TW.Units.Meta)` and stubs
   traces with the `TestTrace(T, O)` hook of `dev/tests/run_tests.lua`. Register the file at the end of `run_tests.lua`.
 
 ## Add a strategy feature
@@ -110,7 +110,7 @@ flags it until you do).
 
 HUD: `TW.L("hud.key", "English text %s", value)`. Menu: `LT("English text %s", value)` in cl_menu.lua (the menu
 helpers `Btn`, `Label`, `Check`, `Slider` translate their labels themselves). Then `python dev/tools/l10n.py` updates the
-English language file (`check.py --internal` flags it until you do). Translations go in
+English language file (`check.py` flags it until you do). Translations go in
 `resource/localization/<language>/tw_total_warfare.properties`.
 
 ## Add an infantry kind
@@ -140,34 +140,10 @@ and keep a prison-guard shotgunner, and a full squad (6 or more) brings a hunter
   that change things beyond what is passed in (methods, local functions).
 - `camelCase` for variables in scope: locals declared inside a function, parameters and loop variables.
 
-`check.py --internal` checks the camelCase part. `python dev/tools/rename_locals.py lua dev/tests dev/tools/bench` fixes it: scope-aware, it
-renames only in-function locals and parameters (never fields, keys, globals, strings or comments), picks a readable name
-when the plain one would hide a global (`List` -> `items`, `Ents` -> `entList`), and writes a file only when LuaJIT's
-instruction listing of the new file is identical to the old one (names are debug information only).
-
-## Test it in the engine (GLuaTest)
-
-What the headless tests can only mock (real convars, entities and NetworkVars, CFW, the engine's LocalToWorld, ticks
-and timers) is tested with GLuaTest: one file per group in `lua/tests/pb/`, returning `{ groupName, cases = {...} }`.
-Helpers are in `lua/gluatest/extensions/pb.lua` (`TWTest`): a case with `async = true, coroutine = true` calls
-`TWTest.WaitForReady()` first and `TWTest.WaitUntil(cond, timeout)` instead of counting ticks, and ends with `done()`;
-spawn through `TWTest.SpawnProp` / `TWTest.SpawnBase` and set convars through `TWTest.SetConvar` with
-`afterEach = TWTest.Cleanup`, so the server is left as found. `expect` exists only inside a case function (GLuaTest
-sets it in that function's environment): a file-level helper returns a value and the case asserts it. Addons that
-install detours late (ACF-3's PhysObj and Entity detours run 1 s after Initialize) may not be live yet when the
-suite starts: wait for them and check the live function before testing through them. Only GLuaTest's own matchers exist (`equal`,
-`beTrue`, `beLessThan`, ...; see its `skills/gluatest/LLM_GUIDE.md`). Run: `python dev/tools/gluatest_ds.py` (a swarm clone
-with ACF-3 and CFW, about a minute; the main server is not touched).
-
 ## Check your work
 
-`python dev/tools/check.py` is the gate: five general checks (every Lua file compiles; a headless war under injected
-faults runs with no escaped error; the client/server messages round-trip; addon.json is valid; the package ships only
-the mod). That is all a change has to pass. `--internal` adds the maintainers' detailed suite (dev/tests, thousands of
-narrow checks: a tool for catching wrong assumptions, not a spec to design against), the bench smoke, the regression
-guard and the generated-file and naming checks. In the engine, `python dev/tools/gluatest_ds.py`. For cost, the bench: `luajit dev/tools/bench/tw_bench.lua --sizes 24 --only fight
---calib dev/tools/bench/calib/owner_2026-11-20.txt` (counted calls and traces are exact; time is noisy on a busy machine:
-use `--repeat`).
+`python dev/tools/check.py` is the whole gate, about 15 seconds. A test is one file in `dev/tests/`, registered at the end of
+`run_tests.lua`; keep the suite to a few seconds.
 
 ## Write a provider (a mod Total Warfare can field)
 A provider is one file registered under a name. The minimum is this:

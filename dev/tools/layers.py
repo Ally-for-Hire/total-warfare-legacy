@@ -37,7 +37,7 @@ SOLDIER = [
 ]
 CORE = ["sh_common", "sh_config", "sh_broad", "sh_debuglog", "sh_arch", "sh_factions", "sv_faction_files", "sv_cascade", "sv_predict", "sv_choose", "sv_belief", "sv_patches", "sv_tick", "sv_speed", "sh_task", "sv_governor", "sv_persist", "sv_brain",
         "sv_adapt", "sv_debug", "sv_debug_cmd", "sv_debug_overlay",
-        "sv_truth", "sv_know", "sv_know_grid", "sv_know_players", "cl_know", "sv_rules", "sv_place", "sv_abstract", "sv_apply"]  # the foundations, levels 1-6 (dev/FOUNDATIONS.md)
+        "sv_truth", "sv_know", "sv_know_grid", "sv_know_players", "cl_know", "sv_rules", "sv_place", "sv_apply"]  # the foundations, levels 1-6 (dev/FOUNDATIONS.md)
 ENGINE = [
     "sh_doctrine", "sv_army", "sv_assault", "sv_commander", "sv_drop",
     "sv_emplace_parts", "sv_emplace", "sv_events", "sv_expand", "sv_factions", "sv_foreign", "sv_fort", "sv_haul", "sv_mind", "sv_senses", "sv_fort_why", "sv_works", "sv_structure", "sv_kits", "sv_kits_field", "sv_kits_gen", "sv_colony", "sv_colony_site", "sv_colony_road", "sv_colony_run", "sv_general",

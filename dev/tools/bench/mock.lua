@@ -1,4 +1,4 @@
--- Counting GMod engine for dev/tools/bench/tw_bench.lua (dev/docs/BENCH.md). Not a game: just enough of the API for TW's server
+-- Counting GMod engine for chaos.lua. Not a game: just enough of the API for TW's server
 -- code to run, with every engine call counted by name and every Vector/Angle (a userdata in GMod, the objects whose
 -- number drives LuaJIT's atomic GC pause) counted where it would be created.
 local M = { Calls = {}, UD = {}, Now = 0, Timers = {}, Hooks = {} }
