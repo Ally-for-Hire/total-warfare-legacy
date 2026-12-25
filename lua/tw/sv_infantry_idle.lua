@@ -36,6 +36,25 @@ local POINT = { "ACT_SIGNAL_FORWARD", "ACT_SIGNAL_GROUP" }
 
 local function Gesture(man, names) TW.Gesture(man, names, math.random(#names)) end
 
+-- An enemy base goes up: whoever has nobody to shoot at shouts, and every other man fires a burst into the sky.
+hook.Add("TW_BaseFell", "TW_Cheer", function(fallen)
+	for _, squad in ipairs(Inf.Squads) do
+		if not squad.Captive and IsValid(squad.Base) and TW.BasesHostile(squad.Base, fallen) then
+			for i, man in ipairs(squad.Members) do
+				timer.Simple(math.Rand(1, 6), function()
+					if not IsValid(man) or man:Health() <= 0 or man.TW_Down or IsValid(man.Enemy) then return end
+					End(man)
+					if i <= 2 then Inf.Occupy.Say(man, "win") end
+					if i % 2 == 1 then
+						man.TW_SupAt, man.TW_SupUntil = man:GetPos() + man:GetForward() * 600 + Vector(0, 0, 600), CurTime() + math.Rand(1, 2.5)
+						man:NextThink(CurTime())
+					end
+				end)
+			end
+		end
+	end
+end)
+
 -- Outward from the middle of the squad, so no two watch the same way; each look a fresh angle inside his arc.
 local function Sector(man, squad, index)
 	local pos = man:GetPos()

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.22.2 (2026-12-25)
+
+- When a base goes up, the enemies who have nobody left to shoot at shout and fire into the air.
+- A side that has won stands at full strength again, so whoever comes next meets a full army instead of the few men the
+  last war left.
+- The check no longer fails by bad luck in about 7 of 100 runs: one test drew too few armies to see every kind.
+
 ## 0.22.1 (2026-12-25)
 
 - A soldier you kill shows in the game's own kill feed, by the name the game has for him ("Combine Soldier", "Fast

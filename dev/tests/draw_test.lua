@@ -15,14 +15,14 @@ return function(check, root)
 
 	-- The draw.
 	local seen, count, usual = {}, 0, 0
-	for _ = 1, 4000 do
+	for _ = 1, 20000 do -- the rarest of them comes once in 640
 		local draw = D.Pick("zombies", "canister", {})
 		local key = draw.Come .. draw.Men .. draw.Nature
 		if not seen[key] then seen[key], count = true, count + 1 end
 		if draw.Come == "canister" then usual = usual + 1 end
 	end
 	check(count == 80, "draw: any side can be any of the 80 (" .. count .. " seen)")
-	check(usual > 2200 and usual < 2600, "draw: and leans toward its usual (" .. usual .. " of 4000)")
+	check(usual > 11500 and usual < 12500, "draw: and leans toward its usual (" .. usual .. " of 20000)")
 	local draw = D.Pick("zombies", "canister", { Come = "march", Men = "any", Nature = "nonsense", Length = "for ever" })
 	check(draw.Come == "march" and D.Parts.Men[draw.Men] and D.Parts.Nature[draw.Nature] and draw.Length == "quick", "draw: what is picked stays, anything unknown is drawn")
 	local plain, rich = { Come = "march", Men = "brought", Nature = "stubborn" }, { Come = "march", Men = "dead", Nature = "stubborn" }
@@ -122,6 +122,19 @@ return function(check, root)
 	player.GetHumans = function() return { {} } end
 	TW.PlayerBase = function() return base end
 	check(D.Step(base, 12, 2) == false, "draw: so is a player on its side")
+
+	-- The war is won.
+	base = Side({ Nature = "splits" })
+	D.Take(base, 35)
+	D.Step(base, 2, 2)
+	Squad(base, 0)
+	splits = 0
+	D.Rest(base, 100)
+	D.Rest({}, 100)
+	check(D.Left(base) == 38 and D.Spent(base) == 0, "draw: a side that has won stands at full strength again (" .. D.Left(base) .. " to come)")
+	D.Take(base, 38)
+	D.Step(base, 102, 2)
+	check(splits == 1, "draw: and is what it was: it can split again")
 
 	for _, key in ipairs(keys) do TW[key] = saved[key] end
 	player = savedPlayer

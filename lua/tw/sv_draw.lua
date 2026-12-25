@@ -248,6 +248,15 @@ TW.Every("TW_Draw", D.EVERY, function(now)
 	end
 end)
 
+--- A war is over for Base: its ranks are full again, so that the last war does not decide the next.
+function D.Rest(base, now)
+	local draw = base.TW_Draw
+	if not draw then return end
+	draw.Split, draw.Empty = nil, nil
+	D.Begin(base, draw, math.max(0, draw.Full - D.Alive(base)), now, draw.Rate)
+end
+hook.Add("TW_WarWon", "TW_Draw", function(winners) for _, base in ipairs(winners) do D.Rest(base, CurTime()) end end)
+
 -- The dead: a body near living men of a side that takes them is one more man for the nearest of them. One that gets up
 -- by itself (sv_infection.lua) is gone already.
 hook.Add("TW_NPCKilled", "TW_Draw", function(npc, attacker)

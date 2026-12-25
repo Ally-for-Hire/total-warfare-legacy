@@ -222,6 +222,17 @@ Check(quiet(Man({ GetClass = function() return "npc_citizen" end }), Player) == 
 Check(TW.FeedName(zombie) == "#npc_fastzombie" and TW.FeedName(rebel) == "#npc_citizen_rebel" and TW.FeedName(Man({ TW_Squad = false })) == nil, "feed: soldiers go by the game's own names")
 Check(TW.FeedName(Man({ Arch = TW.Arch.Get("antlionworker") })) == "#npc_antlion_worker", "feed: the antlion worker too")
 
+-- An enemy base falls: whoever has nobody to shoot at cheers, and half of them fire into the air.
+local ours, theirs, shouts = { Valid = true }, { Valid = true }, 0
+local free, busy, loser = Man({}), Man({ Enemy = zombie }), Man({})
+TW.Infantry.Squads = { { Base = ours, Members = { free, Man({}), busy } }, { Base = theirs, Members = { loser } } }
+TW.BasesHostile = function(a, b) return a ~= b end
+TW.Infantry.Occupy.Say = function(_, what) if what == "win" then shouts = shouts + 1 end end
+timer.Simple = function(_, fn) Do(fn) end
+hooks.TW_BaseFell.TW_Cheer(theirs)
+Check(shouts == 2 and free.TW_SupUntil > now and free.TW_SupAt.z > 500, "victory: the winners shout, and fire into the sky")
+Check(not busy.TW_SupUntil and not loser.TW_SupUntil, "victory: not a man who is still fighting, nor the losers")
+
 if unread > 0 or (arg and arg[1] == "-v") then for i = 1, math.min(#Errors, 30) do print("  " .. Errors[i]:sub(1, 220)) end end
 Check(unread == 0, "boot: every server file loads (" .. unread .. " did not)")
 print(string.format("boot: %d passed, %d failed", Passed, Failed))

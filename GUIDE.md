@@ -73,7 +73,7 @@ How to play Total Warfare and run it on a server. What it is and how it is built
    apart. The flag sinks down its pole as the base is broken; near the end it smokes, then burns. When it is destroyed
    that side withdraws and leaves the map, and the last side standing wins. `tw_base_health` sets how much damage a base
    takes (3000; 0 = none can be destroyed). Bases you placed by hand can be destroyed too; they stand again when the map
-   next loads. After a win the page
+   next loads. The winner's ranks fill up again, so whoever you throw in next meets a full army. After a win the page
    offers the next war (after an Invasion the Rebels won: the Rebellion).
 
    Sitting still in a vehicle of your side's, a nearby squad sometimes climbs on, rides with you for a few minutes and points out enemies (a hand signal

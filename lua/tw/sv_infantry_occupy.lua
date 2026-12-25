@@ -39,14 +39,15 @@ end
 O.VOICE = {
 	combine = { Dir = "npc/combine_soldier/vo/", clear = "reportingclear", ok = "stayalert", contact = "contact", go = "movein",
 		fire = "contact", pinned = "coverme", recover = "stayalert", flank = "movein",
-		follow = { "affirmative", "copythat" }, hold = "stayalert", sent = { "movein", "sweepingin" }, up = "affirmative2" },
+		follow = { "affirmative", "copythat" }, hold = "stayalert", sent = { "movein", "sweepingin" }, up = "affirmative2", win = { "contained", "cleaned" } },
 	police = { Dir = "npc/metropolice/vo/", clear = "nocontact", ok = "allunitsmovein", contact = "contactwithpriority2", go = "takecover",
 		fire = "takecover", pinned = "getdown", recover = "nocontact", flank = "allunitsmovein",
-		follow = { "rodgerthat", "affirmative" }, hold = "holdthisposition", sent = "responding2", up = "affirmative2" },
+		follow = { "rodgerthat", "affirmative" }, hold = "holdthisposition", sent = "responding2", up = "affirmative2",
+		win = { "protectioncomplete", "control100percent" } },
 	male = { Dir = "vo/npc/male01/", clear = "ok01", ok = "ok02", contact = "headsup01", go = "letsgo01",
 		fire = "headsup02", pinned = "help01", recover = "ok01", flank = "letsgo02",
 		follow = { "leadtheway01", "leadtheway02" }, hold = { "holddownspot01", "imstickinghere01" }, sent = { "squad_approach03", "letsgo01" },
-		up = { "okimready01", "okimready03" } },
+		up = { "okimready01", "okimready03" }, win = { "yeah02", "finally" } },
 }
 O.VOICE.female = setmetatable({ Dir = "vo/npc/female01/" }, { __index = O.VOICE.male }) -- she has every line he has
 
