@@ -101,12 +101,13 @@ end
 
 --- Installs a lattice (from a build, the cache, or a test): Step, X0, Y0, W, H, Start, Z, Cl, E, L.
 function VN.FromArrays(arrays)
-	VN.Step, VN.X0, VN.Y0, VN.W, VN.H = arrays.Step, arrays.X0, arrays.Y0, arrays.W, arrays.H
-	VN.Start, VN.Z, VN.Cl, VN.E, VN.L = arrays.Start, arrays.Z, arrays.Cl, arrays.E, arrays.L
 	local col = {}
 	for column = 1, arrays.W * arrays.H do
 		for i = arrays.Start[column], arrays.Start[column + 1] - 1 do col[i] = column end
+		if column % 2048 == 0 and TW.Yield then TW.Yield() end
 	end
+	VN.Step, VN.X0, VN.Y0, VN.W, VN.H = arrays.Step, arrays.X0, arrays.Y0, arrays.W, arrays.H
+	VN.Start, VN.Z, VN.Cl, VN.E, VN.L = arrays.Start, arrays.Z, arrays.Cl, arrays.E, arrays.L
 	VN.Col, VN.N, VN.RoomyCache = col, #arrays.Z, nil
 	VN.Off = {}
 	for d = 1, 8 do VN.Off[d] = DX[d] + DY[d] * arrays.W end
@@ -453,7 +454,10 @@ end
 --- to; the reverse edge is written too. A floor whose reverse slot is taken by a closer-height floor stays unlinked.
 local function LinkEdges(start, nodeZ, nodeClass, nodeCol, n, step, x0, y0, w, h)
 	local edgeCls, edgeFloor, slotDz = {}, {}, {}
-	for i = 1, n * 8 do edgeCls[i], edgeFloor[i] = 0, 0 end
+	for i = 1, n * 8 do
+		edgeCls[i], edgeFloor[i] = 0, 0
+		if i % 4096 == 0 then Yield() end
+	end
 	local edges = 0
 	for i = 1, n do
 		local zFrom, column = nodeZ[i], nodeCol[i]
@@ -545,41 +549,80 @@ end
 local function CachePath() return "tw/vnav/" .. game.GetMap() .. ".dat" end
 local function TrustPath() return "tw/vnav/" .. game.GetMap() .. "_trust.txt" end
 
+-- The file: a magic line, then its text compressed a piece at a time, each piece as its compressed length, a newline and
+-- its bytes, so that no tick has to pack or read all of it. The text: a line of JSON (the numbers that say how long the
+-- rest is), then Start and Z at INT bytes a number, then Cl, E and L as they are.
+VN.PACK_MAGIC, VN.PIECE = "TWZ2\n", 131072
+local INT, BIAS = 3, 2 ^ 23
+
+local function Ints(list)
+	local out = {}
+	for i = 1, #list do
+		local v = math_floor(list[i] + 0.5) + BIAS
+		out[i] = string.char(math_floor(v / 65536) % 256, math_floor(v / 256) % 256, v % 256)
+		if i % 4096 == 0 then Stage("encode") end
+	end
+	return table.concat(out)
+end
+
+local function ReadInts(text, at, count)
+	local out = {}
+	for i = 1, count do
+		local a, b, c = string_byte(text, at, at + 2)
+		out[i], at = a * 65536 + b * 256 + c - BIAS, at + INT
+		if i % 4096 == 0 then Stage("decode") end
+	end
+	return out, at
+end
+
+function VN.Encode(lattice)
+	local head = util.TableToJSON({ V = lattice.V, Map = lattice.Map, MapSize = lattice.MapSize, NavSource = TW.Nav.Source, NavCount = TW.Nav.Count,
+		Step = lattice.Step, X0 = lattice.X0, Y0 = lattice.Y0, W = lattice.W, H = lattice.H, N = #lattice.Z, Built = lattice.Built })
+	return head .. "\n" .. Ints(lattice.Start) .. Ints(lattice.Z) .. lattice.Cl .. lattice.E .. lattice.L
+end
+
+--- The lattice a cache's text holds, or nil. Fits(head) may refuse it by its first line, before the long part is read.
+function VN.Decode(text, fits)
+	local stop = text:find("\n", 1, true)
+	local cache = stop and util.JSONToTable(text:sub(1, stop - 1))
+	if type(cache) ~= "table" or fits and not fits(cache) then return nil end
+	local n = cache.N
+	for _, v in ipairs({ cache.W or false, cache.H or false, n or false }) do
+		if type(v) ~= "number" or v < 0 or v % 1 ~= 0 or v > MAX_CELLS * 4 then return nil end
+	end
+	local columns = cache.W * cache.H + 1
+	if #text ~= stop + (columns + n) * INT + n * 17 then return nil end
+	local at = stop + 1
+	cache.Start, at = ReadInts(text, at, columns)
+	cache.Z, at = ReadInts(text, at, n)
+	cache.Cl, cache.E, cache.L = text:sub(at, at + n - 1), text:sub(at + n, at + n * 9 - 1), text:sub(at + n * 9)
+	return VN.ValidLayout(cache) and cache or nil
+end
+
 function VN.Save(lattice)
 	file.CreateDir("tw/vnav")
-	local rounded = {}
-	for i = 1, #lattice.Z do rounded[i] = math_floor(lattice.Z[i] + 0.5) end
 	Stage("encode")
-	local out = { V = lattice.V, Map = lattice.Map, MapSize = lattice.MapSize, NavSource = TW.Nav.Source, NavCount = TW.Nav.Count, Step = lattice.Step, X0 = lattice.X0, Y0 = lattice.Y0, W = lattice.W, H = lattice.H,
-		Start = lattice.Start, Z = rounded, Built = lattice.Built,
-		Cl = util.Base64Encode(lattice.Cl, true), E = util.Base64Encode(lattice.E, true), L = util.Base64Encode(lattice.L, true) }
-	Stage("json")
-	local json = util.TableToJSON(out)
-	Stage("compress")
-	local packed = VN.Pack(json)
+	local packed = VN.Pack(VN.Encode(lattice))
 	Stage("write")
 	file.Write(CachePath(), packed)
 end
 
--- The cache is compressed a piece at a time (the whole lattice in one call froze the server for 0.3 s): a magic line,
--- then each piece as its compressed length, a newline and its bytes. A file without the magic is one LZMA stream.
-VN.PACK_MAGIC, VN.PIECE = "TWZ1\n", 131072
-
-function VN.Pack(json)
+function VN.Pack(text)
 	local out = { VN.PACK_MAGIC }
-	for at = 1, #json, VN.PIECE do
+	for at = 1, #text, VN.PIECE do
 		Stage("compress")
-		local piece = util.Compress(json:sub(at, at + VN.PIECE - 1))
+		local piece = util.Compress(text:sub(at, at + VN.PIECE - 1))
 		out[#out + 1] = #piece .. "\n" .. piece
 	end
 	return table.concat(out)
 end
 
---- The text of a cache file, or "" when it is damaged.
+--- The text of a cache file, or "" when it is damaged or of an older kind (the map's lanes are then built anew, once).
 function VN.Unpack(raw)
-	if raw:sub(1, #VN.PACK_MAGIC) ~= VN.PACK_MAGIC then return util.Decompress(raw) or "" end
+	if raw:sub(1, #VN.PACK_MAGIC) ~= VN.PACK_MAGIC then return "" end
 	local at, out = #VN.PACK_MAGIC + 1, {}
 	while at <= #raw and #out < 512 do
+		Stage("unpack")
 		local _, stop, digits = raw:find("^(%d+)\n", at)
 		local size = digits and tonumber(digits)
 		if not size or stop + size > #raw then return "" end
@@ -600,23 +643,26 @@ function VN.ValidLayout(cache)
 	local ncol, n = cache.W * cache.H, #cache.Z
 	if n > MAX_NODES or #cache.Cl ~= n or #cache.E ~= n * 8 or #cache.L ~= n * 8 or cache.Start[1] ~= 1 or cache.Start[ncol + 1] ~= n + 1 then return false end
 	for column = 1, ncol do
+		if column % 2048 == 0 then Stage("check") end
 		local firstIdx, endIdx = cache.Start[column], cache.Start[column + 1]
 		if not (N(firstIdx) and N(endIdx) and endIdx >= firstIdx and endIdx - firstIdx <= MAX_LAYERS) then return false end
 	end
-	for i = 1, n do if not N(cache.Z[i]) then return false end end
+	for i = 1, n do
+		if i % 4096 == 0 then Stage("check") end
+		if not N(cache.Z[i]) then return false end
+	end
 	return true
 end
 
 function VN.Load()
 	local raw = file.Read(CachePath(), "DATA")
-	local cache = raw and util.JSONToTable(VN.Unpack(raw))
-	if not cache or cache.V ~= VERSION or cache.MapSize ~= file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME") then return false end
 	-- Lanes are seeded from the general graph: a new navmesh (or other source) on this map means a better seed, so build
 	-- once more (a few seconds, sliced) and cache that.
-	if cache.NavSource and (cache.NavSource ~= TW.Nav.Source or math.abs((cache.NavCount or 0) - TW.Nav.Count) > TW.Nav.Count * 0.2) then return false end
-	if type(cache.Cl) ~= "string" or type(cache.E) ~= "string" or type(cache.L) ~= "string" then return false end
-	cache.Cl, cache.E, cache.L = util.Base64Decode(cache.Cl), util.Base64Decode(cache.E), util.Base64Decode(cache.L)
-	if not (cache.Cl and cache.E and cache.L and VN.ValidLayout(cache)) then return false end
+	local cache = raw and VN.Decode(VN.Unpack(raw), function(head)
+		return head.V == VERSION and head.MapSize == file.Size("maps/" .. game.GetMap() .. ".bsp", "GAME")
+			and head.NavSource == TW.Nav.Source and type(head.NavCount) == "number" and math_abs(head.NavCount - TW.Nav.Count) <= TW.Nav.Count * 0.2
+	end)
+	if not cache then return false end
 	VN.FromArrays(cache)
 	-- Trust is keyed by node: it belongs to the build it was learned on.
 	local trustFile = TW.LoadFile(TrustPath(), 8e6) or {}
@@ -943,24 +989,25 @@ end
 
 local VNavCV = TW.CV.VNav
 
+local function Lanes() TW.Job("vnav_build", function() if not VN.Load() then VN.Build() end end) end
+
 hook.Add("TW_NavReady", "TW_VNav", function()
 	if not VNavCV:GetBool() then return end
 	VN.Ready = false
-	if VN.Load() then return end
-	TW.Job("vnav_build", VN.Build)
+	Lanes()
 end)
 
 -- A reload over a lattice of an older build (installed before this file changed): load or build this one. The old lanes
 -- keep serving until the new build is installed (the arrays have the same shape).
 if VN.Ready and VN.Layout ~= VERSION then
-	if TW.Nav and TW.Nav.Ready and VNavCV:GetBool() and not VN.Load() then TW.Job("vnav_build", VN.Build) end
+	if TW.Nav and TW.Nav.Ready and VNavCV:GetBool() then Lanes() end
 end
 
 -- tw_vnav applies at once: off, routing leaves the lanes at the next request (sv_route.lua); on, load or build them.
 if cvars and cvars.AddChangeCallback then
 	cvars.AddChangeCallback("tw_vnav", function(_, _, new)
-		if tonumber(new) ~= 0 and not VN.Ready and TW.Nav and TW.Nav.Ready and not TW.JobRunning("vnav_build") and not VN.Load() then
-			TW.Job("vnav_build", VN.Build)
+		if tonumber(new) ~= 0 and not VN.Ready and TW.Nav and TW.Nav.Ready and not TW.JobRunning("vnav_build") then
+			Lanes()
 		end
 	end, "TW_VNav")
 end

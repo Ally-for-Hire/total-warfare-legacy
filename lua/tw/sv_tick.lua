@@ -40,6 +40,33 @@ function TW.Yield()
 	if coroutine.running() and (SysTime() - SliceStart) * 1000 > TW.JOB_MS then coroutine.yield() end
 end
 
+-- Most of a cold model's first load is reading its files. That part can happen in the background; only the load itself has
+-- to fit between two ticks. So a job reads the files first and the load finds them in the system's file cache.
+local MODEL_FILES, FETCH_S = { ".mdl", ".phy", ".vvd", ".dx90.vtx", ".ani" }, 2
+local NoFetch
+local function Fetch(model)
+	if NoFetch or not file.AsyncRead then return end
+	local left, stop, stem = 0, SysTime() + FETCH_S, model:gsub("%.mdl$", "")
+	for _, ext in ipairs(MODEL_FILES) do
+		if file.AsyncRead(stem .. ext, "GAME", function() left = left - 1 end) == 0 then left = left + 1 end -- 0: queued
+	end
+	while left > 0 and SysTime() < stop do coroutine.yield() end
+	NoFetch = left > 0 -- an answer that never comes: load as they are from now on
+end
+
+--- Inside a job: loads Model unless something has. A load cannot be split, so the job then waits for the next tick.
+local Known = {}
+function TW.Precache(model)
+	if Known[model] then return end
+	if util.IsModelLoaded and util.IsModelLoaded(model) then Known[model] = true return end -- asked first: IsValidModel itself loads the model
+	TW.JobNote("precache " .. model)
+	Fetch(model)
+	TW.JobNote("precache " .. model)
+	if util.IsValidModel(model) then util.PrecacheModel(model) end
+	Known[model] = true -- only now: a job replaced while it was still reading must leave the model to the next one
+	coroutine.yield()
+end
+
 --- One tick of jobs: each at most once, in turn, until the shared budget is spent; finished jobs are dropped.
 function TW.StepJobs()
 	local order, jobs = TW.JobOrder, TW.Jobs
@@ -113,34 +140,6 @@ if timer and player then
 		-- faster than 1x the budget stays whole: a tick must do the same work at every war speed, and tw_speed (sv_speed.lua)
 		-- answers slow frames by lowering the speed instead
 		TW.JOB_MS = game.GetTimeScale() > 1 and TW.JOB_FULL_MS or TW.JobBudgetFor(frameMs)
-	end)
-end
-
--- Preload progress, for a HUD notice. Clients read the globals TW_PreloadStep (what is loading, "" when nothing),
--- TW_PreloadDone and TW_PreloadTotal.
-TW.PRELOADS = { { "nav_build", "Soldier navigation" }, { "inf_warmup", "Soldiers" }, { "veh_warmup", "Vehicles" },
-	{ "vnav_build", "Vehicle routes" }, { "ways_build", "Climbing routes" } }
-TW.PreloadSeen = TW.PreloadSeen or {}
-function TW.PreloadState()
-	local step, running, total, seen = "", 0, 0, TW.PreloadSeen
-	for _, preload in ipairs(TW.PRELOADS) do
-		local name = preload[1]
-		if TW.Jobs[name] then
-			seen[name], running = true, running + 1
-			if step == "" then step = preload[2] end
-		end
-		if seen[name] then total = total + 1 end
-	end
-	if running == 0 then TW.PreloadSeen = {} end
-	return step, total - running, total
-end
-if timer and SetGlobalString then
-	timer.Create("TW_PreloadState", 0.5, 0, function()
-		local step, done, total = TW.PreloadState()
-		if total == 0 then return end -- the last round's final values stay up
-		SetGlobalString("TW_PreloadStep", step)
-		SetGlobalInt("TW_PreloadDone", done)
-		SetGlobalInt("TW_PreloadTotal", total)
 	end)
 end
 

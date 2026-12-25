@@ -547,15 +547,16 @@ function V.QueuedFor(base)
 	return count
 end
 
--- Warm-up: decode every enabled dupe and load its models once at map start, before anyone plays. First-use decode
--- (185-764 ms) and cold model loads made the first paste of each dupe cost up to 1.2 s (task 1.9, runs b15, w18).
+-- Warm-up: the designs of the sides in play are decoded and their models loaded ahead of the first purchase.
 -- Part warm-up: one part of each class and model, built and removed, one per tick (first-use class cost and a model's
 -- first physics init, PASTE.md 3e). ACF installs its mass/model helpers 1 s after Initialize (contraption_sv.lua
 -- "ACF Meta Detour"); an ACF part built before that throws inside ACF, so this waits for them (10 s at most).
+V.WarmStats = V.WarmStats or {}
+local Warmed = {}
 local function WarmParts(caches)
 	local spot = ents.FindByClass("info_player_start")[1] or ents.FindByClass("info_player_*")[1]
 	if not IsValid(spot) or not (TW.Paste and TW.Paste.WarmPart) then return end
-	local warmPos, warmed, wait = spot:GetPos() + Vector(0, 0, 64), {}, SysTime() + 10
+	local warmPos, warmed, wait = spot:GetPos() + Vector(0, 0, 64), Warmed, SysTime() + 10
 	while not (ACF and ACF.Contraption and ACF.Contraption.SetMass) and SysTime() < wait do coroutine.yield() end
 	for pass = 1, 2 do -- pass 1: one part per class (the large first-use costs, early); pass 2: every other model
 		for _, cache in ipairs(caches) do
@@ -599,53 +600,34 @@ function V.FieldedIds(factions)
 	return ids
 end
 
-function V.Warmup()
-	coroutine.yield() -- let every InitPostEntity hook (library seeding) finish first
-	local factions
-	if TW.Infantry and TW.Infantry.InPlay then factions = select(2, TW.Infantry.InPlay()) end
-	local ids, caches = V.FieldedIds(factions), {}
-	V.WarmStats = {}
-	for _, id in ipairs(ids) do
-		TW.JobNote("decode " .. tostring(id))
-		local cache = V.Decode(V.Library[id])
-		if cache then -- model precache loads from disk: yield between models once the tick budget is spent
-			caches[#caches + 1] = cache
-			local seen = {}
-			for _, ent in pairs(cache.Dupe.Entities) do
-				local model = ent.Model
-				if isstring(model) and not seen[model] then
-					seen[model] = true
-					TW.JobNote("precache " .. model)
-					if util.IsValidModel(model) then util.PrecacheModel(model) end
-					TW.Yield()
-				end
-			end
-		end
-		coroutine.yield() -- at most one decode per tick
+--- The library ids to make ready: what the standing bases can buy (TW.Commander.Roster; a renamed base's faction is not
+--- found by name, which would mean the whole library) and what the coming sides field.
+local function WarmIds()
+	local seen, ids, factions = {}, {}, {}
+	local function Add(id) if id and not seen[id] then seen[id], ids[#ids + 1] = true, id end end
+	for _, base in ipairs(TW.Commander and TW.Commander.Roster and TW.ActiveBases() or {}) do
+		for _, entry in ipairs((TW.Commander.Roster(base))) do Add(entry.ID) end
 	end
-	WarmParts(caches)
+	for _, side in ipairs(TW.Infantry.Coming()) do factions[#factions + 1] = side.Faction end
+	if factions[1] then for _, id in ipairs(V.FieldedIds(factions)) do Add(id) end end
+	table.sort(ids)
+	return ids
 end
 
--- The models of every vehicle Factions can field, loaded in one go (sv_infantry_warmup.lua says when and why).
--- Step (optional): called after each engine model call, installed or not, so a job can yield between them.
---- Loads the models of every design in Ids (default: what Factions field, V.FieldedIds). Step, when given, yields
---- between models (a job).
-function V.PrecacheModels(factions, step, ids)
-	local seen = {}
-	for _, id in ipairs(ids or V.FieldedIds(factions)) do
-		if step then TW.JobNote("decode " .. tostring(id)) end
+function V.Warmup()
+	local caches = {}
+	for _, id in ipairs(WarmIds()) do
+		TW.JobNote("decode " .. tostring(id))
 		local cache = V.Decode(V.Library[id])
-		if step then step() end
-		for _, ent in pairs(cache and cache.Dupe.Entities or {}) do
-			local model = ent.Model
-			if isstring(model) and not seen[model] then
-				seen[model] = true
-				if step then TW.JobNote("precache " .. model) end
-				if util.IsValidModel(model) then util.PrecacheModel(model) end
-				if step then step() end
+		coroutine.yield() -- at most one decode per tick
+		if cache then
+			caches[#caches + 1] = cache
+			for _, ent in pairs(cache.Dupe.Entities) do
+				if isstring(ent.Model) then TW.Precache(ent.Model) end
 			end
 		end
 	end
+	WarmParts(caches)
 end
 
 -- Paste statistics (probe field `paste`): MaxMs is the worst single server tick spent pasting, the hitch a player feels.
@@ -674,7 +656,7 @@ V.PasterPausedUntil = V.PasterPausedUntil or 0
 V.RecordPaste = Record -- the AdvDupe2 dev harness records its pastes too
 
 TW.Every("TW_VehiclePaste", 0.25, function(now)
-	if #V.Queue == 0 or TW.Paste.Active or now < V.PasterPausedUntil then return end
+	if #V.Queue == 0 or TW.Paste.Active or now < V.PasterPausedUntil or TW.JobRunning("veh_decode") then return end
 	-- A paid vehicle never waits for veh_warmup (it only saves lag): loading cold, it ran past a whole 15-minute war.
 	if now - V.LastPaste < (TW.Gov and TW.Gov.SpawnInterval() or TW.CV.SpawnInterval:GetFloat()) then return end
 
@@ -690,7 +672,12 @@ TW.Every("TW_VehiclePaste", 0.25, function(now)
 		end
 	end
 	if not pick then return end
-	local req = table.remove(V.Queue, pick)
+	local req = V.Queue[pick]
+	if not V.Cache[req.Entry.ID] and not req.Read then -- a design not read yet is read in slices first; if that fails, V.Decode below says why
+		req.Read = true
+		return TW.Job("veh_decode", function() V.Decode(req.Entry) end)
+	end
+	table.remove(V.Queue, pick)
 	V.LastPaste = now
 	V.LastByBase[req.Base] = now
 

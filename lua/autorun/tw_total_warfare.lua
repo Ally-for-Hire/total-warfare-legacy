@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.17.0"
+TW.Version = "0.18.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -12,6 +12,7 @@ TW.Version = "0.17.0"
 local Refresh, Seed = TW.CV ~= nil, TW.CV ~= nil and TW.Loaded == nil
 local SeedSent = TW.CV ~= nil and TW.Sent == nil
 TW.Loaded, TW.Sent = TW.Loaded or {}, TW.Sent or {}
+if SERVER and not Refresh then TW.Asleep = true end -- a new map: nothing is made ready until a war is wanted (TW.Wake, sh_common.lua)
 local Started, New = SysTime(), 0
 local function Load(path)
 	if TW.Loaded[path] then return end
@@ -220,7 +221,7 @@ Server("sv_warplan.lua") -- allied bases' timed attacks, and which way of attack
 Server("sv_emplace_parts.lua") -- what each emplacement is built from, stage by stage
 Server("sv_emplace.lua") -- manned machine-gun nests and mortar pits at forward posts
 Server("sv_supply.lua") -- supply runs: a post's stock walks home and can be cut
-Server("sv_sound_warm.lua") -- every server sound precached at map load
+Server("sv_sound_warm.lua") -- every server sound, precached once a war is wanted
 Server("sv_extract.lua") -- extraction: resource zones built up into rigs that pay, only where the hold is secure
 Server("sv_colony_run.lua") -- the seed colony in the world: founding, placing and building (tw_colony)
 Server("sv_persist.lua")

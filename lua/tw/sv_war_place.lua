@@ -87,6 +87,7 @@ local function NavCandidates(anchor, aimZ)
 	for pass = aimZ and 1 or 2, 2 do
 		sky, skyBest, skyBestN, outdoor = {}, nil, 0, {}
 		for n = 1, nav.Count, stride do
+			TW.Yield()
 			local c = compOf[n]
 			local p = nav.Pos[n]
 			if c and (pass == 2 or math.abs(p.z - aimZ) < VERT_BAND) and Outdoors(p) then
@@ -187,7 +188,7 @@ function War.MeasureMap()
 		TW.MapVehicles and "" or " (too small to drive on: infantry only)"))
 	return extent
 end
-hook.Add("TW_NavReady", "TW_MapScale", function() War.MeasureMap() end)
+hook.Add("TW_NavReady", "TW_MapScale", function() TW.Job("map_measure", War.MeasureMap) end)
 
 --- Places Count new armies. Add = the war already exists (pick the spot relative to the existing bases). MapWide
 --- ("Start war"): the player's aim plays no part; the armies stand equidistant from the map's centre on NC.WarAxis.

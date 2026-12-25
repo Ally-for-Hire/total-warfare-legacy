@@ -75,6 +75,7 @@ function M.RestoreRuins()
 	local list = M.Ruins
 	M.Ruins = {}
 	for _, ruin in ipairs(list) do
+		TW.Yield()
 		Retire(ruin.Ent)
 		local ent = not InWall(Vector(ruin.Rec.X, ruin.Rec.Y, ruin.Rec.Z)) and M.SpawnProp(ruin.Rec, "TW_Ruin")
 		if ent then M.Ruins[#M.Ruins + 1] = { Ent = ent, Rec = ruin.Rec } end

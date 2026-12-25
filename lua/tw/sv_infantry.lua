@@ -379,7 +379,7 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	return npc
 end
 
--- Warm-up (the engine's first-spawn cost per NPC kind, paid once at map start) lives in sv_infantry_warmup.lua.
+-- Warm-up (the engine's first-spawn cost per NPC kind, paid once, ahead of the war) lives in sv_infantry_warmup.lua.
 
 --- Spawns a squad of Role ("rifle", default, or "at": an anti-tank team) next to a base (or at At), of Count soldiers
 --- (default: the role's squad size). Work marks a squad outside the standing army (a colony crew, sv_colony_run.lua): it
@@ -393,8 +393,19 @@ local function SquadSize(base, role)
 	return math.floor(size * (Inf.Kinds[Inf.KindFor(base)].SquadMult or 1) + 0.5)
 end
 
+-- Squads wait for what would freeze the game or cost them their way in: their models, and the map's first navigation
+-- (sv_arrive.lua finds its entrances on it) and the first decision on which creatures may be fielded (sv_rules.lua). On a
+-- map with no navmesh those can take long, so for them NAV_HOLD s at most.
+Inf.NAV_HOLD = 30
+local function Preparing()
+	if TW.JobRunning("inf_warmup") then return true end
+	local nav, rules = TW.Nav, TW.Rules
+	if not (nav and nav.Began) or CurTime() - nav.Began >= Inf.NAV_HOLD then return false end
+	return not nav.Ready and TW.JobRunning("nav_build") or rules ~= nil and rules.Fielded ~= nil and not rules.Now
+end
+
 function Inf.SpawnSquad(base, atPos, role, count, work)
-	if TW.JobRunning("inf_warmup") or TW.JobRunning("side_preload") then return end -- finish or fail on their own; never block forever
+	if Preparing() then return end
 	role = role == "at" and "at" or "rifle"
 	local size = count or SquadSize(base, role)
 	local left = TW.Draw and TW.Draw.Left(base) -- the men it has still to come (sv_draw.lua)
@@ -726,7 +737,7 @@ function Inf.Owed(base)
 	local role, price = NextBuy(base, Inf.ForBase(base), now)
 	if not price then return 0, false end
 	local size = role and SquadSize(base, role)
-	local ready = role ~= nil and now >= (base.TWState.NextSquad or 0) and not (TW.JobRunning("inf_warmup") or TW.JobRunning("side_preload"))
+	local ready = role ~= nil and now >= (base.TWState.NextSquad or 0) and not Preparing()
 		and size <= Inf.Room(base)
 	return price, ready
 end

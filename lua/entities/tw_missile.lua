@@ -9,7 +9,6 @@ ENT.Spawnable = false
 ENT.RenderGroup = RENDERGROUP_OPAQUE
 
 local MODEL = "models/weapons/w_missile_closed.mdl"
-util.PrecacheModel(MODEL)
 
 function ENT:Initialize()
 	self:SetModel(MODEL)

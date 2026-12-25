@@ -329,13 +329,15 @@ function K.FieldDoors(style, kind, seed)
 	return out
 end
 
--- The server precaches every model a module draws (sv_kits_field.lua says why).
-if SERVER and util and util.PrecacheModel then
+-- The server loads every model a module draws (sv_kits_field.lua says why).
+if SERVER then
+	local list = {}
+	TW.WarmProps.kits_gen = list
 	for _, mod in pairs(MOD) do
 		for _, p in ipairs(mod.Parts) do
-			for _, name in ipairs(type(p.M) == "table" and p.M or { p.M }) do util.PrecacheModel("models/" .. name .. ".mdl") end
+			for _, name in ipairs(type(p.M) == "table" and p.M or { p.M }) do list[#list + 1] = "models/" .. name .. ".mdl" end
 		end
-		for _, e in ipairs(mod.Decor or {}) do for _, name in ipairs(e.M) do util.PrecacheModel("models/" .. name .. ".mdl") end end
+		for _, e in ipairs(mod.Decor or {}) do for _, name in ipairs(e.M) do list[#list + 1] = "models/" .. name .. ".mdl" end end
 	end
 end
 

@@ -153,7 +153,10 @@ local WEAPONS = {
 	weapon_357     = { Model = "models/weapons/w_357.mdl",     Dmg = 22, Num = 1, Gap = 0.8,  Burst = 2, Spread = 0.02, Act = "pistol", Sound = "Weapon_357.Single" },
 }
 local DEFAULT_WEAPON = "weapon_smg1"
-for _, weaponDef in pairs(WEAPONS) do util.PrecacheModel(weaponDef.Model) end
+if SERVER then
+	TW.WarmProps.weapons = {}
+	for _, weaponDef in pairs(WEAPONS) do table.insert(TW.WarmProps.weapons, weaponDef.Model) end
+end
 -- An emplacement's heavy machine gun (sv_emplace.lua): fired only by a gunner manning one; the gun is the nest's prop,
 -- so he holds nothing. Look: how far he sees while on it.
 WEAPONS.tw_hmg = { Model = "", Dmg = 12, Num = 1, Gap = 0.07, Burst = 12, Spread = 0.03, Act = "ar2", Look = 5200 }

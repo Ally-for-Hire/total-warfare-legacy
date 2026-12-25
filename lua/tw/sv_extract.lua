@@ -466,25 +466,9 @@ if hook and hook.Add then
 	end)
 end
 
--- Every rig prop spawned once at map load: a model's first spawn also loads its break pieces, a freeze of up to two
--- seconds in a war. Precaching the model alone does not.
-if hook and hook.Add then
-	hook.Add("InitPostEntity", "TW_ExtractModels", function()
-		local wanted = GetConVar and GetConVar("tw_preload")
-		if wanted and not wanted:GetBool() then return end
-		local seen = {}
-		for _, kind in pairs(X.KINDS) do
-			for _, stage in ipairs(kind.Stages) do
-				for _, piece in ipairs(stage) do
-					local ent = not seen[piece.Model] and util.IsValidModel(piece.Model) and ents.Create("prop_physics")
-					seen[piece.Model] = true
-					if ent and IsValid(ent) then
-						ent:SetModel(piece.Model)
-						ent:Spawn()
-						ent:Remove()
-					end
-				end
-			end
-		end
-	end)
+TW.WarmBodies.rigs = {} -- spawned once ahead: a rig's first break pieces were a freeze of up to two seconds in a war
+for _, kind in pairs(X.KINDS) do
+	for _, stage in ipairs(kind.Stages) do
+		for _, piece in ipairs(stage) do table.insert(TW.WarmBodies.rigs, piece.Model) end
+	end
 end

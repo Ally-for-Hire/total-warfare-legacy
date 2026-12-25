@@ -961,10 +961,12 @@ function Nav.Build(force)
 	if Nav.Ready and not force then return end
 
 	local forced = Nav.SourceSetting()
-	local bases, builtFor = {}, {}
-	for _, b in ipairs(TW.ActiveBases()) do bases[#bases + 1] = b:GetPos() builtFor[b] = true end
-	Nav.BuiltFor = builtFor
+	Nav.Began = CurTime()
 	TW.Job("nav_build", function()
+		-- read here, not above: the first saved base of a map wakes TW, and the others follow it in the same tick
+		local bases, builtFor = {}, {}
+		for _, b in ipairs(TW.ActiveBases()) do bases[#bases + 1] = b:GetPos() builtFor[b] = true end
+		Nav.BuiltFor = builtFor
 		local g
 		if forced == "auto" or forced == "navmesh" then
 			g = BuildFromNavmesh()
@@ -1011,10 +1013,10 @@ local function NeedsCover()
 	return false
 end
 
-hook.Add("InitPostEntity", "TW_NavBuild", function() timer.Simple(4, function() Nav.Build() end) end)
+TW.OnWake("nav", function() Nav.Build() end)
 -- No usable graph yet (a map with neither navmesh nor nodes whose first grid found no ground): build again around the
 -- players and bases once there are some.
-timer.Create("TW_NavRetry", 10, 0, function()
+TW.Every("TW_NavRetry", 10, function()
 	if TW.JobRunning("nav_build") then return end
 	if Nav.Ready then
 		if NeedsCover() then Nav.Build(true) end

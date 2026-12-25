@@ -249,4 +249,4 @@ if hook and hook.Add then
 		for i, post in ipairs(E.Posts) do if post.Cache == ent then table.remove(E.Posts, i) return end end
 	end)
 end
-if hook and hook.Add then hook.Add("InitPostEntity", "TW_ExpandModels", function() util.PrecacheModel(E.POST_MODEL) end) end
+TW.WarmProps.expand = E.POST_MODEL

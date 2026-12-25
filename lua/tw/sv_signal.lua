@@ -45,7 +45,7 @@ function S.Kind(name, row)
 	end
 	if row.Find then
 		local each = 1 - 0.5 ^ (row.Every / row.Half) -- a source that lasts is felt at its own strength, however often it is asked
-		timer.Create("TW_Signal_" .. name, row.Every, 0, function()
+		TW.Every("TW_Signal_" .. name, row.Every, function()
 			row.Here = {}
 			C.Try("signal " .. name, row.Find, function(pos, strength, by)
 				row.Here[#row.Here + 1] = { Pos = pos, Strength = strength or 1 }

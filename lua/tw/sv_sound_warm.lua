@@ -1,4 +1,4 @@
--- Every sound TW plays from the server, precached at map load. A first (or evicted) sound file opened in the middle of a
+-- Every sound TW plays from the server, precached once a war is wanted. A first (or evicted) sound file opened in the middle of a
 -- war froze a test server for seconds: single EmitSound calls of gunfire took 2 to 6 s. dev/tests/sound_warm_test.lua
 -- fails when a file under lua/ plays a sound that is not listed here.
 TW = TW or {}
@@ -87,9 +87,10 @@ end
 
 local function Precache()
 	for _, name in ipairs(TW.SOUNDS) do
+		TW.Yield()
 		util.PrecacheSound(name)
 		local script = Script(name)
 		for _, wave in ipairs(script and script.Waves or {}) do util.PrecacheSound(wave) end
 	end
 end
-if hook and hook.Add then hook.Add("InitPostEntity", "TW_SoundWarm", Precache) end
+TW.OnWake("sounds", function() TW.Job("sound_warmup", Precache) end)

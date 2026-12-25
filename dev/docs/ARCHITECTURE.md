@@ -12,7 +12,7 @@ the rule -> the world does -> the player sees), are in [FOUNDATIONS.md](../FOUND
 
 TW runs on plain GMod timers and hooks, each in the file it belongs to:
 
-1. **Timers**: periodic work is `TW.Every("TW_<Name>", seconds, fn)` (`sh_common.lua`), which runs only while `tw_enabled` is on: commander, territory, HUD messages,
+1. **Timers**: periodic work is `TW.Every("TW_<Name>", seconds, fn)` (`sh_common.lua`), which runs only while `tw_enabled` is on and TW is awake: commander, territory, HUD messages,
    infantry think, grief scan and others. Work that must go on while TW is off uses a plain timer.
 2. **Vehicles**: three timers over every vehicle (`Units.SlowAll`, `Units.FastAll`, `Units.DriveAll`, at the bottom
    of `sv_unit.lua`).
@@ -21,6 +21,25 @@ TW runs on plain GMod timers and hooks, each in the file it belongs to:
 4. **Jobs**: long work (navigation builds, path solves, warm-ups) is a coroutine (`TW.Job`, `sv_tick.lua`). One
    `TW_Jobs` Tick hook resumes the running jobs in turn until together they have used `TW.JOB_MS` (2 ms) of the tick;
    `TW.Yield()` inside a job pauses it once that shared budget is spent. Finished jobs are dropped.
+
+## Asleep until wanted
+
+A map starts with TW asleep (`TW.Asleep`, set by the loader): no job runs, no model is loaded, `TW.Every` clocks do nothing.
+`TW.Wake(side)` (`sh_common.lua`) ends that until the next map. It is called when the TW tool comes out or its menu is open,
+when a war is started and when a base appears, a saved one included. It runs what was registered with `TW.OnWake(name, fn)`:
+
+| Work | Job | Who waits for it |
+| --- | --- | --- |
+| Walking graph | `nav_build` | squads (at most `Inf.NAV_HOLD` s), a war started from the menu |
+| Models and first spawns of the soldiers in play | `inf_warmup` | squads |
+| Models and first spawns of the vehicles in play | `veh_warmup` | nobody; an early purchase loads its own |
+| Building pieces, crates, rigs; sounds | `prop_warmup`, `sound_warmup` | nobody |
+| Climbing routes, vehicle lanes, sight cells, sectors, map size | `ways_build`, `vnav_build`, `know_cells`, `sectors_build`, `map_measure` | nobody; each is used once whole |
+
+Rules: a new feature's models go in `TW.WarmProps` (or `TW.WarmBodies` when the first physics spawn is slow too), never in a
+precache at include time; long work goes in a job and calls `TW.Yield()` in its loops; what a job builds is published only
+when whole. `TW.Precache(model)` reads the model's files in the background, then loads it, one model a tick: the load itself
+cannot be split. `dev/tests/boot_test.lua` fails when anything works before a war is wanted.
 
 An error in a timer or hook is reported by GMod and the next run goes on; a vehicle whose step errors five times
 is removed. `sv_tick.lua` also measures the server's tick time for the menu and `tw_status`.
@@ -130,13 +149,13 @@ group's cost. The old orders still run beside them: bodies do not read place val
 Squads (`sv_infantry*.lua`) of HL2 NPCs or TW's own NextBot soldiers (`entities/tw_soldier.lua`,
 `tw_infantry_engine 1`): escort wedges behind armour (screening ahead in close terrain), cover and shoot-and-scoot
 against vehicles, anti-armour missiles TW guides (`sv_infantry_at.lua` fires, `sv_infantry_missile.lua` flies, `entities/tw_missile.lua`). Soldiers are warmed
-up at map start so the first squad of a war costs nothing: `sv_infantry_warmup.lua` precaches every body the kinds'
+up ahead of the war so its first squad costs nothing: `sv_infantry_warmup.lua` precaches every body the kinds'
 data names (specialists and creature bodies included) and spawns each kind-weapon pair and specialist body once.
 
 ## Vehicles from dupe to battlefield
 
 `sv_vehicles.lua` keeps the library (ACF's bundled public dupes, `sv_packs.lua`), decodes dupes once
-(`sv_dupecodec.lua`) and warms their parts at map start. `sv_paste.lua` builds a vehicle over several ticks inside a
+(`sv_dupecodec.lua`) and warms their parts ahead of the war. `sv_paste.lua` builds a vehicle over several ticks inside a
 per-tick slice (constraints in `sv_paste_constraints.lua`), with one final tick that links everything; chips are
 stripped (`sv_chips.lua`). The commander then hands the parts to a new `Unit`.
 

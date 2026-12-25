@@ -5,12 +5,38 @@ local huge = math.huge
 --- Whether V is a real number: not NaN, not infinite.
 function TW.Finite(v) return type(v) == "number" and v == v and v > -huge and v < huge end
 
---- Runs Fn(now) every Dt seconds while TW is on. A second call with the same Name replaces the first. Nothing where there
---- are no timers (the headless tests).
+-- TW sleeps until somebody wants a war: a base stands, the tool comes out, the menu opens or a war is started. What a war
+-- needs made ready is registered with TW.OnWake and started then, so a map nobody fights on pays for none of it.
+-- TW.Asleep is set by the loader when a map starts; TW stays awake until the next one.
+TW.WakeList = TW.WakeList or {}
+TW.WarmProps = TW.WarmProps or {} -- models a war can need, by owner: a path or a list (loaded by sv_infantry_warmup.lua)
+TW.WarmBodies = TW.WarmBodies or {} -- the same for props whose first spawn loads more than the model (break pieces)
+
+TW.Expected = TW.Expected or {} -- sides (faction ids) chosen on somebody's tool
+
+--- Fn starts work a war needs; it runs once, when TW wakes, in whatever tick that is: long work goes in a job.
+function TW.OnWake(name, fn) TW.WakeList[name] = fn end
+
+--- Somebody wants a war. Side: the faction id chosen on their tool, if any; a side not chosen before is made ready too.
+function TW.Wake(side)
+	if not TW.CV.Enabled:GetBool() then return end
+	local new = side and not TW.Expected[side] and TW.FactionData and TW.FactionData.Get(side)
+	if new then TW.Expected[side] = true end
+	if TW.Asleep then
+		TW.Asleep = false
+		for _, fn in SortedPairs(TW.WakeList) do fn() end
+	elseif new then
+		local prepare = TW.WakeList.prepare -- sv_infantry_warmup.lua
+		if prepare then prepare() end
+	end
+end
+
+--- Runs Fn(now) every Dt seconds while TW is on and awake. A second call with the same Name replaces the first. Nothing
+--- where there are no timers (the headless tests).
 function TW.Every(name, dt, fn)
 	assert(type(fn) == "function", name .. ": no function to run")
 	if not (timer and timer.Create) then return end
-	timer.Create(name, dt, 0, function() if TW.CV.Enabled:GetBool() then fn(CurTime()) end end)
+	timer.Create(name, dt, 0, function() if not TW.Asleep and TW.CV.Enabled:GetBool() then fn(CurTime()) end end)
 end
 
 --- Saves Data at Path under data/, making its folder.

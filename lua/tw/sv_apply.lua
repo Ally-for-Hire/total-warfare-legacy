@@ -58,6 +58,6 @@ function A.Tick()
 	end
 end
 
-timer.Create("TW_Apply", 1, 0, A.Tick)
+TW.Every("TW_Apply", 1, A.Tick)
 
 return A

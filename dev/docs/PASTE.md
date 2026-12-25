@@ -184,7 +184,7 @@ the others (none of the installed ones returns one).
   GC costs, not fixed costs. Y-266 G ran while the server was loaded (its AD2 paste took 490 ms against ~150 elsewhere).
 
 **Remaining plan (exact):**
-1. *(Done, section 3e: every class and model, waits for ACF.)* Pre-warm part classes at map start: in `veh_warmup`, after the precache, create and remove one entity of each
+1. *(Done, section 3e: every class and model, waits for ACF.)* Pre-warm part classes ahead of the war: in `veh_warmup`, after the precache, create and remove one entity of each
    distinct class in the library off-map, one per tick (removes first-use cost from play-time pastes). Measure with this
    bench: gate = no single part over 15 ms.
 2. Chip compiles: split the final tick into two ticks. Tick A: chips, chip constraints, every `PostEntityPaste` except

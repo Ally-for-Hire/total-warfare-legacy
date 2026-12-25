@@ -217,5 +217,5 @@ if concommand and concommand.Add then
 		L.ShowDebrief(false)
 	end, nil, "Print what was fielded, lost and killed since the last debrief, with the best and worst equipment.")
 end
-if timer and timer.Create then timer.Create("TW_LedgerSave", 120, 0, L.Save) end
+TW.Every("TW_LedgerSave", 120, L.Save)
 hook.Add("ShutDown", "TW_LedgerSave", L.Save)

@@ -12,7 +12,7 @@ TW.Drop = TW.Drop or {}
 local drop = TW.Drop
 drop.MODEL, drop.CLAIM_R = "models/items/item_item_crate.mdl", 300
 TW.WarmProps = TW.WarmProps or {}
-TW.WarmProps.drop_crate = drop.MODEL -- loaded at map start (sv_infantry_warmup.lua)
+TW.WarmProps.drop_crate = drop.MODEL -- loaded ahead of the war (sv_infantry_warmup.lua)
 drop.Runners = drop.Runners or {}
 
 --- The side claiming a crate at Pos: the contenders ({Pos, Side, Ply}) within R, when none of them is Hostile to another.

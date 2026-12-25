@@ -126,12 +126,12 @@ end
 
 -- A new entity is judged on the next tick: TW sets its own markers (TW_Base) right after spawning one.
 hook.Add("OnEntityCreated", "TW_Foreign", function(ent)
-	if not Enabled:GetBool() then return end
+	if TW.Asleep or not Enabled:GetBool() then return end
 	timer.Simple(0, function() Track(ent) end)
 end)
 hook.Add("EntityRemoved", "TW_Foreign", Untrack)
 
-timer.Create("TW_ForeignJudge", REJUDGE, 0, function()
+TW.Every("TW_ForeignJudge", REJUDGE, function()
 	if not Enabled:GetBool() then return end
 	for i = #Fo.List, 1, -1 do
 		local ent = Fo.List[i]
@@ -139,7 +139,7 @@ timer.Create("TW_ForeignJudge", REJUDGE, 0, function()
 	end
 end)
 
--- Entities that were there before this file loaded (a map's own NPCs, a Lua refresh).
-timer.Simple(0, function()
-	for _, ent in ipairs(ents.GetAll()) do Track(ent) end
-end)
+-- Entities that were there before TW woke or this file was refreshed.
+local function TrackAll() for _, ent in ipairs(ents.GetAll()) do Track(ent) end end
+TW.OnWake("foreign", TrackAll)
+if not TW.Asleep then timer.Simple(0, TrackAll) end

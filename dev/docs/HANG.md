@@ -114,7 +114,7 @@ with a full-memory dump); heartbeat age 38 s then back to 4 s with srcds CPU-bou
 thread (25 s of `addons\<every addon>\models\humans\...` probes); a clone-only wrapper logging calls over 300 ms with their
 traceback (`util.IsValidModel` 1-4.5 s each, caller `sv_infantry_warmup.lua:165`).
 
-**Fix:** a base added after map load preloads as the job `side_preload` (one model per tick, `TW.JobNote` names it); the
+**Fix (since 0.18.0 every load is such a job, `TW.Precache`; the names below are the ones of that time):** a base added after map load preloads as the job `side_preload` (one model per tick, `TW.JobNote` names it); the
 load order is `Loaded` first, then `IsValidModel`, then `PrecacheModel`, then yield (as `Inf.Warmup` already did);
 `V.PrecacheModels` takes an optional step; `Inf.SpawnSquad` waits while `side_preload` runs, like `inf_warmup`. Map-load
 preload stays synchronous (the load screen hides it). Test: `dev/tests/specialist_warm_test.lua` (fails on the old

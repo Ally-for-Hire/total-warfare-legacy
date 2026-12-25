@@ -1,4 +1,5 @@
--- Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua).
+-- Warm-up: pays the first-use costs of the sides in play (models, first spawns) one step a tick, when TW wakes and again
+-- for each new side, so a fight pays none of them.
 -- Each warm-up soldier is built the way SpawnSoldier builds a real one (the same class: a TW soldier when
 -- tw_infantry_engine is 1, else the engine NPC; squad, spawn flags, Activate, every weapon a kind can carry including the
 -- anti-armour one), so nothing is first-used by the first real squad. TW soldiers have a first-use cost too: live on
@@ -47,8 +48,6 @@ function Inf.WarmModels(kinds)
 		end
 	end
 	if TW.Fort and TW.Fort.MODEL then AddModels(models, seen, TW.Fort.MODEL) end
-	-- props other modules spawn mid-war (TW.WarmProps: name = model, set beside each definition), so none is a first load
-	for _, model in SortedPairs(TW.WarmProps or {}) do AddModels(models, seen, model) end
 	return models
 end
 
@@ -70,27 +69,36 @@ function Inf.WarmPairs(kinds) -- every distinct (kind, weapon) a real squad of K
 	return result
 end
 
---- What is in play on this map: the standing bases' soldier kinds and factions, or with no base yet those of the two
---- armies a new war takes (TW.FactionData.Next's order). Returns the kind set (nil: unknown, so every kind) and factions.
+--- The factions a new base may take, each with its name: those chosen on somebody's tool, and while no base stands enough
+--- of the ones a new war picks (TW.FactionData.Next's order) to make two sides.
+function Inf.Coming()
+	local out, data = {}, TW.FactionData
+	if not data then return out end
+	local function Add(faction, name) out[#out + 1] = { Faction = faction, GetFactionName = function() return name end } end
+	for id in SortedPairs(TW.Expected or {}) do
+		local faction = data.Get(id)
+		if faction then Add(faction, faction.Name) end
+	end
+	while #out < 2 and #TW.ActiveBases() == 0 do
+		local faction, name = data.Next(out)
+		if not faction then break end
+		Add(faction, name)
+	end
+	return out
+end
+
+--- The soldier kinds to make ready: the standing bases' and the coming sides'. A set; nil: unknown, so every kind.
 function Inf.InPlay()
-	local kinds, factions = {}, {}
-	local function Take(kind, faction)
+	local kinds = {}
+	for _, base in ipairs(TW.ActiveBases()) do
+		local kind = Inf.KindFor(base)
 		if kind then kinds[kind] = true end
-		if faction then factions[#factions + 1] = faction end
 	end
-	local data, bases = TW.FactionData, TW.ActiveBases()
-	for _, base in ipairs(bases) do Take(Inf.KindFor(base), data and data.ByName(base:GetFactionName())) end
-	if #bases == 0 and data then
-		local standing = {}
-		for i = 1, 2 do
-			local faction, name = data.Next(standing)
-			if not faction then break end
-			standing[i] = { GetFactionName = function() return name end }
-			local kind = faction.Troops and Inf.FactionKind(faction) or faction.Look
-			Take(Inf.Kinds[kind] and kind or Inf.KindOrder[(i - 1) % #Inf.KindOrder + 1], faction)
-		end
+	for i, side in ipairs(Inf.Coming()) do
+		local kind = side.Faction.Troops and Inf.FactionKind(side.Faction) or side.Faction.Look
+		kinds[Inf.Kinds[kind] and kind or Inf.KindOrder[(i - 1) % #Inf.KindOrder + 1]] = true
 	end
-	return next(kinds) and kinds or nil, factions
+	return next(kinds) and kinds or nil
 end
 
 -- A player start, else any in-world info_* point (Empire maps have no info_player_*: live emp_blackmountain warmed
@@ -104,111 +112,80 @@ local function SpawnPoint()
 	return util.IsInWorld(vector_origin) and Vector(0, 0, 0) or nil
 end
 
--- Already in the engine's model cache (a model another addon or the map loaded), so there is nothing to pay.
-local function Loaded(model) return isfunction(util.IsModelLoaded) and util.IsModelLoaded(model) end
-
 -- Inf.WarmStats: one row per warm-up NPC ({ Kind, Weapon, Ms }); the probe reports it (cold cost per pair).
+Inf.WarmStats = Inf.WarmStats or {}
+local Done = {} -- pairs and bodies already spawned once
+local function Once(key)
+	if Done[key] then return false end
+	Done[key] = true
+	return true
+end
+
 function Inf.Warmup()
 	local kinds = Inf.InPlay()
-	local models = Inf.WarmModels(kinds)
-	for _, model in ipairs(Inf.MissileModels and Inf.MissileModels() or {}) do models[#models + 1] = model end
+	for _, model in ipairs(Inf.WarmModels(kinds)) do TW.Precache(model) end
+	for _, model in ipairs(Inf.MissileModels and Inf.MissileModels() or {}) do TW.Precache(model) end
 	if Inf.LAUNCH_SOUND then util.PrecacheSound(Inf.LAUNCH_SOUND) end
-	for _, model in ipairs(models) do
-		if not Loaded(model) then
-			TW.JobNote("precache " .. model)
-			if util.IsValidModel(model) then util.PrecacheModel(model) end
-			coroutine.yield() -- a model load cannot be split: one a tick
-		end
-	end
 	-- Each warhead's ACF round, tuned once (up to 40 ACF CreateSpec calls): otherwise paid at the first impact.
 	for _, kind in SortedPairs(Inf.ATKinds or {}) do
 		TW.JobNote("warhead " .. tostring(kind))
 		if Inf.ATWarheadOf then Inf.ATWarheadOf(kind) end
 		coroutine.yield()
 	end
-	local pos, stats = SpawnPoint(), {}
-	Inf.WarmStats = stats
+	local pos, stats = SpawnPoint(), Inf.WarmStats
 	if not pos then stats.NoSpawnPoint = true return end
 	for _, pair in ipairs(Inf.WarmPairs(kinds)) do
 		local kind, weapon = pair[1], pair[3]
-		local startedAt = SysTime()
-		TW.JobNote("soldier " .. tostring(kind) .. " " .. tostring(weapon))
-		local npc = Inf.BuildSoldier(kind, weapon, pos + Vector(0, 0, 8), "tw_warmup") -- the same soldier a squad spawns
-		if npc then
-			npc:Spawn()
-			npc:Activate()
-			npc:Remove() -- gone before its first AI think
+		if Once(tostring(kind) .. "|" .. tostring(weapon)) then
+			local startedAt = SysTime()
+			TW.JobNote("soldier " .. tostring(kind) .. " " .. tostring(weapon))
+			local npc = Inf.BuildSoldier(kind, weapon, pos + Vector(0, 0, 8), "tw_warmup") -- the same soldier a squad spawns
+			if npc then
+				npc:Spawn()
+				npc:Activate()
+				npc:Remove() -- gone before its first AI think
+			end
+			stats[#stats + 1] = { Kind = kind, Weapon = weapon, Ms = (SysTime() - startedAt) * 1000 }
+			coroutine.yield() -- one kind-weapon pair per tick
 		end
-		stats[#stats + 1] = { Kind = kind, Weapon = weapon, Ms = (SysTime() - startedAt) * 1000 }
-		coroutine.yield() -- one kind-weapon pair per tick
 	end
 	-- One missile body: its entity class is first used here, not by the first launch in a fight.
-	if scripted_ents.Get("tw_missile") then
+	if scripted_ents.Get("tw_missile") and Once("tw_missile") then
 		local missile = ents.Create("tw_missile")
 		if IsValid(missile) then missile:SetPos(pos + Vector(0, 0, 8)) missile:Spawn() missile:Remove() end
 	end
 end
 
--- A model's first load stalls the game, up to seconds on a cold disk, and cannot be split. So what is in play is loaded
--- at map load, on a listen and a dedicated server alike, and a new army's when its base appears: paid later, the same
--- loads are freezes in the middle of the war.
--- tw_preload 0 (command line, short test runs only): no models are loaded ahead at map load, so a server boots about a
--- minute sooner and pays for each first load in the war instead. Never measure stalls with it off.
-
--- Spread: true when running as a job (a base added after map load): one model a tick, so a war that starts with four new
--- armies is not one stall of tens of seconds (a dedicated server answers nothing, and a harness reads it as a hang).
-function Inf.PreloadSides(spread)
-	local wanted = GetConVar and GetConVar("tw_preload")
-	if wanted and not wanted:GetBool() then return end
-	local startedAt = SysTime()
-	local kinds, factions = Inf.InPlay()
-	local step = spread and coroutine.yield or nil
-	for _, list in ipairs({ Inf.WarmModels(kinds), Inf.MissileModels and Inf.MissileModels() or {} }) do
-		for _, model in ipairs(list) do
-			if not Loaded(model) then -- first: IsValidModel itself loads the model (1 s or more cold), so it must not run for a loaded one
-				if spread then TW.JobNote("precache " .. model) end
-				if util.IsValidModel(model) then util.PrecacheModel(model) end
-				if step then step() end
-			end
+-- What is not a soldier or a vehicle: building pieces, rigs, crates, mines.
+local function WarmProps()
+	local props, bodies = {}, {}
+	for _, list in SortedPairs(TW.WarmProps) do AddModels(props, {}, list) end
+	for _, list in SortedPairs(TW.WarmBodies) do AddModels(bodies, {}, list) end
+	for _, model in ipairs(props) do TW.Precache(model) end
+	for _, model in ipairs(bodies) do
+		TW.Precache(model)
+		local ent = Once(model) and util.IsValidModel(model) and ents.Create("prop_physics")
+		if ent and IsValid(ent) then
+			TW.JobNote("body " .. model)
+			ent:SetModel(model)
+			ent:Spawn()
+			ent:Remove()
+			coroutine.yield()
 		end
-	end
-	-- With bases on the map, what they can buy (TW.Commander.Roster); a base's faction is found by its name, and a
-	-- renamed base matches none, which would mean every enabled design in the library. Before any base: what the
-	-- factions a war would pick field.
-	local ids
-	local bases, roster = TW.ActiveBases(), TW.Commander and TW.Commander.Roster
-	if #bases > 0 and roster then
-		local seen = {}
-		ids = {}
-		for _, base in ipairs(bases) do
-			for _, entry in ipairs((roster(base))) do
-				if entry.ID and not seen[entry.ID] then seen[entry.ID], ids[#ids + 1] = true, entry.ID end
-			end
-		end
-		table.sort(ids)
-	else
-		ids = TW.Vehicles and TW.Vehicles.FieldedIds and TW.Vehicles.FieldedIds(factions) or {}
-	end
-	if TW.Vehicles and TW.Vehicles.PrecacheModels then TW.Vehicles.PrecacheModels(factions, step, ids) end
-	local names = {}
-	for _, faction in ipairs(factions) do names[#names + 1] = tostring(faction.Id or faction.Name) end
-	TW.Print(string.format("[TW] preload%s: %s, %d vehicle designs, %.1f s", spread and " (job)" or "", table.concat(names, ","), #ids, SysTime() - startedAt))
-	-- What this cost on this machine (a load screen's share), for the developer's folder when there is one.
-	if file.IsDir and file.IsDir("tw_live", "DATA") then
-		file.Write("tw_live/preload.json", util.TableToJSON({ Map = game.GetMap(), Seconds = SysTime() - startedAt, Dedicated = game.IsDedicated() }))
 	end
 end
 
-hook.Add("InitPostEntity", "TW_InfantryWarmup", function()
-	timer.Simple(0, function() -- after every InitPostEntity hook (the library and factions are seeded in them)
-		Inf.PreloadSides()
-		TW.Job("inf_warmup", Inf.Warmup)
-		TW.Job("veh_warmup", TW.Vehicles.Warmup)
-	end)
-end)
+--- Starts the warm-ups for what is in play now. Squads wait for inf_warmup (Inf.SpawnSquad); nothing waits for the others.
+--- tw_preload 0 (short test runs only): nothing is loaded ahead and each first load freezes the game. Never measure so.
+function Inf.Prepare()
+	if not TW.CV.Preload:GetBool() then return end
+	TW.Job("inf_warmup", Inf.Warmup)
+	TW.Job("veh_warmup", TW.Vehicles.Warmup)
+	TW.Job("prop_warmup", WarmProps)
+end
 
--- A base added or restored later: its faction is set just after it is created, so look a moment later.
-hook.Add("OnEntityCreated", "TW_SidePreload", function(ent)
-	if not (IsValid(ent) and ent:GetClass() == "tw_base") then return end
-	timer.Create("TW_SidePreload", 0.5, 1, function() TW.Job("side_preload", function() Inf.PreloadSides(true) end) end)
+local function PrepareSoon() timer.Create("TW_Prepare", 0.5, 1, Inf.Prepare) end -- a base's faction is set just after it is created
+TW.OnWake("prepare", PrepareSoon)
+hook.Add("OnEntityCreated", "TW_Prepare", function(ent)
+	if IsValid(ent) and ent:GetClass() == "tw_base" then PrepareSoon() end
 end)

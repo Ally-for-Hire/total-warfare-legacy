@@ -13,6 +13,9 @@ if CLIENT then
 	language.Add("tool.total_warfare.reload", "Remove the base you aim at")
 end
 
+-- Taking the tool out is the first sign of a war: what it needs starts loading now, not at the click.
+function TOOL:Deploy() if SERVER then TW.Wake(self:GetClientInfo("side")) end end
+
 local function Aimed(trace) return IsValid(trace.Entity) and trace.Entity.TW_IsBase and trace.Entity end
 
 function TOOL:LeftClick(trace)

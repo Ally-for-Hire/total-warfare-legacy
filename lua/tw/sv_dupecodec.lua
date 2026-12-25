@@ -56,6 +56,7 @@ function Codec.Read(body)
 		pos = pos + 1
 		values = values + 1
 		if values > maxValues then error("too many values", 0) end
+		if values % 1024 == 0 and TW.Yield then TW.Yield() end -- in a job, a big dupe is read over several ticks
 
 		if tag == 0 then return "" end
 		if tag <= 245 then

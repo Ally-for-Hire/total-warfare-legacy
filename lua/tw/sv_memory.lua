@@ -456,6 +456,7 @@ function M.Restore()
 	local list = M.Hulks
 	M.Hulks = {}
 	for _, hulk in ipairs(list) do
+		TW.Yield() -- in the job of a map's start: a few a tick
 		Retire(hulk.Ent)
 		if hulk.Rec and not STAND_IN[hulk.Rec.M] then -- a vehicle's own wreck has no record: its parts went with it
 			local ok, ent = pcall(SpawnHulk, hulk.Rec)
@@ -466,6 +467,7 @@ function M.Restore()
 	local marks = M.Marks
 	M.Marks = {}
 	for _, mark in ipairs(marks) do
+		TW.Yield()
 		Retire(mark.Ent)
 		local ok, ent = pcall(SpawnMark, mark.Rec)
 		if ok and ent then M.Marks[#M.Marks + 1] = { Ent = ent, Rec = mark.Rec } elseif not ok then Fail(ent) end
@@ -506,6 +508,11 @@ function M.Load()
 	if M.SaveWanted then M.SaveWanted = nil M.Dirty() end
 end
 
+--- Lays everything again. A load still running is begun anew from the file: it holds records that are not laid yet.
+function M.Relay()
+	if M.Loaded then M.Restore() else TW.Job("memory_load", M.Load) end
+end
+
 --- Wipes this map's memory: the chronicle, the names, the hulks and the saved file (scorch marks fade with the next map load).
 function M.Clear()
 	for _, hulk in ipairs(M.Hulks) do Retire(hulk.Ent) end
@@ -514,6 +521,7 @@ function M.Clear()
 	if M.SetRuins then M.SetRuins({}) end
 	if TW.Field and TW.Field.Ch then TW.Field.Ch[M.OLD_CH] = nil end
 	file.Delete(MapFile())
+	if TW.JobRunning("memory_load") then M.Relay() end -- or it would go on laying what was wiped
 	M.Send()
 end
 
@@ -570,8 +578,8 @@ end))
 hook.Add("PlayerInitialSpawn", "TW_Memory", function(ply)
 	timer.Simple(6, function() if IsValid(ply) then M.Send(ply) end end) -- after the territory (sv_sectors.lua, 5 s)
 end)
-hook.Add("InitPostEntity", "TW_Memory", function() timer.Simple(4, M.Load) end)
-hook.Add("PostCleanupMap", "TW_Memory", function() timer.Simple(2, Safe(M.Restore)) end)
+hook.Add("InitPostEntity", "TW_Memory", function() timer.Simple(4, function() TW.Job("memory_load", M.Load) end) end)
+hook.Add("PostCleanupMap", "TW_Memory", function() timer.Simple(2, Safe(M.Relay)) end)
 -- Loaded after map start (a Lua refresh): InitPostEntity has passed, so read the file now.
 if M.Loaded == nil and CurTime() > 5 then timer.Simple(0, M.Load) end
 -- A refresh of this file republishes the snapshot, so the clients (refreshed with it) have the scars to draw.

@@ -277,16 +277,18 @@ K.TEX.opfor = { Patch = true, [2] = DUST, [3] = { "wood/woodbeam001a", "wood/woo
 K.TEX.zombies = { [2] = DUST, [3] = { "wood/woodbeam001a" }, [4] = { "metal/metalwall085a" }, [5] = { "metal/metalroof002a" } }
 K.TEX.antlions = { [2] = { "nature/sandfloor010a", "nature/dirtfloor006a" }, [3] = DUST, [4] = DUST, [5] = DUST }
 
--- The server precaches every model a field build draws: a client cannot add to the model precache table, and its
+-- The server loads every model a field build draws: a client cannot add to the model precache table, and its
 -- util.IsValidModel is false for a stock model nothing loaded yet (it would draw as its box).
-if SERVER and util and util.PrecacheModel then
-	for name in pairs(SIZE) do util.PrecacheModel("models/" .. name .. ".mdl") end
+if SERVER then
+	local list = {}
+	TW.WarmProps.kits_field = list
+	for name in pairs(SIZE) do list[#list + 1] = "models/" .. name .. ".mdl" end
 	for _, set in pairs(K.FIELD) do
 		for _, def in pairs(set) do
-			for _, e in ipairs(def.Decor or {}) do for _, name in ipairs(e.M) do util.PrecacheModel("models/" .. name .. ".mdl") end end
+			for _, e in ipairs(def.Decor or {}) do for _, name in ipairs(e.M) do list[#list + 1] = "models/" .. name .. ".mdl" end end
 		end
 	end
-	for _, e in ipairs(K.FIELD_SITE) do util.PrecacheModel("models/" .. e.M[1] .. ".mdl") end
+	for _, e in ipairs(K.FIELD_SITE) do list[#list + 1] = "models/" .. e.M[1] .. ".mdl" end
 end
 
 return K

@@ -42,7 +42,7 @@ local KINDS = {
 	aa = { Speed = 4500, AimError = 0, Law = "pn", Nav = 3.5, Cone = 35, Turn = 90, Proximity = true, Model = "models/missiles/fim_92.mdl",
 		Warheads = { { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HE" }, { "ACF.Missiles.SurfaceToAir.FIM-92", "ACF.Ammunition.HEAT" } } },
 }
--- What the infantry warm-up pays at map start (sv_infantry_warmup.lua): live, the first guided launch cost 82 ms.
+-- What the infantry warm-up pays ahead of the war (sv_infantry_warmup.lua): live, the first guided launch cost 82 ms.
 Inf.LAUNCH_SOUND = "Weapon_RPG.NPC_Single"
 function Inf.MissileModels()
 	local out = {}
@@ -141,8 +141,7 @@ local function Release(missile)
 end
 
 local MISSILE_MODEL = "models/weapons/w_missile_launch.mdl"
-util.PrecacheModel(MISSILE_MODEL)
-util.PrecacheModel("models/weapons/w_missile.mdl")
+TW.WarmProps.missiles = { MISSILE_MODEL, "models/weapons/w_missile.mdl", "models/weapons/w_missile_closed.mdl" }
 
 --- Launches a guided missile from a soldier at a target (see BuildCands). Returns true when it left the tube.
 function Inf.LaunchMissile(npc, t, profile, ctx, rangeKey)

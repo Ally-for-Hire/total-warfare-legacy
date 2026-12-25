@@ -83,6 +83,7 @@ def main(args):
     checks = [
         ("lua compile", lambda: compiles(luajit)),
         ("tests", lambda: last([luajit, "dev/tests/run_tests.lua"])),
+        ("boot and wake", lambda: last([luajit, "dev/tests/boot_test.lua"])),
         ("net smoke + fuzz", lambda: last([luajit, "dev/tests/net_smoke.lua"])),
         ("chaos war", lambda: last([luajit, "dev/tools/bench/chaos.lua", "--seconds", "60", "--n", "8"])),
         ("static scan", py("static_scan.py", "--luajit", luajit)),

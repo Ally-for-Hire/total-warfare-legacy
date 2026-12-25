@@ -17,7 +17,7 @@ include("tw/sv_know_grid.lua") -- cells from TW's walking grid on a map with no 
 
 K.CELL, K.BAND = 512, 128 -- a cell's width, and its height band (storeys are told apart)
 K.KNOWN_MAX, K.CHRONICLE_MAX, K.SAVE_S = 200, 500, 30
-K.BUILD_MS = 3 -- the cell build's share of a tick
+K.BUILD_MS = TW.JOB_MS or 2 -- the cell build's share of a tick
 
 -- Map ---------------------------------------------------------------------------------------------------------------
 
@@ -25,18 +25,20 @@ local function Key(x, y, z)
 	return (floor(x / K.CELL) + 64) * 65536 + (floor(y / K.CELL) + 64) * 256 + math.Clamp(floor(z / K.BAND) + 128, 0, 255)
 end
 
---- Starts building the cells for the loaded map: grouping is done at once, visibility a slice per tick (K.Step).
+--- Starts building the cells for the loaded map: the grouping here, visibility a slice per tick (K.Step).
 function K.BuildMap()
 	local areas, sky = {}, TW.Nav and TW.Nav.InSkyRoom -- a navmesh can cover the 3D skybox: nobody is ever there
-	for _, area in ipairs(navmesh.IsLoaded() and navmesh.GetAllNavAreas() or {}) do
+	local function Pause(i) if i % 128 == 0 and TW.Yield then TW.Yield() end end
+	for i, area in ipairs(navmesh.IsLoaded() and navmesh.GetAllNavAreas() or {}) do
+		Pause(i)
 		local at = area:GetCenter()
 		if not (sky and sky(at.x, at.y, at.z)) then areas[#areas + 1] = area end
 	end
 	local m = { Name = game.GetMap(), N = 0, Of = {}, Key = {}, X = {}, Y = {}, Z = {}, Vis = {}, AreaCell = {}, Areas = #areas, Done = 0, BuildMs = 0 }
-	K.Map = m
 	local t0 = SysTime()
-	if #areas == 0 and not K.GridCells(m, Key) then m.NoNav, m.Ready = true, true return end -- no grid yet: K.MapStale
-	for _, area in ipairs(areas) do
+	if #areas == 0 and not K.GridCells(m, Key) then m.NoNav, m.Ready = true, true K.Map = m return end -- no grid yet: K.MapStale
+	for i, area in ipairs(areas) do
+		Pause(i)
 		local x, y, z = area:GetCenter():Unpack()
 		local key = Key(x, y, z)
 		local c = m.Of[key]
@@ -49,6 +51,7 @@ function K.BuildMap()
 	end
 	m.W = math.ceil(m.N / 32)
 	for c = 1, m.N do
+		Pause(c)
 		local row = {}
 		for w = 1, m.W do row[w] = 0 end
 		row[floor((c - 1) / 32) + 1] = lshift(1, (c - 1) % 32) -- a cell sees itself
@@ -56,6 +59,7 @@ function K.BuildMap()
 	end
 	m.Queue = areas
 	m.BuildMs = (SysTime() - t0) * 1000
+	K.Map = m -- whole from the first moment anyone reads it
 end
 
 --- One slice of the visibility build: each area's visible areas set bits in its cell's row.
@@ -315,10 +319,14 @@ end
 
 -- The heartbeat -------------------------------------------------------------------------------------------------------
 
-hook.Add("Think", "TW_Know", K.Step)
-timer.Create("TW_Know", 1, 0, function()
+local function Cells()
+	K.BuildMap()
+	while not K.Map.Ready do K.Step() coroutine.yield() end
+end
+
+TW.Every("TW_Know", 1, function()
 	local t0 = SysTime()
-	if K.MapStale() then K.BuildMap() end
+	if K.MapStale() and not TW.JobRunning("know_cells") then TW.Job("know_cells", Cells) end
 	if not (K.Install.Server and K.Install.Server.Models and K.Install.Server.Providers) then K.Install.Server = ServerProfile() end -- kept profiles lack these
 	if K.ChronicleMap ~= game.GetMap() then Load() end
 	SyncRows()

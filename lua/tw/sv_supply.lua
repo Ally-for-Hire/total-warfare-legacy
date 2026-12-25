@@ -213,7 +213,4 @@ end
 
 TW.Every("TW_Supply", Sup.EVERY, function() Sup.Think(Sup.EVERY) end)
 if hook and hook.Add then hook.Add("TW_NPCKilled", "TW_Supply", function(npc, attacker) Sup.Killed(npc, attacker) end) end
-if hook and hook.Add then hook.Add("InitPostEntity", "TW_SupplyModels", function() -- spawned once: a first spawn loads more than the model
-	local crate = ents.Create("prop_physics")
-	if IsValid(crate) then crate:SetModel(Sup.CRATE_MODEL) crate:Spawn() crate:Remove() end
-end) end
+TW.WarmBodies.supply = Sup.CRATE_MODEL

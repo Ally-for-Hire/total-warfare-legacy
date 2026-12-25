@@ -174,6 +174,7 @@ local Commands = {}
 
 Commands.sub = function(ply, args)
 	if args.on == true then
+		TW.Wake(ply:GetInfo("total_warfare_side"))
 		local subscription = Subs[ply]
 		if subscription then subscription.Until = CurTime() + 5 else SendState(ply) end
 	else

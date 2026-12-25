@@ -80,8 +80,8 @@ How to play Total Warfare and run it on a server. What it is and how it is built
 By default Total Warfare does nothing until you start a war, and then only the war runs: two sides field vehicles and
 squads and fight over the map's ground. It does not start wars by itself, hunt you (soldiers leave you alone until you
 attack a side), draw on your screen, bind keys, take over the death camera or scoreboard, hang text in
-the world or write in your chat. Its models load with the map, behind the loading screen, so nothing stalls once you are
-playing. Everything below is off and one setting away (with Show debug settings on, also in the menu); a war preset switches on what its war needs:
+the world or write in your chat. Until you take out its tool, open its menu or load a map with a saved base, it loads and builds
+nothing; then it gets the war ready in the background, a little each tick. Everything below is off and one setting away (with Show debug settings on, also in the menu); a war preset switches on what its war needs:
 
 | Extra | Turn on |
 | --- | --- |

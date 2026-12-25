@@ -61,7 +61,7 @@ when it is out of date).
 | `tw_performance` | 2 | 1 - 3 | Performance level, 1 Low, 2 Medium, 3 High: how many fights the war keeps going at once (Low 1-2, Medium 2-4, High 4-6, more on a bigger war) and how much background the world keeps. What happens and how fast it happens is the same at every level. | lua/tw/sh_config.lua |
 | `tw_player_friend` | 0 | 0 - 1 | 1 = players on foot are powerful friends: no side targets or hurts them (a player in a war vehicle follows the usual rules), and nearby squads work around them and back their pushes. 0 = the usual rules (hunt_players, sides, provocation). | lua/tw/sh_config.lua |
 | `tw_player_role` | 0 | 0 - 2 | You in the war: 0 neutral (no side hunts you), 1 fair game (shot on sight), 2 hunted (barely any spawn protection). | lua/tw/sh_config.lua |
-| `tw_preload` | 1 | 0 - 1 | Load the war's models at map load, behind the loading screen (0: test runs only; each first load then freezes the game). | lua/tw/sh_config.lua |
+| `tw_preload` | 1 | 0 - 1 | Load a war's models ahead of it, one a tick, once a war is wanted (0: test runs only; each first load then freezes the game). | lua/tw/sh_config.lua |
 | `tw_render_trim` | 0 | 0 - 1 | 1 = a TW vehicle with a visual mesh stops drawing the physical props under it (a dupe drawn twice). Faster; a badly built dupe can lose visible parts. | lua/tw/sh_config.lua |
 | `tw_req_cap` | 500 | 50 - 5000 | The most requisition points a side can bank, whatever they came from. | lua/tw/sh_config.lua |
 | `tw_req_drop` | 0 | 0 - 5000 | Requisition points in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/tw/sh_config.lua |
@@ -394,7 +394,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_infantry_targets.lua` | Infantry anti-armour targets: the shared list (Inf.ATTargets: TW vehicles and players' contraptions, rebuilt at most once a second), what a squad... |
 | `lua/tw/sv_infantry_tube.lua` | Against ACF vehicles an anti-armour soldier carries the ACF SWEP pack's SMAW and fires that weapon's own ACF missile. |
 | `lua/tw/sv_infantry_vault.lua` | Low walls, fences and barricades (after sv_infantry_horde_move.lua): a body that stands still with somewhere to go vaults what is in front of it,... |
-| `lua/tw/sv_infantry_warmup.lua` | Infantry warm-up: pays first-use model and NPC spawn costs at map start, one step per tick (split from sv_infantry.lua). |
+| `lua/tw/sv_infantry_warmup.lua` | Warm-up: pays the first-use costs of the sides in play (models, first spawns) one step a tick, when TW wakes and again for each new side, so a... |
 | `lua/tw/sv_infection.lua` | Infection: the zombie horde grows from its victims. |
 | `lua/tw/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to TW's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/tw/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |
@@ -441,7 +441,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_siege.lua` | Sieges: a war is won by destroying the enemy's bases. |
 | `lua/tw/sv_signal.lua` | One signal {kind, place, strength}: it lands on the ground (sv_field.lua: fading weights on map cells), one channel per kind and maker, and... |
 | `lua/tw/sv_soldier_provider.lua` | The soldier provider: our own infantry engine (tw_soldier, sv_infantry*.lua) registered with the provider registry (sv_providers.lua). |
-| `lua/tw/sv_sound_warm.lua` | Every sound TW plays from the server, precached at map load. |
+| `lua/tw/sv_sound_warm.lua` | Every sound TW plays from the server, precached once a war is wanted. |
 | `lua/tw/sv_speed.lua` | War speed (tw_speed, the menu's War speed row). |
 | `lua/tw/sv_stage.lua` | The stage's helpers: what the watch director (sv_stage_watch.lua) uses to send soldiers already in the war somewhere. |
 | `lua/tw/sv_stage_pieces.lua` | The stage's ground checks, and the one set piece that needs no stage: a dying vehicle burns, its ammunition pops, and sometimes it goes up. |

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.18.0 (2026-12-24)
+
+- **Nothing runs until you want a war.** A map used to load a war's models, build routes and spawn test soldiers whether or
+  not you played one. Now that starts when the tool or its menu comes out, a war is started or a base stands, and only the
+  sides you chose are made ready.
+- **Long work is cut into small steps.** Sectors, sight cells, map size, saved wrecks, vehicle files and the vehicle lanes'
+  cache each did their work in one go; they now share 2 ms a tick with the rest. The lanes' cache has a new format, so each
+  map builds its lanes once more in the background.
+- **Models are read in the background first.** Loading a model still stops the game for that moment, because the engine cannot
+  split it, but its files are read beforehand.
+- A squad ordered in a map's first moments waits for its models, and up to 30 seconds for the walking routes.
+
 ## 0.17.0 (2026-12-24)
 
 - **Uses ACF's own handling of ordinary hits when it has it.** If the installed ACF offers it, war hits on vehicles are handed

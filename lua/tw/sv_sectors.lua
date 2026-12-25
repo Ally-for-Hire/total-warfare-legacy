@@ -87,7 +87,10 @@ function S.LayerNodes(positions, onSurface, fixedZ)
 		for _, p in ipairs(positions) do if math.abs(p.z - fixedZ) <= S.LAYER_BAND then kept[#kept + 1] = p end end
 		if #kept >= S.MIN_NODES then return kept, "fixed" end
 	elseif onSurface then
-		for _, p in ipairs(positions) do if onSurface(p) then kept[#kept + 1] = p end end
+		for i, p in ipairs(positions) do
+			if onSurface(p) then kept[#kept + 1] = p end
+			if i % 64 == 0 and TW.Yield then TW.Yield() end
+		end
 		if #kept >= S.SURFACE_NODES then return kept, "surface" end
 	end
 	return positions, "all"
@@ -419,7 +422,7 @@ end
 
 --- One look at the map: who stands where, and what changes hands. Dt: seconds since the last.
 function S.Step(dt)
-	if S.NeedsLaying() then S.Rebuild() end
+	if S.NeedsLaying() and not TW.JobRunning("sectors_build") then TW.Job("sectors_build", S.Rebuild) end
 	if S.N == 0 then return end
 	local changed = false
 	for _, base in ipairs(TW.ActiveBases()) do if Active(base) and S.Claim(base) then changed = true end end
@@ -472,6 +475,7 @@ function S.PickPiece(nav)
 	local sizes, sky, largest, skyBest = {}, {}, nil, nil
 	local stride = max(1, floor(nav.Count / 3000))
 	for n = 1, nav.Count do
+		if n % 64 == 0 and TW.Yield then TW.Yield() end
 		local c = comp[n]
 		if c then
 			sizes[c] = (sizes[c] or 0) + 1
@@ -529,7 +533,7 @@ end
 --- The layer the cells lie on, for the menu: Mode ("surface", "fixed", "all"), Z, Nodes, Kept.
 function S.LayerInfo() return S.Layer end
 
-hook.Add("TW_NavReady", "TW_Sectors", function() S.Rebuild() end)
+hook.Add("TW_NavReady", "TW_Sectors", function() TW.Job("sectors_build", S.Rebuild) end)
 if cvars and cvars.AddChangeCallback then -- a changed layer lays the territory again, once, a second after the last change
 	for _, name in ipairs({ "tw_territory_layer", "tw_territory_layer_z" }) do
 		cvars.AddChangeCallback(name, function() timer.Create("TW_SectorsLayer", 1, 1, function() S.Rebuild() end) end, "TW_Sectors")

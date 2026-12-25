@@ -32,7 +32,7 @@ local function Model()
 	return out[math.random(max(#out, 1))]
 end
 
-for _, path in ipairs(T.MODELS) do if util.IsValidModel and util.IsValidModel(path) then util.PrecacheModel(path) end end
+TW.WarmProps.technicals = T.MODELS
 
 local function Hidden(pos) return TW.Infantry.InView ~= nil and not TW.Infantry.InView(pos) end
 

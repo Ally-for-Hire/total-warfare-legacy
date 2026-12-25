@@ -39,10 +39,11 @@ end
 
 function Sw.Resume()
 	if TW.Persist and TW.Persist.Load then TW.Persist.Load() end
+	if #TW.ActiveBases() > 0 then TW.Wake() end -- one placed while TW was off
 	local m = TW.Memory
 	if m then
 		m.Suspended = false
-		if m.Loaded then m.Restore() elseif m.Load then m.Load() end
+		if m.Relay then m.Relay() end
 	end
 end
 

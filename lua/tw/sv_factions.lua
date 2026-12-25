@@ -4,7 +4,10 @@
 TW.Bases = TW.Bases or {}   -- [base entity] = true
 local Bases = TW.Bases
 
-function TW.RegisterBase(base) Bases[base] = true end
+function TW.RegisterBase(base)
+	Bases[base] = true
+	TW.Wake()
+end
 function TW.UnregisterBase(base) Bases[base] = nil end
 
 function TW.ActiveBases()

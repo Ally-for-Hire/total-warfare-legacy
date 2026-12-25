@@ -308,6 +308,6 @@ function R.Decide()
 	R.Now = out
 end
 
-if SERVER and timer then timer.Create("TW_Rules", 1, 0, R.Decide) end
+if SERVER then TW.Every("TW_Rules", 1, R.Decide) end
 
 return R

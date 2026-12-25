@@ -342,7 +342,7 @@ function W.Seeds()
 	return seeds
 end
 
-W.NAV_WAITS = 4 -- retries (TW_WaysRetry, 15 s apart) a build waits for the squads' nav before flooding without it
+W.NAV_WAITS = 4 -- retries (TW_WaysRetry, 15 s apart) a build waits, with no nav being built, before flooding without it
 
 --- Builds (or loads) the map's graph in a job. Force: ignore the disk copy. A build waits for the squads' nav, whose
 --- nodes seed the flood: from player spawns alone it stays where they are (a closed spawn room gave 135 floors on
@@ -363,8 +363,9 @@ function W.Build(force)
 			TW.MsgN("[TW] Ways: cache refused (" .. tostring(why) .. "), building")
 		end
 		local nav = TW.Nav
-		if nav and not nav.Ready and (W.NavWaits or 0) < W.NAV_WAITS then
-			W.NavWaits = (W.NavWaits or 0) + 1
+		local building = TW.JobRunning("nav_build")
+		if nav and not nav.Ready and (building or (W.NavWaits or 0) < W.NAV_WAITS) then
+			if not building then W.NavWaits = (W.NavWaits or 0) + 1 end
 			return TW.MsgN("[TW] Ways: waiting for the squads' nav before building")
 		end
 		local seeds = W.Seeds()
@@ -388,9 +389,9 @@ function W.Build(force)
 	end)
 end
 
-hook.Add("InitPostEntity", "TW_WaysBuild", function() timer.Simple(8, function() W.Build() end) end)
+TW.OnWake("ways", function() W.Build() end)
 hook.Add("TW_NavReady", "TW_WaysBuild", function() if not W.Ready then W.Build() end end)
-timer.Create("TW_WaysRetry", 15, 0, function()
+TW.Every("TW_WaysRetry", 15, function()
 	if W.Ready and not W.Old or TW.JobRunning("ways_build") then return end
 	if #player.GetAll() > 0 or #(TW.ActiveBases and TW.ActiveBases() or {}) > 0 then W.Build(W.Old) end
 end)
@@ -399,7 +400,7 @@ end)
 -- settlement no floor, so nothing is ever built there (seen on gm_trench, gm_tankmania). Each such base asks for
 -- one rebuild, which seeds from every base; a base still off the graph after it (no ground a soldier stands on) asks no more.
 local OffAsked = setmetatable({}, { __mode = "k" })
-timer.Create("TW_WaysCover", 30, 0, function()
+TW.Every("TW_WaysCover", 30, function()
 	if not W.Ready or TW.JobRunning("ways_build") or not (TW.CV and TW.CV.Ways and TW.CV.Ways:GetBool()) then return end
 	for _, base in ipairs(TW.ActiveBases and TW.ActiveBases() or {}) do
 		if IsValid(base) and not OffAsked[base] and not W.Nearest(base:GetPos(), W.LOOSE_REACH, true) then

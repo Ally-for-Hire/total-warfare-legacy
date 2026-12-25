@@ -46,6 +46,7 @@ end
 
 function War.Start(ply, args, fromPending)
 	if not IsValid(ply) then return end
+	TW.Wake()
 	local blocked = War.Facts and War.Blocked(War.Facts())
 	if blocked then return Say(ply, blocked, true) end
 	local add = args.add == true
@@ -97,7 +98,9 @@ end
 hook.Add("TW_NavReady", "TW_WarPending", function()
 	for ply, pending in pairs(Pending) do
 		Pending[ply] = nil
-		if IsValid(ply) and TW.CanEdit(ply) then War.Start(ply, pending.Args, true) end
+		timer.Simple(0, function() -- not inside the navigation's job
+			if IsValid(ply) and TW.CanEdit(ply) then War.Start(ply, pending.Args, true) end
+		end)
 	end
 end)
 

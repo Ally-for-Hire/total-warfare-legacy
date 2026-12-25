@@ -127,7 +127,7 @@ TW.CV = {
 	-- name, default and help, so the menu and the server's setting check reach them like every other.
 	Haul           = Var("haul", 1, "1 = a fort's cover is carried to its place and fixed by the crew. 0 = the legacy behaviour: pieces rise out of the ground. Applies to pieces bought next.", 0, 1),
 	InfantryCommand = Var("infantry_command", 1, "In a war without vehicles each side's general commands its squads: scout, mass, strike or refuse (0: every squad on its own).", 0, 1),
-	Preload        = Var("preload", 1, "Load the war's models at map load, behind the loading screen (0: test runs only; each first load then freezes the game).", 0, 1),
+	Preload        = Var("preload", 1, "Load a war's models ahead of it, one a tick, once a war is wanted (0: test runs only; each first load then freezes the game).", 0, 1),
 	Mind           = Var("mind", 64, "How many squads decide by the Total Warfare mind (0 = none: every squad uses the legacy squad brain)", 0, 64),
 	MindTrace      = Var("mind_trace", 0, "1 = record every movement order a soldier gets and who gave it (man.TW_MindLog, TW.Mind.Log), for the test judges.", 0, 1),
 }

@@ -204,4 +204,4 @@ function C.Tick(now)
 	end
 end
 
-hook.Add("Tick", "TW_HullContact", function() C.Tick(CurTime()) end)
+hook.Add("Tick", "TW_HullContact", function() if not TW.Asleep then C.Tick(CurTime()) end end)
