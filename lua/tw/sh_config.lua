@@ -162,7 +162,7 @@ end
 
 TW.ClientCV = {
 	Hud           = ClientVar("hud", 1, "The war's notes and radio lines in your console.", true),
-	SpotKey       = ClientVar("spot_key", 0, "Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off).", true, 0, 512),
+	OrderKey      = ClientVar("order_key", 109, "Key code that orders the soldiers you lead (109 is middle mouse, 0 = off): at an enemy they attack it, at open ground they go and hold there, at your feet they follow. It does nothing while you lead nobody.", true, 0, 512),
 	HudIntel      = ClientVar("hud_intel", 0, "Show faction intel: the generals' banter (what each side just decided).", true),
 	Ambience      = ClientVar("ambience", 1, "Hear and see distant TW battles (directional, delayed by the speed of sound).", true, nil, nil, { Group = "sound" }),
 	BattleCamDead = ClientVar("battlecam_dead", 0, "1 = while you are dead, the camera follows the war's hottest fight until you respawn (tw_battlecam toggles it any time). Off by default: the gamemode's own death camera stays.", false, nil, nil, { Group = "camera" }),

@@ -196,14 +196,14 @@ end
 --- when his hold runs out. False while nothing is learned yet or the order is not one that holds.
 function Inf.HoldGround(squad, members, goal, now, standing, clear)
 	local order = standing or squad.Order
-	if squad.Swarm or squad.Captive or squad.EscortPly or not order then return false end
+	if squad.Swarm or squad.Captive or squad.EscortPly and not squad.Halt or not order then return false end
 	-- Fired on: whatever it was doing, it takes cover where it is, facing the shooter.
 	local alarm = squad.Alarm and now < squad.Alarm.Until and squad.Alarm
 	if not standing then
 		if squad.Escort then return false end
 		if alarm then
 			goal = squad.Pos
-		elseif BUSY[order.Type] then
+		elseif BUSY[order.Type] and not squad.Halt then
 			return false
 		elseif Inf.Walkable and not Inf.Walkable(squad.Pos, goal) then
 			goal = squad.Pos -- no way there: he takes up position where he is, not in a crowd under open sky

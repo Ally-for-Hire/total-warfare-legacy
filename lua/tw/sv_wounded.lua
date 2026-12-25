@@ -189,6 +189,13 @@ timer.Create("TW_Wounded", STEP_S, 0, function()
 	end
 end)
 
+--- Gets a wounded man up at once; false for one who is dying. A player's hand does what a squadmate's does.
+function W.Help(npc)
+	if not (npc.TW_Down and npc.TW_Down.Wounded) then return false end
+	Revive(npc)
+	return true
+end
+
 --- The panicked run of Npc's model, or nil (tw_soldier.lua Act, while he routs).
 function W.PanicSeq(npc)
 	if npc.TW_PanicSeq == nil then

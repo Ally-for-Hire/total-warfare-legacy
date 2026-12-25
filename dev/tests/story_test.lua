@@ -303,7 +303,7 @@ return function(check, root)
 	check(H.Way(H.Rel(0, 1, -10, 0)) == "left" and H.Way(H.Rel(-1, 0, 0, 10)) == "right", "riders: the way turns with the player's view")
 	check(H.Call("left", 340, "tank") == "Rider: enemy tank on our left, 340 m!", "riders: the call says what, which way and how far")
 	local mine, enemy = Base("Resistance", 0, 0), Base("Combine", 9000, 0)
-	TW.Escort = { Release = function(s) s.EscortPly, s.Order = nil, nil end, AttackGoal = function() return nil end }
+	TW.Escort = { Lead = function(ply, s) s.EscortPly, s.Order = ply, { Type = "escort_player" } end, Release = function(s) s.EscortPly, s.Order = nil, nil end, AttackGoal = function() return nil end }
 	local plate = { Valid = true, GetParent = function() return NULL end, GetVelocity = function() return { Length2D = function() return 0 end } end }
 	local seat = { Valid = true, GetParent = function() return plate end, GetClass = function() return "prop_vehicle_prisoner_pod" end }
 	local inCar = true

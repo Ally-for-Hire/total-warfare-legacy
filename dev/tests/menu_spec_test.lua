@@ -47,13 +47,13 @@ return function(check, root)
 	local function Row(name)
 		for _, page in ipairs(spec.Pages) do for _, row in ipairs(spec.Rows(page.Id)) do if row.Name == name then return row end end end
 	end
-	local units, nav, factions, key, hud, scale = Row("max_units"), Row("nav_source"), Row("factions"), Row("spot_key"), Row("hud"), Row("battle_mass")
+	local units, nav, factions, key, hud, scale = Row("max_units"), Row("nav_source"), Row("factions"), Row("order_key"), Row("hud"), Row("battle_mass")
 	check(Row("enabled").Kind == "toggle" and hud.Kind == "toggle", "menu spec: an on/off setting is a toggle")
 	check(units.Kind == "slider" and units.Min == 0 and units.Max == 128 and units.Dec == 0, "menu spec: a bounded number is a slider over the registry's own bounds")
 	check(scale.Kind == "slider" and scale.Dec == 1, "menu spec: a fractional slider keeps its decimals")
 	check(nav.Kind == "choice" and #nav.Choices == 4, "menu spec: tw_nav_source offers its four sources")
 	check(factions.Kind == "text", "menu spec: tw_factions is a text row (the server checks it)")
-	check(key.Kind == "key", "menu spec: tw_spot_key is a key binder")
+	check(key.Kind == "key", "menu spec: tw_order_key is a key binder")
 	check(units.Realm == "server" and hud.Realm == "client" and units.Title ~= "" and units.Help == TW.CVInfo.max_units.Help,
 		"menu spec: a row knows its realm, its title and the registry's help")
 

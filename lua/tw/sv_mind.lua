@@ -421,13 +421,16 @@ local function Way(world, points, from, p, open)
 	end
 end
 
+-- Where the squad's order wants it, a player who leads it being an order that moves (sv_escort.lua); nil with none, or
+-- with a vehicle to stay with.
+local function Goal(squad) return not squad.Escort and squad.Order and squad.Order.Pos or nil end
+
 -- The way left to the squad's order: Left(p) is u from p to it along the squad's route (straight when there is none), and
--- Legs(i) the route's points. The route is asked for once and kept until the order moves or ROUTE_S pass. nil: no order,
--- a vehicle to stay with, or the squad is there.
+-- Legs(i) the route's points. The route is asked for once and kept until the order moves or ROUTE_S pass. nil: nowhere
+-- to go, or the squad is there.
 local ROUTE_S = 30
 local function March(state, squad)
-	local order = squad.Order
-	local goal = order and not squad.Escort and not squad.EscortPly and order.Pos
+	local goal = Goal(squad)
 	if not (goal and squad.Pos) or squad.Pos:DistToSqr(goal) < NEARBY * NEARBY then state.March = nil return nil end
 	local now, kept = CurTime(), state.March
 	if not kept or now >= kept.Till or kept.Goal:DistToSqr(goal) > NEARBY * NEARBY then
@@ -553,7 +556,7 @@ local function Decide(state, squad, men)
 	local base = squad.Base
 	local side = IsValid(base) and base:GetFactionName() or nil -- place rows are written under the faction name (TW.General.Wish)
 	local points = {}
-	local world = World(points, side, not squad.Escort and not squad.EscortPly and squad.Order and squad.Order.Pos or nil)
+	local world = World(points, side, Goal(squad))
 	local enemies = Enemies(state, men, world, points)
 	local now = CurTime()
 	local pm, actors, downs = {}, {}, {}
@@ -736,7 +739,8 @@ local function Look(squads)
 					if down and down.Helper and IsValid(down.Helper) and down.Helper.TW_Squad == squad then down.Helper = nil end
 				end
 			else
-				local ask = state.Changed
+				local ask, goal = state.Changed, Goal(squad)
+				if goal and not (state.Sent and state.Sent:DistToSqr(goal) < NEARBY * NEARBY) then state.Sent, ask = Vector(goal), true end -- sent somewhere else
 				for _, man in ipairs(men) do
 					Take(man) -- from the moment something is believed, no other order moves him (the decision takes ticks)
 					ask = ask or man.TW_MindAsk

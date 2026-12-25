@@ -3,7 +3,7 @@
 TOOL.Category = "Construction"
 TOOL.Name = "#tool.total_warfare.name"
 TOOL.ClientConVar = { side = "combine", splinter = "0", come = "any", men = "any", nature = "any", length = "quick" }
-TOOL.Information = { { name = "info_load", stage = 0 }, "left", "right", "reload" }
+TOOL.Information = { { name = "info_load", stage = 0 }, "left", "right", "reload", "use" }
 
 if CLIENT then
 	language.Add("tool.total_warfare.name", "Total Warfare")
@@ -12,6 +12,7 @@ if CLIENT then
 	language.Add("tool.total_warfare.left", "Bring the chosen side in here")
 	language.Add("tool.total_warfare.right", "Join or leave the side of the base you aim at")
 	language.Add("tool.total_warfare.reload", "Remove the base you aim at")
+	language.Add("tool.total_warfare.use", "On a soldier: fight for his side and lead his squad; middle mouse sends it")
 end
 
 -- Nothing loads while the tool is only held. Stage 0 shows the warning, until the chosen side has been on this map; a
@@ -36,7 +37,7 @@ function TOOL:RightClick(trace)
 	if not base then return false end
 	if SERVER then
 		local ply = self:GetOwner()
-		ply.TW_FactionID = TW.PlayerBase(ply) ~= base and base:GetPersistID() or nil
+		TW.Join(ply, TW.PlayerBase(ply) ~= base and base or nil)
 	end
 	return true
 end

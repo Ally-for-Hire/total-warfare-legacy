@@ -194,6 +194,7 @@ function ENT:Initialize()
 	self.loco:SetDeathDropHeight(400)
 	self.loco:SetAcceleration(600)
 	self.loco:SetDeceleration(900)
+	self:SetUseType(SIMPLE_USE) -- once a press (ENT:Use)
 	self.Rel = {}
 	self.NextScan, self.NextShot, self.BurstLeft, self.SpreadMul = 0, 0, 0, 1
 	if arch then
@@ -1296,6 +1297,10 @@ function ENT:OnTakeDamage(dmg)
 	elseif amount > 0 and self.Arch and TW.Horde then
 		TW.Horde.Hurt(self, dmg:GetAttacker(), CurTime())
 	end
+end
+
+function ENT:Use(ply)
+	if ply:IsPlayer() and TW.Escort then TW.Escort.Use(ply, self) end
 end
 
 function ENT:OnKilled(dmg)

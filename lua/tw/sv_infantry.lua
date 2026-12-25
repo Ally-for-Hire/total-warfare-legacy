@@ -504,9 +504,11 @@ function Inf.SetOrder(squad, order, now)
 	if TW.Ripple then TW.Ripple.Ordered(squad, order, now or CurTime()) end -- sv_ripple.lua
 end
 
---- Breaks Squad at Now (its officer was killed): it lets go of its vehicle or player and falls back to its base.
+--- Breaks Squad at Now (its officer was killed): it lets go of its vehicle and falls back to its base. Not one a player
+--- leads: it has a leader.
 function Inf.Break(squad, now)
 	if TW.Draw and TW.Draw.Is(squad.Base, "Nature", "stubborn") then return end
+	if squad.EscortPly and not squad.Volunteer then return end
 	if squad.EscortPly and TW.Escort then TW.Escort.Release(squad, "its officer fell") end
 	if squad.Escort then Inf.Attach(squad, nil) end
 	local home = IsValid(squad.Base) and squad.Base:GetPos() or squad.Pos

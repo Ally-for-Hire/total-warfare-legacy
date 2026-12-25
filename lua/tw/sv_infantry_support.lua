@@ -1,36 +1,46 @@
--- The player as a very powerful friend (tw_player_friend): nobody targets them, and up to two nearby squads of one side
--- work around them without being asked. One keeps close on the right, one covers wide on the left, both stay out of the
--- line of aim, shoot back at whoever shoots the player or whoever the player shoots, and the side's general leans toward
--- the ground the player is pushing into. Joined players back their own side; others, the side nearest them.
+-- Squads around a player: where they keep (Inf.SupportGoal), whom they shoot for the player (Inf.CoverFire), and the side's
+-- general leaning toward the ground the player pushes into. For the squads the player leads (sv_escort.lua) and, with
+-- tw_player_friend, for up to two nearby squads of one side that work around the player without being asked. Joined
+-- players back their own side; others, the side nearest them.
 local CurTime, IsValid, Vector = CurTime, IsValid, Vector
 local Inf = TW.Infantry
 
 local JOIN, KEEP, SLOTS = 4000, 7000, 2
-local CLOSE_SIDE, COVER_SIDE, AHEAD, BEHIND, COVER_BACK, MOVING = 260, 620, 220, 200, 220, 120
+local CLOSE_SIDE, COVER_SIDE, WIDER, AHEAD, COVER_BACK, MOVING = 260, 620, 400, 220, 220, 120
 local MARK_FOR, PING_EVERY, PING_AHEAD, EVERY = 8, 20, 1500, 1
-local EYE = Vector(0, 0, 60)
+local EYE, DROP = Vector(0, 0, 60), Vector(0, 0, 200)
 
---- Is Ply someone squads rally to? Not while watching or flying about in noclip.
-function Inf.Friend(ply)
-	local cv = TW.CV.PlayerFriend
-	if not (cv and cv:GetBool() and IsValid(ply) and ply:Alive()) then return false end
-	if ply:GetObserverMode() ~= (OBS_MODE_NONE or 0) then return false end
-	return ply:InVehicle() or ply:GetMoveType() ~= MOVETYPE_NOCLIP
+--- Is Ply someone to follow? Not while watching or flying about in noclip.
+function Inf.Afoot(ply)
+	return IsValid(ply) and ply:Alive() and ply:GetObserverMode() == (OBS_MODE_NONE or 0) and (ply:InVehicle() or ply:GetMoveType() ~= MOVETYPE_NOCLIP)
 end
 
-local function Speed(ply)
+--- Is Ply someone squads rally to unasked?
+function Inf.Friend(ply)
+	local cv = TW.CV.PlayerFriend
+	return cv ~= nil and cv:GetBool() and Inf.Afoot(ply)
+end
+
+--- How fast Ply moves over the ground, or the seat they are in.
+function Inf.Pace(ply)
 	local seat = ply:InVehicle() and ply:GetVehicle()
 	local vel = IsValid(seat) and seat:GetVelocity() or ply:GetVelocity()
 	return vel:Length2D()
 end
 
---- Where support squad Slot (1 close, 2 covering) goes: beside the player, ahead when they move, behind when they stop.
+local Look = { mask = MASK_SOLID_BRUSHONLY, output = {} }
+--- Where the Slot-th squad with Ply goes, out of the line of aim: the first ahead on the right, the second wide on the
+--- left, each further one wider and further back. Short of a wall; on the player when there is no floor there.
 function Inf.SupportGoal(ply, slot)
-	local face = Angle(0, ply:EyeAngles().y, 0)
-	local lead = Speed(ply) > MOVING and AHEAD or -BEHIND
-	if slot == 2 then lead = lead - COVER_BACK end
-	local side = slot == 1 and CLOSE_SIDE or -COVER_SIDE
-	return ply:GetPos() + face:Forward() * lead + face:Right() * side
+	local at, face, rank = ply:GetPos(), Angle(0, ply:EyeAngles().y, 0), math.floor((slot - 1) / 2)
+	local side = slot % 2 == 1 and CLOSE_SIDE + rank * WIDER or -COVER_SIDE - rank * WIDER
+	local goal = at + face:Forward() * (AHEAD - (slot - 1) * COVER_BACK) + face:Right() * side
+	Look.start, Look.endpos = at + EYE, goal + EYE
+	util.TraceLine(Look)
+	if Look.output.Hit then goal = at + (goal - at) * math.max(0, Look.output.Fraction - 0.15) end
+	Look.start, Look.endpos = goal + EYE, goal - DROP
+	util.TraceLine(Look)
+	return Look.output.Hit and Look.output.HitPos * 1 or at
 end
 
 -- A squad's place: its own, else (new, no order yet) where its first man stands.
@@ -53,8 +63,8 @@ local function SideFor(ply, here, held)
 	return squad and squad.Base
 end
 
--- Whoever hurt the player, or the player hurt, is fair game for every support rifle that can see them.
-local function CoverFire(ply, squad, now)
+--- Whoever hurt the player, or the player hurt, is fair game for every rifle of Squad that can see them.
+function Inf.CoverFire(ply, squad, now)
 	local mark = ply.TW_Foe
 	if not (IsValid(mark) and now - (ply.TW_FoeAt or -1e9) < MARK_FOR) then return end
 	local theirs = mark.TW_Squad and mark.TW_Squad.Base or mark.TW_Unit and mark.TW_Unit.Base
@@ -69,18 +79,19 @@ end
 -- The general follows the push: the region ahead of an advancing or firing player is worth more for a while.
 local function Lean(ply, side, now)
 	if now < (ply.TW_LeanAt or 0) or not (TW.Intel and TW.Intel.Ping and TW.Regions) then return end
-	if Speed(ply) <= MOVING and now - (ply.TW_Flash or -1e9) > MARK_FOR then return end
+	if Inf.Pace(ply) <= MOVING and now - (ply.TW_Flash or -1e9) > MARK_FOR then return end
 	ply.TW_LeanAt = now + PING_EVERY
 	local at = ply:GetPos() + Angle(0, ply:EyeAngles().y, 0):Forward() * PING_AHEAD
 	local zone = TW.Regions.At(at.x, at.y)
 	if zone then TW.Intel.Ping(side, zone, now) end
 end
 
---- Keeps a player's support squads: lets go of what no longer fits, takes the nearest free ones for empty slots.
+--- One pass for Ply: their general leans with them, and squads that help unasked (tw_player_friend) are let go when
+--- they no longer fit, and the nearest free ones taken for empty slots.
 function Inf.Support(ply, now)
 	local held, on = {}, Inf.Friend(ply)
-	local here = ply:GetPos()
-	local mine = on and TW.PlayerBase(ply)
+	local here, mine = ply:GetPos(), TW.PlayerBase(ply)
+	if IsValid(mine) and Inf.Afoot(ply) and TW.Escort.Led(ply)[1] then Lean(ply, mine, now) end
 	for _, squad in ipairs(Inf.Squads) do
 		if squad.EscortPly == ply and squad.Volunteer then
 			local keep = on and #squad.Members > 0 and At(squad) and At(squad):DistToSqr(here) < KEEP * KEEP
@@ -97,15 +108,10 @@ function Inf.Support(ply, now)
 				return Free(squad) and not TW.BasesHostile(side, squad.Base) and At(squad):DistToSqr(here)
 			end, JOIN * JOIN)
 			if best then
-				if Inf.Attach then Inf.Attach(best, nil) end
-				best.EscortPly, best.Volunteer, best.HuntAnchor = ply, slot, nil
-				Inf.SetOrder(best, { Type = "escort_player", Pos = Inf.SupportGoal(ply, slot) })
-				held[slot] = best
+				TW.Escort.Lead(ply, best)
+				best.Volunteer, held[slot] = slot, best
 			end
 		end
-	end
-	for slot = 1, SLOTS do
-		if held[slot] then CoverFire(ply, held[slot], now) end
 	end
 	if held[1] then Lean(ply, side, now) end
 end

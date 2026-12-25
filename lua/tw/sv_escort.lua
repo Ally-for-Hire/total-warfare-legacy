@@ -1,35 +1,89 @@
--- Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free
--- squad of that side (within REACH) comes to them and follows. The squad's order goal is the player's position, refreshed
--- every squad think (sv_infantry_brain.lua); the commander leaves the squad alone while it escorts (sv_infantry.lua).
--- One squad per player. It ends when the player asks again (toggle), dies, leaves the side or disconnects.
---   tw_request_escort   ask for (or dismiss) an infantry escort
+-- Leading soldiers. E on a soldier (Escort.Use): the player fights for his side and his squad follows, any number of squads.
+-- E on a man who follows: his squad holds where it is; again, and it comes along. Followers keep beside the player
+-- (sv_infantry_support.lua), take cover round the spot where the player stops, shoot at whoever trades fire with the
+-- player, and go for what the player points at (Escort.Spot). The goal of their order is set every squad think
+-- (sv_infantry_brain.lua); the commander leaves them alone (sv_infantry.lua). They go back to their general when the
+-- player leaves the side or the map, or was dead or out of REACH for WAIT_S.
+--   tw_request_escort   the best squad within REACH comes to the player; again: all of theirs go back
 
 TW = TW or {}
 TW.Escort = TW.Escort or {}
 local Escort = TW.Escort
-local REACH2 = 8000 * 8000
+local REACH2, WAIT_S = 8000 * 8000, 30
+local MOVED2, STRAY2, MOVING, STILL_S = 150 * 150, 300 * 300, 120, 3
 
---- The squad escorting Ply, if any.
-function Escort.Of(ply)
-	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do if squad.EscortPly == ply and not squad.Volunteer then return squad end end -- asked for, not self-appointed (sv_infantry_support.lua)
+--- The squads Ply leads, riders on their vehicle too; not those that keep near them unasked (sv_infantry_support.lua).
+function Escort.Led(ply)
+	local led = {}
+	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+		if squad.EscortPly == ply and not squad.Volunteer and #squad.Members > 0 then led[#led + 1] = squad end
+	end
+	return led
 end
 
---- Ends an escort; the commander gives the squad a job again on its next pass.
+local function Forget(squad)
+	squad.HoldPos, squad.SpotTarget, squad.Halt, squad.Place, squad.PlaceOf, squad.PlacedAt, squad.AloneSince = nil, nil, nil, nil, nil, nil, nil
+	squad.Volunteer, squad.Hitch, squad.HuntAnchor, squad.Made, squad.Dug = nil, nil, nil, nil, nil
+end
+
+--- Squad follows Ply from now on, whatever it was doing: a squad on the run turns round.
+function Escort.Lead(ply, squad)
+	TW.Infantry.Attach(squad, nil)
+	Forget(squad)
+	squad.EscortPly, squad.BrokenUntil, squad.StageUntil = ply, nil, nil
+	TW.Infantry.SetOrder(squad, { Type = "escort_player", Pos = ply:GetPos() })
+end
+
+--- Ends that; the commander gives the squad a job again on its next pass.
 function Escort.Release(squad, why)
 	if not squad then return end
 	local ply = squad.EscortPly
-	squad.EscortPly, squad.HoldPos, squad.Volunteer = nil, nil, nil
-	squad.Order = nil
-	if IsValid(ply) and TW.NotifyPlayer and why then TW.NotifyPlayer(ply, "Your escort is leaving (" .. why .. ").") end
+	if squad.Riding and squad.Carrier then TW.Infantry.Dismount(squad, squad.Carrier) end
+	Forget(squad)
+	squad.EscortPly, squad.Carrier, squad.Order = nil, nil, nil
+	if IsValid(ply) and TW.NotifyPlayer and why then TW.NotifyPlayer(ply, "Your squad is leaving (" .. why .. ").") end
 end
 
---- Asks for an escort (or dismisses the current one). Returns true and the squad, or false and why.
+-- The nearest man of Squads to Ply says his line for What (sv_infantry_occupy.lua VOICE).
+local function Answer(ply, squads, what)
+	local men, here = {}, ply:GetPos()
+	for _, squad in ipairs(squads) do
+		for _, man in ipairs(squad.Members) do if IsValid(man) and not man.TW_Down then men[#men + 1] = man end end
+	end
+	local man = TW.Least(men, function(man) return man:GetPos():DistToSqr(here) end)
+	if man then TW.Infantry.Occupy.Say(man, what) end
+end
+
+--- Ply pressed E on Man (tw_soldier.lua): he gets up if he lies wounded, else his squad follows or holds. Nothing from an
+--- enemy, a prisoner, a crew out of its wreck, a man at work or another player's squad.
+function Escort.Use(ply, man)
+	local squad = man.TW_Squad
+	if not (squad and IsValid(squad.Base)) or squad.Captive or squad.Bailed or squad.Work or TW.PlayerHostileTo(ply, squad.Base) then return end
+	if man.TW_Down then
+		if TW.Wounded.Help(man) then TW.Infantry.Occupy.Say(man, "up") end
+		return
+	end
+	local leader = squad.EscortPly
+	if leader == ply and not (squad.Volunteer or squad.Hitch) then
+		squad.HoldPos, squad.SpotTarget, squad.Place = not squad.HoldPos and Vector(squad.Pos or man:GetPos()) or nil, nil, nil
+	elseif IsValid(leader) and leader ~= ply and not squad.Volunteer then
+		return
+	else
+		if not IsValid(TW.PlayerBase(ply)) then TW.Join(ply, squad.Base) end
+		Escort.Lead(ply, squad)
+	end
+	TW.Infantry.Occupy.Say(man, squad.HoldPos and "hold" or "follow")
+end
+
+local JOIN = "Join a side first: press E on one of its soldiers."
+--- Calls a squad to Ply (or sends all of theirs back). Returns true and the squad, or false and why.
 function Escort.Request(ply)
 	if not (IsValid(ply) and ply:IsPlayer() and ply:Alive()) then return false, "Players only." end
-	local cur = Escort.Of(ply)
-	if cur then Escort.Release(cur, "dismissed") return false, "Escort dismissed." end
-	local mine = TW.PlayerBase and TW.PlayerBase(ply)
-	if not IsValid(mine) then return false, "Join a side first (hold C, TW Command), then call for an escort." end
+	local led = Escort.Led(ply)
+	for _, squad in ipairs(led) do Escort.Release(squad) end
+	if led[1] then return false, "Your squads go back to their general." end
+	local mine = TW.PlayerBase(ply)
+	if not IsValid(mine) then return false, JOIN end
 	local here, best, bestScore = ply:GetPos(), nil, math.huge
 	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do -- the best squad in reach: each veterancy tier counts as half the way
 		if not (squad.EscortPly and not squad.Volunteer or squad.Bailed) and IsValid(squad.Base) and not TW.BasesHostile(squad.Base, mine) and squad.Pos and #squad.Members > 0 then
@@ -39,32 +93,50 @@ function Escort.Request(ply)
 		end
 	end
 	if not best then return false, "No friendly squad is near enough to come." end
-	if TW.Infantry.Attach then TW.Infantry.Attach(best, nil) end
-	best.EscortPly, best.Volunteer, best.HuntAnchor = ply, nil, nil
-	TW.Infantry.SetOrder(best, { Type = "escort_player", Pos = here })
+	Escort.Lead(ply, best)
 	return true, best
 end
 
---- Squad think hook: keeps an escort's goal on its player, or ends it. Returns true while it escorts.
-function Escort.Think(s)
-	local ply = s.EscortPly
+-- Which place beside its player a squad has (Inf.SupportGoal): its turn among those that follow.
+local function Slot(s, ply)
+	if s.Volunteer then return s.Volunteer end
+	local slot = 1
+	for _, led in ipairs(Escort.Led(ply)) do
+		if led == s then break end
+		if not led.HoldPos then slot = slot + 1 end
+	end
+	return slot
+end
+
+--- Squad think hook: keeps a squad's goal on its player, or ends it. Returns true while it follows them.
+function Escort.Think(s, now)
+	local ply, inf = s.EscortPly, TW.Infantry
 	if not ply then return false end
-	if not (IsValid(ply) and ply:Alive()) then Escort.Release(s, "you fell") return false end
-	local mine = TW.PlayerBase and TW.PlayerBase(ply)
+	if not IsValid(ply) then Escort.Release(s) return false end
+	local mine, here, up = TW.PlayerBase(ply), ply:GetPos(), ply:Alive()
 	if not s.Volunteer and (not IsValid(mine) or TW.BasesHostile(s.Base, mine)) then Escort.Release(s, "you left the side") return false end
-	if not (s.Order and s.Order.Type == "escort_player") then s.Order = { Type = "escort_player" } end
-	s.Order.Pos = Escort.AttackGoal(s, CurTime()) or s.HoldPos or ply:GetPos() -- a target its player spotted, a spot it holds, else the player
-	if s.Volunteer and not (s.SpotTarget or s.HoldPos) and TW.Infantry.SupportGoal then s.Order.Pos = TW.Infantry.SupportGoal(ply, s.Volunteer) end -- beside them
+	local near = up and (s.HoldPos or not s.Pos or s.Pos:DistToSqr(here) < REACH2)
+	s.AloneSince = not near and (s.AloneSince or now) or nil
+	if s.AloneSince and now - s.AloneSince > WAIT_S then Escort.Release(s, up and "you are too far away" or "you fell") return false end
+	-- Its place moves along while the player walks, and stays when the player stops, lies dead or flies about.
+	if up and inf.Afoot(ply) and (inf.Pace(ply) > MOVING or not s.Place or s.PlaceOf:DistToSqr(here) > STRAY2) then
+		s.Place, s.PlaceOf, s.PlacedAt = inf.SupportGoal(ply, Slot(s, ply)), here, now
+	end
+	local target = Escort.AttackGoal(s, now)
+	local goal = target or s.HoldPos or s.Place or s.Pos or here
+	s.Halt = not target and (s.HoldPos ~= nil or now - (s.PlacedAt or now) > STILL_S) or nil -- then it takes up positions there (Inf.HoldGround)
+	local order = s.Order
+	if not (order and order.Type == "escort_player" and order.Pos:DistToSqr(goal) < MOVED2) then
+		s.Order, s.Made, s.Dug = { Type = "escort_player", Pos = Vector(goal) }, nil, nil
+	end
 	Escort.Ride(s, ply)
+	if up then inf.CoverFire(ply, s, now) end
 	return true
 end
 
 -- Riding with the player: the escort mounts the player's vehicle (sv_infantry_board.lua, through a stand-in unit for
--- the vehicle's root entity) while the player sits in it, climbing on whenever it stands, and gets down when the player
--- gets out, the squad holds a spot, or a soldier fights.
-function Escort.RideWant(inVehicle, fighting)
-	return inVehicle and not fighting or false
-end
+-- the vehicle's root entity, one for all squads: they share its seats) while the player sits in it, climbing on
+-- whenever it stands, and gets down when the player gets out, the squad holds a spot, or a soldier fights.
 
 function Escort.Ride(s, ply)
 	local inf = TW.Infantry
@@ -75,8 +147,9 @@ function Escort.Ride(s, ply)
 	local fighting = false
 	for _, member in ipairs(s.Members) do if IsValid(member) and member.GetEnemy and IsValid(member:GetEnemy()) then fighting = true break end end
 	local carrier = s.Carrier
-	if rootEnt and Escort.RideWant(true, fighting or s.HoldPos ~= nil) then
-		if not (carrier and carrier.Baseplate == rootEnt) then carrier = { Alive = true, Baseplate = rootEnt } s.Carrier = carrier end
+	if rootEnt and not (fighting or s.HoldPos) then
+		carrier = rootEnt.TW_Carrier or { Alive = true, Baseplate = rootEnt }
+		rootEnt.TW_Carrier, s.Carrier = carrier, carrier
 		carrier.Pos, carrier.Vel = rootEnt:GetPos(), rootEnt:GetVelocity()
 		inf.Mount(s, carrier)
 	elseif s.Riding then
@@ -91,8 +164,8 @@ end
 local PING_REACH2 = 3000 * 3000
 function Escort.Ping(ply, zone, kind)
 	if not (IsValid(ply) and ply:IsPlayer()) then return false, "Players only." end
-	local mine = TW.PlayerBase and TW.PlayerBase(ply)
-	if not IsValid(mine) then return false, "Join a side first (hold C, TW Command), then ping an objective." end
+	local mine = TW.PlayerBase(ply)
+	if not IsValid(mine) then return false, JOIN end
 	-- A region named outright (the war map's click) needs no aim.
 	local ignoreValue = kind == "ignore" and TW.Intel.IGNORE_VALUE or nil
 	if zone and getmetatable(zone) == TW.Regions.Meta and zone:IsValid() then TW.Intel.Ping(mine, zone, CurTime(), ignoreValue) return true, zone end
@@ -155,8 +228,8 @@ function Escort.Wing(ply)
 	if not (IsValid(ply) and ply:IsPlayer() and ply:Alive()) then return false, "Players only." end
 	local cur = WingOf(ply)
 	if cur then WingRelease(cur, nil) return false, "Wingman dismissed." end
-	local mine = TW.PlayerBase and TW.PlayerBase(ply)
-	if not IsValid(mine) then return false, "Join a side first (hold C, TW Command), then call for armour." end
+	local mine = TW.PlayerBase(ply)
+	if not IsValid(mine) then return false, JOIN end
 	local unit = Escort.WingPick(ply:GetPos(), TW.Units.All(), mine, TW.BasesHostile)
 	if not unit then return false, "No free friendly vehicle is near enough to come." end
 	unit.WingPly = ply
@@ -187,10 +260,11 @@ local function WingThink(now)
 end
 TW.Every("TW_WingFollow", 3, WingThink)
 
--- Spotting (tw_spot, or the player's tw_spot_key, middle mouse by default): the enemy vehicle or squad closest to a player's crosshair within SPOT_COS and SPOT_RANGE, in terrain line
--- of sight, is tagged on every HUD for SPOT_LIFE s (unit feed Spot) and reported to the player's side: its general
--- learns of it and its players hear where it is.
-Escort.SPOT_RANGE, Escort.SPOT_COS, Escort.SPOT_LIFE, Escort.SPOT_COOLDOWN = 12000, 0.985, 15, 3
+-- Pointing (tw_spot, or for a player who leads somebody their tw_order_key, middle mouse by default): the enemy vehicle
+-- or squad closest to the crosshair within SPOT_COS and SPOT_RANGE, in terrain line of sight, is attacked by the
+-- player's squads and wingman and reported to the player's side: its general learns of it and its players hear where it
+-- is. With none there, they go and hold the ground pointed at, or follow again when that is at the player's feet.
+Escort.SPOT_RANGE, Escort.SPOT_COS, Escort.SPOT_LIFE, Escort.SPOT_COOLDOWN = 12000, 0.985, 15, 1
 
 --- The live unit or squad (no Alive field) hostile to Base nearest the line from Eye along Dir (unit vector), or nil.
 function Escort.SpotPick(eye, dir, units, base, hostile)
@@ -241,45 +315,45 @@ function Escort.OrdersReveal(list, base, pos)
 end
 --- Ply spots what they aim at. Returns true and the unit, or false and why (nil: still on cooldown, say nothing).
 function Escort.Spot(ply, now)
-	local mine = TW.PlayerBase and TW.PlayerBase(ply)
-	if not IsValid(mine) then return false, "Join a side first (hold C, TW Command)." end
+	local mine = TW.PlayerBase(ply)
+	if not IsValid(mine) then return false, JOIN end
 	if not ply:Alive() then return false, "You cannot spot while you are down." end
 	if now < (spotAt[ply] or 0) then return false, nil end
 	spotAt[ply] = now + Escort.SPOT_COOLDOWN
 	local eye = ply:GetShootPos()
 	local unit = Escort.SpotPick(eye, ply:GetAimVector(), Gather(), mine, TW.BasesHostile)
 	if unit and util.TraceLine({ start = eye, endpos = unit.Pos + Vector(0, 0, 60), mask = MASK_SOLID_BRUSHONLY }).Hit then unit = nil end
+	local led = Escort.Led(ply)
+	local escorts = { unpack(led) }
+	escorts[#escorts + 1] = WingOf(ply)
 	if not unit then
-		-- Nothing to spot: at open ground the player's escort holds there; at their feet it falls back in (Escort.HoldOrder).
 		local tr = util.TraceLine({ start = eye, endpos = eye + ply:GetAimVector() * Escort.SPOT_RANGE, filter = ply, mask = MASK_SOLID_BRUSHONLY })
-		local r = tr.Hit and Escort.HoldOrder({ WingOf(ply) or false, Escort.Of(ply) or false }, tr.HitPos, ply:GetPos())
-		if r == "hold" then return false, "Your escort moves up and holds where you pointed." end
-		if r == "follow" then return false, "Your escort falls back in on you." end
-		return false, "No enemy in your sights."
+		local r = tr.Hit and Escort.HoldOrder(escorts, tr.HitPos, ply:GetPos())
+		if not r then return false, "No enemy in your sights." end
+		Answer(ply, led, r == "hold" and "sent" or "follow")
+		return false, r == "hold" and "Your squad moves up and holds where you pointed." or "Your squad falls back in on you."
 	end
 	local what = Reveal(unit, mine, ply, now, Escort.SPOT_LIFE)
 	local meters = math.floor(eye:Distance(unit.Pos) * 0.01905)
 	TW.NotifySide(mine, ply:Nick() .. " spotted an enemy " .. what .. " " .. meters .. " m away.", Color(255, 150, 60))
-	local wing, squad, sent = WingOf(ply), Escort.Of(ply), nil
-	for _, escort in ipairs({ wing or false, squad or false }) do
-		if escort then escort.SpotTarget, escort.SpotTargetUntil, sent = unit, now + Escort.ATTACK_LIFE, true end
-	end
-	if sent and TW.NotifyPlayer then TW.NotifyPlayer(ply, "Your escort engages it.", Color(130, 230, 140)) end
+	for _, escort in ipairs(escorts) do escort.SpotTarget, escort.SpotTargetUntil = unit, now + Escort.ATTACK_LIFE end
+	if escorts[1] and TW.NotifyPlayer then TW.NotifyPlayer(ply, "Your squad engages it.", Color(130, 230, 140)) end
+	Answer(ply, led, "sent")
 	return true, unit
 end
 
---- Hold orders for a player's escort escorts (wingman, squad; false skipped): pointing at At farther than HOLD_NEAR from
---- the player's Here makes them hold there ("hold"); nearer calls them back to follow ("follow"); no escort: nil.
+--- Escorts (wingman, squads) go and hold At ("hold"), or follow again when that is within HOLD_NEAR of the player's Here
+--- ("follow"); nobody to order: nil.
 Escort.HOLD_NEAR = 400
 function Escort.HoldOrder(escorts, at, here)
-	local follow, any = at:DistToSqr(here) < Escort.HOLD_NEAR * Escort.HOLD_NEAR, false
+	local follow = at:DistToSqr(here) < Escort.HOLD_NEAR * Escort.HOLD_NEAR
 	for _, escort in ipairs(escorts) do
-		if escort then escort.HoldPos, any = not follow and Vector(at.x, at.y, at.z) or nil, true end
+		escort.HoldPos, escort.SpotTarget, escort.Place = not follow and Vector(at.x, at.y, at.z) or nil, nil, nil
 	end
-	return any and (follow and "follow" or "hold") or nil
+	return escorts[1] and (follow and "follow" or "hold") or nil
 end
 
-TW.Ask("tw_spot", "Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it).", function(ply)
+TW.Ask("tw_spot", "Point: the soldiers you lead attack the enemy under your crosshair and your side hears of it; at open ground they go and hold there, at your feet they follow again.", function(ply)
 	local ok, why = Escort.Spot(ply, CurTime())
 	return ok, not ok and why or nil
 end)
@@ -294,12 +368,12 @@ TW.Ask("tw_request_armor", "Call the nearest free friendly vehicle to follow and
 	local ok, r = Escort.Wing(ply)
 	return ok, ok and "A " .. (r.Role or "vehicle") .. " is coming to fly wing for you. Ask again to dismiss it." or r
 end)
-TW.Ask("tw_request_escort", "Call your side's best nearby infantry squad to escort you (again to dismiss).", function(ply)
+TW.Ask("tw_request_escort", "Call your side's best nearby squad to follow you; again to send all of yours back. E on a soldier does it by hand.", function(ply)
 	local ok, r = Escort.Request(ply)
-	return ok, ok and "A " .. (({ "veteran ", "elite " })[r.Vet or 0] or "") .. "squad is on its way to escort you. Ask again to dismiss it." or r
+	return ok, ok and "A " .. (({ "veteran ", "elite " })[r.Vet or 0] or "") .. "squad is on its way to you. Ask again to send it back." or r
 end)
 if hook then
-	hook.Add("PlayerDisconnected", "TW_EscortRelease", function(ply) Escort.Release(Escort.Of(ply)) end)
+	hook.Add("PlayerDisconnected", "TW_EscortRelease", function(ply) for _, squad in ipairs(Escort.Led(ply)) do Escort.Release(squad) end end)
 	hook.Add("TW_NPCKilled", "TW_Orders", function(npc, attacker)
 		local squad = npc.TW_Officer and npc.TW_Squad
 		if not (squad and IsValid(attacker) and attacker:IsPlayer() and IsValid(squad.Base)) then return end
@@ -312,8 +386,6 @@ if hook then
 		end
 	end)
 	hook.Add("PlayerButtonDown", "TW_Spot", function(ply, button)
-		if button ~= ply:GetInfoNum("tw_spot_key", MOUSE_MIDDLE or 109) then return end
-		local ok, why = Escort.Spot(ply, CurTime())
-		if not ok and why and TW.NotifyPlayer and IsValid(TW.PlayerBase(ply)) then TW.NotifyPlayer(ply, why) end
+		if button == ply:GetInfoNum("tw_order_key", 0) and (Escort.Led(ply)[1] or WingOf(ply)) then Escort.Spot(ply, CurTime()) end
 	end)
 end

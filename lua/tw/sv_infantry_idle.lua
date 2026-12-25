@@ -34,14 +34,7 @@ local function End(man)
 end
 local POINT = { "ACT_SIGNAL_FORWARD", "ACT_SIGNAL_GROUP" }
 
-local function Gesture(man, names)
-	if not man.RestartGesture then return end
-	local from = math.random(#names)
-	for i = 0, #names - 1 do
-		local act = _G[names[(from + i - 1) % #names + 1]]
-		if act and (man:SelectWeightedSequence(act) or -1) >= 0 then man:RestartGesture(act) return end
-	end
-end
+local function Gesture(man, names) TW.Gesture(man, names, math.random(#names)) end
 
 -- Outward from the middle of the squad, so no two watch the same way; each look a fresh angle inside his arc.
 local function Sector(man, squad, index)

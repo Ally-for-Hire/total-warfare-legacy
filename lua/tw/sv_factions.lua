@@ -32,12 +32,15 @@ function TW.BasesHostile(baseA, baseB)
 	return allianceA == 0 or allianceA ~= allianceB
 end
 
---- The base a player fights for, if any (joined via the TW Menu).
+--- The base a player fights for, if any (TW.Join).
 function TW.PlayerBase(ply)
 	local id = ply.TW_FactionID
 	if not id or id == "" then return end
 	return TW.FindBaseByID(id)
 end
+
+--- Ply fights for Base from now on; nil: for nobody.
+function TW.Join(ply, base) ply.TW_FactionID = base and base:GetPersistID() or nil end
 
 --- The players fighting for Base (TW.PlayerBase).
 function TW.SidePlayers(base)

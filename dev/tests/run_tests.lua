@@ -55,7 +55,7 @@ timer = {
 concommand = { Add = function() end }
 CurTime = function() return Now end
 SysTime = os.clock
-IsValid = function(e) return e ~= nil and e ~= NULL and (type(e) ~= "table" or e.Valid ~= false) end
+IsValid = function(e) return e and e ~= NULL and (type(e) ~= "table" or e.Valid ~= false) or false end
 NULL = setmetatable({ Valid = false }, {})
 -- A scheduled job or task that throws is reported, never silent: an unexpected one fails the run (tests expecting one
 -- swap these out).
@@ -847,15 +847,22 @@ do
 		for F, V in pairs(Off) do Gen.Cfg[F] = V end
 	end
 
-	-- Cost: one think over 20 zones, 60 units, 40 threats.
+	-- Cost: one think over 20 zones, 60 units, 40 threats. The middle one of 50: os.clock is wall time on Windows, and one
+	-- pause on a busy machine is not the think's.
 	G = Gen.New()
 	local Zb, Th2 = {}, {}
 	for K = 1, 20 do Zb[K] = Zn(K, K * 1500, (K % 4) * 2000, K < 7 and 1 or K > 14 and -1 or 0) end
 	for K = 1, 40 do Th2[K] = { Key = K, Cls = Gen.Classes[K % 6 + 1], Cost = 150, Pos = Pt(15000 + (K % 8) * 1000, (K % 5) * 1000), Age = 1 } end
 	local Big = Army(60, 200, "IFV", 2000, 0)
-	local T0 = os.clock()
-	for K = 1, 50 do Intel.ZoneEstimates(Zb, Th2) G:Think(World(K * 4, Zb, Big, Th2)) end
-	local Ms = (os.clock() - T0) / 50 * 1000
+	local Took = {}
+	for K = 1, 50 do
+		local T0 = os.clock()
+		Intel.ZoneEstimates(Zb, Th2)
+		G:Think(World(K * 4, Zb, Big, Th2))
+		Took[K] = (os.clock() - T0) * 1000
+	end
+	table.sort(Took)
+	local Ms = Took[25]
 	Check(Ms < 5, string.format("general: one think (20 zones, 60 units, 40 threats) costs %.2f ms", Ms))
 	print(string.format("  general think: %.2f ms (20 zones, 60 units, 40 threats)", Ms))
 end
@@ -1227,6 +1234,7 @@ dofile(Root .. "dev/tests/draw_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/arrive_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/story_test.lua")(Check, Root)
 dofile(Root .. "dev/tests/stuck_test.lua")(Check, Root)
+dofile(Root .. "dev/tests/lead_test.lua")(Check, Root)
 -- The general holds its last order per unit (hold until change), but only while the unit still holds it: a unit whose
 -- order was cleared elsewhere (a rearm, an errand's end, a sidestep) gets the general's next order again.
 do

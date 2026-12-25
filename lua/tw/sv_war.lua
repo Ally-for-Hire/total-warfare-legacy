@@ -161,15 +161,15 @@ end
 hook.Add("PlayerInitialSpawn", "TW_Welcome", function(ply)
 	timer.Simple(12, function()
 		if not IsValid(ply) or #TW.ActiveBases() < 2 then return end
-		TW.NotifyPlayer(ply, "A war is running on this map. Open the Total Warfare tool (Tools > Construction) to pick a side, or just watch; on a side, press middle mouse at an enemy to spot it, or at the ground to send your escort there (tw_spot_key). tw_battlecam follows the hottest fight.", Color(255, 220, 90))
+		TW.NotifyPlayer(ply, "A war is running on this map. Press E on a soldier to fight for his side: his squad follows you, and middle mouse sends it where you point. Or just watch: tw_battlecam follows the hottest fight.", Color(255, 220, 90))
 	end)
 end)
 
 -- Field tips: a player on a side gets the next tip every TIP_EVERY s, each once, in order (what to try next).
 War.TIP_EVERY = 240
 War.TIPS = {
-	"Middle mouse at an enemy vehicle spots it for your whole side (tw_spot).",
-	"Ask for an infantry escort (tw_request_escort); they ride on your vehicle when you drive off.",
+	"Press E on a soldier and his squad follows you, E again and it holds. Middle mouse sends the soldiers you lead: at an enemy, or to hold the ground you point at.",
+	"The soldiers you lead ride on your vehicle when you drive off.",
 	"Call a friendly AI vehicle to fight beside you (tw_request_armor).",
 	"Bury anti-tank mines where you aim (tw_mine); kills by your mines are yours.",
 	"Walk up to a wreck to salvage it for supply; your infantry do it too.",

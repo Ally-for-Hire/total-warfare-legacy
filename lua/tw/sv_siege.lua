@@ -182,6 +182,9 @@ function S.Fall(base, now)
 	local out = S.FarPoint(TW.WarNavCandidates and TW.WarNavCandidates(nil, nil), foes)
 	local home = base:GetPos()
 	base.TW_Withdraw = out and Vector(out.x, out.y, out.z) or Vector(home.x, home.y, home.z)
+	for _, squad in ipairs(TW.Infantry and TW.Infantry.Squads or {}) do
+		if squad.Base == base and squad.EscortPly then TW.Escort.Release(squad, "your base has fallen") end
+	end
 	S.Withdraw(base, now)
 	Blow(base)
 	hook.Run("TW_BaseFell", base)

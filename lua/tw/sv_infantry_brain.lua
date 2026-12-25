@@ -259,7 +259,7 @@ end
 local function ThinkSquad(squad, now)
 	local members = squad.Members
 	if #members == 0 then return end
-	if TW.Escort and squad.EscortPly then TW.Escort.Think(squad) end -- a player's escort: the goal follows the player
+	if TW.Escort and squad.EscortPly then TW.Escort.Think(squad, now) end -- led by a player: the goal follows them
 	if squad.Riding and squad.Carrier then squad.Pos = squad.Carrier.Pos return end -- riding the player's vehicle (sv_escort.lua E.Ride)
 
 	-- Escort lost? Fall back to the escort's last order.

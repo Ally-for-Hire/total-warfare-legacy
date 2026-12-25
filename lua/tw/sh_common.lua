@@ -61,6 +61,15 @@ function TW.NearestEnemyBase(base, pos)
 	return (TW.Least(TW.ActiveBases(), function(other) return TW.BasesHostile(base, other) and other:GetPos():DistToSqr(pos) end))
 end
 
+--- Man makes the first gesture of Names (activities, by name) his model has, looking from the From-th on.
+function TW.Gesture(man, names, from)
+	if not (man.RestartGesture and man.SelectWeightedSequence) then return end
+	for i = 0, #names - 1 do
+		local act = _G[names[((from or 1) + i - 1) % #names + 1]]
+		if act and (man:SelectWeightedSequence(act) or -1) >= 0 then man:RestartGesture(act) return end
+	end
+end
+
 --- Console command Name, for a player who asks for something: Act(ply, args) returns whether it worked and what to tell
 --- them (nil: nothing).
 function TW.Ask(name, help, act)

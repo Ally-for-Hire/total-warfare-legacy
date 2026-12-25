@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.21.0 (2026-12-25)
+
+- Press E on a soldier: you fight for his side and his squad follows you, any number of squads. E on a man who follows
+  makes his squad hold there, E again brings it along. He answers in his own voice.
+- Middle mouse sends everyone you lead: at an enemy, to hold open ground, or back to you (`tw_order_key`, which replaces
+  `tw_spot_key`; it does nothing while you lead nobody).
+- Followers keep beside you and out of your line of fire, take cover around the place where you stop, shoot at whoever
+  shoots you, and wait half a minute for you when you die. Losing their officer no longer sends them home.
+- A squad you lead keeps up with you in sight of the enemy; it used to stay where the fight began.
+- Riders get off your vehicle when they stop following you; they used to stay on it for good.
+
 ## 0.20.0 (2026-12-24)
 
 - **Loading ends before the fighting starts.** Every war loaded some 200 building models, though settlements are off by

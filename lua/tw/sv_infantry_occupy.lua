@@ -34,30 +34,32 @@ function O.Pick(needs, r)
 	return nil
 end
 
--- Voices by what the man wears: Combine and police have their own radio, everyone else speaks as a citizen.
-local VOICE = {
-	combine = { clear = "npc/combine_soldier/vo/reportingclear.wav", ok = "npc/combine_soldier/vo/stayalert.wav",
-		contact = "npc/combine_soldier/vo/contact.wav", go = "npc/combine_soldier/vo/movein.wav",
-		fire = "npc/combine_soldier/vo/contact.wav", pinned = "npc/combine_soldier/vo/coverme.wav",
-		recover = "npc/combine_soldier/vo/stayalert.wav", flank = "npc/combine_soldier/vo/movein.wav" },
-	police = { clear = "npc/metropolice/vo/nocontact.wav", ok = "npc/metropolice/vo/allunitsmovein.wav",
-		contact = "npc/metropolice/vo/contactwithpriority2.wav", go = "npc/metropolice/vo/takecover.wav",
-		fire = "npc/metropolice/vo/takecover.wav", pinned = "npc/metropolice/vo/getdown.wav",
-		recover = "npc/metropolice/vo/nocontact.wav", flank = "npc/metropolice/vo/allunitsmovein.wav" },
+-- Voices by what the man wears: Combine and police have their own radio, everyone else speaks as a citizen. A line is a wave
+-- under Dir, or a few to draw from. follow, hold, sent, up: what he answers the player who leads him (sv_escort.lua).
+O.VOICE = {
+	combine = { Dir = "npc/combine_soldier/vo/", clear = "reportingclear", ok = "stayalert", contact = "contact", go = "movein",
+		fire = "contact", pinned = "coverme", recover = "stayalert", flank = "movein",
+		follow = { "affirmative", "copythat" }, hold = "stayalert", sent = { "movein", "sweepingin" }, up = "affirmative2" },
+	police = { Dir = "npc/metropolice/vo/", clear = "nocontact", ok = "allunitsmovein", contact = "contactwithpriority2", go = "takecover",
+		fire = "takecover", pinned = "getdown", recover = "nocontact", flank = "allunitsmovein",
+		follow = { "rodgerthat", "affirmative" }, hold = "holdthisposition", sent = "responding2", up = "affirmative2" },
+	male = { Dir = "vo/npc/male01/", clear = "ok01", ok = "ok02", contact = "headsup01", go = "letsgo01",
+		fire = "headsup02", pinned = "help01", recover = "ok01", flank = "letsgo02",
+		follow = { "leadtheway01", "leadtheway02" }, hold = { "holddownspot01", "imstickinghere01" }, sent = { "squad_approach03", "letsgo01" },
+		up = { "okimready01", "okimready03" } },
 }
-local function Say(man, what)
+O.VOICE.female = setmetatable({ Dir = "vo/npc/female01/" }, { __index = O.VOICE.male }) -- she has every line he has
+
+--- Man says his line for What. A creature makes its own noise.
+function O.Say(man, what)
+	local own = man.Arch and man.Arch.Sound
+	if own then if own.idle then TW.Emit(man, own.idle, 70) end return end
 	local model = string.lower(man.GetModel and man:GetModel() or "")
-	local set = model:find("combine", 1, true) and VOICE.combine or model:find("police", 1, true) and VOICE.police
-	if not set then
-		local who = model:find("female", 1, true) and "female01" or "male01"
-		set = { clear = "vo/npc/" .. who .. "/ok01.wav", ok = "vo/npc/" .. who .. "/ok02.wav",
-			contact = "vo/npc/" .. who .. "/headsup01.wav", go = "vo/npc/" .. who .. "/letsgo01.wav",
-			fire = "vo/npc/" .. who .. "/headsup02.wav", pinned = "vo/npc/" .. who .. "/help01.wav",
-			recover = "vo/npc/" .. who .. "/ok01.wav", flank = "vo/npc/" .. who .. "/letsgo02.wav" }
-	end
-	if man.EmitSound then man:EmitSound(set[what], 70) end
+	local set = O.VOICE[model:find("combine", 1, true) and "combine" or model:find("police", 1, true) and "police" or model:find("female", 1, true) and "female" or "male"]
+	local line = set[what]
+	if istable(line) then line = line[math.random(#line)] end
+	if man.EmitSound then man:EmitSound(set.Dir .. line .. ".wav", 70) end
 end
-O.Say = Say -- sv_infantry_heat.lua calls in the same voices
 
 local function Key(x, y) return math.floor(x / CELL) .. "," .. math.floor(y / CELL) end
 local function Known(occ, x, y, now) local t = occ.Known[Key(x, y)] return t ~= nil and now - t < STALE end
@@ -200,7 +202,7 @@ local function Arrive(squad, occ, now)
 			Mark(occ, post.Pos, now)
 			if now - occ.Talked > 6 then
 				occ.Talked = now
-				Say(man, "clear")
+				O.Say(man, "clear")
 				for _, mate in ipairs(squad.Members) do
 					if mate ~= man and IsValid(mate) then occ.Reply = { Man = mate, At = now + 1.5 } break end
 				end
@@ -210,7 +212,7 @@ local function Arrive(squad, occ, now)
 	local r = occ.Reply
 	if r then
 		if now > r.At + 3 then occ.Reply = nil
-		elseif now >= r.At then occ.Reply = nil if IsValid(r.Man) then Say(r.Man, "ok") end end
+		elseif now >= r.At then occ.Reply = nil if IsValid(r.Man) then O.Say(r.Man, "ok") end end
 	end
 end
 
@@ -230,7 +232,7 @@ local function Contact(squad, occ, now)
 			if not near or d < near then caller, near = man, d end
 		end
 	end
-	if caller then Say(caller, "contact") end
+	if caller then O.Say(caller, "contact") end
 end
 
 --- One squad's pass (1 Hz).

@@ -38,14 +38,6 @@ function H.Hurt(squad, from, now, by) H.Add(squad, 2, from, now, by) end
 function H.Fear(level) return 1 + (H.FEAR - 1) * math.min(level / H.PIN, 1) end
 function H.Spread(level) return 1 + (H.SPREAD - 1) * (H.Fear(level) - 1) / (H.FEAR - 1) end
 
-local function Gesture(man, names)
-	if not (man.RestartGesture and man.SelectWeightedSequence) then return end
-	for _, name in ipairs(names) do
-		local act = _G[name]
-		if act and (man:SelectWeightedSequence(act) or -1) >= 0 then man:RestartGesture(act) return end
-	end
-end
-
 local function Able(man)
 	return IsValid(man) and man:Health() > 0 and not (man.Arch or man.TW_Down or man.TW_Panic or man.TW_Ride or man.TW_Board or man.TW_Scale)
 end
@@ -67,7 +59,7 @@ local function Shout(squad, what)
 	end
 	if not caller then return end
 	if Inf.Occupy and Inf.Occupy.Say then Inf.Occupy.Say(caller, what) end
-	Gesture(caller, GESTURE[what])
+	TW.Gesture(caller, GESTURE[what])
 end
 
 local function Steady(squad)

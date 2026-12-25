@@ -2,8 +2,7 @@
 -- Hitching: every EVERY s a joined player sitting in a vehicle that stands (slower than STILL_SPEED) with no escort of
 -- their own gets, with chance CHANCE, the nearest free squad of their side within REACH as riders: it becomes their
 -- escort (sv_escort.lua) and rides whenever they drive (Escort.Ride). It gets down and goes back to its general after
--- LIFE s, or once the player has been out of a vehicle for OUT_S s; asking for an escort (tw_request_escort) dismisses
--- it. After riders leave, that player gets none for COOLDOWN s. A seat on its own (a chair) carries nobody.
+-- LIFE s, or once the player has been out of a vehicle for OUT_S s; E on one of them makes them stay for good. After riders leave, that player gets none for COOLDOWN s. A seat on its own (a chair) carries nobody.
 -- Pointing: while any escort squad rides with its player, its leader points (an ACT_SIGNAL_* gesture) toward the enemy
 -- the player spotted, else the nearest enemy vehicle or squad within POINT_R, every POINT_EVERY s, and calls out
 -- which way it is from where the player looks and how far. The same call is not repeated within REPEAT_S s.
@@ -60,14 +59,6 @@ function H.Free(squad, mine, now, hostile)
 		and not (squad.Escort or squad.EscortPly or squad.Riding or squad.Captive or squad.Bailed or squad.Swarm or squad.Tech or squad.Garrison)
 end
 
-local function Gesture(man, names)
-	if not (man.RestartGesture and man.SelectWeightedSequence) then return end
-	for _, name in ipairs(names) do
-		local act = _G[name]
-		if act and (man:SelectWeightedSequence(act) or -1) >= 0 then man:RestartGesture(act) return end
-	end
-end
-
 -- The thing a player's seat is part of, or nil for a seat on its own that is no drivable vehicle (a chair).
 local function Carrier(ply)
 	local seat = ply:InVehicle() and ply:GetVehicle()
@@ -104,7 +95,7 @@ function H.Point(squad, ply, now, units, squads, hostile)
 	local key = tostring(target) .. way
 	if squad.PointKey == key and now < (squad.PointUntil or 0) then return end
 	squad.PointKey, squad.PointUntil = key, now + H.REPEAT_S
-	Gesture(leader, H.ACTS[way])
+	TW.Gesture(leader, H.ACTS[way])
 	local meters = math.max(10, math.floor(math.sqrt(dx * dx + dy * dy) * H.METERS / 10 + 0.5) * 10)
 	if TW.NotifyPlayer then TW.NotifyPlayer(ply, H.Call(way, meters, target.Members and "infantry" or tostring(target.Role or "vehicle")), Color(255, 200, 60)) end
 end
@@ -139,10 +130,8 @@ function H.Tick(now)
 				end
 			end
 			if best then
-				inf.Attach(best, nil)
-				best.EscortPly, best.Volunteer, best.HuntAnchor = ply, nil, nil
+				esc.Lead(ply, best)
 				best.Hitch, best.HitchPly, best.HitchOut = now + H.LIFE, ply, nil
-				inf.SetOrder(best, { Type = "escort_player", Pos = Vector(here.x, here.y, here.z) }, now)
 				if TW.NotifyPlayer then TW.NotifyPlayer(ply, "A squad is climbing onto your vehicle to ride with you. They will point out what they see.", Color(130, 230, 140)) end
 			end
 		end

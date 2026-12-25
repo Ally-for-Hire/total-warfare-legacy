@@ -23,7 +23,7 @@ S.Pages = {
 }
 
 S.Choices = { nav_source = { "auto", "navmesh", "ain", "grid" } }
-S.Keys = { spot_key = true }
+S.Keys = { order_key = true }
 -- The main page reads in this order; every other page keeps registry order.
 S.Order = { performance = 0, max_npcs = 1, max_units = 2, pace = 3, lethality = 4, player_role = 5, enabled = 8 }
 S.Dec = { battle_mass = 1, at_aim_error = 1, soldier_vehicle_damage = 1, infantry_damage = 1, at_filler = 1 }
@@ -110,7 +110,7 @@ L.debug_record = { "Flight recorder", "Invariant checks and black-box dumps" }
 L.task_popups = { "Background work in console", "Builds, reloads and measurements, with time and result" }
 L.debug_print = { "Console notes", "TW's startup, navigation and war notes in the console; errors always show" }
 L.hud = { "War news", "Radio lines in your console" }
-L.spot_key = { "Spot key", "Marks the enemy in your sights for your side" }
+L.order_key = { "Order key", "Sends the soldiers you lead where you point" }
 L.hud_intel = { "Faction intel", "Generals' banter in your console" }
 L.menu_debug = { "Show debug settings", "The menu also shows every setting and the Systems read-outs" }
 L.ambience = { "Distant battles", "Hear and see fighting far away" }

@@ -99,8 +99,8 @@ when it is out of date).
 | `tw_hud` | 1 | The war's notes and radio lines in your console. | lua/tw/sh_config.lua |
 | `tw_hud_intel` | 0 | Show faction intel: the generals' banter (what each side just decided). | lua/tw/sh_config.lua |
 | `tw_menu_debug` | 0 | 1 = the Total Warfare tool also shows every setting and the Systems read-outs. | lua/tw/sh_config.lua |
+| `tw_order_key` | 109 | Key code that orders the soldiers you lead (109 is middle mouse, 0 = off): at an enemy they attack it, at open ground they go and hold there, at your feet they follow. It does nothing while you lead nobody. | lua/tw/sh_config.lua |
 | `tw_radio` | 0 | Hear your side's radio (contact, unit down, displacing). | lua/tw/sh_config.lua |
-| `tw_spot_key` | 0 | Key code that spots the enemy in your sights for your side (default 109, middle mouse; 0 = off). | lua/tw/sh_config.lua |
 
 ## Console commands
 
@@ -170,10 +170,10 @@ when it is out of date).
 | `tw_nav_rebuild` | Rebuild TW's navigation for this map (slow; the result is cached). | lua/tw/sv_nav.lua |
 | `tw_ping` | Mark the region you are aiming at (or region number [push\|ignore]) for your side for 2 minutes. | lua/tw/sv_escort.lua |
 | `tw_request_armor` | Call the nearest free friendly vehicle to follow and fight beside you (again to dismiss). | lua/tw/sv_escort.lua |
-| `tw_request_escort` | Call your side's best nearby infantry squad to escort you (again to dismiss). | lua/tw/sv_escort.lua |
+| `tw_request_escort` | Call your side's best nearby squad to follow you; again to send all of yours back. E on a soldier does it by hand. | lua/tw/sv_escort.lua |
 | `tw_satchel` | Plant a satchel charge on the enemy vehicle or base you are touching (costs your side supply). | lua/tw/sv_infantry_cover.lua |
 | `tw_speed` | (no help text) | lua/tw/sv_speed.lua |
-| `tw_spot` | Spot the enemy under your crosshair for your side; at open ground your escort holds there, at your feet it follows again (bind a key to it). | lua/tw/sv_escort.lua |
+| `tw_spot` | Point: the soldiers you lead attack the enemy under your crosshair and your side hears of it; at open ground they go and hold there, at your feet they follow again. | lua/tw/sv_escort.lua |
 | `tw_status` | Dev: print the server's tick time, TW's running jobs, units and navigation state. | lua/tw/sv_tick.lua |
 | `tw_strike` | tw_strike <he\|smoke> x y z: buy a strike there for your side. | lua/tw/sv_strike.lua |
 | `tw_trial` | Dev: proving ground: tw_trial <A> <B> [rounds] [size] [seconds] fights two infantry kinds or library vehicles (id, or name with _ for spaces) in the arena, sides swapped each round, and prints the ranked table. tw_trial stop ends it. | lua/tw/sv_trials.lua |
@@ -345,7 +345,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_dupecodec.lua` | Credit: AdvDupe2 (https://github.com/wiremod/advdupe2), Copyright the AdvDupe2 authors, licensed under the Apache License, Version 2.0 (text:... |
 | `lua/tw/sv_emplace.lua` | Emplacements (TOTAL_WARFARE.md section 0, stroke A): a forward post whose cover is complete builds the emplacements its doctrine lists... |
 | `lua/tw/sv_emplace_parts.lua` | Emplacement parts: what a machine-gun nest, a mortar pit and a SAM site (sv_emplace.lua) are built from, in three stages a crew is seen working... |
-| `lua/tw/sv_escort.lua` | Player escort (PLAN Phase 5 "request escort"): a player who has joined a side asks for infantry, and the nearest free squad of that side (within... |
+| `lua/tw/sv_escort.lua` | Leading soldiers. |
 | `lua/tw/sv_events.lua` | War events (the living war, TOTAL_WARFARE.md section 0 stroke A): the moments a watcher remembers, decided from what the war already measures and... |
 | `lua/tw/sv_expand.lua` | Expansion (the living war, dev/PLAN.md; TOTAL_WARFARE.md section 0): resource sites and forward posts, the StarCraft half of the war. |
 | `lua/tw/sv_extract.lua` | Extraction: the resource sites of sv_expand.lua made physical. |
@@ -388,7 +388,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_infantry_pieces.lua` | The squads' nav graph can be cut into pieces a man walks between (Graph.Bridges, sv_graph.lua: the soldiers' own map, sv_ways_path.lua, is joined... |
 | `lua/tw/sv_infantry_posts.lua` | Knowing the ground: every patch a squad has stood near is learned once (which sides a man can crouch behind and shoot over, how far he sees each... |
 | `lua/tw/sv_infantry_ride.lua` | Mounted infantry: an escort squad (Inf.Attach) rides its vehicle while it travels out of contact to a goal more than DISMOUNT_R away, so soldiers... |
-| `lua/tw/sv_infantry_support.lua` | The player as a very powerful friend (tw_player_friend): nobody targets them, and up to two nearby squads of one side work around them without... |
+| `lua/tw/sv_infantry_support.lua` | Squads around a player: where they keep (Inf.SupportGoal), whom they shoot for the player (Inf.CoverFire), and the side's general leaning toward... |
 | `lua/tw/sv_infantry_swep.lua` | AT soldiers fire the ACF SWEP pack's own launchers (SMAW, panzerschreck, bazooka) at vehicles, steered by TW. |
 | `lua/tw/sv_infantry_targets.lua` | Infantry anti-armour targets: the shared list (Inf.ATTargets: TW vehicles and players' contraptions, rebuilt at most once a second), what a squad... |
 | `lua/tw/sv_infantry_tube.lua` | Against ACF vehicles an anti-armour soldier carries the ACF SWEP pack's SMAW and fires that weapon's own ACF missile. |

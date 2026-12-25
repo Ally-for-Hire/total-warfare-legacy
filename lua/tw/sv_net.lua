@@ -194,7 +194,7 @@ Commands.base_join = function(ply, args)
 	local base
 	if args.id == "auto" then base = TW.War.WeakestBase() else base = FindBase(args) end
 	if args.id ~= "" and not base then return Reply(ply, "That side no longer exists.", true) end
-	ply.TW_FactionID = base and base:GetPersistID() or nil
+	TW.Join(ply, base)
 	Reply(ply, base and ("You now fight for " .. base:GetFactionName() .. ". Its units will not shoot you.") or "You left your side.")
 end
 

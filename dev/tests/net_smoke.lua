@@ -175,6 +175,7 @@ TW.CanEdit = function(p) return p.Admin == true end
 TW.Allowed = function(p, tier) return tier == "info" or p.Admin == true end
 TW.BaseIncome = function(b) return (5 + 2.5 * b:GetRegionsHeld()) * b:GetIncomeMult() end
 TW.FindBaseByID = function(id) for _, b in ipairs(Bases) do if b:GetPersistID() == id then return b end end end
+TW.Join = function(ply, b) ply.TW_FactionID = b and b:GetPersistID() or nil end
 TW.AggroLeft = function() return 0 end
 TW.Regions = { All = function() return {} end }
 TW.Nav = { Source = "grid", Count = 10, Ready = true }

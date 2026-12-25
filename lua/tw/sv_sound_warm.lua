@@ -1,6 +1,6 @@
 -- Every sound TW plays from the server, precached once a war is wanted. A first (or evicted) sound file opened in the middle of a
--- war froze a test server for seconds: single EmitSound calls of gunfire took 2 to 6 s. dev/tests/sound_warm_test.lua
--- fails when a file under lua/ plays a sound that is not listed here.
+-- war froze a test server for seconds: single EmitSound calls of gunfire took 2 to 6 s. What soldiers say is in
+-- sv_infantry_occupy.lua's VOICE; any other sound goes in this list.
 TW = TW or {}
 TW.SOUNDS = {
 	"Airboat.FireGunHeavy",
@@ -41,17 +41,7 @@ TW.SOUNDS = {
 	"npc/combine_soldier/pain1.wav",
 	"npc/combine_soldier/pain2.wav",
 	"npc/combine_soldier/pain3.wav",
-	"npc/combine_soldier/vo/contact.wav",
-	"npc/combine_soldier/vo/coverme.wav",
-	"npc/combine_soldier/vo/movein.wav",
-	"npc/combine_soldier/vo/reportingclear.wav",
 	"npc/combine_soldier/vo/requestmedical.wav",
-	"npc/combine_soldier/vo/stayalert.wav",
-	"npc/metropolice/vo/allunitsmovein.wav",
-	"npc/metropolice/vo/contactwithpriority2.wav",
-	"npc/metropolice/vo/getdown.wav",
-	"npc/metropolice/vo/nocontact.wav",
-	"npc/metropolice/vo/takecover.wav",
 	"weapons/mortar/mortar_fire1.wav",
 	"weapons/mortar/mortar_shell_incomming1.wav",
 	"weapons/slam/mine_mode.wav",
@@ -86,7 +76,14 @@ function TW.Emit(ent, name, level, pitch, volume, channel)
 end
 
 local function Precache()
-	for _, name in ipairs(TW.SOUNDS) do
+	local names, voices = {}, TW.Infantry.Occupy.VOICE
+	for _, name in ipairs(TW.SOUNDS) do names[#names + 1] = name end
+	for who, set in pairs(voices) do
+		for what, line in pairs(who == "female" and voices.male or set) do
+			for _, wave in ipairs(what ~= "Dir" and (istable(line) and line or { line }) or {}) do names[#names + 1] = set.Dir .. wave .. ".wav" end
+		end
+	end
+	for _, name in ipairs(names) do
 		TW.Yield()
 		util.PrecacheSound(name)
 		local script = Script(name)
