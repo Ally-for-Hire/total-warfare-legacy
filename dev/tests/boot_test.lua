@@ -81,7 +81,8 @@ local function Pass(seconds)
 end
 
 include("autorun/tw_total_warfare.lua")
-for _, class in ipairs({ "tw_soldier", "tw_missile", "tw_structure" }) do ENT = {} include("entities/" .. class .. ".lua") end
+local Classes = {}
+for _, class in ipairs({ "tw_soldier", "tw_missile", "tw_structure" }) do ENT = {} include("entities/" .. class .. ".lua") Classes[class] = ENT end
 Run("InitPostEntity")
 Pass(60)
 local cost = {}
@@ -196,6 +197,31 @@ Check(same, "lanes: the cache gives back what was saved")
 Check(steps >= 30, "lanes: it is read in many short steps (" .. steps .. ")")
 Check(VN.Unpack("TWZ1\n6\npiece1") == "" and VN.Unpack(file_:sub(1, -2)) == "" and not VN.Decode(text:sub(1, -2)) and not VN.Decode("") and not VN.Decode("{9999999,9999999,1}\n"),
 	"lanes: an older, cut or altered file is refused")
+
+-- A soldier dies: the game, its kill feed and other addons hear of it only when a player did it.
+local told, quiet = {}, hooks.OnNPCKilled.TW_QuietDeath
+hook.Run = function(event, _, by) told[event] = by or true end
+local Soldier, squad = Classes.tw_soldier, { Kind = "zombies", Base = {} }
+local function Man(fields)
+	for key, value in pairs({ Valid = true, TW_Squad = squad, GetPos = function() return Vector(0, 0, 0) end, IsPlayer = function() return false end, IsVehicle = function() return false end,
+		GetClass = function() return "tw_soldier" end, Health = function() return 60 end, GetForward = function() return Vector(1, 0, 0) end }) do
+		if fields[key] == nil then fields[key] = value end
+	end
+	return setmetatable(fields, { __index = function(_, key) if key:find("^TW_") or key == "Enemy" or key == "Arch" then return nil end return Same end })
+end
+local function Death(man, by)
+	told = {}
+	Do(function() Soldier.OnKilled(man, { GetAttacker = function() return by end, GetInflictor = function() return by end }) end)
+	return told
+end
+local zombie, rebel = Man({ Arch = TW.Arch.Get("fastzombie") }), Man({ TW_Squad = { Kind = "rebels", Base = {} } })
+Check(Death(zombie, Player).OnNPCKilled == Player and told.TW_NPCKilled == Player and quiet(zombie, Player) == nil, "feed: a player's kill goes out like any NPC's death")
+Check(Death(zombie, rebel).TW_NPCKilled == rebel and told.OnNPCKilled == nil and quiet(zombie, rebel) == true, "feed: soldiers killing each other stay out of it")
+told = {}
+Check(quiet(Man({ GetClass = function() return "npc_citizen" end }), Player) == nil and told.TW_NPCKilled == Player, "feed: a soldier of the older engine still tells TW")
+Check(TW.FeedName(zombie) == "#npc_fastzombie" and TW.FeedName(rebel) == "#npc_citizen_rebel" and TW.FeedName(Man({ TW_Squad = false })) == nil, "feed: soldiers go by the game's own names")
+Check(TW.FeedName(Man({ Arch = TW.Arch.Get("antlionworker") })) == "#npc_antlion_worker", "feed: the antlion worker too")
+
 if unread > 0 or (arg and arg[1] == "-v") then for i = 1, math.min(#Errors, 30) do print("  " .. Errors[i]:sub(1, 220)) end end
 Check(unread == 0, "boot: every server file loads (" .. unread .. " did not)")
 print(string.format("boot: %d passed, %d failed", Passed, Failed))

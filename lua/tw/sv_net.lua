@@ -286,17 +286,19 @@ timer.Remove("TW_HudUnits")
 timer.Remove("TW_HudFeed")
 for _, event in ipairs({ "TW_UnitDied", "TW_NPCKilled", "PlayerDeath" }) do hook.Remove(event, "TW_Feed") end
 
--- The game's own kill feed names a killer by its class (a gun part shows as "#<class>"): a TW vehicle or soldier that kills a map NPC is named
--- instead ("Combine flak tank", "Rebels infantry"). Only the name lookup is wrapped, once; every other entity keeps the
--- gamemode's answer, and no kill hook is stopped.
+-- The game's own kill feed names things by their class (a gun part shows as "#<class>"). A TW vehicle goes by its side and
+-- name instead ("Combine flak tank"), and a soldier by what the game calls such a body: "Rebel", "Fast Zombie". Only the
+-- name lookup is wrapped, once; every other entity keeps the gamemode's answer.
 function TW.FeedName(ent)
 	if not IsValid(ent) then return nil end
-	local memory = TW.Memory
-	local function With(base, name) return memory and memory.WithSide and memory.WithSide(base:GetFactionName(), name) or (base:GetFactionName() .. " " .. name) end
 	local unit = ent.TW_Unit
-	if unit and IsValid(unit.Base) then return With(unit.Base, unit.Entry and unit.Entry.Name or TW.L("feed.vehicle", "vehicle")) end
-	local squad = ent.TW_Squad or (ent.TW_ATM and ent.TW_ATM.Squad)
-	if squad and IsValid(squad.Base) then return With(squad.Base, TW.L("memory.foe_infantry", "infantry")) end
+	if unit and IsValid(unit.Base) then
+		return TW.Memory.WithSide(unit.Base:GetFactionName(), unit.Entry and unit.Entry.Name or TW.L("feed.vehicle", "vehicle"))
+	end
+	if ent.Arch then return "#npc_" .. (ent.Arch.Name == "antlionworker" and "antlion_worker" or ent.Arch.Name) end
+	local squad = ent.TW_Squad or ent.TW_ATM and ent.TW_ATM.Squad
+	local kind = squad and TW.Infantry.Kinds[squad.Kind]
+	if kind then return "#" .. (kind.Feed or kind.Class) end
 end
 local function WrapFeedNames()
 	local gm = GAMEMODE

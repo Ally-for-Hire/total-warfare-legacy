@@ -1307,7 +1307,10 @@ function ENT:OnKilled(dmg)
 	local t0 = SysTime()
 	if TW.Truth then TW.Truth.Died(self) end
 	local t1 = SysTime()
-	hook.Run("TW_NPCKilled", self, dmg:GetAttacker(), dmg:GetInflictor())
+	local attacker, inflictor = dmg:GetAttacker(), dmg:GetInflictor()
+	hook.Run("TW_NPCKilled", self, attacker, inflictor)
+	local ply = TW.DamageCredit(attacker, inflictor)
+	if ply then hook.Run("OnNPCKilled", self, ply, inflictor) end -- as any NPC's death: the game's kill feed (sv_factions.lua)
 	local t2 = SysTime()
 	if self.TW_Ride then self.loco:SetVelocity(vector_origin) end -- his body does not take a rider's false speed
 	-- A corpse is scenery: each client near him makes its own (the client block above, which caps them), and the server

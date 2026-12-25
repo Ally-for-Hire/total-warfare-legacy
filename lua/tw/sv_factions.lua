@@ -165,12 +165,13 @@ hook.Add("EntityTakeDamage", "TW_Aggro", function(target, dmg)
 	end
 end)
 
--- TW soldier deaths stay out of the game's kill feed (the gamemode's OnNPCKilled sends it): TW's listeners hear
--- TW_NPCKilled instead, and returning a value here stops the gamemode's own handler. Other NPCs are untouched.
+-- Soldiers killing each other stay out of the game's kill feed, which a war would flood (the gamemode's OnNPCKilled sends
+-- it, and a value returned here stops that). A player's kill goes the way any NPC's death does, so the feed and other
+-- addons hear of it. TW's own listeners hear every death as TW_NPCKilled.
 hook.Add("OnNPCKilled", "TW_QuietDeath", function(npc, attacker, inflictor)
 	if not npc.TW_Squad then return end
-	hook.Run("TW_NPCKilled", npc, attacker, inflictor)
-	return true
+	if npc:GetClass() ~= "tw_soldier" then hook.Run("TW_NPCKilled", npc, attacker, inflictor) end -- that one tells it himself
+	if not DamageCredit(attacker, inflictor) then return true end
 end)
 
 hook.Remove("OnNPCKilled", "TW_Aggro")

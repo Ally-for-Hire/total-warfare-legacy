@@ -74,7 +74,7 @@ if SERVER then
 		if dmg:IsBulletDamage() and IsValid(attacker) and attacker:GetClass() == "tw_soldier" then return end
 		Tell(T.Damage, T.Push(T.Damage, CurTime(), x, y, z, IsValid(target) and target:GetClass() or "world", dmg:GetDamage()))
 	end)
-	hook.Add("OnNPCKilled", "TW_Truth", function(npc) T.Died(npc) end)
+	hook.Add("OnNPCKilled", "TW_Truth", function(npc) if npc:GetClass() ~= "tw_soldier" then T.Died(npc) end end)
 	hook.Add("PlayerDeath", "TW_Truth", function(ply) T.Died(ply) end)
 
 	-- Cost: the worst gap between two ticks in each second, the heap and the edicts, once a second.

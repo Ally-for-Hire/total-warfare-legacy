@@ -28,7 +28,7 @@ local REBELS = Faces("group03", "male_01", "male_03", "male_05", "male_07", "mal
 -- Faction looks. Models are the bodies its men wear. Weapons is the kind's roster by slot; each squad draws its slots in a random order (Inf.Roster).
 Inf.Kinds = {
 	combine = { Class = "npc_combine_s", Models = { "models/combine_soldier.mdl" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_shotgun", "weapon_ar2" }, Health = 60 },
-	rebels  = { Class = "npc_citizen", Models = REBELS, KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg", "weapon_crossbow", "weapon_shotgun", "weapon_357", "weapon_pistol" }, Health = 50 },
+	rebels  = { Class = "npc_citizen", Feed = "npc_citizen_rebel", Models = REBELS, KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg", "weapon_crossbow", "weapon_shotgun", "weapon_357", "weapon_pistol" }, Health = 50 },
 	police  = { Class = "npc_metropolice", Models = { "models/police.mdl" }, KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_smg1", "weapon_357" }, Health = 45 },
 }
 -- Specialists by squad slot (a key past #Weapons is that slot only; otherwise slots past #Weapons wrap, like weapons): Model (a path or a list of paths, one picked per soldier; warm-up loads every path listed) and Health

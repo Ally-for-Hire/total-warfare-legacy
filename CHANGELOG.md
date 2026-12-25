@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.22.1 (2026-12-25)
+
+- A soldier you kill shows in the game's own kill feed, by the name the game has for him ("Combine Soldier", "Fast
+  Zombie"), and other addons hear of it like of any NPC's death: hit sounds, kill counters, money. Soldiers killing each
+  other stay out of the feed, as before.
+
 ## 0.22.0 (2026-12-25)
 
 - Die on a side and you come back beside the soldiers you lead, or at your base if you lead none. It takes one of your
