@@ -129,20 +129,20 @@ function H.Soldier(npc, now)
 	npc.TW_MoveAt = now + EVERY
 	if Off(npc) then return end
 	local goal = npc.Goal
-	if not goal then npc.TW_Held = nil return end
-	if IsValid(npc.Enemy) then npc.TW_Held = 0 return end -- in a fight he keeps his cover and does not climb it
+	if not goal then npc.TW_Still = nil return end
+	if IsValid(npc.Enemy) then npc.TW_Still = 0 return end -- in a fight he keeps his cover and does not climb it
 	local from = npc:GetPos()
 	local last = npc.TW_Last
 	npc.TW_Last = from
-	if not last or from:DistToSqr(last) > STILL * STILL or from:DistToSqr(goal) < 100 * 100 then npc.TW_Held = 0 return end
-	local held = (npc.TW_Held or 0) + 1
-	npc.TW_Held = held
+	if not last or from:DistToSqr(last) > STILL * STILL or from:DistToSqr(goal) < 100 * 100 then npc.TW_Still = 0 return end
+	local held = (npc.TW_Still or 0) + 1
+	npc.TW_Still = held
 	if held < TRY_AT then return end
 	local way = npc.TW_Way
 	if way and (way.Climb or way.JumpAt) then return end
 	local aim = Aim(npc)
 	if held == TRY_AT or held == ROUND_AT + 2 then
-		if H.Vault(npc, from, aim, now) or H.Vault(npc, from, goal, now) then npc.TW_Held = 0 end
+		if H.Vault(npc, from, aim, now) or H.Vault(npc, from, goal, now) then npc.TW_Still = 0 end
 	elseif held == ROUND_AT then
 		H.Round(npc, from, aim, now)
 	elseif held % FREE_EVERY == 0 then

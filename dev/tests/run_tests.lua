@@ -260,10 +260,12 @@ for _, Bad in ipairs({ math.huge, -math.huge, 1e30, 0 / 0 }) do
 	Check(Ok and Err == nil, "Nearest / MarkBad return at once for a non-finite position " .. tostring(Bad) .. " (" .. tostring(Err) .. ")")
 end
 
+-- The search is budgeted by the clock, so a busy machine needs more ticks: wait for the answers, not a number of ticks.
+local function Solve(done) for _ = 1, 200 do if done() then return end Tick() end end
 -- Path around the wall
 local Result
 Nav.Request({}, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(p) Result = p end)
-for _ = 1, 5 do Tick() end
+Solve(function() return Result end)
 Check(Result ~= nil, "A* returns a path")
 if Result then
 	local Len, Prev = 0, Vector(0, 0, 0)
@@ -289,7 +291,7 @@ TestWall = function(t) -- a wall along x = 3500, 100 u west of the route's long 
 end
 local Wide
 Nav.Request({ 3 }, Vector(0, 0, 0), Vector(7600, 0, 0), nil, function(p) Wide = p end, { Width = 200 })
-for _ = 1, 5 do Tick() end
+Solve(function() return Wide end)
 TestWall = nil
 local Off, Near = true, 0
 for _, P in ipairs(Wide or {}) do
@@ -312,7 +314,7 @@ for X = 0, 19 do -- remove the wall for this test
 end
 Nav.Request({}, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Straight = p end)
 Nav.Request({ 2 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), { { Vector(3800, 4000, 0), 1500 * 1500, 10 } }, function(p) Avoided = p end)
-for _ = 1, 5 do Tick() end
+Solve(function() return Straight and Avoided end)
 local function SegDist(a, b, c)
 	local ab, ac = b - a, c - a
 	local l = ab:Dot(ab)
@@ -331,7 +333,7 @@ for Y = 8, 12 do Pos[Id(10, Y)].z = 300 end
 local Walk, Drive
 Nav.Request({ 4 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Walk = p end)
 Nav.Request({ 5 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Drive = p end, { Width = 100 })
-for _ = 1, 5 do Tick() end
+Solve(function() return Walk and Drive end)
 local function TopZ(p) local m = 0 for _, q in ipairs(p or {}) do m = math.max(m, q.z) end return m end
 Check(Walk and TopZ(Walk) == 300 and Drive and TopZ(Drive) == 0, "vehicles route around steep links, walkers do not (" .. TopZ(Walk) .. ", " .. TopZ(Drive) .. ")")
 for Y = 8, 12 do Pos[Id(10, Y)].z = 0 end
@@ -340,13 +342,13 @@ Check(Straight and #Straight <= 4, "Simplify collapses a straight run to ~2500u 
 -- leg is straight only from the path's own line, and a squad beside it walked into the wall (ttt_office_nightfire).
 local RawPath
 Nav.Request({ 6 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) RawPath = p end, { Raw = true })
-for _ = 1, 5 do Tick() end
+Solve(function() return RawPath end)
 Check(RawPath and #RawPath >= 18 and RawPath[#RawPath]:Distance(Vector(7600, 4000, 0)) < 1, "a raw foot path keeps every node (" .. (RawPath and #RawPath or 0) .. ")")
 -- A soldier's route starts at the nearest node he can walk to (Reach), not the nearest through a wall (office desks
 -- and glass: first waypoints 800-900 u off, in the next room).
 local Reached
 Nav.Request({ 7 }, Vector(0, 4000, 0), Vector(7600, 4000, 0), nil, function(p) Reached = p end, { Raw = true, Reach = function(_, q) return q.x > 100 end })
-for _ = 1, 5 do Tick() end
+Solve(function() return Reached end)
 Check(RawPath and RawPath[1].x < 100 and Reached and Reached[1].x > 100, "a foot route starts at a node in reach (" .. (Reached and Reached[1].x or -1) .. ")")
 Check(Avoided and MinDistTo(Avoided, Vector(3800, 4000, 0)) >= 1500, "penalized path flanks around the danger radius")
 
@@ -427,7 +429,7 @@ do
 	Nav.Count = 401
 	local Got
 	Nav.Request({}, Vector(-60, -60, 0), Vector(7600, 0, 0), nil, function(p) Got = p end)
-	for _ = 1, 5 do Tick() end
+	Solve(function() return Got end)
 	Check(Got ~= nil and #Got >= 2, "path from a one-node island routes through the goal's component (" .. tostring(Got and #Got) .. " waypoints)")
 	table.remove(Hash[K])
 	Pos[Island], Adj[Island], Comp[Island] = nil, nil, nil

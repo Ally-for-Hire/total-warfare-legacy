@@ -10,7 +10,8 @@ Checks (shipped files only: lua/ without lua/tw/dev, lua/tests, lua/gluatest):
   3. Every TW_ hook that is listened for is fired somewhere. (Fired with no listener is allowed: extension points,
      dev/docs/EXTENDING.md.)
   4. Every TW_ networked or global name that is read is set somewhere, with the same type.
-  5. With --luajit: no shipped file writes a global other than TW (bytecode listing, GSET).
+  5. No TW_ field on an entity is a flag (= true) in one place and a number in another: two features took the same name.
+  6. With --luajit: no shipped file writes a global other than TW (bytecode listing, GSET).
 
 A code-only stretch cannot run the game; these catch the misspelled function, setting, hook or networked name that a
 test with mocks does not. --self-test seeds one fault of each kind in memory and requires every one to be reported.
@@ -143,6 +144,19 @@ def scan(src):
         elif {t for t, _ in reads} != {t for t, _ in setv[name]}:
             problems.append(f"networked name {name} is set as {sorted({t for t, _ in setv[name]})} and read as {sorted({t for t, _ in reads})} ({reads[0][1]})")
 
+    # 5. one name, two meanings (0 is true in Lua, so a counter switches the other feature's flag on)
+    fields = collections.defaultdict(dict)
+    for f, s in shipped.items():
+        for i, line in enumerate(s.split("\n"), 1):
+            for m in re.finditer(r"((?:[\w.]+\s*,\s*)*[\w.]+)\s*=(?!=)\s*([^;]*)", line.split("--")[0]):
+                for left, right in zip(m.group(1).split(","), m.group(2).split(",")):
+                    field, kind = re.search(r"\.(TW_\w+)\s*$", left), re.match(r"\s*(?:(true\b)|\d)", right)
+                    if field and kind:
+                        fields[field.group(1)].setdefault("a flag" if kind.group(1) else "a number", f"{f}:{i}")
+    for name, kinds in sorted(fields.items()):
+        if len(kinds) > 1:
+            problems.append(f"field {name} is a flag ({kinds['a flag']}) and a number ({kinds['a number']})")
+
     counts = f"{len(uses)} module calls, {refs} setting references, {len(heard)} hooks, {len(getv)} networked names"
     return problems, counts
 
@@ -172,9 +186,11 @@ def self_test(src):
         "net.Start(TW.Net.NoSuchMessage)",
         'hook.Add("TW_NeverFiredAnywhere", "seed", function() end)',
         'local z = Entity(1):GetNW2Int("TW_NeverSetAnywhere", 0)',
+        "a.TW_TwoMeanings, b = true, 1",
+        "a.TW_TwoMeanings = 0",
     ])
     problems, _ = scan(seeded)
-    want = ["NoSuchFunctionAnywhere", "NoSuchSetting", "NoSuchClientSetting", "NoSuchMessage", "TW_NeverFiredAnywhere", "TW_NeverSetAnywhere"]
+    want = ["NoSuchFunctionAnywhere", "NoSuchSetting", "NoSuchClientSetting", "NoSuchMessage", "TW_NeverFiredAnywhere", "TW_NeverSetAnywhere", "TW_TwoMeanings"]
     return [w for w in want if not any(w in p for p in problems)]
 
 
@@ -185,7 +201,7 @@ def main(argv):
         print("static scan: FAILED its self-test, did not report: " + ", ".join(missed))
         return 1
     if "--self-test" in argv:
-        print("static scan: self-test ok (six seeded faults reported)")
+        print("static scan: self-test ok (seven seeded faults reported)")
         return 0
     problems, counts = scan(src)
     luajit = argv[argv.index("--luajit") + 1] if "--luajit" in argv else None

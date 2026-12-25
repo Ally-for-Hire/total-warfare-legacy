@@ -2512,8 +2512,8 @@ Probes.gunnery = function(_, args)
 				local loader = IsValid(gun) and IsValid(gun.Autoloader) and gun.Autoloader
 				local flags = {}
 				for id in pairs(IsValid(gun) and gun.ACF_Hints or {}) do flags[#flags + 1] = "hint:" .. id end
-				for id, data in pairs(IsValid(gun) and gun.ACF_UnmetRequirements or {}) do flags[#flags + 1] = "needs:" .. id .. AuditDetail(data) end
-				for id, data in pairs(loader and loader.ACF_UnmetRequirements or {}) do flags[#flags + 1] = "loader needs:" .. id .. AuditDetail(data) end
+				for id, data in pairs(IsValid(gun) and gun.ACF_UnmetRequirements or {}) do flags[#flags + 1] = "needs:" .. id .. ":" .. tostring(data) end
+				for id, data in pairs(loader and loader.ACF_UnmetRequirements or {}) do flags[#flags + 1] = "loader needs:" .. id .. ":" .. tostring(data) end
 				states[#states + 1] = string.format("t%d unit %s %s act %s tgt %s vis %s aimvalid %s gun %s %s ammo %s loader %s [%s] fwd-miss %s speed %d",
 					math.floor(CurTime()), tostring(unit.Id), tostring(unit.Entry and unit.Entry.ID), tostring(unit.Activated), tostring(tgt ~= nil),
 					tostring(tgt and tgt.Visible), tostring(unit.AimValid), IsValid(gun) and gun.Class or "none", IsValid(gun) and tostring(gun.State) or "-",

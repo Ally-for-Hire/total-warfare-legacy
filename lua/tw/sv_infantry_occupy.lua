@@ -174,7 +174,7 @@ local function Dispatch(squad, occ, now)
 	local job = O.Pick(needs, math.random())
 	local target = job and Target(squad, occ, job, now)
 	if not target then return end
-	local best = TW.Least(squad.Members, function(man) return Free(man, squad) and man:GetPos():DistToSqr(target) end)
+	local best, near = TW.Least(squad.Members, function(man) return Free(man, squad) and man:GetPos():DistToSqr(target) end)
 	if not best then return end
 	occ.Sent[Key(target.x, target.y)] = now
 	occ.Turn = occ.Turn + 0.7 -- the next ring is offset, so the same eight points are not always the ones that come up

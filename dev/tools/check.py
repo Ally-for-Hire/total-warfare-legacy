@@ -32,6 +32,20 @@ def last(cmd):
     return rc == 0, "; ".join([l for l in out if l.startswith("FAIL")][:3] or out[-1:])[:300]
 
 
+# Every global the mod reads but the ALL_CAPS ones. Any other is a local that no longer exists.
+KNOWN = set("""angle_zero assert bit cam collectgarbage color_black color_white concommand constraint controlpanel coroutine cvars debug
+debugoverlay draw duplicator effects engine ents error file g_SpawnMenu game getmetatable gmod gui hook include input ipairs
+isangle isbool isfunction isnumber isstring istable isvector jit language list math mesh navmesh net next os pairs pcall
+physenv player print rawget render scripted_ents select setmetatable sound spawnmenu string surface system table timer
+tonumber tostring type undo unpack util vector_origin vector_up vgui weapons xpcall AddCSLuaFile AddOriginToPVS AdvDupe2
+Angle ClientsideModel Color CompileFile CompileString CreateClientConVar CreateConVar CreateMaterial CreateSound
+CurTime DamageInfo Derma_Query DrawColorModify DynamicLight EffectData Entity ErrorNoHalt ErrorNoHaltWithStack EyePos
+EyeVector FindMetaTable FrameNumber FrameTime GetConVar GetGlobal2String GetRenderTarget IsValid LerpAngle LocalPlayer
+LocalToWorld Material Matrix Mesh Msg MsgC MsgN ParticleEmitter Path Player PrintMessage ProtectedCall RealFrameTime
+RealTime RunConsoleCommand SafeRemoveEntity SafeRemoveEntityDelayed ScrH ScrW SetGlobal2Entity SetGlobal2String
+SetGlobal2Vector SetGlobalFloat SetGlobalInt SetGlobalString SortedPairs SysTime Vector VectorRand WorldToLocal""".split())
+
+
 def compiles(luajit):
     files = [os.path.join(d, n) for base in ("lua", "dev") for d, _, names in os.walk(os.path.join(ROOT, base)) for n in names if n.endswith(".lua")
              and os.sep + "runs" + os.sep not in d + os.sep]
@@ -41,8 +55,7 @@ def compiles(luajit):
         rel = os.path.relpath(path, ROOT)
         if rc != 0:
             return rel + ": " + out[-1]
-        # A camelCase global read is a local that no longer exists: our locals are camelCase, no GMod or Lua global is.
-        stray = sorted(set(re.findall(r'GGET\s.*; "([a-z]+[A-Z][A-Za-z0-9]*)"', "\n".join(out)))) if rel.startswith("lua") else []
+        stray = sorted(set(re.findall(r'GGET\s.*; "(\w*[a-z]\w*)"', "\n".join(out))) - KNOWN) if rel.startswith("lua") else []
         return rel + ": reads undefined " + ", ".join(stray) if stray else None
 
     with ThreadPoolExecutor(4) as pool:

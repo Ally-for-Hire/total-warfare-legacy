@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.1 (2026-12-24)
+
+- **Soldiers no longer turn into statues.** Since 0.14.0 a soldier on foot could freeze where he stood, never act again and
+  take no damage, so a war could stall for good: two features used the same field name.
+- Squads holding a place send men on errands again: an error stopped their idle life for the rest of the map.
+- The check now finds both kinds of mistake: one field with two meanings, and any read of a name that no longer exists.
+
 ## 0.19.0 (2026-12-24)
 
 - **Ordinary hits no longer hurt ACF vehicles.** Bullets, claws and HL2 guns do nothing to them again, and creatures leave
