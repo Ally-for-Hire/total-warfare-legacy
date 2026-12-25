@@ -7,17 +7,18 @@ for them (0.13.0); nothing is added unasked.** The full history, open ideas, rem
 ## Known defects
 
 - Buildings on a slope can hang at a corner.
-- A first-time model load can cost one server tick of 0.3-0.7 s. Since 0.18.0 that happens when the tool comes out instead of
+- A first-time model load can cost one server tick of 0.3-0.7 s. Since 0.18.1 that happens when a side's first base is placed instead of
   behind the loading screen; its files are read in the background first (`TW.Precache`), and how much that saves is not measured.
 
 ## Not seen in the game
 
-0.8.0 to 0.18.0 were checked only headless. `dev/docs/RELEASE.md` has the live checklist and what a Workshop upload needs.
+0.8.0 to 0.18.1 were checked only headless. `dev/docs/RELEASE.md` has the live checklist and what a Workshop upload needs.
 
 ## Log
 
 | # | Row | Result |
 | --- | --- | --- |
+| 895 | 0.18.1 | **Owner:** "load only when placing the base down and give a warning beforehand". The tool and the menu no longer wake TW; only the placed side is loaded. The warning is a line of the tool's own help text (`TOOL:Think`) and a row in the menu. Offline only. |
 | 894 | 0.18.0 | **Owner:** "identify all loading periods and figure out the most optimal ways for total warfare legacy to be unfelt". TW sleeps until a war is wanted (`TW.Wake`; table in `dev/docs/ARCHITECTURE.md`). `boot_test.lua` runs the real loader and server files on a mock engine: in a map's first minute without a war 0.17.0 asked for 233 model precaches, 130 model checks, 53 sounds, 59 entities and the navmesh; 0.18.0 for nothing. Long steps cut, from old logs of a real server: lanes 1162 ms, climbing routes 469, walking graph 281, lanes' cache 306. Offline now: the lanes' cache of gm_grandurbanjungle (79,373 floors, 2.4 MB of JSON read in one step before) loads in steps of 2-3 ms, sectors in one of 2 ms at 30,000 nodes. Guesses: `Inf.NAV_HOLD` 30 s, the 2 s limit on a background read. Not measured: anything in the engine, `file.AsyncRead` ahead of a cold model above all. |
 | 893 | 0.17.0 | **Owner:** "dont add anything to the base game yet, just have a check for the feature to enable taking advantage of it"; MIT licence; name total-warfare-legacy; a repository fit for recruiters. `sv_acf_blows.lua` gives war hits to `ACF.Damage.applySourceDamage` when it exists (ACF-Team/ACF-3 pull request 764, not merged), even with ACF's setting off. The manual moved to `GUIDE.md`. Offline only: that function was mocked here. |
 | 892 | 0.16.0 | **Owner:** "add vehicles and walls to the offline sim"; "add a hook for normal damage to acf as a pr"; "make it for us assuming they dont merge it, but also pr it". `sv_acf_blows.lua`: engine damage on a war vehicle, or from a war soldier, becomes one ACF hit; creatures pick a vehicle only where their blow reaches its crew; it stands down when ACF has `AllowSourceDamage` on (ACF-Team/ACF-3 pull request 764). 1 mm of steel a point of damage is a guess. `evenwar.py` now has ground (`bench/fields.txt`, from the saved walking graphs), vehicles at real prices with their real guns, missiles, satchels and blows. Guesses in it: how often a gun bears, vehicle speed, the armour of each type, a shell's and a satchel's share of a base. The ledger counts vehicles killed, not men, so nothing recorded says how strong vehicles are against men. Fresh seeds, win rates with no vehicles / few hits: quick (3,000 wars each) factions 46-53 / 48-53 %, parts 44-55 / 46-55 %, worst pairing 15 / 7 off; long (900 each) factions 42-54 / 47-57 %, parts 45-54 / 43-59 %, worst pairing 18 / 39 off (police beat antlions 89 %), 3-4 % still fought after 30 min. With guns that hit whenever they bear (`paper`, measured before the last tuning) antlions win 28 % and zombies 34 %. Open: that number, from a war in the game. Nothing was seen in the game. |

@@ -394,7 +394,7 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sv_infantry_targets.lua` | Infantry anti-armour targets: the shared list (Inf.ATTargets: TW vehicles and players' contraptions, rebuilt at most once a second), what a squad... |
 | `lua/tw/sv_infantry_tube.lua` | Against ACF vehicles an anti-armour soldier carries the ACF SWEP pack's SMAW and fires that weapon's own ACF missile. |
 | `lua/tw/sv_infantry_vault.lua` | Low walls, fences and barricades (after sv_infantry_horde_move.lua): a body that stands still with somewhere to go vaults what is in front of it,... |
-| `lua/tw/sv_infantry_warmup.lua` | Warm-up: pays the first-use costs of the sides in play (models, first spawns) one step a tick, when TW wakes and again for each new side, so a... |
+| `lua/tw/sv_infantry_warmup.lua` | Warm-up: pays the first-use costs of the sides in play (models, first spawns) one step a tick, when a base is placed, so a fight pays none of them. |
 | `lua/tw/sv_infection.lua` | Infection: the zombie horde grows from its victims. |
 | `lua/tw/sv_insert.lua` | Insert AI (PLAN Phase 5): a player hands their own ACF vehicle to TW's AI, which drives and fights it for the player's side through the same unit... |
 | `lua/tw/sv_intel.lua` | Intel: each general's picture of the enemy, in cost units (dev/docs/GENERAL.md). |

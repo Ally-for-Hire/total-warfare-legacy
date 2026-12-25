@@ -65,7 +65,7 @@ Decision:
 Evidence:
 - There is no peace mode. But nothing needs a war: `TW.ActiveBases()` is the registry of every valid `tw_base`
   (`sv_factions.lua:10-16`), and `War.End` keeps hand-placed bases (`sv_war.lua:118-119`).
-- Nav and Ways build by themselves once a base stands or the tool is out (`TW.Wake`); Ways waits for nav, and caches the graph on disk per map (`sv_ways_path.lua:282-321`).
+- Nav and Ways build by themselves once a base stands (`TW.Wake`); Ways waits for nav, and caches the graph on disk per map (`sv_ways_path.lua:282-321`).
 - The commander tick pays income **and** buys in the same branch: `Strategize`, `Infantry.Plan`, `Legion.Plan`,
   `Produce` (`sv_commander.lua:355-374`). An active base with no enemy still buys vehicles and squads.
 - The probe has start modes already: two hand bases by default, `--war-start`, `--arena`, `--duel`, the benches

@@ -398,7 +398,7 @@ end
 -- map with no navmesh those can take long, so for them NAV_HOLD s at most.
 Inf.NAV_HOLD = 30
 local function Preparing()
-	if TW.JobRunning("inf_warmup") then return true end
+	if TW.JobRunning("inf_warmup") or timer.Exists("TW_Prepare") then return true end -- TW_Prepare: about to start it
 	local nav, rules = TW.Nav, TW.Rules
 	if not (nav and nav.Began) or CurTime() - nav.Began >= Inf.NAV_HOLD then return false end
 	return not nav.Ready and TW.JobRunning("nav_build") or rules ~= nil and rules.Fielded ~= nil and not rules.Now

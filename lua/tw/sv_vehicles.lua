@@ -582,34 +582,14 @@ local function WarmParts(caches)
 	V.WarmDoneAt = CurTime()
 end
 
---- The enabled library ids Factions can field (nil or none given: all of them). A faction whose roster names no vehicle
---- uses the whole library, so then every id counts.
-function V.FieldedIds(factions)
-	local named, ids = factions and factions[1] and {} or nil, {}
-	for _, faction in ipairs(factions or {}) do
-		if faction.Vehicles ~= false then
-			local roster = TW.Providers and TW.Providers.Roster(faction)
-			if not roster then named = nil break end
-			if named then for id in pairs(roster) do named[id] = true end end
+--- The library ids to make ready: what the standing bases can buy.
+local function WarmIds()
+	local seen, ids = {}, {}
+	for _, base in ipairs(TW.Commander and TW.Commander.Roster and TW.ActiveBases() or {}) do
+		for _, entry in ipairs((TW.Commander.Roster(base))) do
+			if entry.ID and not seen[entry.ID] then seen[entry.ID], ids[#ids + 1] = true, entry.ID end
 		end
 	end
-	for id, entry in pairs(V.Library) do
-		if (entry.Enabled or named and named[id]) and not entry.Unsupported and (not named or named[id]) then ids[#ids + 1] = id end
-	end
-	table.sort(ids)
-	return ids
-end
-
---- The library ids to make ready: what the standing bases can buy (TW.Commander.Roster; a renamed base's faction is not
---- found by name, which would mean the whole library) and what the coming sides field.
-local function WarmIds()
-	local seen, ids, factions = {}, {}, {}
-	local function Add(id) if id and not seen[id] then seen[id], ids[#ids + 1] = true, id end end
-	for _, base in ipairs(TW.Commander and TW.Commander.Roster and TW.ActiveBases() or {}) do
-		for _, entry in ipairs((TW.Commander.Roster(base))) do Add(entry.ID) end
-	end
-	for _, side in ipairs(TW.Infantry.Coming()) do factions[#factions + 1] = side.Faction end
-	if factions[1] then for _, id in ipairs(V.FieldedIds(factions)) do Add(id) end end
 	table.sort(ids)
 	return ids
 end

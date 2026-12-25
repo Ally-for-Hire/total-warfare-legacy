@@ -3,18 +3,24 @@
 TOOL.Category = "Construction"
 TOOL.Name = "#tool.total_warfare.name"
 TOOL.ClientConVar = { side = "combine", splinter = "0", come = "any", men = "any", nature = "any", length = "quick" }
-TOOL.Information = { "left", "right", "reload" }
+TOOL.Information = { { name = "info_load", stage = 0 }, "left", "right", "reload" }
 
 if CLIENT then
 	language.Add("tool.total_warfare.name", "Total Warfare")
 	language.Add("tool.total_warfare.desc", "Throw armies into the map")
+	language.Add("tool.total_warfare.info_load", "The first base of a side loads its models: expect a short stutter")
 	language.Add("tool.total_warfare.left", "Bring the chosen side in here")
 	language.Add("tool.total_warfare.right", "Join or leave the side of the base you aim at")
 	language.Add("tool.total_warfare.reload", "Remove the base you aim at")
 end
 
--- Taking the tool out is the first sign of a war: what it needs starts loading now, not at the click.
-function TOOL:Deploy() if SERVER then TW.Wake(self:GetClientInfo("side")) end end
+-- Nothing loads while the tool is only held. Stage 0 shows the warning, until the chosen side has been on this map; a
+-- splinter group comes from a side that is already here.
+function TOOL:Think()
+	if CLIENT then return end
+	local stage = (self:GetClientNumber("splinter") == 1 or TW.Infantry.Met[self:GetClientInfo("side")]) and 1 or 0
+	if self:GetStage() ~= stage then self:SetStage(stage) end
+end
 
 local function Aimed(trace) return IsValid(trace.Entity) and trace.Entity.TW_IsBase and trace.Entity end
 

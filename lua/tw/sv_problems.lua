@@ -30,7 +30,7 @@ function War.Facts()
 		Enabled = TW.CV.Enabled:GetBool(),
 		Missing = TW.Paste and TW.Paste.MissingClasses and TW.Paste.MissingClasses() or nil,
 		InfantryOn = TW.CV.Infantry:GetBool(),
-		NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = TW.JobRunning("nav_build"),
+		Asleep = TW.Asleep == true, NavReady = nav.Ready == true, NavSource = nav.Source, NavBuilding = TW.JobRunning("nav_build"),
 		Bases = #bases,
 		LibraryTotal = total, LibraryEnabled = enabled, Errors = errors,
 	}

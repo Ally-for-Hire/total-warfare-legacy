@@ -100,28 +100,63 @@ local most, step = 0, TW.StepJobs
 TW.StepJobs = function() local before = heavy.PrecacheModel or 0 step() most = math.max(most, (heavy.PrecacheModel or 0) - before) end
 file.AsyncRead = function(_, _, done) timer.Simple(0.1, done) return 0 end
 util.PrecacheModel = (function(count) return function() count() spent = spent + 0.01 end end)(util.PrecacheModel) -- a load takes 10 ms
-TW.Wake("combine")
+-- The tool is held and its menu asks for its state: still nothing, but the tool says what the click will cost.
+TOOL, language = { GetStage = function(s) return s.Stage end, SetStage = function(s, n) s.Stage = n end, Stage = 0,
+	GetClientNumber = function() return 0 end, GetClientInfo = function(s) return s.Side end, Side = "combine" }, { Add = function() end }
+include("weapons/gmod_tool/stools/total_warfare.lua")
+local Tool = TOOL
+if Tool.Deploy then Tool:Deploy() end
+Tool:Think()
+Pass(30)
+Check(TW.Asleep and next(TW.Jobs) == nil and next(started) == nil and Tool.Stage == 0, "tool: holding it loads nothing and warns of the first base")
+local said = {}
+for _, row in ipairs(TW.War.Problems(true)) do said[row.Id] = true end
+Check(said.asleep and not said.nav_missing, "menu: it says that the first base loads the models")
+local Standing, Bases = {}, TW.ActiveBases
+local function Place(id)
+	local name = TW.FactionData.Get(id).Name
+	Standing[#Standing + 1] = Open({ Valid = true, TWState = { Roster = {} }, GetFactionName = function() return name end, GetInfantryKind = function() return "" end, GetPos = function() return Vector(0, 0, 0) end })
+	TW.Wake()
+	for _, fn in pairs(hooks.OnEntityCreated) do Do(function() fn(setmetatable({ Valid = true, GetClass = function() return "tw_base" end }, { __index = Same })) end) end
+end
+TW.ActiveBases = function() return { unpack(Standing) } end
+Place("combine")
+local asked, Left = 0, TW.Draw.Left -- the first thing a squad that may come asks
+TW.Draw.Left = function() asked = asked + 1 return 0 end
+TW.Infantry.SpawnSquad(Standing[1], nil, "rifle", 1)
+Check(asked == 0, "wake: no squad comes before its models are asked for")
+timer.Remove("TW_Prepare")
+local began = TW.Nav.Began
+TW.Nav.Began = -99
+TW.Infantry.SpawnSquad(Standing[1], nil, "rifle", 1)
+Check(asked == 1, "wake: and nothing else holds it")
+TW.Nav.Began, TW.Draw.Left = began, Left
+TW.WakeList.prepare()
 Pass(1)
+Tool:Think()
+Check(Tool.Stage == 1, "tool: the warning goes once the side is on the map")
+Tool.Side = "zombies"
+Tool:Think()
+Check(Tool.Stage == 0, "tool: and is back for a side that has not been on it")
 for _, name in ipairs({ "nav_build", "ways_build", "inf_warmup", "veh_warmup", "prop_warmup", "sound_warmup", "know_cells" }) do
 	Check(started[name], "wake: " .. name .. " starts once a war is wanted")
 end
 Pass(300)
 Check(next(TW.Jobs) == nil, "wake: every warm-up ends")
+local broken
+for _, text in ipairs(Errors) do if text:find("_warmup", 1, true) then broken = text end end
+Check(not broken, "wake: and none breaks (" .. tostring(broken) .. ")")
 local loaded = heavy.PrecacheModel or 0
 Check(loaded > 50 and most == 1, "wake: a load that takes time is the only one of its tick (" .. loaded .. " models, at most " .. most .. " in a tick)")
 TW.Infantry.Prepare()
 Pass(60)
 Check(heavy.PrecacheModel == loaded, "wake: another side loads only what is new")
 local kinds = TW.Infantry.InPlay()
-Check(kinds.combine and not kinds.zombies and not kinds.antlions, "wake: the side on the tool and one more are made ready, not every side")
+Check(kinds.combine and not kinds.zombies and not kinds.antlions, "wake: only the side placed is made ready")
 started = {}
-TW.Wake("zombies") TW.Wake("combine") TW.Wake("no such side")
-Pass(1)
-Check(started.inf_warmup and TW.Infantry.InPlay().zombies, "wake: another side picked later is made ready too")
-started = {}
-TW.Wake("zombies")
-Pass(1)
-Check(not started.inf_warmup, "wake: a side is made ready once, however often the menu asks")
+Place("zombies")
+Pass(300)
+Check(started.inf_warmup and TW.Infantry.InPlay().zombies, "wake: another side placed later is made ready too")
 Check(heavy.PrecacheModel >= loaded, "wake: nothing is loaded twice")
 Check(TW.Nav.BuiltFor == nil, "wake: the walking graph asks for the bases when its build runs, not when the first of them appears")
 -- A warm-up replaced while it was still reading a model leaves that model to the next one.
@@ -132,7 +167,6 @@ TW.Job("inf_warmup", function() TW.Precache("models/late.mdl") end)
 Pass(5)
 Check(heavy.PrecacheModel == before + 1, "wake: a load cut short is done by the next warm-up")
 -- A base placed while TW was off is found when it is switched on.
-local Bases = TW.ActiveBases
 TW.ActiveBases, TW.Asleep = function() return { Player } end, true
 TW.Switch.Resume()
 Check(TW.Asleep == false, "wake: switching TW on wakes it when a base stands")

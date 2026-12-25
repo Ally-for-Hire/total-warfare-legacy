@@ -520,7 +520,9 @@ function NC.Diagnose(facts)
 		addProblem({ Id = "missing_parts", Sev = 2, Text = "Vehicles are being built without some of their parts, because this server cannot make: " .. table.concat(names, ", ")
 			.. ". Install the addons they come from and change the map." })
 	end
-	if facts.NavBuilding then
+	if facts.Asleep then
+		addProblem({ Id = "asleep", Sev = 1, Text = "Nothing is loaded yet. The first base you place loads the war's models and routes, so expect a short stutter then." })
+	elseif facts.NavBuilding then
 		addProblem({ Id = "nav_building", Sev = 1, Text = "Preparing the map so vehicles can drive on it. This takes a few seconds." })
 	elseif facts.NavReady and facts.NavSource == "grid" then
 		-- No navmesh button: the engine's nav_generate freezes the server for minutes on a large map, and the grid already

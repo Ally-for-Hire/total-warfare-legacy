@@ -25,8 +25,9 @@ TW runs on plain GMod timers and hooks, each in the file it belongs to:
 ## Asleep until wanted
 
 A map starts with TW asleep (`TW.Asleep`, set by the loader): no job runs, no model is loaded, `TW.Every` clocks do nothing.
-`TW.Wake(side)` (`sh_common.lua`) ends that until the next map. It is called when the TW tool comes out or its menu is open,
-when a war is started and when a base appears, a saved one included. It runs what was registered with `TW.OnWake(name, fn)`:
+`TW.Wake()` (`sh_common.lua`) ends that until the next map. It is called when a base appears, a saved one included, and when
+a war is started; holding the tool or opening its menu loads nothing. Both warn that the first base will (`TOOL:Think`, the
+`asleep` row in `sv_netcheck.lua`). Models are loaded for the standing bases only (`Inf.Prepare`). It runs what was registered with `TW.OnWake(name, fn)`:
 
 | Work | Job | Who waits for it |
 | --- | --- | --- |

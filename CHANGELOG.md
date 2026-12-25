@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.18.1 (2026-12-24)
+
+- **Models load when a base is placed, not before.** Holding the tool or opening its menu loads nothing. The first base of a
+  side loads that side's models and no other's; the tool's help text and the menu say so beforehand.
+
 ## 0.18.0 (2026-12-24)
 
 - **Nothing runs until you want a war.** A map used to load a war's models, build routes and spawn test soldiers whether or

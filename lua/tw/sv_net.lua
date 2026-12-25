@@ -159,7 +159,9 @@ local function SendState(ply)
 	if #parts > 0 then SendRaw(ply, "{" .. table.concat(parts, ",") .. "}") end
 end
 
-TW.Every("TW_MenuSnapshots", 1, function(now)
+timer.Create("TW_MenuSnapshots", 1, 0, function() -- not TW.Every: the menu is open before the first base wakes TW
+	if not TW.CV.Enabled:GetBool() then return end
+	local now = CurTime()
 	for ply, sub in pairs(Subs) do
 		if not IsValid(ply) or now > sub.Until then Subs[ply] = nil
 		else SendState(ply) end
@@ -174,7 +176,6 @@ local Commands = {}
 
 Commands.sub = function(ply, args)
 	if args.on == true then
-		TW.Wake(ply:GetInfo("total_warfare_side"))
 		local subscription = Subs[ply]
 		if subscription then subscription.Until = CurTime() + 5 else SendState(ply) end
 	else

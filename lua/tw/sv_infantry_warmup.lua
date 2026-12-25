@@ -1,5 +1,5 @@
--- Warm-up: pays the first-use costs of the sides in play (models, first spawns) one step a tick, when TW wakes and again
--- for each new side, so a fight pays none of them.
+-- Warm-up: pays the first-use costs of the sides in play (models, first spawns) one step a tick, when a base is
+-- placed, so a fight pays none of them.
 -- Each warm-up soldier is built the way SpawnSoldier builds a real one (the same class: a TW soldier when
 -- tw_infantry_engine is 1, else the engine NPC; squad, spawn flags, Activate, every weapon a kind can carry including the
 -- anti-armour one), so nothing is first-used by the first real squad. TW soldiers have a first-use cost too: live on
@@ -69,36 +69,14 @@ function Inf.WarmPairs(kinds) -- every distinct (kind, weapon) a real squad of K
 	return result
 end
 
---- The factions a new base may take, each with its name: those chosen on somebody's tool, and while no base stands enough
---- of the ones a new war picks (TW.FactionData.Next's order) to make two sides.
-function Inf.Coming()
-	local out, data = {}, TW.FactionData
-	if not data then return out end
-	local function Add(faction, name) out[#out + 1] = { Faction = faction, GetFactionName = function() return name end } end
-	for id in SortedPairs(TW.Expected or {}) do
-		local faction = data.Get(id)
-		if faction then Add(faction, faction.Name) end
-	end
-	while #out < 2 and #TW.ActiveBases() == 0 do
-		local faction, name = data.Next(out)
-		if not faction then break end
-		Add(faction, name)
-	end
-	return out
-end
-
---- The soldier kinds to make ready: the standing bases' and the coming sides'. A set; nil: unknown, so every kind.
+--- The soldier kinds of the standing bases, as a set.
 function Inf.InPlay()
 	local kinds = {}
 	for _, base in ipairs(TW.ActiveBases()) do
 		local kind = Inf.KindFor(base)
 		if kind then kinds[kind] = true end
 	end
-	for i, side in ipairs(Inf.Coming()) do
-		local kind = side.Faction.Troops and Inf.FactionKind(side.Faction) or side.Faction.Look
-		kinds[Inf.Kinds[kind] and kind or Inf.KindOrder[(i - 1) % #Inf.KindOrder + 1]] = true
-	end
-	return next(kinds) and kinds or nil
+	return kinds
 end
 
 -- A player start, else any in-world info_* point (Empire maps have no info_player_*: live emp_blackmountain warmed
@@ -175,10 +153,17 @@ local function WarmProps()
 	end
 end
 
---- Starts the warm-ups for what is in play now. Squads wait for inf_warmup (Inf.SpawnSquad); nothing waits for the others.
+Inf.Met = Inf.Met or {} -- [faction id] = true: sides whose loading has begun (the tool warns before the others)
+
+--- Starts the warm-ups for the standing bases. Squads wait for inf_warmup (Inf.SpawnSquad); nothing waits for the others.
 --- tw_preload 0 (short test runs only): nothing is loaded ahead and each first load freezes the game. Never measure so.
 function Inf.Prepare()
-	if not TW.CV.Preload:GetBool() then return end
+	local bases = TW.ActiveBases()
+	if #bases == 0 or not TW.CV.Preload:GetBool() then return end
+	for _, base in ipairs(bases) do
+		local faction = TW.FactionData.OfBase(base)
+		if faction then Inf.Met[faction.Id] = true end
+	end
 	TW.Job("inf_warmup", Inf.Warmup)
 	TW.Job("veh_warmup", TW.Vehicles.Warmup)
 	TW.Job("prop_warmup", WarmProps)
