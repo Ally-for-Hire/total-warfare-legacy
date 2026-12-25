@@ -289,7 +289,7 @@ function TW.IsWarEntity(ent)
 	return IsValid(ent) and (ent.TW_Unit ~= nil or ent.TW_Squad ~= nil or TW_CLASSES[ent:GetClass()] == true) or false
 end
 local function Hands(ply, ent) if TW.IsWarEntity(ent) and not (IsValid(ply) and ply:IsAdmin()) then return false end end
-hook.Add("CanTool", "TW_NoTool", function(ply, tr) return Hands(ply, tr and tr.Entity) end)
+hook.Add("CanTool", "TW_NoTool", function(ply, tr, tool) if tool ~= "total_warfare" then return Hands(ply, tr and tr.Entity) end end) -- TW's own asks for itself
 hook.Add("CanProperty", "TW_NoProperty", function(ply, _, ent) return Hands(ply, ent) end)
 hook.Add("GravGunPickupAllowed", "TW_NoGravGun", Hands)
 hook.Add("GravGunPunt", "TW_NoGravPunt", Hands)

@@ -59,6 +59,7 @@ end
 
 --- A sight blocker of radius R at X, Y, Z that stands while Ent is valid.
 function S.Block(x, y, z, r, ent)
+	for i = #S.Screens, 1, -1 do if not IsValid(S.Screens[i].Ent) then table.remove(S.Screens, i) end end -- cover that is gone
 	S.Screens[#S.Screens + 1] = { X = x, Y = y, Z = z, R = r, Until = math.huge, Ent = ent }
 end
 

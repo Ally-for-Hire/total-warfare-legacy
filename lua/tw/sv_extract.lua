@@ -272,6 +272,7 @@ local function Place(post, zone, s, k)
 			local ent = ents.Create("prop_physics")
 			if not IsValid(ent) then return nil end
 			ent:SetModel(def.Model)
+			ent.DoNotDuplicate = true -- the sandbox's save leaves it out: nothing would own it
 			ent:SetAngles(Angle(0, base + def.A + def.Yaw + try * 23, 0))
 			ent:SetPos(tr.HitPos)
 			ent:Spawn()

@@ -330,7 +330,7 @@ War.CLOSEST = 700 -- u between two bases
 --- to it (Fresh: it has its own men to come as well). Returns the base, or nil and why.
 function War.Bring(pos, faction, opts)
 	local others, draws = TW.ActiveBases(), TW.Draw
-	local blocked = War.Facts and War.Blocked(War.Facts())
+	local blocked = not TW.CV.Enabled:GetBool() and "Total Warfare is switched off (tw_enabled 0)." or War.Facts and War.Blocked(War.Facts())
 	if blocked then return nil, blocked end
 	if #others >= NC.MaxBases then return nil, "That is the most armies this map can hold (" .. NC.MaxBases .. ")." end
 	local near, distSqr = TW.Least(others, function(base) return base:GetPos():DistToSqr(pos) end)

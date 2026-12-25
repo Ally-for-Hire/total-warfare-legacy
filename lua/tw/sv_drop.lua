@@ -69,7 +69,7 @@ end
 --- How far from the centre of a zone of radius R a crate lands: inside a unit's claim reach while it takes the zone.
 function drop.Spread(radius) return math.min(radius * 0.4, drop.CLAIM_R * 0.6) end
 
-local function Clear()
+function drop.Clear()
 	if IsValid(drop.Crate) then drop.Crate:Remove() end
 	drop.Crate, drop.Ground = nil, nil
 	for _, unit in pairs(drop.Runners) do
@@ -126,13 +126,14 @@ end
 
 --- Drops a crate somewhere inside Zone (none: clears the last one).
 function drop.Spawn(zone)
-	Clear()
+	drop.Clear()
 	local supply = TW.CV.SupplyDrop and TW.CV.SupplyDrop:GetInt() or 0
 	if supply <= 0 or not IsValid(zone) then return end
 	local ground = drop.Site(zone)
 	local crate = ents.Create("prop_physics")
 	if not IsValid(crate) then return end
 	crate:SetModel(drop.MODEL)
+	crate.DoNotDuplicate = true -- the sandbox's save leaves it out: nothing would own it
 	crate:SetPos(ground + Vector(0, 0, 24))
 	crate:Spawn()
 	drop.Crate, drop.Ground, drop.Zone = crate, ground, zone
@@ -169,7 +170,7 @@ end
 drop.Gather = Gather
 
 local function Claim()
-	if drop.Crate and #TW.ActiveBases() == 0 then Clear() return end -- the war ended with it unclaimed
+	if drop.Crate and #TW.ActiveBases() == 0 then drop.Clear() return end -- the war ended with it unclaimed
 	if drop.Ground then SendRunners(drop.Ground) end
 	local crate = drop.Crate
 	if not IsValid(crate) then return end
@@ -180,7 +181,7 @@ local function Claim()
 	if TW.Tell then
 		TW.Tell("drop_claimed", { Side = side, Who = IsValid(ply) and ply:Nick() or nil, Supply = supply, Pos = crate:GetPos(), Color = Color(255, 200, 60) })
 	end
-	Clear()
+	drop.Clear()
 end
 drop.Claim = Claim
 

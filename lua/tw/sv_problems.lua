@@ -77,8 +77,9 @@ end
 --- Runs the fix of a problem that exists right now. The client only sends a problem id; it can never pick an arbitrary function.
 function War.RunFix(ply, id)
 	if type(id) ~= "string" then return end
+	if not TW.Allowed(ply, "destructive") then return Say(ply, "Only an admin can fix that.", true) end -- one of them removes other players' props
 	FactsAt = -1
-	for _, problem in ipairs(War.Problems(true)) do -- the full list, as an editor sees it (the command is admin-only)
+	for _, problem in ipairs(War.Problems(true)) do
 		if problem.Id == id and problem.Fix and Fixes[problem.Fix] then
 			local ok, fixed, message = pcall(Fixes[problem.Fix], ply)
 			if not ok then

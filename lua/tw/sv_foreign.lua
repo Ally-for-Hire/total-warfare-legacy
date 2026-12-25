@@ -132,10 +132,10 @@ end)
 hook.Add("EntityRemoved", "TW_Foreign", Untrack)
 
 TW.Every("TW_ForeignJudge", REJUDGE, function()
-	if not Enabled:GetBool() then return end
+	local on = Enabled:GetBool()
 	for i = #Fo.List, 1, -1 do
 		local ent = Fo.List[i]
-		if IsValid(ent) then SetHostile(ent, Fo.Judge(ent)) else Untrack(ent) end
+		if IsValid(ent) then SetHostile(ent, on and Fo.Judge(ent)) else Untrack(ent) end
 	end
 end)
 

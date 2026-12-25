@@ -174,6 +174,8 @@ local function SyncObservers(now)
 	if K.NotePlayers then K.NotePlayers(now) end -- Minds: the players each side has seen (sv_know_players.lua)
 end
 K.SyncObservers = SyncObservers
+-- What a side knew of the enemy goes with its base: the next war's side of that name was not there.
+hook.Add("TW_BaseRemoved", "TW_Know", function(base) K.Sides[base:GetFactionName()] = nil end)
 
 -- History: the chronicle --------------------------------------------------------------------------------------------
 

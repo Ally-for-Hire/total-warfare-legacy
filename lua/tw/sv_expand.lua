@@ -150,6 +150,7 @@ function E.Build(side, i)
 	local cache = ents.Create("prop_physics")
 	if not IsValid(cache) then return end
 	cache:SetModel(E.POST_MODEL)
+	cache.DoNotDuplicate = true -- the sandbox's save leaves it out: nothing would own it
 	cache:SetPos(spot + Vector(0, 0, 4))
 	cache:SetAngles(Angle(0, math.random(0, 359), 0))
 	cache:Spawn()

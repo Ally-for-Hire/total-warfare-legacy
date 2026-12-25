@@ -239,7 +239,7 @@ TW.Every("TW_Draw", D.EVERY, function(now)
 	end
 	for _, base in ipairs(bases) do
 		local draw = base.TW_Draw
-		if draw and TW.Siege.Standing(base) then
+		if draw and not base.TW_FallAt then -- also where no base can be destroyed: the army is made of the same parts
 			local foe = TW.NearestEnemyBase(base, base:GetPos())
 			local empty = D.Step(base, now, D.EVERY) and foe and TW.Siege.Standing(foe)
 			draw.Empty = empty and (draw.Empty or now) or nil

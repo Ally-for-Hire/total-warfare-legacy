@@ -107,6 +107,7 @@ local function OpenHole(at)
 	local hole = down.Hit and ents.Create("prop_physics") or nil
 	if not IsValid(hole) then return end
 	hole:SetModel("models/props_debris/concrete_spawnhole001a.mdl")
+	hole.DoNotDuplicate = true -- the sandbox's save leaves it out: nothing would own it
 	hole:SetPos(down.HitPos)
 	local angles = down.HitNormal:Angle()
 	angles:RotateAroundAxis(angles:Right(), -90)

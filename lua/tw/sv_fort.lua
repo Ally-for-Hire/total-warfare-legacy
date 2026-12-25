@@ -427,6 +427,7 @@ local function Lay(site, owner, x, y, ground)
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
 	ent:SetModel(F.MINE_MODEL)
+	ent.DoNotDuplicate = true -- the sandbox's save leaves it out: nothing would own it
 	ent:SetPos(Vector(x, y, ground - 4))
 	ent:Spawn()
 	ent:SetCollisionGroup(COLLISION_GROUP_DEBRIS)
@@ -770,6 +771,7 @@ local function Build(site, owner, pos, radius, cap, now, mineCap, yaw, why, hot)
 	local ent = ents.Create("prop_physics")
 	if not IsValid(ent) then return end
 	ent:SetModel(plan.Model)
+	ent.DoNotDuplicate = true -- the sandbox's save leaves it out: nothing would own it
 	ent.TW_Slot, ent.TW_Built, ent.TW_FortOwner = slot, now, owner -- the builder: its cover goes with it (F.BaseRemoved)
 	local fixed = Fixed(site, owner, x, y, ground, pyaw, length)
 	if haul then

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.21.1 (2026-12-25)
+
+- With `tw_base_health 0`, sides raise more men, split and end their hoarding again: the setting had switched all of it off.
+- Loading a sandbox save no longer leaves bases without squads for as long as the old session had run, nor cover, mines,
+  crates and burrow holes that belong to nobody.
+- `tw_enabled 0` also removes burrow holes and the supply crate, and the tool says that the mod is switched off instead of
+  placing a base that does nothing.
+- Players who are not admins can join a side with the tool's right click. Only admins can press the fix buttons, one of
+  which removes other players' props.
+- Turning off "Fight other NPCs and NextBots" also counts for those already on the map.
+- What a side knew of its enemies goes with its base, and so do the sight blocks of walls that are gone.
+
 ## 0.21.0 (2026-12-25)
 
 - Press E on a soldier: you fight for his side and his squad follows you, any number of squads. E on a man who follows

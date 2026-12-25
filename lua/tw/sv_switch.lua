@@ -28,6 +28,8 @@ function Sw.Off()
 	end
 	for _, base in ipairs(TW.ActiveBases()) do if IsValid(base) then base:Remove() end end -- its units go with it
 	if TW.Fort and TW.Fort.Clear then TW.Fort.Clear() end
+	TW.Drop.Clear()
+	for i, hole in ipairs(TW.Arrive.Holes) do SafeRemoveEntity(hole) TW.Arrive.Holes[i] = nil end
 	for _, class in ipairs(CLASSES) do
 		for _, ent in ipairs(ents.FindByClass(class)) do Quiet(ent) end
 	end
