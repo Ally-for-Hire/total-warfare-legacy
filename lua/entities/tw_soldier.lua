@@ -1286,6 +1286,10 @@ function ENT:HandleStuck()
 	Act(self, true)
 end
 
+function ENT:OnContact(ent)
+	if ent:IsPlayer() and TW.Escort then TW.Escort.Pass(self, ent) end
+end
+
 -- Death: no server ragdoll (the client builds its own, which cl_hud caps). TW's listeners hear TW_NPCKilled; the game's
 -- OnNPCKilled (and its kill feed) never sees a TW soldier.
 -- Every hit through the Bodies rule (sv_rules.lua R.Hit, level 4): an amount it rejects (not a number, NaN, negative)

@@ -269,11 +269,25 @@ local line
 TW.Infantry.Occupy.Say(Man({ GetModel = function() return WORN end, EmitSound = function(_, name) line = name end }), "win")
 Check(line and line:find("^vo/npc/female01/"), "dress: she speaks with a woman's voice (" .. tostring(line) .. ")")
 
+local atWeapons = TW.Infantry.ATWeapons
+TW.Infantry.ATWeapons = function() return { "weapon_rpg" } end
+for _, pair in ipairs(TW.Infantry.WarmPairs()) do
+	if not (TW.Arch.Get(pair[3]) or pair[2].Models) then Check(false, "warm-up: " .. pair[1] .. " has no body to carry " .. pair[3]) end
+end
+TW.Infantry.ATWeapons = atWeapons
+Check(#TW.Infantry.WarmPairs({ zombies = true }) > 0, "warm-up: creatures are warmed too")
+
 -- An enemy base falls: whoever has nobody to shoot at cheers, and half of them fire into the air.
+util.TableToJSON, TW.BasesHostile = function() return "{}" end, function(a, b) return a ~= b end
+for _, event in ipairs({ "ShutDown", "TW_BaseFell" }) do -- hook.Run stops at the first listener that returns anything
+	for id, fn in pairs(hooks[event]) do
+		local ran, answer = pcall(fn, { Valid = true, GetPos = function() return Vector() end })
+		Check(ran and answer == nil, "events: " .. id .. " lets others hear " .. event .. " too (" .. tostring(answer) .. ")")
+	end
+end
 local ours, theirs, shouts = { Valid = true }, { Valid = true }, 0
 local free, busy, loser = Man({}), Man({ Enemy = zombie }), Man({})
 TW.Infantry.Squads = { { Base = ours, Members = { free, Man({}), busy } }, { Base = theirs, Members = { loser } } }
-TW.BasesHostile = function(a, b) return a ~= b end
 TW.Infantry.Occupy.Say = function(_, what) if what == "win" then shouts = shouts + 1 end end
 timer.Simple = function(_, fn) Do(fn) end
 hooks.TW_BaseFell.TW_Cheer(theirs)

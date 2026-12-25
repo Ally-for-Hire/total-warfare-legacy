@@ -1,7 +1,7 @@
 -- What a thrown-in side is made of (sv_draw.lua): its draw, its men, and what each source and nature does.
 return function(check, root)
-	local keys = { "Draw", "Vehicles", "Quota", "Infantry", "Units", "Siege", "Sectors", "PlayerBase", "Every" }
-	local saved, savedPlayer = {}, player
+	local keys = { "Draw", "Vehicles", "Quota", "Infantry", "Units", "Siege", "Sectors", "PlayerBase", "Every", "Signal", "ActiveBases", "NearestEnemyBase" }
+	local saved, savedPlayer, savedHook = {}, player, hook
 	for _, key in ipairs(keys) do saved[key] = TW[key] end
 	TW.Draw, TW.Every, player = nil, nil, { GetHumans = function() return {} end } -- no TW.Every: the rules alone, no timers
 	dofile(root .. "lua/tw/sv_draw.lua")
@@ -136,6 +136,19 @@ return function(check, root)
 	D.Step(base, 102, 2)
 	check(splits == 1, "draw: and is what it was: it can split again")
 
+	-- Peace: the timer's pass over a side alone on the map, then with an enemy.
+	local pass, foe
+	TW.Every, TW.Signal, hook = function(_, _, fn) pass = fn end, nil, { Add = function() end }
+	dofile(root .. "lua/tw/sv_draw.lua")
+	base, share = Side({ Men = "ground" }), 1
+	base.GetPos = function() return Vector() end
+	TW.ActiveBases, TW.NearestEnemyBase, TW.Siege.Standing = function() return { base } end, function() return foe end, function() return true end
+	for now = 2, 60, 2 do pass(now) end
+	check(D.Left(base) == 40, "draw: with nobody to fight a source gives nothing (" .. D.Left(base) .. ")")
+	foe = { Valid = true }
+	for now = 62, 120, 2 do pass(now) end
+	check(D.Left(base) > 45, "draw: in a war it does (" .. D.Left(base) .. ")")
+
 	for _, key in ipairs(keys) do TW[key] = saved[key] end
-	player = savedPlayer
+	player, hook = savedPlayer, savedHook
 end

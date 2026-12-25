@@ -83,8 +83,8 @@ a server.
 
 ## Status
 
-Version 0.23.1 passes its automated checks. The wars themselves were last played in the game with 0.20.0; leading soldiers,
-coming back beside them and dressed armies came after that and have been tested outside the game only. The pictures are from
+Version 0.23.2 passes its automated checks and was played through in the game on gm_construct: wars, leading soldiers, coming
+back beside them, dressed armies. Vehicles were last played with 0.20.0. The pictures are from
 development builds of December 2026. Known defects are in [dev/STATE.md](dev/STATE.md)
 and changes in [CHANGELOG.md](CHANGELOG.md).
 

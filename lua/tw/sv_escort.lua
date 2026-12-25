@@ -23,7 +23,32 @@ end
 
 local function Forget(squad)
 	squad.HoldPos, squad.SpotTarget, squad.Halt, squad.Place, squad.PlaceOf, squad.PlacedAt, squad.AloneSince = nil, nil, nil, nil, nil, nil, nil
-	squad.Volunteer, squad.Hitch, squad.HuntAnchor, squad.Made, squad.Dug = nil, nil, nil, nil, nil
+	squad.Volunteer, squad.Hitch, squad.HuntAnchor, squad.Made, squad.Dug, squad.Behind = nil, nil, nil, nil, nil, nil
+end
+
+--- A squad farther than BEHIND from its place beside its player has fallen behind (squad.Behind): it comes along first, still
+--- shooting at whom it sees, and picks its own ground again within CAUGHT of the place (sv_infantry_brain.lua, sv_mind.lua).
+Escort.BEHIND, Escort.CAUGHT = 500, 200
+function Escort.Lag(squad)
+	local reach, follows = squad.Behind and Escort.CAUGHT or Escort.BEHIND, not (squad.Volunteer or squad.HoldPos or squad.SpotTarget)
+	squad.Behind = follows and squad.Pos and squad.Pos:DistToSqr(squad.Order.Pos) > reach * reach or nil
+end
+
+--- Ply walked into Man (ENT:OnContact): a man of his own side lets him through and is solid again once he is clear, or
+--- one soldier in a doorway shuts it for good. Bullets hit him all the while.
+function Escort.Pass(man, ply)
+	local mine, squad = TW.PlayerBase(ply), man.TW_Squad
+	if man.TW_Pass or man.TW_Down or not (squad and IsValid(mine) and IsValid(squad.Base)) or TW.BasesHostile(squad.Base, mine) then return end
+	local solid, reach = man:GetCollisionGroup(), (man:OBBMaxs().x + 16) * 1.5 -- 16: half a player's width; 1.5: corner to corner
+	man.TW_Pass = true
+	local function Step()
+		if not IsValid(man) then return end
+		if man.TW_Down then man.TW_Pass = nil return end -- the wounded have a group of their own (sv_wounded.lua)
+		local by = IsValid(ply) and ply:Alive() and ply:GetPos():DistToSqr(man:GetPos()) < reach * reach
+		man:SetCollisionGroup(by and COLLISION_GROUP_WEAPON or solid)
+		if by then timer.Simple(0.25, Step) else man.TW_Pass = nil end
+	end
+	timer.Simple(0, Step) -- not inside the engine's own contact call
 end
 
 --- Squad follows Ply from now on, whatever it was doing: a squad on the run turns round.
@@ -143,6 +168,7 @@ function Escort.Think(s, now)
 	if not (order and order.Type == "escort_player" and order.Pos:DistToSqr(goal) < MOVED2) then
 		s.Order, s.Made, s.Dug = { Type = "escort_player", Pos = Vector(goal) }, nil, nil
 	end
+	Escort.Lag(s)
 	Escort.Ride(s, ply)
 	if up then inf.CoverFire(ply, s, now) end
 	return true

@@ -241,7 +241,8 @@ TW.Every("TW_Draw", D.EVERY, function(now)
 		local draw = base.TW_Draw
 		if draw and not base.TW_FallAt then -- also where no base can be destroyed: the army is made of the same parts
 			local foe = TW.NearestEnemyBase(base, base:GetPos())
-			local empty = D.Step(base, now, D.EVERY) and foe and TW.Siege.Standing(foe)
+			-- with no enemy its source gives nothing: peace is no head start on whoever comes next
+			local empty = D.Step(base, now, foe and D.EVERY or 0) and foe and TW.Siege.Standing(foe)
 			draw.Empty = empty and (draw.Empty or now) or nil
 			if empty and now - draw.Empty >= D.EMPTY_S then TW.Siege.Set(base, 0, now) end -- of two empty sides the first to be empty: the other then has no enemy
 		end

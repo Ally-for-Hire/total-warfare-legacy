@@ -218,4 +218,4 @@ if concommand and concommand.Add then
 	end, nil, "Print what was fielded, lost and killed since the last debrief, with the best and worst equipment.")
 end
 TW.Every("TW_LedgerSave", 120, L.Save)
-hook.Add("ShutDown", "TW_LedgerSave", L.Save)
+hook.Add("ShutDown", "TW_LedgerSave", function() L.Save() end) -- answers nothing: other addons listen too

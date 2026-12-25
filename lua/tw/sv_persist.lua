@@ -71,7 +71,8 @@ function Persist.SaveSoon()
 end
 
 hook.Add("TW_BaseChanged", "TW_Persist", function() Persist.SaveSoon() end)
-hook.Add("TW_BaseFell", "TW_Persist", Persist.Save) -- recorded while it still stands
+-- Recorded while it still stands. Save answers, and an answer would keep the event from every listener after this one.
+hook.Add("TW_BaseFell", "TW_Persist", function() Persist.Save() end)
 hook.Add("ShutDown", "TW_Persist", function() timer.Remove("TW_PersistSave") Persist.Save() end)
 
 -- After the first read (file or not) saving is allowed, and a save deferred until now is written.

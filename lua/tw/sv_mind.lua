@@ -703,14 +703,14 @@ local function Start()
 	if not first then return end
 	state.AskAt, state.ActUntil = nil, now + ACT
 	local men = Men(first)
-	Running = { Co = coroutine.create(function() Decide(state, first, men) end), Spent = 0, Men = men }
+	Running = { Co = coroutine.create(function() Decide(state, first, men) end), Spent = 0, Men = men, Squad = first }
 end
 local function Step()
 	if not Running then Start() end
 	if not Running then return end
 	Running.Ticks = (Running.Ticks or 0) + 1
-	-- a decision whose men are all gone, or that has taken too many ticks or too long, is dropped
-	if not Alive(Running.Men) or Running.Ticks > TICKS or Running.Spent > TIME then Running = nil return end
+	-- a decision whose men are all gone or called away, or that has taken too many ticks or too long, is dropped
+	if not Alive(Running.Men) or Running.Squad.Behind or Running.Ticks > TICKS or Running.Spent > TIME then Running = nil return end
 	local going, took = Slice(Running.Co)
 	local st = M.Stats
 	Running.Spent, st.Worst = Running.Spent + took, math.max(st.Worst, took)
@@ -731,9 +731,9 @@ local function Look(squads)
 			Sense(state, men)
 			Believe(state, men)
 			men = Men(squad) -- who still stands, after any pause
-			if next(state.Known) == nil and (state.Stirred or 0) < CurTime() then
+			if squad.Behind or next(state.Known) == nil and (state.Stirred or 0) < CurTime() then
 				state.AskAt = nil
-				Release(men) -- nothing believed: the war's ordinary orders
+				Release(men) -- nothing believed, or its player is walking off (sv_escort.lua): the war's ordinary orders
 				for _, mate in ipairs(squad.Members) do -- a helper the mind chose goes back to being anyone's to find
 					local down = IsValid(mate) and mate.TW_Down
 					if down and down.Helper and IsValid(down.Helper) and down.Helper.TW_Squad == squad then down.Helper = nil end

@@ -44,7 +44,7 @@ O.VOICE = {
 		fire = "takecover", pinned = "getdown", recover = "nocontact", flank = "allunitsmovein",
 		follow = { "rodgerthat", "affirmative" }, hold = "holdthisposition", sent = "responding2", up = "affirmative2",
 		win = { "protectioncomplete", "control100percent" } },
-	male = { Dir = "vo/npc/male01/", clear = "ok01", ok = "ok02", contact = "headsup01", go = "letsgo01",
+	male = { Dir = "vo/npc/male01/", clear = "ok01", ok = "ok02", contact = { "headsup01", "incoming02", "heretheycome01" }, go = "letsgo01",
 		fire = "headsup02", pinned = "help01", recover = "ok01", flank = "letsgo02",
 		follow = { "leadtheway01", "leadtheway02" }, hold = { "holddownspot01", "imstickinghere01" }, sent = { "squad_approach03", "letsgo01" },
 		up = { "okimready01", "okimready03" }, win = { "yeah02", "finally" } },
@@ -226,10 +226,10 @@ local function Contact(squad, occ, now)
 		if IsValid(man) and Errand(man) and man.TW_Post.Keep ~= "flank" then man.TW_Post = nil end -- a flanker goes on (sv_infantry_heat.lua)
 	end
 	occ.Reply, occ.Since = nil, nil
-	local alarm = squad.Alarm
-	if occ.Alarmed == alarm then return end
-	occ.Alarmed = alarm
-	local from, near = alarm.At, nil
+	local last = occ.ContactAt
+	occ.ContactAt = now
+	if last and now - last < O.CALM then return end -- the same fight: every shooter starts an alarm of his own
+	local from, near = squad.Alarm.At, nil
 	local caller
 	for _, man in ipairs(squad.Members) do
 		if IsValid(man) then

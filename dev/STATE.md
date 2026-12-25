@@ -12,13 +12,14 @@ for them (0.13.0); nothing is added unasked.** The full history, open ideas, rem
 
 ## Not seen in the game
 
-0.21.0 to 0.23.1 (leading with E, coming back beside your men, the kill feed, cheering, dressed armies) were checked only
-headless; the wars were last played with 0.20.0. `dev/docs/RELEASE.md` has the live checklist and what a Workshop upload needs.
+Since 0.23.2 the first two parts of the live checklist have been played on gm_construct, except saving and loading in mid-war,
+presets, and antlions following a player. Vehicles and part 3 (ACF-3) were last played with 0.20.0. `dev/docs/RELEASE.md` has the live checklist and what a Workshop upload needs.
 
 ## Log
 
 | # | Row | Result |
 | --- | --- | --- |
+| 904 | 0.23.2 | Played in the game. Six defects no headless test had seen, each now with a test that fails on the old code where one was possible: the mind held a led squad back (224 of 240 samples, now 0; `Escort.Lag`), a man in a doorway shut it for his own player (`Escort.Pass`), `Persist.Save` answered `TW_BaseFell` with true and so ended the hook before `TW_Cheer`, `L.Save` did the same to `ShutDown`, peace filled a lone side's source, and the warm-up gave a rocket launcher to creatures. A listener handed to `hook.Add` bare must return nothing. |
 | 903 | 0.23.1 | Read again before anyone plays it: a corpse has no `GetPlayerColor`, so a dyed shirt turned grey-blue at death. Every page a player or publisher reads was rewritten for today's mod; the balance simulator lacked a base colour since 0.23.0. 3,000 quick wars (seed 7): every side wins 47 to 53 %. |
 | 902 | 0.23.0 | "Dressed like you": the player's own model on a side's men (`Inf.PlayerModel`, `base.TW_Dress`). The kind stays what it is, so balance and what the generals have learned hold. A list of models to pick from was left out: the player already has GMod's own. |
 | 901 | 0.22.2 | Winners cheer (`TW_Cheer`) and fill their ranks (`Draw.Rest`), so the next side meets a full army. `draw_test` failed by bad luck in 7 of 100 runs: 4,000 draws were too few for the rarest kinds. |

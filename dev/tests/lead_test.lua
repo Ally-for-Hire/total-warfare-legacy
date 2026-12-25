@@ -49,7 +49,9 @@ return function(check, root)
 		return body
 	end
 
-	--- Ten seconds of a squad with this order: the leader (its place) goes 230 u/s along y, the enemy stands at (1800, 0).
+	TW.Units, TW.Intel = { All = function() return {} end }, {}
+	dofile(root .. "lua/tw/sv_escort.lua")
+	--- Ten seconds of a squad with this order: the leader (its place) walks 200 u/s along y, the enemy stands at (1800, 0).
 	--- Returns how far the squad's middle ends from its leader, and whether the mind had the men.
 	local function Walk(fields)
 		TW.Mind.Squads = {}
@@ -65,8 +67,9 @@ return function(check, root)
 		local owned = 0
 		for _ = 1, 660 do
 			now = now + 1 / 66
-			leader.y = leader.y + 230 / 66
+			leader.y = leader.y + 200 / 66
 			squad.Order.Pos = Vector(leader)
+			if squad.EscortPly then TW.Escort.Lag(squad) end
 			hook.Run("Think")
 			local middle = Vector()
 			for _, man in ipairs(squad.Members) do
@@ -86,7 +89,7 @@ return function(check, root)
 	local _, held = Walk({})
 	check(held > 0.9, "lead: the mind owns men who know of an enemy (" .. held .. " of the time)")
 	local behind = Walk({ EscortPly = {} })
-	check(behind < 1200, "lead: a squad in sight of the enemy keeps up with the player who leads it (" .. math.floor(behind) .. " u behind)")
+	check(behind < 450, "lead: a squad in sight of the enemy keeps up with the player who leads it (" .. math.floor(behind) .. " u behind)")
 
 	-- Leading ------------------------------------------------------------------------------------------------------------
 	OBS_MODE_NONE, MOVETYPE_WALK, MOVETYPE_NOCLIP = OBS_MODE_NONE or 0, MOVETYPE_WALK or 2, MOVETYPE_NOCLIP or 8
@@ -263,6 +266,29 @@ return function(check, root)
 	TW.CV.Respawn, ply.pos = Dial(1), map
 	hook.Run("PlayerSpawn", ply)
 	check(ply.pos == map, "back: a spawn without a death is left alone")
+
+	local man, step, simple = squad.Members[2], nil, timer.Simple
+	timer.Simple = function(_, fn) step = fn end
+	COLLISION_GROUP_WEAPON = COLLISION_GROUP_WEAPON or 11
+	man.group, man.pos, ply.pos = 0, Vector(), Vector(30, 0, 0)
+	function man:OBBMaxs() return Vector(13, 13, 72) end
+	function man:GetCollisionGroup() return self.group end
+	function man:SetCollisionGroup(group) self.group = group end
+	local function Bump() step = nil escort.Pass(man, ply) if step then step() end return man.group end
+	local side = TW.PlayerBase
+	TW.PlayerBase = function() return foe.Base end
+	check(Bump() == 0, "pass: a man blocks a player of another side")
+	TW.PlayerBase = function() return mine end
+	man.TW_Down = true
+	check(Bump() == 0, "pass: one who lies wounded keeps the group he has")
+	man.TW_Down = nil
+	check(Bump() == COLLISION_GROUP_WEAPON, "pass: a man of the player's side lets him through")
+	step()
+	check(man.group == COLLISION_GROUP_WEAPON, "pass: and stays so while the player is in him")
+	ply.pos = Vector(80, 0, 0)
+	step()
+	check(man.group == 0 and not man.TW_Pass, "pass: then he is solid again, and can be bumped into anew")
+	timer.Simple, TW.PlayerBase = simple, side
 
 	for name in pairs(TW) do TW[name] = nil end
 	for name, value in pairs(saved) do TW[name] = value end

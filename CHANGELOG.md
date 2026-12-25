@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.23.2 (2026-12-25)
+
+Played in the game from start to finish. What that found:
+
+- **The squad you lead keeps up.** Soldiers with an enemy in sight stood and planned while you walked off. A squad that has
+  fallen behind now comes along first, shooting as it goes, and picks its own ground again once it has caught up.
+- **Your own men no longer block doors.** Walk into a soldier of your side and he lets you through. Bullets still hit him.
+- Winners cheer again: the save that runs when a base falls kept the others from hearing of it. The same mistake at map
+  change could keep other addons from saving.
+- A side alone on the map no longer gains men while it waits, so the next side meets the army it should.
+- Zombies and antlions are loaded ahead like everyone else; an error stopped it halfway.
+- Rebels call out an enemy once per fight instead of at every new sighting.
+
 ## 0.23.1 (2026-12-25)
 
 - A dead man keeps the shirt he wore: dyed player models turned grey-blue the moment they fell.

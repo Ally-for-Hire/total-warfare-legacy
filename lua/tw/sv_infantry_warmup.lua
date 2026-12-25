@@ -48,7 +48,7 @@ function Inf.WarmPairs(kinds) -- every distinct (kind, weapon) a real squad of K
 			for _, weapon in ipairs(kindDef.Weapons) do
 				if not seen[weapon] then seen[weapon] = true result[#result + 1] = { kind, kindDef, weapon } end
 			end
-			for _, atWeapon in ipairs(atWeapons) do if not seen[atWeapon] then seen[atWeapon] = true result[#result + 1] = { kind, kindDef, atWeapon } end end
+			for _, atWeapon in ipairs(kindDef.Swarm and {} or atWeapons) do if not seen[atWeapon] then seen[atWeapon] = true result[#result + 1] = { kind, kindDef, atWeapon } end end
 			for _, special in SortedPairs(kindDef.Special or {}) do -- a specialist creature body is spawned like the pairs above
 				local arch = special.Arch
 				if arch and not seen[arch] and Inf.UseBots() and TW.Arch and TW.Arch.Get(arch) then seen[arch] = true result[#result + 1] = { kind, kindDef, arch } end

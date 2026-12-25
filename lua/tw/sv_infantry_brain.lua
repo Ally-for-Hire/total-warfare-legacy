@@ -256,6 +256,46 @@ local function ATIndex(members)
 	for i, member in ipairs(members) do if IsValid(member) and member.TW_AT then return i end end
 end
 
+--- What a squad does about whoever is near, before it goes on to Goal: true when that is all it does now.
+local function InContact(squad, members, goal, fighting, now)
+	-- Creatures hunt whoever any of them saw or felt, all of them at once (sv_infantry_horde.lua).
+	if squad.Swarm and TW.Horde and TW.Horde.Think(squad, members, now) then return true end
+
+	-- No launcher and a vehicle on them: nothing they carry hurts it, so they get out of its way (sv_infantry_armor.lua).
+	if Inf.ArmorDanger and Inf.ArmorDanger(squad, members, now) then return true end
+
+	-- Raiders do not stand and trade fire: shoot, break off, lie quiet (sv_infantry_hitrun.lua).
+	if Inf.HitRun and Inf.HitRun(squad, members, fighting, now) then return true end
+
+	-- Men just fell that way: go round, get down, or cross in bounds (sv_infantry_nerve.lua).
+	if Inf.Nerve and Inf.Nerve(squad, members, goal, now, MoveTo) then return true end
+
+	if fighting then
+		local thrower, mark = nil, nil
+		if not squad.Swarm then thrower, mark = Inf.FragTarget(squad, members, now) end -- sv_infantry_cover.lua
+		if thrower then Inf.Throw(thrower, mark) end
+		if Inf.Positions then Inf.Positions(squad, members, now) end -- a better spot for his gun (sv_infantry_posts.lua)
+		CloseIn(members, now)
+		return true
+	end -- riflemen close in; the engine squad AI handles the contact
+	-- A hostile vehicle inside launch range: hide the riflemen, let the AT job peek, fire and scoot (sv_infantry_cover).
+	-- Armour inside half the range (every launch range); a light/fast vehicle as soon as it is inside the light reach,
+	-- because its autocannon out-ranges the squad (scatter on contact).
+	local aim, range = TW.ATAim, TW.CV.ATRange:GetFloat()
+	local threat = not squad.Swarm and Inf.VehicleThreat and Inf.VehicleThreat(squad, squad.Pos, now, range * aim.LIGHT_REACH)
+	-- Cover only while the vehicle hunts the squad (Inf.Hunted: aiming at one of ours, or its toll on our side); one
+	-- parked in range and busy elsewhere does not pin it, and the AT soldier keeps engaging either way.
+	if threat and (aim.IsLight(threat.Role) or threat.P:DistToSqr(squad.Pos) < range * range * 0.25) then
+		if Inf.Hunted(squad, threat, now) then
+			Inf.TakeCover(squad, members, squad.Pos, threat.P, now)
+			return true
+		end
+	end
+	-- On its ground, or just fired on: every man to his spot, watching his arc.
+	if Inf.HoldGround and Inf.HoldGround(squad, members, goal, now) then return true end
+	return false
+end
+
 local function ThinkSquad(squad, now)
 	local members = squad.Members
 	if #members == 0 then return end
@@ -328,43 +368,7 @@ local function ThinkSquad(squad, now)
 		squad.PathI = math.min((squad.PathI or 1) + 1, #squad.Path)
 	end
 
-	-- Creatures hunt whoever any of them saw or felt, all of them at once (sv_infantry_horde.lua).
-	if squad.Swarm and TW.Horde and TW.Horde.Think(squad, members, now) then SquadReach(squad, goal, now, true) return end
-
-	-- No launcher and a vehicle on them: nothing they carry hurts it, so they get out of its way (sv_infantry_armor.lua).
-	if Inf.ArmorDanger and Inf.ArmorDanger(squad, members, now) then SquadReach(squad, goal, now, true) return end
-
-	-- Raiders do not stand and trade fire: shoot, break off, lie quiet (sv_infantry_hitrun.lua).
-	if Inf.HitRun and Inf.HitRun(squad, members, fighting, now) then SquadReach(squad, goal, now, true) return end
-
-	-- Men just fell that way: go round, get down, or cross in bounds (sv_infantry_nerve.lua).
-	if Inf.Nerve and Inf.Nerve(squad, members, goal, now, MoveTo) then SquadReach(squad, goal, now, true) return end
-
-	if fighting then
-		local thrower, mark = nil, nil
-		if not squad.Swarm then thrower, mark = Inf.FragTarget(squad, members, now) end -- sv_infantry_cover.lua
-		if thrower then Inf.Throw(thrower, mark) end
-		if Inf.Positions then Inf.Positions(squad, members, now) end -- a better spot for his gun (sv_infantry_posts.lua)
-		CloseIn(members, now)
-		SquadReach(squad, goal, now, true)
-		return
-	end -- riflemen close in; the engine squad AI handles the contact
-	-- A hostile vehicle inside launch range: hide the riflemen, let the AT job peek, fire and scoot (sv_infantry_cover).
-	-- Armour inside half the range (every launch range); a light/fast vehicle as soon as it is inside the light reach,
-	-- because its autocannon out-ranges the squad (scatter on contact).
-	local aim, range = TW.ATAim, TW.CV.ATRange:GetFloat()
-	local threat = not squad.Swarm and Inf.VehicleThreat and Inf.VehicleThreat(squad, squad.Pos, now, range * aim.LIGHT_REACH)
-	-- Cover only while the vehicle hunts the squad (Inf.Hunted: aiming at one of ours, or its toll on our side); one
-	-- parked in range and busy elsewhere does not pin it, and the AT soldier keeps engaging either way.
-	if threat and (aim.IsLight(threat.Role) or threat.P:DistToSqr(squad.Pos) < range * range * 0.25) then
-		if Inf.Hunted(squad, threat, now) then
-			Inf.TakeCover(squad, members, squad.Pos, threat.P, now)
-			SquadReach(squad, goal, now, true)
-			return
-		end
-	end
-	-- On its ground, or just fired on: every man to his spot, watching his arc.
-	if Inf.HoldGround and Inf.HoldGround(squad, members, goal, now) then SquadReach(squad, goal, now, true) return end
+	if not squad.Behind and InContact(squad, members, goal, fighting, now) then SquadReach(squad, goal, now, true) return end
 	local reach, run = SquadReach(squad, goal, now, false)
 	local target = Waypoint(squad, reach, now)
 	local far = run and squad.Pos:DistToSqr(target) > 900 * 900
@@ -372,7 +376,7 @@ local function ThinkSquad(squad, now)
 	-- for those that steer themselves (handed out one by one, each leg would make him route afresh).
 	local ways = TW.Ways and TW.Ways.Routes
 	for i, member in ipairs(members) do
-		if IsValid(member) and now >= (member.TW_ScootUntil or 0) then
+		if IsValid(member) and (squad.Behind or now >= (member.TW_ScootUntil or 0)) then
 			local aim = ways and ways(member, now) and reach or target
 			local dir = aim - squad.Pos
 			dir.z = 0
