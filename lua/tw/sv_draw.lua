@@ -36,6 +36,9 @@ D.Against = {
 	zombies = { combine = 1.85, rebels = 1.75, police = 2.6 }, rebels = {},
 	combine = { rebels = 1.15, antlions = 1.2 }, antlions = { zombies = 1.35, police = 1.4, rebels = 1.1 },
 }
+-- [kind that fields no vehicles]: how many times as many it brings to a foe that does, to a quick war and to a longer one,
+-- which sees more of them. Nothing of its own hurts a hull. Set by offline wars where a vehicle's guns bear 2 % of the time.
+D.Bare = { zombies = { 1.8, 2.6 }, antlions = { 1.6, 3.4 } }
 D.Lengths = { quick = true, long = true, endless = true }
 -- What a kind (sv_infantry.lua Inf.Kinds; its Arrive is its usual Come) usually is; LEAN of the draws take it.
 D.Usual = {
@@ -76,14 +79,20 @@ function D.Size(draw, mult, plain)
 	return math.max(1, math.floor(men + 0.5))
 end
 
+-- Slot: 1 for a quick war, 2 for a longer one, nil where no vehicle will be fielded.
+local function Against(kind, foe, slot)
+	return (D.Against[kind] and D.Against[kind][foe] or 1) * (slot and D.Bare[kind] and not D.Bare[foe] and D.Bare[kind][slot] or 1)
+end
+
 --- Men a side of Kind (SquadMult: its own) brings of a plain side's, against Foes: the bases here already, evenly weighed.
 function D.Force(kind, squadMult, foes, length)
-	local own, more = D.Kinds[kind], 0
+	local own, more, slot = D.Kinds[kind], 0, length == "quick" and 1 or 2
+	local armed = TW.Vehicles and next(TW.Vehicles.Library) and not TW.Quota.NoVehicles() and slot or nil
 	for _, base in ipairs(foes) do
 		local foe = TW.Infantry.KindFor(base)
-		more = more + math.log((D.Against[kind] and D.Against[kind][foe] or 1) / (D.Against[foe] and D.Against[foe][kind] or 1))
+		more = more + math.log(Against(kind, foe, armed) / Against(foe, kind, armed))
 	end
-	return (own and own[length == "quick" and 1 or 2] or squadMult or 1) * math.exp(more / math.max(1, #foes))
+	return (own and own[slot] or squadMult or 1) * math.exp(more / math.max(1, #foes))
 end
 
 --- Living soldiers of Base and the first man of each of its squads.

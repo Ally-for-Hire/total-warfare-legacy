@@ -42,7 +42,7 @@ def main():
     minutes = sorted(int(war[1]) / 60 for war in wars)
     rate = collections.defaultdict(lambda: [0, 0])
     for war in wars:
-        for side, own, foe in (("1", war[10:15], war[15:20]), ("2", war[15:20], war[10:15])):
+        for side, own, foe in (("1", war[9:14], war[14:19]), ("2", war[14:19], war[9:14])):
             if war[0] in ("1", "2"):
                 keys = [("faction", own[0]), ("come", own[1]), ("men", own[2]), ("nature", own[3]), ("on " + war[4], own[0])]
                 for key in keys + ([(own[0] + " against", foe[0])] if own[0] != foe[0] else []):
@@ -53,8 +53,8 @@ def main():
           f"9 of 10 under {minutes[len(wars) * 9 // 10]:.1f}")
     for group in sorted({key[0] for key in rate}, key=lambda g: (g.endswith("against"), g)):
         print(f"  {group:>25}: " + ", ".join(f"{name} {100 * won / of:.0f}%" for (g, name), (won, of) in sorted(rate.items()) if g == group))
-    built, lost, bitten, shot = (sum(int(war[i]) for war in wars) for i in (6, 7, 8, 9))
-    print(f"  vehicles {ARMED}: {built / len(wars):.1f} a war, {lost} of {built} lost ({bitten} to blows), {shot / max(1, lost):.1f} men killed for each lost")
+    built, lost, shot = (sum(int(war[i]) for war in wars) for i in (6, 7, 8))
+    print(f"  vehicles {ARMED}: {built / len(wars):.1f} a war, {lost} of {built} lost, {shot / max(1, lost):.1f} men killed for each lost")
     print(f"  the least counted number is good to +-{50 / math.sqrt(min(of for _, of in rate.values())):.0f}")
     return 0
 

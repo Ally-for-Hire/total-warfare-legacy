@@ -1,6 +1,6 @@
 -- What a thrown-in side is made of (sv_draw.lua): its draw, its men, and what each source and nature does.
 return function(check, root)
-	local keys = { "Draw", "Infantry", "Units", "Siege", "Sectors", "PlayerBase", "Every" }
+	local keys = { "Draw", "Vehicles", "Quota", "Infantry", "Units", "Siege", "Sectors", "PlayerBase", "Every" }
 	local saved, savedPlayer = {}, player
 	for _, key in ipairs(keys) do saved[key] = TW[key] end
 	TW.Draw, TW.Every, player = nil, nil, { GetHumans = function() return {} end } -- no TW.Every: the rules alone, no timers
@@ -63,6 +63,13 @@ return function(check, root)
 	check(few < 1 and many > 1 and D.Force("strangers", 1.5, {}, "quick") == 1.5, "draw: a kind brings its own number of men, an unknown one its SquadMult")
 	local more, fewer = D.Force("zombies", 1.5, { { Kind = "combine" } }, "quick") / many, D.Force("combine", 1, { { Kind = "zombies" } }, "quick") / few
 	check(more > 1 and math.abs(more * fewer - 1) < 1e-9, "draw: whoever comes second brings what that foe takes")
+	TW.Vehicles, TW.Quota = { Library = { truck = {} } }, { NoVehicles = function() return false end }
+	local armed = D.Force("zombies", 1.5, { { Kind = "combine" } }, "quick") / many
+	local kin = D.Force("zombies", 1.5, { { Kind = "antlions" } }, "quick")
+	check(armed > more, "draw: a horde brings more to a foe with vehicles")
+	TW.Quota.NoVehicles = function() return true end
+	check(D.Force("zombies", 1.5, { { Kind = "combine" } }, "quick") / many == more, "draw: and no more where none are fielded")
+	check(D.Force("zombies", 1.5, { { Kind = "antlions" } }, "quick") == kin, "draw: nor to another horde, which has none either")
 	base, share = Side({ Men = "ground", Length = "long" }), 0.5
 	base.TW_Draw.Rate = 2
 	Squad(base, 0)

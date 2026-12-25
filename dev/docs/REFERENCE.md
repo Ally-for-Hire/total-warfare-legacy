@@ -297,7 +297,6 @@ Each file's own first comment line (dev/docs/ARCHITECTURE.md has how they fit to
 | `lua/tw/sh_memory.lua` | Battlefield memory, shared half: what is remembered and how it is told. |
 | `lua/tw/sh_presets.lua` | War presets: one choice that sets up a whole war. |
 | `lua/tw/sh_task.lua` | Background work, shown while it runs (tw_task_popups, off by default): each job from its first second to its end, with how long it has run, how... |
-| `lua/tw/sv_acf_blows.lua` | Ordinary damage on ACF vehicles. |
 | `lua/tw/sv_acf_clans.lua` | The ACF clans: with ACF installed two more factions appear, OPFOR and BLUFOR, mostly mechanized, each fielding some of the public vehicle packs... |
 | `lua/tw/sv_acf_compat.lua` | ACF compatibility helpers: read controller links in either ACF-3 format and walk link collections. |
 | `lua/tw/sv_acf_damage.lua` | The ACF provider's damage rules: the lethal-check patch that lets TW vehicles fire with nobody seated, spawn protection against ACF damage, the... |

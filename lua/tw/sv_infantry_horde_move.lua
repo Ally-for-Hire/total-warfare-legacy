@@ -282,7 +282,7 @@ function H.Move(npc, now)
 	npc.TW_MoveAt = now + EVERY
 	local arch, enemy, squad = npc.Arch, npc.Enemy, npc.TW_Squad
 	local prey = squad and squad.Prey and squad.PreyPos
-	local to = IsValid(enemy) and (npc.StrikeAt and npc:StrikeAt(enemy) or enemy:GetPos()) or prey or npc.Goal
+	local to = IsValid(enemy) and enemy:GetPos() or prey or npc.Goal
 	if not to then return end
 	local from = npc:GetPos()
 	local dist = from:Distance(to)

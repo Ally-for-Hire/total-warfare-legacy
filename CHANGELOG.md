@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.0 (2026-12-24)
+
+- **Ordinary hits no longer hurt ACF vehicles.** Bullets, claws and HL2 guns do nothing to them again, and creatures leave
+  them alone. Whether such hits count belongs to ACF, where it is proposed, so Total Warfare no longer does it itself.
+- **Hordes bring more bodies against a side with vehicles**, since nothing of theirs can hurt one. Without a vehicle mod
+  their numbers are as before.
+
 ## 0.18.1 (2026-12-24)
 
 - **Models load when a base is placed, not before.** Holding the tool or opening its menu loads nothing. The first base of a

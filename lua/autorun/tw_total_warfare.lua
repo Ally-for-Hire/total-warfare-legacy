@@ -3,7 +3,7 @@
 -- Load order matters: config -> server systems -> client UI. Safe to Lua-refresh.
 
 TW = TW or {}
-TW.Version = "0.18.1"
+TW.Version = "0.19.0"
 
 -- Saving this file runs it again in a live game. GMod already re-runs each saved file on its own, so a re-run includes
 -- only files not loaded yet: including all of them again rebuilt the vehicle library and froze the game for seconds.
@@ -117,7 +117,6 @@ Server("sv_paste_constraints.lua")
 Server("sv_chips.lua")
 Server("sv_vehicles.lua")
 Server("sv_acf_driver.lua") -- the one door to ACF's own numbers
-Server("sv_acf_blows.lua") -- ordinary damage on ACF vehicles
 Server("sv_acf_occupant.lua")
 Server("sv_foreign.lua") -- NPCs and NextBots that are not TW's, for the grid
 Server("sv_grid.lua")

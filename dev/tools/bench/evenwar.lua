@@ -7,7 +7,7 @@
 -- sight of an enemy hits with them: 1 is what the guns do on paper, 0 is no vehicle mod installed. no record
 -- says how many men a vehicle really kills, so judge the sides by more than one value (evenwar.py).
 -- Simple here: a man shot at aims worse (HEAT), a frag does what its charge does without a vehicle mod, a vehicle drives at
--- the nearest enemy base, slower while it shoots, and shells it, riflemen satchel one that stands near and the base, a blow gets through a hull by its kind (STEEL). Not here: men in cover or in vehicles, morale, the general's plans, players.
+-- the nearest enemy base, slower while it shoots, and shells it, riflemen satchel one that stands near and the base. Not here: men in cover or in vehicles, morale, the general's plans, players.
 local Root, MODE, WARS, SEED, GUNS_ON, ONLY = arg[1], arg[2], tonumber(arg[3]), tonumber(arg[4]), tonumber(arg[5]) or 0, arg[6]
 local src = io.open(Root .. "dev/tests/run_tests.lua"):read("*a")
 local cutAt = src:find("\ndofile%(")
@@ -424,29 +424,6 @@ local function Satchel(sq, now)
 		if u then Hurt(u, now) else TW.Siege.Hit(base, 315 * Inf.SATCHEL_FILLER ^ (1 / 3), { GetAttacker = function() return one end }) end
 	end
 end
--- Steel (mm) between a crew and a blow on its vehicle's soft side (sv_acf_blows.lua), and the points of harm that empty it:
--- guesses. A crewman bears about 32 points by ACF's flesh numbers, a vehicle fights on with one or two of three.
-local STEEL, CREW = { MBT = 60, TD = 40, SPG = 20, LT = 25, IFV = 15, AA = 10, CAR = 0 }, 80
-local function Steel(u) return u.Entry.Arms.Open and STEEL.CAR or STEEL[u.Role] or 25 end
--- a man or creature whose blow gets through strikes the vehicle, when it is nearer than any man he sees
-local function Bite(m, d, now, dt)
-	local dmg = m.Arch and m.Arch.Dmg or m.Gun and m.Gun.Num > 0 and m.Gun.Dmg or 0
-	local u, far = Hull(m.TW_Squad.Base, m.pos, math.min(d, m.Arch and 2600 or m.TW_Range or 2600), now)
-	if not u or dmg <= Steel(u) then return end
-	local reach = m.Arch and m.Arch.Range + 100 or 2600 * 0.55
-	if far > reach then Walk(m, u.pos, m.run * dt, reach) end
-	if now >= m.shot and (far <= reach or m.Gun) then
-		local g, hits = m.Gun, 1
-		if g then
-			hits = 0
-			for _ = 1, g.Burst * g.Num do if math.random() < Axis(60 / (g.Spread * PROF[m.prof] * math.max(far, 1))) then hits = hits + 1 end end
-		end
-		m.shot, m.TW_ShieldUntil = now + (g and g.Gap * (g.Burst - 1) + g.Gap * g.Burst * (1.5 + math.random()) or m.Arch.Gap), nil
-		u.Bled = (u.Bled or 0) + hits * dmg
-		if u.Bled >= CREW and u.Alive then u.Alive, Units.Bitten = false, (Units.Bitten or 0) + 1 end
-	end
-	return true
-end
 -- a missile man: a missile at the nearest vehicle he sees
 local function Launch(m, now)
 	local u, d = Hull(m.TW_Squad.Base, m.pos, m.TW_Range or 3400, now)
@@ -465,7 +442,7 @@ local function War(want, length, limit, apart)
 	bases, simple, nades = {}, {}, {}
 	for i = #Units, 1, -1 do Units[i] = nil end
 	for i = #Lines, 1, -1 do Lines[i] = nil end
-	Units.Built, Units.Lost, Units.Bitten, Lines.At = 0, 0, 0, 0
+	Units.Built, Units.Lost, Lines.At = 0, 0, 0
 	local spots = World.Spots
 	local at, to = nil, nil
 	for _ = 1, 60 do
@@ -558,7 +535,6 @@ local function War(want, length, limit, apart)
 				end
 				local d = best and Dist(m, best) or math.huge
 				if m.TW_AT and Launch(m, now) then -- he stands and guides it
-				elseif Units[1] and not m.due and Bite(m, m.sees and d or math.huge, now, DT) then
 				elseif m.sees and d < (m.TW_Range or 2600) then Fight(m, best, d, now, DT)
 				else
 					m.due = nil
@@ -591,7 +567,7 @@ if MODE == "endless" then
 	real(string.format("endless on %s: %.0f min, %d dead, %d newcomers, standing %d; vehicles %d built, %d lost", World.Name, took / 60, dead, news, #TW.ActiveBases(), Units.Built, Units.Lost))
 	return
 end
--- a line: winner (1, 2; 3: a splinter or nobody), seconds, dead, peak, ground, way between them, vehicles built, lost, lost to blows,
+-- a line: winner (1, 2; 3: a splinter or nobody), seconds, dead, peak, ground, way between them, vehicles built, lost,
 -- men they killed; then faction, parts, men of each side
 for i = 1, WARS do
 	if i % 20 == 1 or not World then Ground(math.floor(i / 20) + SEED) end -- its ways are worked out once for twenty wars
@@ -601,7 +577,7 @@ for i = 1, WARS do
 		Shot = 0
 		won, took, peak, sides, dead = War({ {}, {} }, MODE, 1800, apart)
 	until won ~= "refused"
-	local line = { tostring(won), math.floor(took), dead, peak, World.Name, apart, Units.Built, Units.Lost, Units.Bitten, Shot }
+	local line = { tostring(won), math.floor(took), dead, peak, World.Name, apart, Units.Built, Units.Lost, Shot }
 	for s = 1, 2 do
 		local draw = sides[s].TW_Draw
 		for _, value in ipairs({ TW.FactionData.OfBase(sides[s]).Id, draw.Come, draw.Men, draw.Nature, draw.Full }) do line[#line + 1] = value end
