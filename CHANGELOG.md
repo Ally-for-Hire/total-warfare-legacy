@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.22.0 (2026-12-25)
+
+- Die on a side and you come back beside the soldiers you lead, or at your base if you lead none. It takes one of your
+  side's men; with none left the map decides where you come back. `tw_respawn 0` turns it off.
+
 ## 0.21.1 (2026-12-25)
 
 - With `tw_base_health 0`, sides raise more men, split and end their hoarding again: the setting had switched all of it off.

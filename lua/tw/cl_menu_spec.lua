@@ -84,6 +84,7 @@ L.at_squad_size = { "Soldiers per team" }
 L.at_launchers = { "Launchers per team" }
 L.at_squad_price = { "Team price (points)", "A rifle squad costs 45" }
 L.at_ammo = { "Missiles per soldier", "0 = unlimited" }
+L.respawn = { "Come back beside your soldiers", "After dying, a player on a side returns to the soldiers they lead or to their base; it takes one of the side's men" }
 L.side_men = { "Men per side", "Men a side thrown in with the tool brings; more men, longer wars" }
 L.base_health = { "Base health", "Damage a base takes before it is destroyed; 0 = bases cannot be destroyed" }
 L.at_pen = { "Warhead penetration" }

@@ -66,6 +66,7 @@ when it is out of date).
 | `tw_req_cap` | 500 | 50 - 5000 | The most requisition points a side can bank, whatever they came from. | lua/tw/sh_config.lua |
 | `tw_req_drop` | 0 | 0 - 5000 | Requisition points in the crate dropped into each region a side launches an assault on, for the first side to reach it uncontested; 0 = no drops. | lua/tw/sh_config.lua |
 | `tw_req_income` | 25 | 0 - 600 | Requisition points a minute every side earns before the ground it holds; holding the whole map doubles it. | lua/tw/sh_config.lua |
+| `tw_respawn` | 1 | 0 - 1 | 1 = a player on a side who died comes back beside the soldiers they lead, else at their base; it takes one of that side's men, and with none left the map decides. 0 = always where the map puts players. | lua/tw/sh_config.lua |
 | `tw_resupply` | 1 | 0 - 1 | 1 = every base is a supply depot, and so is every zone a base holds uncontested: a vehicle parked by a base (or in a zone) whose side it is not at war with is repaired, rearmed and refuelled for free (not while under fire). | lua/tw/sh_config.lua |
 | `tw_resupply_radius` | 600 | 100 - 5000 | Radius (units) around a base's HQ that counts as its supply depot. | lua/tw/sh_config.lua |
 | `tw_rival` | 0 | 0 - 1 | 1 = the side fighting your war vehicle studies it, builds what beats its weakest armour and hunts you with it, escalating when you win. You see what it learned on your own vehicle. | lua/tw/sh_config.lua |

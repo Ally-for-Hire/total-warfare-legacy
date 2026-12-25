@@ -24,8 +24,11 @@ How to play Total Warfare and run it on a server. What it is and how it is built
    more come along; E on a man who follows makes his squad hold there, E again brings it with you. **Middle mouse** sends
    everyone you lead: at an enemy they attack him, at open ground they go and hold it, at your feet they come back
    (`tw_order_key`, 0 = off; it does nothing while you lead nobody). They shoot at whoever shoots you, take cover around
-   the place where you stop, and ride on your vehicle when you drive. If you die they wait half a minute for you. It
-   works on zombies and antlions too, as long as you have not hurt their side.
+   the place where you stop, and ride on your vehicle when you drive. It works on zombies and antlions too, as long as
+   you have not hurt their side.
+
+   Die, and you come back beside the soldiers you lead, or at your base if you lead none. That takes one of your side's
+   men, and once it has none left you come back where the map puts players (`tw_respawn`, 0 = always there).
 
    | Side | How it usually comes |
    | --- | --- |
@@ -70,7 +73,8 @@ How to play Total Warfare and run it on a server. What it is and how it is built
    apart. The flag sinks down its pole as the base is broken; near the end it smokes, then burns. When it is destroyed
    that side withdraws and leaves the map, and the last side standing wins. `tw_base_health` sets how much damage a base
    takes (3000; 0 = none can be destroyed). Bases you placed by hand can be destroyed too; they stand again when the map
-   next loads. After a win the page offers the next war (after an Invasion the Rebels won: the Rebellion).
+   next loads. After a win the page
+   offers the next war (after an Invasion the Rebels won: the Rebellion).
 
    Sitting still in a vehicle of your side's, a nearby squad sometimes climbs on, rides with you for a few minutes and points out enemies (a hand signal
    and a call: which way, how far).

@@ -75,6 +75,20 @@ function Escort.Use(ply, man)
 	TW.Infantry.Occupy.Say(man, squad.HoldPos and "hold" or "follow")
 end
 
+--- Where Ply, who fell at Fell, comes back into the war, and the base that sends them: beside the nearest man they lead, else
+--- at their base. Nil: where the map puts players.
+function Escort.Back(ply, fell)
+	local base, inf = TW.PlayerBase(ply), TW.Infantry
+	if not (TW.CV.Respawn:GetBool() and IsValid(base)) or base.TW_FallAt or TW.Draw.Left(base) == 0 then return nil end
+	local men = {}
+	for _, squad in ipairs(Escort.Led(ply)) do
+		for _, man in ipairs(squad.Members) do if IsValid(man) and not (man.TW_Down or man.TW_Ride) then men[#men + 1] = man end end
+	end
+	local man = TW.Least(men, function(man) return man:GetPos():DistToSqr(fell) end)
+	local spot = man and inf.ClearSpot(man:GetPos(), 40, 0) or inf.ClearSpot(base:GetPos(), 150, ply:EntIndex())
+	if spot then return spot, base end
+end
+
 local JOIN = "Join a side first: press E on one of its soldiers."
 --- Calls a squad to Ply (or sends all of theirs back). Returns true and the squad, or false and why.
 function Escort.Request(ply)
@@ -373,6 +387,17 @@ TW.Ask("tw_request_escort", "Call your side's best nearby squad to follow you; a
 	return ok, ok and "A " .. (({ "veteran ", "elite " })[r.Vet or 0] or "") .. "squad is on its way to you. Ask again to send it back." or r
 end)
 if hook then
+	hook.Add("PlayerDeath", "TW_Back", function(ply) ply.TW_Fell = ply:GetPos() end)
+	hook.Add("PlayerSpawn", "TW_Back", function(ply)
+		local fell = ply.TW_Fell
+		ply.TW_Fell = nil
+		if not fell or TW.Asleep then return end
+		local spot, base = Escort.Back(ply, fell)
+		if spot then
+			ply:SetPos(spot)
+			TW.Draw.Take(base, 1)
+		end
+	end)
 	hook.Add("PlayerDisconnected", "TW_EscortRelease", function(ply) for _, squad in ipairs(Escort.Led(ply)) do Escort.Release(squad) end end)
 	hook.Add("TW_NPCKilled", "TW_Orders", function(npc, attacker)
 		local squad = npc.TW_Officer and npc.TW_Squad

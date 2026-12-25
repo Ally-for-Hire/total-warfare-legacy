@@ -133,6 +133,7 @@ return function(check, root)
 		function ply:GetAimVector() return self.aim or Vector(1, 0, 0) end
 		function ply:GetInfoNum(name) return name == "tw_order_key" and self.key or 0 end
 		function ply:Nick() return "Player" end
+		function ply:SetPos(pos) self.pos = pos end
 		return ply
 	end
 	--- S seconds of ply walking at Vel, the squads thinking once a second and reaching their goals at once.
@@ -227,6 +228,41 @@ return function(check, root)
 	check(math.abs(inf.SupportGoal(ply, 1).y) < 0.3 * 260, "lead: beside a wall the squad's place is on this side of it")
 	TestTrace = function(t, o) o.Hit, o.Fraction, o.HitPos = false, 1, t.endpos return o end
 	check(inf.SupportGoal(ply, 1) == ply.pos, "lead: with no floor beside the player they come to him")
+
+	-- Coming back ----------------------------------------------------------------------------------------------------------
+	local taken, left, home, map = 0, nil, Vector(-3000, 0, 0), Vector(9999, 0, 0)
+	TW.Draw = { Left = function() return left end, Take = function(_, n) taken = taken + n end }
+	TW.Asleep, TW.CV.Respawn = false, Dial(1)
+	mine.GetPos = function() return home end
+	inf.ClearSpot = function(center) return center + Vector(0, 50, 0) end
+	--- Ply falls at At; returns where he stands once the map has spawned him, and how many men that cost his side.
+	local function Die(ply, at)
+		ply.pos = Vector(at)
+		hook.Run("PlayerDeath", ply)
+		ply.pos, taken = map, 0
+		hook.Run("PlayerSpawn", ply)
+		return ply.pos, taken
+	end
+	ply, squad = Fresh()
+	check(Die(ply, Vector()) == map, "back: a player on no side comes back where the map puts players")
+	TW.Join(ply, mine)
+	local where, cost = Die(ply, Vector(4000, 0, 0))
+	check(where == home + Vector(0, 50, 0) and cost == 1, "back: a player on a side comes back at its base, one of its men")
+	escort.Use(ply, squad.Members[1])
+	where, cost = Die(ply, Vector(4000, 0, 0))
+	check(where == squad.Members[3].pos + Vector(0, 50, 0) and cost == 1, "back: one who leads comes back beside the man nearest to where he fell")
+	squad.Members[3].TW_Down = true
+	check(Die(ply, Vector(4000, 0, 0)) == squad.Members[2].pos + Vector(0, 50, 0), "back: not beside a man who lies wounded")
+	left = 0
+	where, cost = Die(ply, Vector())
+	check(where == map and cost == 0, "back: with no men to come the side cannot send him")
+	left, mine.TW_FallAt = 10, 1
+	check(Die(ply, Vector()) == map, "back: nor once its base has fallen")
+	mine.TW_FallAt, TW.CV.Respawn = nil, Dial(0)
+	check(Die(ply, Vector()) == map, "back: nor with tw_respawn 0")
+	TW.CV.Respawn, ply.pos = Dial(1), map
+	hook.Run("PlayerSpawn", ply)
+	check(ply.pos == map, "back: a spawn without a death is left alone")
 
 	for name in pairs(TW) do TW[name] = nil end
 	for name, value in pairs(saved) do TW[name] = value end
