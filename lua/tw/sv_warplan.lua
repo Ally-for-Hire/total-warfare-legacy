@@ -299,7 +299,7 @@ end
 function W.Think(now)
 	local pacts = {}
 	for _, base in ipairs(TW.ActiveBases()) do
-		if base:GetBaseActive() and not base.TW_Previous then -- TW_Previous: the ladder's yardstick side (dev/tools/ladder.py)
+		if base:GetBaseActive() and not base.TW_Previous then -- TW_Previous: a side playing an older version as a yardstick
 			local key = TW.SideKey(base)
 			pacts[key] = pacts[key] or {}
 			pacts[key][#pacts[key] + 1] = base

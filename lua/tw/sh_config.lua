@@ -3,7 +3,7 @@
 local SHARED_FLAGS = bit.bor(FCVAR_ARCHIVE, FCVAR_REPLICATED) -- no FCVAR_NOTIFY: the engine would announce each change in chat
 
 -- The settings registry (review P2-1): every server setting is a Var here. TW.CVInfo[name] holds its metadata for the
--- menu and the docs: Default, Help, Min, Max, Group (GROUP_OF: its page in the menu's Settings area, sh_menu_spec.lua),
+-- menu and the docs: Default, Help, Min, Max, Group (GROUP_OF: its page in the menu's Settings area, cl_menu_spec.lua),
 -- Apply (APPLY_OF; "live": read on use; "new": applies to what is created next; "rebuild": needs a rebuild) and Order
 -- (registry order, the menu's row order).
 local GROUP_OF, APPLY_OF = {}, {}
@@ -41,7 +41,7 @@ local function Var(name, default, help, min, max)
 end
 
 -- The fastest war speed (tw_speed): game.SetTimeScale delivers at most 5x whatever is asked for, and the twin wars
--- (dev/tools/speed.py) kept the war the same war up to it.
+-- kept the war the same war up to it.
 TW.SPEED_MAX = 5
 
 TW.CV = {

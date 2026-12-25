@@ -83,6 +83,7 @@ local function Ent(class)
 		function e:GetUnitCount() return #TW.Units.ForBase(self) end
 		function e:GetMaxUnits() return 6 end
 		function e:GetIncomeMult() return self.income end
+		function e:GetFactionColor() return Vector(1, 1, 1) end
 		function e:GetAngles() return { y = 0 } end
 		bases[#bases + 1] = e
 	end

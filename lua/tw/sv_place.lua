@@ -2,7 +2,7 @@
 -- A row says "side S gets V points for being at or holding cell C during game time [from, to)". A body reads the sum
 -- of the rows covering now on its cell and weighs it in Place.Sum against what its own skin costs it. Nothing here
 -- moves, aims or fires a body: heaven writes numbers, earth reads them. Pure Lua (no engine calls), so the headless
--- tests and the abstract resolver (sv_abstract.lua) use it as is.
+-- tests use it as is.
 -- Every argument comes from outside the file, so every one is checked at the door and bounded.
 TW = TW or {}
 TW.Place = TW.Place or {}

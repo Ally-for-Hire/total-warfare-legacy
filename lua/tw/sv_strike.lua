@@ -285,7 +285,7 @@ local lastCall = setmetatable({}, { __mode = "k" })
 function S.PlayerCall(ply, kind, pos, now)
 	if not S.KINDS[kind] then return false, "Unknown strike." end
 	local ownBase = TW.PlayerBase and TW.PlayerBase(ply)
-	if not IsValid(ownBase) then return false, "Join a side first (hold C, TW Command)." end
+	if not IsValid(ownBase) then return false, "Join a side first: press E on one of its soldiers." end
 	now = now or CurTime()
 	if now - (lastCall[ply] or -1e9) < S.PLAYER_COOLDOWN then return false, "The guns are still reloading." end
 	if ownBase:GetPoints() < S.KINDS[kind].Cost then return false, "Not enough supply (" .. S.KINDS[kind].Cost .. ")." end

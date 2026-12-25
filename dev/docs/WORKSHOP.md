@@ -1,105 +1,92 @@
 # Workshop page (draft for the owner to publish)
 
-Before every upload: `python dev/tools/check.py --gma` must end in ALL PASS (`--gma` runs the game's own
-packer, the only step that catches a file gmad's whitelist refuses), and the clean-install check in RELEASE.md must pass
-on the packaged folder. `python dev/tools/package.py` builds the drop-in folder and zip in dist/ (115 files, 1.5 MB on
-2026-12-01).
+Before every upload `python dev/tools/check.py --gma` must end in ALL PASS (`--gma` runs the game's own packer, the only
+step that catches a file its whitelist refuses), and the checklist in RELEASE.md must be done.
+`python dev/tools/package.py` builds the drop-in folder and zip in `dist/` (235 files, 2.7 MB on 2026-12-25).
 
-Upload: `python dev/tools/publish.py --upload` (gmad then gmpublish, icon `dev/workshop/icon.jpg`; dry run without the flag). Copy the block below into the Workshop description (Steam's BBCode). The owner uploads and publishes; nothing here is
-sent anywhere. The page was rewritten for Total Warfare on 2026-12-01 (STATE 743) and checked against the code: every
-command and menu label it names exists (REFERENCE.md, cl_menu.lua). Still to add before publishing: the trailer link,
-6 captioned screenshots, the required-items links on the Workshop page itself, and fresh performance numbers (old ones, `git show 3e302f0:dev/docs/BENCH.md`:
-the vehicle numbers there are from PB NPC Bases, 2026-11-20; the infantry number below is STATE 717). "Tank Track Tool"
-is named from the class `sent_tanktracks_auto`; its Workshop title is unconfirmed. Licence: MIT (LICENSE, NOTICE.md).
+Upload: `python dev/tools/publish.py --upload` (gmad then gmpublish, icon `dev/workshop/icon.jpg`; dry run without the flag).
+Copy the block below into the Workshop description (Steam's BBCode). Only the owner publishes. Still to add there: a trailer
+link, about 6 captioned screenshots, and the required-items links. "Tank Track Tool" is named from the class
+`sent_tanktracks_auto`; its Workshop title is unconfirmed. Rewritten for 0.23.0; every command and label it names exists.
 
 ```
-[h1]Total Warfare: faction wars on any map, fought by armies that think[/h1]
+[h1]Total Warfare Legacy: throw two armies on any map, then lead one[/h1]
 
-Start a war and watch it happen. Factions set up bases, field soldiers and vehicles, take ground sector by sector,
-fortify what they hold and come for what they do not. the Combine, the Rebels and Civil Protection fight in
-Half-Life 2 style with their own tactics; a Zombie Horde and an Antlion Hive swarm. Or drop one faction base on any map
-and call them in to hold and expand around you. Nobody shoots you until you shoot them.
-
-With [b]ACF-3[/b] installed the war gets real armour: the public vehicles that ship with ACF, driven and aimed through
-ACF's All-In-One controller, dealing and taking real ACF damage. Fight them on foot or in your own ACF vehicle.
+Pick a side in the toolgun menu, click the ground, and its base and army arrive there. Do it again with another side and
+the war is on. A side loses when its base is destroyed. Fight for one, lead its soldiers, or just watch.
 
 [h2]Getting started[/h2]
 [list]
-[*]Hold [b]C[/b], open [b]Utilities > TW NPC Bases > TW Command[/b] (or right-click a TW base; console [b]tw_menu[/b]).
-[*]Press [b]Start war[/b]. TW picks the spots, factions, colours and vehicles and lays out the territory.
-[*]Join the side that needs help with one click, or just watch. Anything that stops the war shows up as one sentence
-with a fix button.
+[*]Hold [b]Q[/b], open [b]Tools > Construction > Total Warfare[/b], pick a side under [b]Throw in[/b] and click the ground.
+[*]Click again somewhere else with another side.
+[*]Walk up to a soldier and press [b]E[/b]: you are on his side now, and his squad follows you.
 [/list]
 
-[h2]What you get[/h2]
+[h2]Five sides, five ways to arrive[/h2]
 [list]
-[*]Supply has to walk home: a forward post's goods are carried to the HQ by one of its soldiers with a crate on his back.
-Kill him and your side takes half. The same stock rearms and repairs your side's vehicles at the post, so a starved front runs dry. Raiders that have seen a runner come back to lie in wait on his route.
-[*]Every Half-Life 2 faction fields its own procedurally designed armour: Combine slate firepower tanks, Civil Protection
-protected carriers and howitzers, crude Rebel builds in rust.
-[*]With ACF installed, two mechanized clans join: OPFOR (Norinco Ground's many light vehicles, a blitz) and BLUFOR (the heavy
-tanks of Bathroom Pass, Pack-a-Punch and Y-2), in Counter-Strike gear. Add a dupe to a pack and its clan fields it.
-[*]Fly at them and they answer: a side that sees your aircraft digs SAM sites in at its posts, and their gunners launch
-Stingers at you.
-[*]Forward posts dig in machine-gun nests and mortar pits, and real ACF gun emplacements from your dupe library, manned by their garrison: the gun turns on what its gunner sees,
-the mortar shells whatever any soldier of its side spots (and hurts tanks).
-[*]Five doctrines that change the whole war: a Fortress walls in everything it holds, a Blitz grabs ground and attacks
-early, Guerrillas raid, a Swarm spreads everywhere and never falls back.
-[*]Generals that plan: each picks a doctrine, masses before attacking, keeps a reserve, falls back when losing and stops
-throwing waves at ground it cannot take.
-[*]Destroy the enemy base to win: shoot it, shell it or stick a satchel charge on it. Its flag sinks as it breaks.
-[*]Results decide prices: every unit type keeps a ledger of what it cost and what it destroyed, and the end-of-day
-debrief names the best and worst.
-[*]Your vehicles in the war: give any library vehicle to any faction from the Garage ([b]Give to faction...[/b]). Every
-vehicle keeps the look its builder gave it and flies its side's flag.
-[*]Make your own faction on the [b]Factions[/b] page (or [b]tw_faction_make[/b]): soldiers or creatures, a doctrine, a colour
-and a roster, saved as a file you can edit and share. Units from other mods in the spawn menu's NPC list can join a faction's roster.
-[*]A proving ground: [b]tw_trial[/b] fights two infantry kinds or two vehicles (or one against the other), sides
-swapped each round, and ranks them.
-[*]Watch it: [b]tw_watch[/b] is a free camera nobody shoots at; [b]tw_watch next[/b] follows the biggest fight, then the next.
-[*]Big wars stay cheap: units far from every player fight as light markers that move at real speed along the map's
-paths, and become real again when you come near.
+[*][b]Combine[/b] march in as a column from out of sight.
+[*][b]Rebels[/b] step out of the woodwork in pairs, all over the map.
+[*][b]Civil Protection[/b] turn up on the enemy's flank.
+[*][b]Zombies[/b] land in headcrab canisters.
+[*][b]Antlions[/b] dig up out of the ground, and the holes stay open until somebody blows them up.
+[/list]
+That is only the usual. How a side comes, where it gets more men and what it is like (thieves, hoarders, men who never fall
+back) are drawn anew each time, or picked by you. Splinter groups break off and fight their old side.
+
+[h2]Lead them[/h2]
+[list]
+[*][b]E[/b] on a soldier brings his squad along. Do it with as many squads as you like. E on a man who follows makes his squad hold.
+[*][b]Middle mouse[/b] sends everyone you lead: at an enemy, or to hold a spot. At your own feet it calls them back.
+[*]They take cover around you, shoot whoever shoots you, and ride on your vehicle.
+[*]Die, and you come back beside them. It costs your side one man.
+[*]It works on zombies and antlions too.
+[*][b]Dressed like you[/b] puts a whole army in the player model you are wearing.
 [/list]
 
-[h2]How it stays fast[/h2]
+[h2]Soldiers that think[/h2]
 [list]
-[*]300 soldiers held 66 ticks per second on gm_flatgrass (dedicated server).
-[*]Behaviour is held until something changes: only changes are computed and sent to players.
-[*]Vehicles are built over many ticks, not at once. Single ACF parts can still take 30-60 ms to create (that work is
-inside ACF), so a vehicle arriving can show the odd short hitch.
+[*]A squad acts on what it has seen and heard, not on where you really are. It weighs what an order is worth against what it will cost.
+[*]Generals mass before an attack, keep a reserve, and stop throwing men at ground they cannot take.
+[*]In longer wars they dig in: walls, machine-gun nests, mortar pits, and missile sites once they have seen your aircraft.
+[*]Choose how long a side lasts: quick (a few minutes), long, or endless.
+[/list]
+
+[h2]With ACF-3[/h2]
+The sides also field the public vehicles that ship with ACF, exactly as their builders made them, with real ACF armour, crews
+and ballistics. Two mechanized sides join: OPFOR and BLUFOR. Fight them in your own ACF vehicle or with satchel charges.
+
+[h2]It stays out of your way[/h2]
+[list]
+[*]Until you place the first base it does nothing at all.
+[*]No HUD, no chat messages, no floating text. Kills show in the game's own kill feed.
+[*]Nobody shoots you until you hurt their side.
+[*]The first base of a side loads its models, which can stutter for a moment, longest with many addons installed. The tool says so beforehand.
 [/list]
 
 [h2]Requirements[/h2]
 [list]
-[*]None for soldier and creature wars.
-[*]For vehicles: ACF-3 with the All-In-One controller, and what it needs (Wiremod, CFW). Primitive, prop2mesh and Tank
-Track Tool: ACF's bundled vehicles are built from their parts; a part the server cannot make is skipped and the alert
-list names it.
-[*]Optional: ACF-3-SWEPs gives infantry ACF launchers (without it they fire TW's own guided missile).
-[*]Optional: Advanced Duplicator 2, only for "Enlist my design". Wars do not need it.
+[*]None for wars between soldiers and creatures.
+[*]For vehicles: ACF-3 with the All-In-One controller, and what it needs (Wiremod, CFW). Its bundled vehicles are built from
+Primitive, prop2mesh and Tank Track Tool parts; a part the server cannot make is skipped and the alert list names it.
+[*]Optional: ACF-3-SWEPs gives infantry ACF launchers. Advanced Duplicator 2 is needed only for [b]tw_enlist[/b], which lets your
+side build copies of your own vehicle.
 [/list]
-
-[h2]What it touches[/h2]
-TW sends nothing off your server and runs no code from strings. To make owner-less AI vehicles work it replaces a few
-functions of ACF and prop protection, each only as far as its own vehicles need, all restored on shutdown;
-[b]tw_compat_patches 0[/b] removes them. It writes only its own data folders. Licence: MIT.
 
 [h2]Server owners[/h2]
 [list]
-[*]Default limits are low on purpose ([b]tw_max_units 4[/b] vehicles); raise them in TW Command's settings.
-[*]Non-admins cannot toolgun, physgun, unfreeze or edit TW's vehicles, soldiers, bases or zones.
-[*]With [b]tw_menu_admin_only 0[/b] players may manage armies and war rules; performance, debug and maintenance
-settings always need an admin.
-[*]Every setting has help text: type [b]find tw_[/b] in the console.
-[*][b]tw_debug[/b] (server console or superadmin) shows TW's status on one screen.
+[*]Only admins can place bases by default ([b]tw_menu_admin_only[/b]). Everybody can join a side and lead soldiers.
+[*]Players cannot toolgun, physgun or edit an army's vehicles, soldiers or bases.
+[*]Limits are low on purpose ([b]tw_max_units 4[/b] vehicles). Every setting has help text: type [b]find tw_[/b] in the console.
+[*][b]tw_enabled 0[/b] removes everything and switches it off.
+[*]It sends nothing off your server and runs no code from strings. To make AI vehicles without an owner work it replaces five
+functions of ACF and prop protection, only as far as its own vehicles need; [b]tw_compat_patches 0[/b] removes them.
 [/list]
 
 [h2]FAQ[/h2]
-[b]No vehicles, or they look incomplete.[/b] Open TW Command: the alert list names a missing ACF-3 or the addon a
-missing part comes from. Soldier wars need neither.
-[b]The vehicles do not move.[/b] If the map has no navigation mesh, TW builds its own and says so. As superadmin, look at
-a vehicle and run [b]tw_debug_unit look[/b] for the reason in one sentence.
-[b]They shoot me.[/b] Only after you attack their side, on foot or in a vehicle; it wears off after a few minutes.
-[b]My server lags.[/b] [b]tw_debug_perf[/b] lists TW's slow ticks and what ran in them.
-[b]I was called PB NPC Bases.[/b] Yes: the settings moved from pb_ to tw_ and start at their defaults.
+[b]No vehicles, or they look incomplete.[/b] The Total Warfare tool lists what is missing under Alerts.
+[b]A vehicle does not move.[/b] As superadmin, look at it and run [b]tw_debug_unit look[/b]: it gives the reason in one sentence.
+[b]They shoot me.[/b] You hurt their side. It wears off after a few minutes.
+[b]My server lags.[/b] [b]tw_debug_perf[/b] lists the slow ticks and what ran in them.
+
+MIT licence. Source: github.com/Ally-for-Hire/total-warfare-legacy
 ```

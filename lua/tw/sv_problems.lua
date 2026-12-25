@@ -106,7 +106,7 @@ TW.Every("TW_WarProblems", 5, function()
 			activeIds[problem.Id] = true
 			if not Announced[problem.Id] then
 				Announced[problem.Id] = true
-				if TW.Notify then TW.Notify(problem.Text .. " (hold C and open TW Command)", Color(255, 170, 70), true) end
+				if TW.Notify then TW.Notify(problem.Text .. " (see the Total Warfare tool)", Color(255, 170, 70), true) end
 			end
 		end
 	end

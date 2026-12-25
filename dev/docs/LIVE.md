@@ -1,6 +1,6 @@
 # Live testing in the owner's own client
 
-Headless runs (`dev/tools/swarm.py`) cannot see the client: HUD, sound, FPS, entering vehicles, the owner's other addons.
+The headless tests cannot see the client: HUD, sound, FPS, entering vehicles, the owner's other addons.
 Live testing runs TW in the owner's real game and reads what happens.
 
 The live tools live in `lua/tw/dev/` (never shipped). The server loads them only when `data/tw_bases/dev.txt` exists or
@@ -59,7 +59,7 @@ kills, lag windows).
 | `gc [W]` | Vector/Angle/Entity finalizers, one full collect timed, slow ticks with step multiplier default vs 400 (W s each) |
 | `gcspy [W]` | wraps `collectgarbage` for W s (default 120): every caller (except reads) with time, and whether slow ticks had one |
 | `physab`, `renderab` | A/B windows: physics frozen, TW vehicles/soldiers hidden |
-| `animhealth` | every infantry member judged, seen or not (sv_live_anim.lua): T-pose (ragdoll/reference sequence), slide (moving over 40 u/s on a sequence without ground speed), treadmill (a moving sequence on the spot), frozen (cycle unchanged since the last sample). The 10 s report's `Counters.Anim` counts the same for members a human could see; `Persistent` = flagged 3 samples running. `selftest.py --watch-all` makes every TW soldier count as watched, so a run with no human judges them too. `--cvar tw_name=value` (repeatable, `tw_*` only) sets a TW convar for the run (selftest and swarm). `selftest.py --phys-ab` alternates 10 s windows of live / frozen TW vehicle parts from 120 s and samples srcds CPU every second (`runs/<tag>/cpu.json`, marks in `result.json` `phys_ab`); `selftest.py --cpu` samples the same CPU file without the A/B. A `nodrive` stall line is followed by `drive: ...` (missing gearbox link or wheels, then any links ACF's clocks broke in the last 60 s: `broken links: source->target reason N s ago`; or each engine on / off / destroyed / disabled with ACF's reason; for an engine that is off: the vehicle's fuel tanks, their fuel, how many are on, `linked` = usable tanks linked to the off engines (ACF burns only from tanks sharing the engine's parent), `destroyed` = tanks shot to zero health). A `stuck_driving` stall line (drivetrain fine, nothing ahead, not moving) is followed by `drivestate: gear G, rpm R, throttle T, brakes L/R, latched N/W` (wheels the ACF controller welded to the plate as a parking lock). An awake unit whose engines are merely off switches them on again every 2 s at most, counted in `result.json` `engine_restarts`. `all_spawned` expects each base's fair share of the global cap (`tw_max_units`, default 4: two bases get 2 each) when that is below `--units`; the probe records the cap in `result.json` (`cap`). Maps that ship as Workshop archives (bigcity, the Empires maps) load only through `swarm.py` (it extracts them); `selftest.py` on one hangs at boot. `selftest.py --alloc` runs `tw_debug_alloc 60` 60 s in (report in the run's console.log) and result.json carries `paste_gc` (garbage KB by paste phase: Copy, Place, Create, Finish, Parts) |
+| `animhealth` | every infantry member judged, seen or not (sv_live_anim.lua): T-pose (ragdoll/reference sequence), slide (moving over 40 u/s on a sequence without ground speed), treadmill (a moving sequence on the spot), frozen (cycle unchanged since the last sample). The 10 s report's `Counters.Anim` counts the same for members a human could see; `Persistent` = flagged 3 samples running. |
 
 Client side: `tw_live_cl_prof`, `tw_live_cl_fps <tag>`, `tw_live_cl_classab`. The report also carries `Rescue` (rescued,
 righted and relocated vehicles).
@@ -69,11 +69,6 @@ object as self; re-adding a wrapper under such a key broke ACF crew in the owner
 `EnforceGForces` nil, 6011 times, until a map reload; DLib's hook library was loaded). Object-keyed hooks are not
 profiled. `tw_debug_alloc [s]` counts TW's own garbage per scheduler task and the unit pump; `tw_debug_perf` prints TW's
 slow ticks with their spans and the incremental paste's worst ticks and slow parts.
-
-`python dev/tools/soak_live.py --minutes 120 --units 24 --restore "tw_max_units 4"` is the PLAN Phase 7
-soak: it sets a test population, records the live report every 10 s to `data/tw_live/soak.csv` (units,
-soldiers, entities, hooks, TW tasks, heap, TW ms, tick health, recycles, pastes, errors) and restores the given settings
-at the end whatever happens; read the current values first. Do not edit TW's Lua during a soak (the game reloads it).
 
 Unattended runs (nobody at the keyboard): use `--dedicated`. A singleplayer client whose window is not in focus (or that
 shows a menu) is paused, so it never reads `cmd.txt` and writes no report; `-hijack` sends to it then leave a stray
@@ -105,8 +100,7 @@ A `cam` view draws one warm-up frame off screen first: tanktracks (and anything 
 drawn) would otherwise be pictured where it was last seen. Do the same in any new one-frame capture.
 
 Everything visual in TW (a soldier, a vehicle, a build, a scar, a whole fight) is checked by **looking**, with the
-owner's `glance` skill, never judged from coordinates or part lists alone. This section is the one home of that rule;
-CLAUDE.md and dev/FOUNDATIONS.md point here.
+owner's `glance` skill, never judged from coordinates or part lists alone. This section is the one home of that rule.
 
 The method, one view at a time: write a node (view: from where, facing where, how wide; regions: up to seven things with
 shape, size, colour; relations: in front of, resting on, inside, overlapping, gap; unknowns: too fine -> zoom, hidden ->

@@ -94,7 +94,7 @@ losses, old ground, and every row with a `Toll` their side feels). The third rea
 reserve (`sv_general_think.lua` PhaseReserve). A kind with a reaction of its own adds a listener. First chain, `fire` (`sv_infantry_heat.lua`): `signal` -> `heat` -> `heat.state` (pin,
 shout) and `heat.under` (cover, return fire, flank). Put new reactions here as listeners, not as new timers.
 
-## Heaven and earth (`sv_place.lua`, `sv_abstract.lua`)
+## Heaven and earth (`sv_place.lua`)
 
 Two systems that never command each other. Earth is every body: it acts on its own and needs no commander. Heaven is
 each side's generals: they read a coarse picture and write **place value by time** with `Place.Write(side, cell,
@@ -105,13 +105,6 @@ They meet in `Place.Sum(hurtW, harmW, selfRegard, place, knowing)` = `hurtW - se
 the one scale. A body reads `Place.Value(side, cell, t)` as its `place` term; the larger value moves it, so holding,
 breaking and leaving come out of the sum and never from a mode or a threshold. The squad mind reads it for a squad with an
 order only on the cell that order names: a side's rows say what is wanted of the group sent there, not of everyone.
-
-`Abstract.Resolve(rows, ctx)` resolves rows nobody can see (`R.Tier` says Abstract) as outcomes from the same numbers:
-each step a row weighs staying against each exit on `Place.Sum`, then damage is applied with `R.Hit` semantics. It is
-pure (no engine, no input edits, randomness only from `ctx.Seed`), so heaven could forecast its options with it.
-Nothing calls it yet: a general who rehearsed his attacks with it did no better in the headless war (dev/STATE.md row 884).
-`out.Steps` and `out.Cut` say whether a run was cut at `Abstract.MAX_STEPS`; a row with bad Hp or Cell comes back
-`Refused` (never alive: no event, not in `Lost`).
 
 Heaven writes through `TW.General.Wish` (`sv_general.lua`): each writer (a general, a war plan) hands over all its rows
 each think with `Wish.Set(side, writer, rows, now)`, which rewrites the side from every writer's live rows and prunes, so
@@ -162,12 +155,16 @@ stripped (`sv_chips.lua`). The commander then hands the parts to a new `Unit`.
 
 ## The player side
 
-`sv_war.lua` (one-click war, pending start, end, auto difficulty), `sv_war_place.lua` (where the war's bases
-go), `sv_problems.lua` (the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated
-menu protocol, rate-limited), `cl_menu.lua` (the spawn menu tool panel, stock Derma controls), `cl_hud.lua` (war notes and radio lines to
-the console; TW draws no screen HUD), `sv_ambience.lua` / `cl_ambience.lua` (the distant war heard and seen),
-`sv_factions.lua` (hostility, aggro, joining a side, sandbox tools kept off TW's entities), `sv_insert.lua` and
-`sv_escort.lua` (players' own vehicles under TW's AI; escorts), `sv_grief.lua` (props boxing a base in),
+A player is on a side or on none (`TW.PlayerBase`, `sv_factions.lua`: hostility, aggro, joining, sandbox tools kept off TW's
+entities). Leading is `sv_escort.lua`: E on a soldier (`Escort.Use`), the order key, where the squad's place is
+(`Escort.Think`, `Inf.SupportGoal`), and where a player who fell comes back (`Escort.Back`). A led squad keeps its own mind: the
+player only sets its order, and the mind weighs it like a general's (`sv_mind.lua` `Goal`).
+
+`sv_war.lua` (starting and ending a war), `sv_war_place.lua` (where bases go; `War.Bring` is what the tool's click calls),
+`sv_problems.lua` (the problem list with fix buttons), `sv_net.lua` + `sv_netcheck.lua` (one validated menu protocol,
+rate-limited; names in the game's kill feed), `cl_menu.lua` (the tool's panel, stock Derma controls), `cl_hud.lua` (war notes and
+radio lines to the console; TW draws no screen HUD), `sv_ambience.lua` / `cl_ambience.lua` (the distant war heard and seen),
+`sv_insert.lua` (players' own vehicles under TW's AI), `sv_grief.lua` (props boxing a base in),
 `sv_persist.lua` (bases saved per map), `cl_territory.lua` (the cells and regions as the client
 sees them: HUD, war map and menu read them).
 

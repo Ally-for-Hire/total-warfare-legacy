@@ -407,7 +407,7 @@ function Dbg.Apply()
 end
 
 cvars.AddChangeCallback("tw_debug_record", function() Dbg.Apply() end, "TW_Debug")
--- data/tw_bases/debug/autostart.txt turns recording on from boot (dedicated servers, dev/tools/debugrun.py test runs).
+-- data/tw_bases/debug/autostart.txt turns recording on from boot (dedicated servers).
 timer.Simple(0, function()
 	if file.Exists(DIR .. "/autostart.txt", "DATA") and not CVRecord:GetBool() then RunConsoleCommand("tw_debug_record", "1") end
 	Dbg.Apply()

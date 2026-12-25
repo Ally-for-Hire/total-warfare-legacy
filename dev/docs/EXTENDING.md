@@ -135,7 +135,7 @@ and keep a prison-guard shotgunner, and a full squad (6 or more) brings a hunter
 ## Naming
 
 - `SCREAMING_SNAKE` for constants (`local GHOST_SPEED = 250`). Short all-caps names inside functions are variables and
-  camelCase too (`t0`, `npc`, `bp`); the few in-function constants are listed in `dev/tools/rename_locals.py` KEEP_CAPS.
+  camelCase too (`t0`, `npc`, `bp`).
 - `PascalCase` for anything that lives or is affected outside the current scope: file-level locals (module aliases and
   shared state), module tables and their fields (`TW.Units`, `Units.Hull`, `self.Target`), globals, and functions
   that change things beyond what is passed in (methods, local functions).
@@ -146,43 +146,28 @@ and keep a prison-guard shotgunner, and a full squad (6 or more) brings a hunter
 `python dev/tools/check.py` is the whole gate, about 15 seconds. A test is one file in `dev/tests/`, registered at the end of
 `run_tests.lua`; keep the suite to a few seconds.
 
-## Write a provider (a mod Total Warfare can field)
-A provider is one file registered under a name. The minimum is this:
+## Write a provider (what a vehicle mod does for Total Warfare)
+
+The engine never names another mod: it asks every registered provider (`sv_providers.lua`). `sv_acf_provider.lua` is the only
+one for vehicles, `sv_soldier_provider.lua` the one for our own infantry. A provider is one file:
 
 ```lua
 TW.Providers.Register("mymod", {
-	Available = function() return MyMod ~= nil end,      -- is the mod installed
-	Has       = function(entry) return MyMod.Defs[entry] ~= nil end,
-	Catalog   = function() return { { Id = "grunt", Label = "Grunt", Roles = { "line" } } } end,
-	Spawn     = function(entry, pos) return ents.Create(MyMod.Defs[entry].Class) end, -- return the entity, spawned
+	Available = function() return MyMod ~= nil end,                 -- is the mod installed
+	Has       = function(entry) return MyMod.Defs[entry] ~= nil end, -- can it field this roster entry
 })
 ```
-A unit that only spawns still fights at the bottom rung: it is made hostile where its entity allows it, it is sent to the
-objective when it offers a way to move (a stock NPC, or a nextbot with `GoTo`), and it holds ground
-by standing on it. You may add the optional operations (`Repair`, `Blast`, `Smoke`, `Measure`, `Contraption`, `Problems`,
-`Facts`) as the mod allows; see `sv_acf_provider.lua` for the fullest example. Anything in the spawn menu's NPC list needs
-no provider at all: the `spawnmenu` provider already fields it, and `tw_compat <entry>` says what a war can ask of it.
 
-A provider whose units have a side of their own in the mod may add `Side(unit, base)` (the legion calls it when a unit is fielded
-and again when a far-fight marker becomes real), `MoveTo(unit, pos)` (the mod's own way to send it, replacing the stock ways) and
-`Caps(unit)` (rungs that replace what looking at the entity found). Two providers use them:
-
-- **`lvs`** (`lua/tw/sv_lvs_provider.lua`): vehicles of the LVS Framework. An entry is the class of any spawn-menu entity based on
-  `lvs_base`. A vehicle is spawned with LVS's own AI on (`SetAI`) and put on an LVS AI team from its base (`SetAITEAM`): hostile
-  bases take team 1 and 2, allied bases share one, and a base hostile to both falls back to team 3 (hostile to everyone). LVS's AI does
-  the driving, aiming and firing; wheeled vehicles are also given the objective through `AISetMovementTarget`. Without LVS the
-  provider is inert. Spawning, moving, firing and killing on a real server with LVS installed is not yet verified.
-- **`vj`** (`lua/tw/sv_vj_provider.lua`): NPCs of VJ Base (the classes `VJ.AddNPC` lists). A unit is made by the spawn-menu path and
-  given one `VJ_NPC_Class` per base (one per alliance for allied bases), so VJ's own AI treats the same side as allies and every other
-  side as enemies. An NPC with no enemy is sent to the objective with VJ's `SCHEDULE_GOTO_POSITION`; one in a fight is left to VJ.
-  Without VJ Base the provider is inert. Live spawn, move, fire and kill with VJ Base installed is not yet verified.
+Everything else is optional, and a provider without an operation is passed over: `Roster(faction)`, `Repair(parts, tally)`,
+`Blast(pos, filler, attacker, inflictor)`, `Smoke(a, b)`, `Measure(vehicle)`, `Contraption(vehicle)`, `Problems(facts)` (rows for the
+menu's alerts) and `Facts()`. The driving, aiming and spawning of vehicles is still written for ACF-3 (`sv_unit*.lua`, `sv_paste.lua`).
 
 ## Write a faction
 A faction is a table (`sh_factions.lua`), or a JSON file in `data/tw_bases/factions/<id>.json`:
 
 ```lua
 TW.FactionData.Register({ Id = "mine", Name = "My Army", Look = "rebels", Color = Color(200, 40, 40), Doctrine = "standard",
-	Roster = { { Provider = "soldier", Entry = "rebels", Role = "line" }, { Provider = "spawnmenu", Entry = "npc_zombie", Role = "line" } } })
+	Roster = { { Provider = "soldier", Entry = "rebels", Role = "line" } } })
 ```
 `Register` refuses a malformed faction and says why. Set `tw_factions mine` to make new bases take it. Rows whose provider is
 not installed are skipped, so one faction file works on every server.
@@ -191,8 +176,7 @@ Without writing a file: `tw_faction_make <id> <name_with_underscores> <look> [do
 infantry look (combine, rebels, police, zombies, antlions), e.g. `tw_faction_make plague Plague_Swarm zombies swarm 90 200 60`;
 `tw_faction_list` lists them. `tw_factions` wins over the campaign's returning sides when a war starts. A taken id is refused
 (never overwrites a shipped or shared faction); change one with `tw_faction_set <id> <name|look|doctrine|color> <value>`, see it with
-`tw_faction_show <id>`, take a row out with `tw_faction_remove <id> <provider> <entry>`. In the menu the **Factions** page does
-all of this: make, name, look, doctrine, colour, and add any soldier kind or spawn-menu NPC with a role.
+`tw_faction_show <id>`, take a row out with `tw_faction_remove <id> <provider> <entry>`.
 
 **Doctrines** (`lua/tw/sh_doctrine.lua`) decide how the whole faction fights, not just its general: `standard` (masses,
 keeps a reserve), `guerrilla` (raids, few posts, little cover), `swarm` (spreads everywhere, digs nothing, never falls

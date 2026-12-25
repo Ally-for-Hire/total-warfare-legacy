@@ -269,7 +269,7 @@ function Lifts.Cap(wp, dist)
 end
 
 local NEAR, SUNK = 260, 8
---- A built vehicle's wheels collide with the world only (sv_chassis.lua), so they pass through a platform until the
+--- A built vehicle's wheels collide with the world only, so they pass through a platform until the
 --- hull rests on the deck and they spin with no grip. Coming up to a lift they collide like any prop (never with their
 --- own plate), and go back once it is clear. Called every drive tick: a few comparisons away from lifts.
 function Lifts.Wheels(unit)
