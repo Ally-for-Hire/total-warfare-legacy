@@ -222,6 +222,53 @@ Check(quiet(Man({ GetClass = function() return "npc_citizen" end }), Player) == 
 Check(TW.FeedName(zombie) == "#npc_fastzombie" and TW.FeedName(rebel) == "#npc_citizen_rebel" and TW.FeedName(Man({ TW_Squad = false })) == nil, "feed: soldiers go by the game's own names")
 Check(TW.FeedName(Man({ Arch = TW.Arch.Get("antlionworker") })) == "#npc_antlion_worker", "feed: the antlion worker too")
 
+-- Dressed like a player: the men wear his model, a creature among them keeps its body.
+local WORN, include_ = "models/player/alyx.mdl", include
+isvector, isnumber, isbool = function(v) return getmetatable(v) == getmetatable(Vector(0, 0, 0)) end, function(v) return type(v) == "number" end, function(v) return type(v) == "boolean" end
+player_manager = { TranslateToPlayerModelName = function(model) return model:lower() == WORN and "alyx" or "kleiner" end,
+	TranslatePlayerModel = function(name) return name == "alyx" and WORN or "models/player/kleiner.mdl" end }
+include = function(path) return include_(path == "shared.lua" and "entities/tw_base/shared.lua" or path) end
+ENT = {}
+include("entities/tw_base/init.lua")
+local Class = ENT
+local base = setmetatable({ Valid = true, TWState = { Roster = {} }, GetFactionName = function() return "Combine" end, GetInfantryKind = function() return "" end,
+	GetPos = function() return Vector(0, 0, 0) end, GetForward = function() return Vector(1, 0, 0) end, GetFactionColor = function() return Vector(1, 0, 0) end },
+	{ __index = function(_, key) if key:find("^TW_") then return nil end return Class[key] or Same end })
+base:ApplyConfig({ Dress = "models/player/Alyx.mdl" })
+Check(base.TW_Dress == WORN and base:GetConfig().Dress == WORN, "dress: a base keeps what its men wear, in a save too")
+base:ApplyConfig({ Dress = "models/props_c17/oildrum001.mdl" })
+base:ApplyConfig({ Dress = { "junk" } })
+Check(base.TW_Dress == WORN, "dress: anything but a player model of this server is refused")
+local made = {}
+ents.Create = function(class)
+	made[#made + 1] = Man({ TW_Squad = false, GetClass = function() return class end, SetPlayerColor = function(man, color) man.Shirt = color end })
+	return made[#made]
+end
+util.TraceHull = function() return { Hit = true, HitPos = Vector(0, 0, 0) } end
+timer.Remove("TW_Prepare")
+TW.Nav.Began, TW.Draw.Left, TW.Rules.Fielded, TW.Infantry.Room = -99, function() end, function() return true end, function() return 99 end
+local function Squad()
+	made = {}
+	Do(function() TW.Infantry.SpawnSquad(base, nil, "rifle", 6) end)
+	local worn, own, creature = 0, 0
+	for _, man in ipairs(made) do
+		if rawget(man, "TWArch") then creature = man.TWModel elseif man.TWModel == WORN then worn = worn + 1 else own = own + 1 end
+	end
+	return worn, own, creature
+end
+local worn, own, creature = Squad()
+Check(worn == 5 and own == 0 and creature == "models/hunter.mdl", "dress: every man of the squad wears it, the hunter does not (" .. worn .. ", " .. own .. ", " .. tostring(creature) .. ")")
+Check(made[1].Shirt == Vector(1, 0, 0), "dress: their shirts have the side's colour")
+-- A dupe or a save brings the whole table back: another session's clock, and whatever somebody wrote into it.
+base.TW_Dress, base.TW_HitAt, base.TW_FallAt, base.TW_Draw, base.TWState.BackoffUntil = "models/props_c17/oildrum001.mdl", 9e9, 9e9, { Left = 7, Strike = 9e9 }, 9e9
+base:OnDuplicated()
+Check(not (base.TW_Dress or base.TW_HitAt or base.TW_FallAt or base.TWState.BackoffUntil or base.TW_Draw.Strike) and base.TW_Draw.Left == 7, "save: a base keeps its men to come and no moment of the old clock")
+worn, own = Squad()
+Check(worn == 0 and own == 5, "dress: nobody else wears it")
+local line
+TW.Infantry.Occupy.Say(Man({ GetModel = function() return WORN end, EmitSound = function(_, name) line = name end }), "win")
+Check(line and line:find("^vo/npc/female01/"), "dress: she speaks with a woman's voice (" .. tostring(line) .. ")")
+
 -- An enemy base falls: whoever has nobody to shoot at cheers, and half of them fire into the air.
 local ours, theirs, shouts = { Valid = true }, { Valid = true }, 0
 local free, busy, loser = Man({}), Man({ Enemy = zombie }), Man({})

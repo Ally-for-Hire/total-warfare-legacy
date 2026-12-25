@@ -91,6 +91,7 @@ end
 function Inf.Warmup()
 	local kinds = Inf.InPlay()
 	for _, model in ipairs(Inf.WarmModels(kinds)) do TW.Precache(model) end
+	for _, base in ipairs(TW.ActiveBases()) do if base.TW_Dress then TW.Precache(base.TW_Dress) end end
 	for _, model in ipairs(Inf.MissileModels and Inf.MissileModels() or {}) do TW.Precache(model) end
 	if Inf.LAUNCH_SOUND then util.PrecacheSound(Inf.LAUNCH_SOUND) end
 	-- Each warhead's ACF round, tuned once (up to 40 ACF CreateSpec calls): otherwise paid at the first impact.

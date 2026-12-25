@@ -51,12 +51,16 @@ O.VOICE = {
 }
 O.VOICE.female = setmetatable({ Dir = "vo/npc/female01/" }, { __index = O.VOICE.male }) -- she has every line he has
 
+-- Whose voice a model has, the first word its path holds; the rest speak like the citizens' men.
+local SPEAKS = { { "combine", "combine" }, { "police", "police" }, { "female", "female" }, { "alyx", "female" }, { "mossman", "female" }, { "chell", "female" } }
+
 --- Man says his line for What. A creature makes its own noise.
 function O.Say(man, what)
 	local own = man.Arch and man.Arch.Sound
 	if own then if own.idle then TW.Emit(man, own.idle, 70) end return end
 	local model = string.lower(man.GetModel and man:GetModel() or "")
-	local set = O.VOICE[model:find("combine", 1, true) and "combine" or model:find("police", 1, true) and "police" or model:find("female", 1, true) and "female" or "male"]
+	local set = O.VOICE.male
+	for _, row in ipairs(SPEAKS) do if model:find(row[1], 1, true) then set = O.VOICE[row[2]] break end end
 	local line = set[what]
 	if istable(line) then line = line[math.random(#line)] end
 	if man.EmitSound then man:EmitSound(set.Dir .. line .. ".wav", 70) end

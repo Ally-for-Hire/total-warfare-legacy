@@ -306,6 +306,8 @@ local function Build(panel)
 	Part("length", LT("How long"), { { "quick", LT("Quick: until its men run out") }, { "long", LT("Long: as long as men keep coming") },
 		{ "endless", LT("Endless: if it falls, another moves in") } })
 	bring:CheckBox(LT("As a splinter group of the nearest side"), "total_warfare_splinter")
+	bring:CheckBox(LT("Dressed like you"), "total_warfare_dress")
+		:SetTooltip(LT("Its men wear the player model you have on (hold C > Player Model). Creatures stay what they are."))
 
 	-- Watch Battle and End war: only while a war runs.
 	local watch = Section(panel, "Battle")

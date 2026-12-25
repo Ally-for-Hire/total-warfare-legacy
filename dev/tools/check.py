@@ -36,7 +36,7 @@ def last(cmd):
 KNOWN = set("""angle_zero assert bit cam collectgarbage color_black color_white concommand constraint controlpanel coroutine cvars debug
 debugoverlay draw duplicator effects engine ents error file g_SpawnMenu game getmetatable gmod gui hook include input ipairs
 isangle isbool isfunction isnumber isstring istable isvector jit language list math mesh navmesh net next os pairs pcall
-physenv player print rawget render scripted_ents select setmetatable sound spawnmenu string surface system table timer
+physenv player player_manager print rawget render scripted_ents select setmetatable sound spawnmenu string surface system table timer
 tonumber tostring type undo unpack util vector_origin vector_up vgui weapons xpcall AddCSLuaFile AddOriginToPVS AdvDupe2
 Angle ClientsideModel Color CompileFile CompileString CreateClientConVar CreateConVar CreateMaterial CreateSound
 CurTime DamageInfo Derma_Query DrawColorModify DynamicLight EffectData Entity ErrorNoHalt ErrorNoHaltWithStack EyePos

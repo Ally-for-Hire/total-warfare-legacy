@@ -287,6 +287,13 @@ end)
 Inf.SOLDIER_FLAGS = bit.bor(256, 512, 8192) -- long visibility, fade corpse, no weapon drop
 local ENGINE_WEAPON = { weapon_crossbow = "weapon_ar2", weapon_357 = "weapon_pistol" } -- weapons engine NPCs cannot fire
 
+--- Model as this server knows it when it is a player model, else nil (it may come from a dupe or a save).
+function Inf.PlayerModel(model)
+	if not isstring(model) then return nil end
+	local known = player_manager.TranslatePlayerModel(player_manager.TranslateToPlayerModelName(model))
+	return string.lower(known) == string.lower(model) and known or nil
+end
+
 --- A soldier of Kind with Weapon at Pos in squad SquadName, created but not spawned (squad spawns and the warm-up).
 function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	local kindDef = Inf.Kinds[kind]
@@ -354,6 +361,7 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 		npc.TWModel = isstring(model) and model or npc.TWModel
 		npc.TW_Medic = special.Medic or nil
 	end
+	if not arch then npc.TWModel = squad.Base.TW_Dress or npc.TWModel end -- creatures stay what they are
 	npc:SetAngles(Angle(0, math.Rand(0, 360), 0))
 	npc:Spawn()
 	npc:Activate()
@@ -364,6 +372,7 @@ local function SpawnSoldier(squad, kind, pos, slot, chosen)
 	npc:SetCurrentWeaponProficiency(Inf.Proficiency(squad.Kills)) -- sv_infantry_ride.lua
 	local tint = TW.FactionData and TW.FactionData.Tint(squad.Base) -- none for a faction in its own uniforms
 	if tint then npc:SetColor(tint) end
+	if npc.SetPlayerColor then npc:SetPlayerColor(squad.Base:GetFactionColor()) end -- the shirt of a player model
 	npc.TW_Squad = squad
 	npc.TW_ShieldUntil = CurTime() + TW.CV.SafeZoneTime:GetFloat() -- spawn protection (TW.SoldierShielded)
 	npc.TW_Base = squad.Base

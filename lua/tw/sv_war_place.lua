@@ -325,7 +325,7 @@ War.THROWN = { Points = 300, Income = 1.5 } -- supply a thrown-in side starts wi
 War.CLOSEST = 700 -- u between two bases
 
 --- Brings a side of Faction in at Pos: a base, and an army of what it draws (sv_draw.lua) by its own entrance
---- (sv_arrive.lua). Opts: Want ({ Come, Men, Nature } picked, the rest is drawn), Length (sv_draw.lua D.Lengths), Face (a
+--- (sv_arrive.lua). Opts: Want ({ Come, Men, Nature } picked, the rest is drawn; Dress: a player model its men wear), Length (sv_draw.lua D.Lengths), Face (a
 --- position it looks at), Ply, and Parent, a side it breaks away from: part of that army and of its men to come goes over
 --- to it (Fresh: it has its own men to come as well). Returns the base, or nil and why.
 function War.Bring(pos, faction, opts)
@@ -357,6 +357,7 @@ function War.Bring(pos, faction, opts)
 		side.Name, side.Color = parent:GetFactionName():gsub(" Splinter$", "") .. " Splinter", { col.r * 0.45, col.g * 0.45, col.b * 0.45 }
 	end
 	TW.Presets.ApplySides({ base }, { Id = "thrown", Sides = { side } })
+	base.TW_Dress = TW.Infantry.PlayerModel(want.Dress) or parent and parent.TW_Dress or nil
 	if near then
 		local safe = NC.ExclusionFor(math.sqrt(distSqr), TW.CV.Exclusion:GetFloat())
 		base:SetExclusion(safe)

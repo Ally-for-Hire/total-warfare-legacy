@@ -121,7 +121,7 @@ function ENT:GetConfig()
 		ID = self:GetPersistID(), Name = self:GetFactionName(), Color = self:GetFactionColor(),
 		Alliance = self:GetAlliance(), Difficulty = self:GetDifficulty(), MaxUnits = self:GetMaxUnits(),
 		Exclusion = self:GetExclusion(), Income = self:GetIncomeMult(), Active = self:GetBaseActive(),
-		Persistent = self:GetPersistent(), Roster = roster, Infantry = self:GetInfantryKind(),
+		Persistent = self:GetPersistent(), Roster = roster, Infantry = self:GetInfantryKind(), Dress = self.TW_Dress,
 	}
 end
 
@@ -165,6 +165,7 @@ function ENT:ApplyConfig(cfg)
 	if isbool(cfg.Active) then self:SetBaseActive(cfg.Active) end
 	if isbool(cfg.Persistent) then self:SetPersistent(cfg.Persistent) end
 	if isstring(cfg.Infantry) and (cfg.Infantry == "" or (TW.Infantry and TW.Infantry.Kinds[cfg.Infantry])) then self:SetInfantryKind(cfg.Infantry) end
+	self.TW_Dress = TW.Infantry and TW.Infantry.PlayerModel(cfg.Dress) or self.TW_Dress
 	if istable(cfg.Roster) then
 		local roster = {}
 		for i = 1, math.min(#cfg.Roster, ROSTER_MAX) do
@@ -184,7 +185,7 @@ end
 -- A save or a dupe brings the whole table back, with moments of another session's clock in it: only its settings
 -- (TW_BaseConfig) and its men still to come are kept.
 function ENT:OnDuplicated()
-	self.TWState, self.TW_HitAt, self.TW_FallAt, self.TW_Withdraw = NewState(), nil, nil, nil
+	self.TWState, self.TW_HitAt, self.TW_FallAt, self.TW_Withdraw, self.TW_Dress = NewState(), nil, nil, nil, nil
 	if self.TW_Draw then self.TW_Draw.Strike, self.TW_Draw.Empty = nil, nil end
 end
 

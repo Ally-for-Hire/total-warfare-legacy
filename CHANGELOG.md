@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.23.0 (2026-12-25)
+
+- **Dressed like you** (a box under Throw in): the men of the side you bring in wear the player model you have on, any
+  installed one, and their shirts the side's colour. They stay Combine, Rebels or Civil Protection in everything else;
+  creatures keep their bodies. A saved base remembers it.
+
 ## 0.22.2 (2026-12-25)
 
 - When a base goes up, the enemies who have nobody left to shoot at shout and fire into the air.

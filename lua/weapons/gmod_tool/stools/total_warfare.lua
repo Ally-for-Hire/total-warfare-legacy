@@ -2,7 +2,7 @@
 -- mod's menu (cl_menu.lua).
 TOOL.Category = "Construction"
 TOOL.Name = "#tool.total_warfare.name"
-TOOL.ClientConVar = { side = "combine", splinter = "0", come = "any", men = "any", nature = "any", length = "quick" }
+TOOL.ClientConVar = { side = "combine", splinter = "0", dress = "0", come = "any", men = "any", nature = "any", length = "quick" }
 TOOL.Information = { { name = "info_load", stage = 0 }, { name = "info_off", stage = 2 }, "left", "right", "reload", "use" }
 
 if CLIENT then
@@ -29,8 +29,10 @@ local function Aimed(trace) return IsValid(trace.Entity) and trace.Entity.TW_IsB
 function TOOL:LeftClick(trace)
 	if not trace.Hit or trace.HitSky then return false end
 	if CLIENT then return true end
-	return TW.War.ThrowIn(self:GetOwner(), trace.HitPos, self:GetClientInfo("side"), self:GetClientNumber("splinter") == 1,
-		{ Come = self:GetClientInfo("come"), Men = self:GetClientInfo("men"), Nature = self:GetClientInfo("nature") }, self:GetClientInfo("length")) ~= nil
+	local ply = self:GetOwner()
+	return TW.War.ThrowIn(ply, trace.HitPos, self:GetClientInfo("side"), self:GetClientNumber("splinter") == 1, { Come = self:GetClientInfo("come"),
+		Men = self:GetClientInfo("men"), Nature = self:GetClientInfo("nature"), Dress = self:GetClientNumber("dress") == 1 and ply:GetModel() or nil },
+		self:GetClientInfo("length")) ~= nil
 end
 
 function TOOL:RightClick(trace)

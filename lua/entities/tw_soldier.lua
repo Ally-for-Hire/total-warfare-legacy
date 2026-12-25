@@ -17,7 +17,10 @@ ENT.AutomaticFrameAdvance = true
 -- clients drew it floating at the soldier's origin with zero angles. The server only names the model, in the soldier's
 -- own data table: the engine sends that whenever he comes into a client's view. The NW2 "TWWep" alone, set at spawn,
 -- never reached clients for soldiers born out of their sight.
-function ENT:SetupDataTables() self:NetworkVar("String", 0, "TWWepModel") end
+function ENT:SetupDataTables()
+	self:NetworkVar("String", 0, "TWWepModel")
+	self:NetworkVar("Vector", 0, "PlayerColor") -- the game's own name for it: player models read their clothes' colour there
+end
 function ENT:NameWeapon(model)
 	self:SetNW2String("TWWep", model)
 	if self.SetTWWepModel then self:SetTWWepModel(model) end

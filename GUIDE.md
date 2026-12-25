@@ -19,7 +19,9 @@ How to play Total Warfare and run it on a server. What it is and how it is built
 1. Install: put this folder in `garrysmod/addons/total_warfare`.
 2. In game hold Q and open **Tools > Construction > Total Warfare** (also: a TW base's Use key, or console `tw_menu`).
 3. Pick a side under **Throw in** and click the ground: its base and army come in there. Do it again with another side and
-   the war is on. **As a splinter group** splits men off the nearest side instead. Reload removes the base you aim at.
+   the war is on. **As a splinter group** splits men off the nearest side instead. **Dressed like you** puts its men in
+   the player model you have on (hold C > Player Model), their shirts in the side's colour; creatures stay what they are.
+   Change your model and click again, and those two fight each other. Reload removes the base you aim at.
 4. Walk up to a soldier and press **E**: you fight for his side, and his squad follows you. Press E on more of them and
    more come along; E on a man who follows makes his squad hold there, E again brings it with you. **Middle mouse** sends
    everyone you lead: at an enemy they attack him, at open ground they go and hold it, at your feet they come back
