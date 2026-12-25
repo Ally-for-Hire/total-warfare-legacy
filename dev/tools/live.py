@@ -33,8 +33,8 @@ REPORT = GM / "garrysmod" / "data" / "tw_live" / "report.json"
 LOG = GM / "garrysmod" / "console.log"
 # Dedicated mode: the instance shares data/tw, tw_bases (dev.txt turns the live tools on) and tw_live with the client, so
 # the command file and reports work unchanged; only the server's console log lives in the instance.
-GMOD_SERVER = pathlib.Path(r"C:\Users\owner\Dev\GMod-LLM-Wiki\tools\gmod_server.py")
-INSTANCE = pathlib.Path(r"C:\Users\owner\Dev\gmodds\instances\pb")
+GMOD_SERVER = pathlib.Path.home() / "Dev" / "GMod-LLM-Wiki" / "tools" / "gmod_server.py"
+INSTANCE = pathlib.Path.home() / "Dev" / "gmodds" / "instances" / "pb"
 SHARED_DATA = ("tw", "tw_bases", "tw_live")
 # A dedicated server reads commands from gmod_server.py's channel (TW's own file channel runs on listen servers only),
 # and starts with the owner's TW settings: the archived tw_* values of the owner's own game (cfg/server.vdf).
