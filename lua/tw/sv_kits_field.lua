@@ -277,11 +277,11 @@ K.TEX.opfor = { Patch = true, [2] = DUST, [3] = { "wood/woodbeam001a", "wood/woo
 K.TEX.zombies = { [2] = DUST, [3] = { "wood/woodbeam001a" }, [4] = { "metal/metalwall085a" }, [5] = { "metal/metalroof002a" } }
 K.TEX.antlions = { [2] = { "nature/sandfloor010a", "nature/dirtfloor006a" }, [3] = DUST, [4] = DUST, [5] = DUST }
 
--- The server loads every model a field build draws: a client cannot add to the model precache table, and its
--- util.IsValidModel is false for a stock model nothing loaded yet (it would draw as its box).
+-- The server loads every model a field build draws, once settlements are on (sv_colony_run.lua): a client cannot add to
+-- the model precache table, and its util.IsValidModel is false for a stock model nothing loaded yet (it would draw as its box).
 if SERVER then
 	local list = {}
-	TW.WarmProps.kits_field = list
+	TW.WarmLater.colony = { Models = list }
 	for name in pairs(SIZE) do list[#list + 1] = "models/" .. name .. ".mdl" end
 	for _, set in pairs(K.FIELD) do
 		for _, def in pairs(set) do

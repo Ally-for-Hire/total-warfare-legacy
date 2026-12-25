@@ -21,24 +21,13 @@ local function ArchModels(name)
 	return arch and arch.Models
 end
 
--- The engine bodies a kind without its own Models wears, by NPC class.
-local STOCK = {
-	npc_combine_s = { "models/combine_soldier.mdl", "models/combine_soldier_prisonguard.mdl", "models/combine_super_soldier.mdl" },
-	npc_metropolice = { "models/police.mdl" },
-	npc_citizen = {},
-}
-for _, pattern in ipairs({ "models/humans/group03/male_%02d.mdl", "models/humans/group03/female_%02d.mdl" }) do
-	for i = 1, 9 do STOCK.npc_citizen[#STOCK.npc_citizen + 1] = string.format(pattern, i) end
-end
-
---- Every model the squads of Kinds (a set of kind ids; nil: every kind) can field: each kind's Models or its stock bodies,
---- its creature bodies and its specialists'.
+--- Every model the squads of Kinds (a set of kind ids; nil: every kind) can field: each kind's Models, its creature
+--- bodies and its specialists'.
 function Inf.WarmModels(kinds)
 	local models, seen = {}, {}
-	if not kinds then for _, stock in SortedPairs(STOCK) do AddModels(models, seen, stock) end end
 	for id, kindDef in SortedPairs(Inf.Kinds) do
 		if not kinds or kinds[id] then
-			AddModels(models, seen, kindDef.Models or STOCK[kindDef.Class])
+			AddModels(models, seen, kindDef.Models)
 			for _, weapon in ipairs(kindDef.Weapons or {}) do AddModels(models, seen, ArchModels(weapon)) end
 			for _, special in SortedPairs(kindDef.Special or {}) do
 				AddModels(models, seen, special.Model)
@@ -134,15 +123,10 @@ function Inf.Warmup()
 	end
 end
 
--- What is not a soldier or a vehicle: building pieces, rigs, crates, mines.
-local function WarmProps()
-	local props, bodies = {}, {}
-	for _, list in SortedPairs(TW.WarmProps) do AddModels(props, {}, list) end
-	for _, list in SortedPairs(TW.WarmBodies) do AddModels(bodies, {}, list) end
-	for _, model in ipairs(props) do TW.Precache(model) end
-	for _, model in ipairs(bodies) do
+local function Load(models, body) -- inside a job
+	for _, model in ipairs(models) do
 		TW.Precache(model)
-		local ent = Once(model) and util.IsValidModel(model) and ents.Create("prop_physics")
+		local ent = body and Once(model) and util.IsValidModel(model) and ents.Create("prop_physics")
 		if ent and IsValid(ent) then
 			TW.JobNote("body " .. model)
 			ent:SetModel(model)
@@ -151,6 +135,26 @@ local function WarmProps()
 			coroutine.yield()
 		end
 	end
+end
+
+-- What is not a soldier or a vehicle: crates, mines, trucks.
+local function WarmProps()
+	local props, bodies = {}, {}
+	for _, list in SortedPairs(TW.WarmProps) do AddModels(props, {}, list) end
+	for _, list in SortedPairs(TW.WarmBodies) do AddModels(bodies, {}, list) end
+	Load(props)
+	Load(bodies, true)
+end
+
+local Later = {} -- [owner] = false while its models load, true after
+--- Whether the models of TW.WarmLater[Owner] are loaded; the first to ask starts it.
+function TW.Warmed(owner)
+	local want = TW.WarmLater[owner]
+	if Later[owner] == nil then
+		Later[owner] = not TW.CV.Preload:GetBool()
+		if not Later[owner] then TW.Job("prop_warmup_" .. owner, function() Load(want.Models, want.Body) Later[owner] = true end) end
+	end
+	return Later[owner]
 end
 
 Inf.Met = Inf.Met or {} -- [faction id] = true: sides whose loading has begun (the tool warns before the others)

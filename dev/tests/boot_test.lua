@@ -147,10 +147,13 @@ local broken
 for _, text in ipairs(Errors) do if text:find("_warmup", 1, true) then broken = text end end
 Check(not broken, "wake: and none breaks (" .. tostring(broken) .. ")")
 local loaded = heavy.PrecacheModel or 0
-Check(loaded > 50 and most == 1, "wake: a load that takes time is the only one of its tick (" .. loaded .. " models, at most " .. most .. " in a tick)")
+Check(loaded > 10 and loaded < 60 and most == 1, "wake: a load that takes time is the only one of its tick (" .. loaded .. " models, at most " .. most .. " in a tick)")
 TW.Infantry.Prepare()
 Pass(60)
 Check(heavy.PrecacheModel == loaded, "wake: another side loads only what is new")
+Check(TW.Warmed("rigs") == false, "wake: what most wars never build is not loaded until somebody wants to build it")
+Pass(120)
+Check(TW.Warmed("rigs") and heavy.PrecacheModel > loaded, "wake: and then it is")
 local kinds = TW.Infantry.InPlay()
 Check(kinds.combine and not kinds.zombies and not kinds.antlions, "wake: only the side placed is made ready")
 started = {}

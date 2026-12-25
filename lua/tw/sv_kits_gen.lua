@@ -331,8 +331,7 @@ end
 
 -- The server loads every model a module draws (sv_kits_field.lua says why).
 if SERVER then
-	local list = {}
-	TW.WarmProps.kits_gen = list
+	local list = TW.WarmLater.colony.Models
 	for _, mod in pairs(MOD) do
 		for _, p in ipairs(mod.Parts) do
 			for _, name in ipairs(type(p.M) == "table" and p.M or { p.M }) do list[#list + 1] = "models/" .. name .. ".mdl" end

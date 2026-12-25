@@ -13,7 +13,8 @@ local CV = TW.CV.Mind
 -- Chosen numbers (the menu's, when it grows one): how far a man looks ahead, how often the squad senses, what a man is
 -- worth and how much more his life is to him than a kill, what an enemy is assumed to be, and the budgets.
 local SENSE, HORIZON = 0.25, 8 -- s between looks at what the men see; s a man looks ahead
-local BUDGET = 0.001 -- s of each tick the deciding may spend; a decision goes on over as many ticks as it needs
+local BUDGET = 0.0005 -- s of each tick all looking and deciding may spend, by turns; each goes on over as many ticks as it needs
+local ACT = 2 -- s a squad acts on a plan before it makes the next: in a fight something is always new, and it planned without end
 local WORTH, REGARD, KNEEL = 50, 1.5, 5 -- requisition points one man is worth; self-regard; s a helper kneels by a man down
 local SPEED, ENEMY_SPEED, SIGHT = 200, 200, 3000 -- u/s a man walks; an enemy is assumed to; u a man sees when his body says no
 local SIZE, RIFLE = { W = 26, H = 72 }, { Rate = 4, Spread = 0.03, Damage = 12 } -- an enemy nobody has heard fire
@@ -692,12 +693,12 @@ local function Alive(men)
 end
 -- One squad is planned at a time: of those with an open question (AskAt), the one that has waited longest.
 local function Start()
-	local first, state
+	local first, state, now = nil, nil, CurTime()
 	for squad, st in pairs(M.Squads) do
-		if st.AskAt and (not state or st.AskAt < state.AskAt) then first, state = squad, st end
+		if st.AskAt and now >= (st.ActUntil or 0) and (not state or st.AskAt < state.AskAt) then first, state = squad, st end
 	end
 	if not first then return end
-	state.AskAt = nil
+	state.AskAt, state.ActUntil = nil, now + ACT
 	local men = Men(first)
 	Running = { Co = coroutine.create(function() Decide(state, first, men) end), Spent = 0, Men = men }
 end
@@ -716,7 +717,7 @@ local function Step()
 	end
 end
 
--- A look: what each squad's men sense, believe and walk, squad by squad. Its traces pause it (Pause), so a look that
+-- A look: what each squad's men sense and believe, squad by squad. Its traces pause it (Pause), so a look that
 -- costs more than a tick's BUDGET goes on over the next ticks, and the next look starts SENSE s after this one began
 -- or when it ends, whichever is later.
 local function Look(squads)
@@ -727,7 +728,6 @@ local function Look(squads)
 			Sense(state, men)
 			Believe(state, men)
 			men = Men(squad) -- who still stands, after any pause
-			for _, man in ipairs(men) do Follow(man) end
 			if next(state.Known) == nil and (state.Stirred or 0) < CurTime() then
 				state.AskAt = nil
 				Release(men) -- nothing believed: the war's ordinary orders
@@ -778,8 +778,10 @@ end)
 local Next, Sensing = 0, nil
 local function Think()
 	local now = CurTime()
-	if Sensing or now < Next then return end
+	if now < Next then return end
 	Next = now + SENSE
+	for squad in pairs(M.Squads) do for _, man in ipairs(Men(squad)) do Follow(man) end end
+	if Sensing then return end
 	Looks = 0
 	local want, have = CV:GetInt(), 0
 	for squad, state in pairs(M.Squads) do
@@ -808,10 +810,11 @@ local function Think()
 	Sensing = coroutine.create(function() Look(squads) end)
 end
 
--- Looking and deciding run on the tick, a slice each at a time; with nothing to do they cost the time check.
+-- Looking and deciding take turns, a slice a tick; with nothing to do they cost the time check.
+local Looked
 hook.Add("Think", "TW_Mind", function()
 	if CV:GetInt() == 0 and next(M.Squads) == nil then return end
 	Think()
-	if Sensing and not Slice(Sensing) then Sensing = nil end
-	Step()
+	Looked = Sensing ~= nil and not Looked
+	if not Looked then Step() elseif not Slice(Sensing) then Sensing = nil end
 end)

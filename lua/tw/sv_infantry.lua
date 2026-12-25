@@ -18,11 +18,18 @@ Inf.Squads = Inf.Squads or {}
 Inf.NextId = Inf.NextId or 0
 
 local Before = Inf.Kinds -- a hot reload keeps the factions' own kinds that squads in play are made of
--- Faction looks. Weapons is the kind's roster by slot; each squad draws its slots in a random order (Inf.Roster).
+-- Every model costs a freeze when it is first loaded (a file lookup is slow with many addons mounted), so a side has few.
+local function Faces(folder, ...)
+	local faces = { ... }
+	for i, name in ipairs(faces) do faces[i] = "models/humans/" .. folder .. "/" .. name .. ".mdl" end
+	return faces
+end
+local REBELS = Faces("group03", "male_01", "male_03", "male_05", "male_07", "male_09", "female_01", "female_02", "female_04")
+-- Faction looks. Models are the bodies its men wear. Weapons is the kind's roster by slot; each squad draws its slots in a random order (Inf.Roster).
 Inf.Kinds = {
-	combine = { Class = "npc_combine_s", Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_shotgun", "weapon_ar2" }, Health = 60 },
-	rebels  = { Class = "npc_citizen", KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg", "weapon_crossbow", "weapon_shotgun", "weapon_357", "weapon_pistol" }, Health = 50 },
-	police  = { Class = "npc_metropolice", KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_smg1", "weapon_357" }, Health = 45 },
+	combine = { Class = "npc_combine_s", Models = { "models/combine_soldier.mdl" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_shotgun", "weapon_ar2" }, Health = 60 },
+	rebels  = { Class = "npc_citizen", Models = REBELS, KeyValues = { citizentype = "3" }, Weapons = { "weapon_ar2", "weapon_smg1", "weapon_smg1", "weapon_rpg", "weapon_crossbow", "weapon_shotgun", "weapon_357", "weapon_pistol" }, Health = 50 },
+	police  = { Class = "npc_metropolice", Models = { "models/police.mdl" }, KeyValues = { manhacks = "0" }, Weapons = { "weapon_smg1", "weapon_pistol", "weapon_smg1", "weapon_smg1", "weapon_357" }, Health = 45 },
 }
 -- Specialists by squad slot (a key past #Weapons is that slot only; otherwise slots past #Weapons wrap, like weapons): Model (a path or a list of paths, one picked per soldier; warm-up loads every path listed) and Health
 -- (a multiple of the kind's) for our soldier body; Medic heals squadmates (sv_medic.lua); Arch makes the slot a creature body
@@ -35,9 +42,7 @@ Inf.Kinds.combine.Cover = { "models/props_combine/combine_barricade_med01a.mdl",
 Inf.Kinds.rebels.Cover = { "models/props_wasteland/barricade001a.mdl", "models/props_c17/concrete_barrier001a.mdl", "models/props_wasteland/barricade002a.mdl" }
 Inf.Kinds.combine.Special = { [1] = { Name = "elite", Model = "models/combine_super_soldier.mdl", Health = 1.6 },
 	[4] = { Name = "shotgunner", Model = "models/combine_soldier_prisonguard.mdl", Health = 1.2 }, [6] = { Name = "hunter", Arch = "hunter" } }
-local MEDIC_MODELS = {}
-for i = 1, 9 do MEDIC_MODELS[i] = string.format("models/humans/group03m/male_0%d.mdl", i) end
-Inf.Kinds.rebels.Special = { [2] = { Name = "vortigaunt", Arch = "vortigaunt" }, [3] = { Name = "medic", Model = MEDIC_MODELS, Medic = true } }
+Inf.Kinds.rebels.Special = { [2] = { Name = "vortigaunt", Arch = "vortigaunt" }, [3] = { Name = "medic", Model = Faces("group03m", "male_02", "male_04", "male_07"), Medic = true } }
 -- Creatures (sh_arch.lua) on the same soldier body: Weapons names the archetype of each squad slot in turn, so a squad is a
 -- mix. SquadMult: a creature squad is that many times a squad's size for the same price (they win by numbers). Creature kinds are Swarm: no cover, grenades or officer, and no anti-tank team (nothing they carry hurts armour).
 Inf.Kinds.zombies = { Class = "npc_zombie", Swarm = true, Weapons = { "zombie", "zombie", "fastzombie", "zombie", "zombine", "poisonzombie" }, Health = 90, SquadMult = 1.5, Arrive = "canister" }
@@ -202,14 +207,6 @@ end
 
 --- True when infantry use TW's NextBot soldiers (lua/entities/tw_soldier.lua) instead of HL2 engine NPCs.
 function Inf.UseBots() return TW.CV.InfantryEngine and TW.CV.InfantryEngine:GetInt() == 1 and scripted_ents.Get("tw_soldier") ~= nil end
-local BOT_MODELS = {
-	combine = function() return "models/combine_soldier.mdl" end,
-	rebels = function() -- men and women of the Resistance, as Half-Life 2 mixes them
-		if math.random() < 0.3 then return string.format("models/humans/group03/female_0%d.mdl", ({ 1, 2, 3, 4, 6, 7 })[math.random(6)]) end
-		return string.format("models/humans/group03/male_0%d.mdl", math.random(1, 9))
-	end,
-	police = function() return "models/police.mdl" end,
-}
 
 -- Sight range by weapon: shotguns close, pistols short, SMGs mid, rifles far. Anti-armour soldiers ("at") see far;
 -- their missiles have no range limit but sight (sv_infantry_missile.lua).
@@ -305,9 +302,7 @@ function Inf.BuildSoldier(kind, weapon, pos, squadName)
 	if arch then
 		npc.TWArch, npc.TWModel, npc.TWHealth = weapon, arch.Models[math.random(#arch.Models)], arch.Health
 	elseif bot then
-		local models = kindDef.Models
-		local model = models and models[math.random(#models)] or (BOT_MODELS[kind] or BOT_MODELS[kindDef.Base] or BOT_MODELS.combine)()
-		npc.TWModel, npc.TWHealth, npc.TWWeapon = model, kindDef.Health, weapon
+		npc.TWModel, npc.TWHealth, npc.TWWeapon = kindDef.Models[math.random(#kindDef.Models)], kindDef.Health, weapon
 	end
 	Inf.ShimOwner(npc)
 	return npc
@@ -397,7 +392,7 @@ end
 -- (sv_arrive.lua finds its entrances on it) and the first decision on which creatures may be fielded (sv_rules.lua). On a
 -- map with no navmesh those can take long, so for them NAV_HOLD s at most.
 Inf.NAV_HOLD = 30
-local function Preparing()
+function Inf.Preparing()
 	if TW.JobRunning("inf_warmup") or timer.Exists("TW_Prepare") then return true end -- TW_Prepare: about to start it
 	local nav, rules = TW.Nav, TW.Rules
 	if not (nav and nav.Began) or CurTime() - nav.Began >= Inf.NAV_HOLD then return false end
@@ -405,7 +400,7 @@ local function Preparing()
 end
 
 function Inf.SpawnSquad(base, atPos, role, count, work)
-	if Preparing() then return end
+	if Inf.Preparing() then return end
 	role = role == "at" and "at" or "rifle"
 	local size = count or SquadSize(base, role)
 	local left = TW.Draw and TW.Draw.Left(base) -- the men it has still to come (sv_draw.lua)
@@ -737,7 +732,7 @@ function Inf.Owed(base)
 	local role, price = NextBuy(base, Inf.ForBase(base), now)
 	if not price then return 0, false end
 	local size = role and SquadSize(base, role)
-	local ready = role ~= nil and now >= (base.TWState.NextSquad or 0) and not Preparing()
+	local ready = role ~= nil and now >= (base.TWState.NextSquad or 0) and not Inf.Preparing()
 		and size <= Inf.Room(base)
 	return price, ready
 end

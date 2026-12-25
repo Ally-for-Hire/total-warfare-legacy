@@ -378,7 +378,7 @@ local function Develop(post, ctx, now)
 	if (TW.Quota and TW.Quota.Free and TW.Quota.Free(side) or side:GetPoints()) < cost + reserve then zone.Why = Why("supply", cost) return end
 	local up, n = Count(zone, ps)
 	zone.Why = Why("build", X.KINDS[zone.Kind].Stages[ps].Name, up, n, crew)
-	if now < zone.NextAt then return end
+	if now < zone.NextAt or not TW.Warmed("rigs") then return end
 	zone.NextAt = now + X.PIECE_S
 	local ent = Place(post, zone, ps, pk)
 	if ent == false then zone.Room[ps][pk] = false return end
@@ -466,9 +466,9 @@ if hook and hook.Add then
 	end)
 end
 
-TW.WarmBodies.rigs = {} -- spawned once ahead: a rig's first break pieces were a freeze of up to two seconds in a war
+TW.WarmLater.rigs = { Models = {}, Body = true } -- spawned once ahead: a rig's first break pieces were a freeze of up to two seconds in a war
 for _, kind in pairs(X.KINDS) do
 	for _, stage in ipairs(kind.Stages) do
-		for _, piece in ipairs(stage) do table.insert(TW.WarmBodies.rigs, piece.Model) end
+		for _, piece in ipairs(stage) do table.insert(TW.WarmLater.rigs.Models, piece.Model) end
 	end
 end

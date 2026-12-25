@@ -230,7 +230,7 @@ function ENT:SetSchedule(sched)
 end
 function ENT:IsCurrentSchedule(sched) return self.Goal ~= nil and self.TWSched == sched end
 function ENT:GetEnemy() return self.Enemy end
-function ENT:SetEnemy(enemy) self.Enemy = enemy if enemy then self:NextThink(CurTime()) end end -- react now, not at the next scan
+function ENT:SetEnemy(enemy) self.Enemy = enemy if enemy then self.LimbsAt = 0 self:NextThink(CurTime()) end end -- react now, not at the next scan
 function ENT:AddEntityRelationship(ent, disp) self.Rel[ent] = disp end
 function ENT:Disposition(ent) return self.Rel[ent] or D_NU end
 function ENT:SetCurrentWeaponProficiency(proficiency) self.SpreadMul = PROF_SPREAD[proficiency] or 1 end
@@ -764,9 +764,12 @@ function ENT:Shot(arch, enemy)
 	if arch.Impact then util.Effect(arch.Impact, ShotFx, true, true) end
 end
 
+local LIMBS = 0.045 -- s at most between looks at what a walking soldier's eyes and arms have to do (three ticks at 66)
 function ENT:Think()
 	local now = CurTime()
 	if self.TW_Down or self.TW_Dead or self.TW_Held then self:NextThink(now + 0.25) return true end
+	-- The engine walks a NextBot in this think, so one with a goal thinks every tick; the rest is done when it is due.
+	if self.Goal and now < (self.LimbsAt or 0) then self:NextThink(now) return true end
 	if now >= self.NextScan then
 		self.NextScan = now + SCAN_EVERY * (0.8 + math_random() * 0.4) * (self.TW_Post and 0.7 or 1) -- watching a line, he reacts sooner
 		self:Scan()
@@ -775,15 +778,14 @@ function ENT:Think()
 	end
 	if not self.TW_Far then self:AimPose() end
 	-- Think only when there is something to do: the next scan, or the next shot while engaged (an idle soldier thinks
-	-- about twice a second instead of twenty times). A NextBot's behaviour and locomotion run in this same think, so a
-	-- soldier with a goal thinks every tick: throttled, it stood still with a goal set.
+	-- about twice a second instead of twenty times).
 	local horde = TW.Horde
 	if self.Arch then
 		if horde and horde.Move then horde.Move(self, now) end
 	elseif horde and horde.Soldier then
 		horde.Soldier(self, now)
 	end
-	local nextOne = self.Goal and now or self.NextScan
+	local nextOne = self.NextScan
 	if self.Swing then -- some attacks are looping animations (Hunter, fast zombie): off after one swing
 		if now >= self.SwingEnd then self:RemoveGesture(self.Swing) self.Swing = nil elseif self.SwingEnd < nextOne then nextOne = self.SwingEnd end
 	end
@@ -809,7 +811,8 @@ function ENT:Think()
 		self:AimPose()
 		if self.NextShot < nextOne then nextOne = math.max(self.NextShot, now + 0.1) end
 	end
-	self:NextThink(nextOne)
+	self.LimbsAt = math.min(nextOne, now + LIMBS)
+	self:NextThink(self.Goal and now or nextOne)
 	return true
 end
 

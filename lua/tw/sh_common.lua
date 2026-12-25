@@ -11,6 +11,7 @@ function TW.Finite(v) return type(v) == "number" and v == v and v > -huge and v 
 TW.WakeList = TW.WakeList or {}
 TW.WarmProps = TW.WarmProps or {} -- models a war can need, by owner: a path or a list (loaded by sv_infantry_warmup.lua)
 TW.WarmBodies = TW.WarmBodies or {} -- the same for props whose first spawn loads more than the model (break pieces)
+TW.WarmLater = TW.WarmLater or {} -- what most wars never build, by owner: { Models, Body = as WarmBodies }; loaded when TW.Warmed(owner) is first asked
 
 --- Fn starts work a war needs; it runs once, when TW wakes, in whatever tick that is: long work goes in a job.
 function TW.OnWake(name, fn) TW.WakeList[name] = fn end

@@ -95,6 +95,13 @@ local function Yard(base) return math.max(base:GetExclusion(), S.YARD_MIN) end
 --- Whether Base can still be destroyed.
 function S.Standing(base) return not base.TW_FallAt and TW.CV.BaseHealth:GetFloat() > 0 end
 
+--- Whether Base's side is here. Until its first soldiers have loaded nobody could defend it, so nothing wears it down.
+function S.Landed(base)
+	local inf = TW.Infantry
+	base.TW_Landed = base.TW_Landed or not (inf and inf.Preparing and inf.Preparing())
+	return base.TW_Landed
+end
+
 --- The part of Base a gun aims at.
 function S.AimAt(base) return base:LocalToWorld(Vector(0, 0, 30)) end
 
@@ -102,7 +109,7 @@ local function IsBase(hit, base) return hit == base end
 --- The nearest enemy base Unit's guns reach (within Range) and see, or nil.
 function S.InSight(unit, range)
 	return (TW.Least(TW.ActiveBases(), function(base)
-		return S.Standing(base) and TW.BasesHostile(unit.Base, base) and base:GetPos():DistToSqr(unit.Pos)
+		return S.Standing(base) and S.Landed(base) and TW.BasesHostile(unit.Base, base) and base:GetPos():DistToSqr(unit.Pos)
 	end, range * range, function(base) return (unit:CanSee(S.AimAt(base), IsBase, base)) end))
 end
 
@@ -198,7 +205,7 @@ end
 --- Amount of damage lands on Base. Info names who did it (GetAttacker, GetInflictor): a side at war with it, or a player
 --- of such a side or of none. Anything else does nothing.
 function S.Hit(base, amount, info)
-	if not (S.Standing(base) and info and amount > 0) then return end
+	if not (S.Standing(base) and S.Landed(base) and info and amount > 0) then return end
 	local attacker, inflictor = info:GetAttacker(), info.GetInflictor and info:GetInflictor()
 	local side = TW.TWOwner(attacker) or TW.TWOwner(inflictor)
 	if not side then
@@ -225,7 +232,7 @@ function S.Tick(now)
 			else
 				S.Withdraw(base, now)
 			end
-		elseif S.Standing(base) then
+		elseif S.Standing(base) and S.Landed(base) then
 			local foe, friend = S.Weigh(base, Yard(base), units, squads, players, TW.BasesHostile, TW.PlayerBase)
 			local hold = S.Hold(base)
 			local after = S.Step(hold, foe, friend, foe > 0 and S.EVERY / Tough(base) or S.EVERY)

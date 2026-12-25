@@ -45,7 +45,7 @@ so a war starts without freezing the server.
 from players, saved files and shared vehicles are checked and bounded before use. The core names no vehicle addon, and a
 check fails if it starts to.
 
-**A gate that takes seconds.** One command compiles every file, runs 661 headless tests, fuzzes the network messages, fights
+**A gate that takes seconds.** One command compiles every file, runs 663 headless tests, fuzzes the network messages, fights
 a war with faults injected, and checks that the generated reference still matches the source:
 
 ```

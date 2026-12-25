@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.20.0 (2026-12-24)
+
+- **Loading ends before the fighting starts.** Every war loaded some 200 building models, though settlements are off by
+  default and a quick war seldom builds a rig. They now load when somebody first wants to build. Rebels wear 8 faces
+  instead of 18 and their medics 3 instead of 9, because with many addons installed each face froze the game for a moment.
+- **A base cannot be hurt while its own soldiers are still loading.** One placed second could lose most of its hold before
+  its first defender existed.
+- **Lighter soldiers.** A squad acts on its plan for two seconds before it makes the next one, and looking and planning share
+  half a millisecond a tick instead of taking one each. A walking soldier still moves every tick, but aims and looks for a
+  blow only when that is due.
+- A truck is handed to a squad only once its model is loaded; before, the first one froze the game.
+
 ## 0.19.1 (2026-12-24)
 
 - **Soldiers no longer turn into statues.** Since 0.14.0 a soldier on foot could freeze where he stood, never act again and

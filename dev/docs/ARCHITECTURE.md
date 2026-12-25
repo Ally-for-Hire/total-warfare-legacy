@@ -37,7 +37,7 @@ a war is started; holding the tool or opening its menu loads nothing. Both warn 
 | Building pieces, crates, rigs; sounds | `prop_warmup`, `sound_warmup` | nobody |
 | Climbing routes, vehicle lanes, sight cells, sectors, map size | `ways_build`, `vnav_build`, `know_cells`, `sectors_build`, `map_measure` | nobody; each is used once whole |
 
-Rules: a new feature's models go in `TW.WarmProps` (or `TW.WarmBodies` when the first physics spawn is slow too), never in a
+Rules: what most wars never build goes in `TW.WarmLater`, and its builder asks `TW.Warmed(owner)` first; a new feature's other models go in `TW.WarmProps` (or `TW.WarmBodies` when the first physics spawn is slow too), never in a
 precache at include time; long work goes in a job and calls `TW.Yield()` in its loops; what a job builds is published only
 when whole. `TW.Precache(model)` reads the model's files in the background, then loads it, one model a tick: the load itself
 cannot be split. `dev/tests/boot_test.lua` fails when anything works before a war is wanted.

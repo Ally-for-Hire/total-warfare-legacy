@@ -132,6 +132,13 @@ return function(check, root)
 	local rebelTank, rebelSquad = Unit(rebelsB, 7700, 0), Squad(rebelsB, 7800, 200, 4)
 	local foe, friend = S.Weigh(combine, 900, units, squads, {}, TW.BasesHostile, TW.PlayerBase)
 	check(foe == S.UNIT + 4 * S.SOLDIER and friend == 0, "siege: a vehicle and four men count against the base")
+	TW.Infantry.Preparing = function() return true end
+	combine.TW_Hold = 80
+	S.Tick(1)
+	check(S.Hold(combine) == 80 and not S.Landed(combine), "siege: nothing wears down a base whose own soldiers are still loading")
+	TW.Infantry.Preparing = nil
+	check(S.Landed(combine), "siege: once they have loaded it stands like any other")
+	combine.TW_Hold, combine.TW_HitAt = nil, nil
 	local guard = Squad(combine, 8100, 0, 2)
 	foe, friend = S.Weigh(combine, 900, units, squads, {}, TW.BasesHostile, TW.PlayerBase)
 	check(friend == 2, "siege: its own men count for it")

@@ -264,4 +264,4 @@ hook.Add("TW_BaseRemoved", "TW_Colony", function(base)
 	end
 end)
 
-TW.Every("TW_Colony", C.TICK, function(now) if TW.CV.Colony:GetBool() then C.Tick(now, C.TICK) end end)
+TW.Every("TW_Colony", C.TICK, function(now) if TW.CV.Colony:GetBool() and TW.Warmed("colony") then C.Tick(now, C.TICK) end end)

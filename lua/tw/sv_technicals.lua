@@ -26,9 +26,9 @@ local function World(from, to, ignore)
 	return util.TraceLine({ start = from, endpos = to, mask = MASK_SOLID_BRUSHONLY, filter = ignore })
 end
 
-local function Model()
+local function Model() -- one the warm-up has loaded: a cold one froze the game for 0.2 s the moment a squad was given it
 	local out = {}
-	for _, path in ipairs(T.MODELS) do if util.IsValidModel(path) then out[#out + 1] = path end end
+	for _, path in ipairs(T.MODELS) do if util.IsModelLoaded(path) then out[#out + 1] = path end end
 	return out[math.random(max(#out, 1))]
 end
 
