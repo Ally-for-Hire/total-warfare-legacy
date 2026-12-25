@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.23.1 (2026-12-25)
+
+- A dead man keeps the shirt he wore: dyed player models turned grey-blue the moment they fell.
+- Two hints pointed at a menu entry that is gone; they now say to press E on a soldier, or name the tool.
+
 ## 0.23.0 (2026-12-25)
 
 - **Dressed like you** (a box under Throw in): the men of the side you bring in wear the player model you have on, any

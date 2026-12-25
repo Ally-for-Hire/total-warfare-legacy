@@ -12,12 +12,18 @@ for them (0.13.0); nothing is added unasked.** The full history, open ideas, rem
 
 ## Not seen in the game
 
-0.8.0 to 0.18.1 were checked only headless. `dev/docs/RELEASE.md` has the live checklist and what a Workshop upload needs.
+0.21.0 to 0.23.1 (leading with E, coming back beside your men, the kill feed, cheering, dressed armies) were checked only
+headless; the wars were last played with 0.20.0. `dev/docs/RELEASE.md` has the live checklist and what a Workshop upload needs.
 
 ## Log
 
 | # | Row | Result |
 | --- | --- | --- |
+| 903 | 0.23.1 | Read again before anyone plays it: a corpse has no `GetPlayerColor`, so a dyed shirt turned grey-blue at death. Every page a player or publisher reads was rewritten for today's mod; the balance simulator lacked a base colour since 0.23.0. 3,000 quick wars (seed 7): every side wins 47 to 53 %. |
+| 902 | 0.23.0 | "Dressed like you": the player's own model on a side's men (`Inf.PlayerModel`, `base.TW_Dress`). The kind stays what it is, so balance and what the generals have learned hold. A list of models to pick from was left out: the player already has GMod's own. |
+| 901 | 0.22.2 | Winners cheer (`TW_Cheer`) and fill their ranks (`Draw.Rest`), so the next side meets a full army. `draw_test` failed by bad luck in 7 of 100 runs: 4,000 draws were too few for the rarest kinds. |
+| 900 | 0.22.0, 0.22.1 | Who dies on a side comes back beside the men they lead (`Escort.Back`), for one of that side's men; a soldier a player kills goes through `OnNPCKilled` like any NPC, for the kill feed and other addons. |
+| 899 | 0.21.0, 0.21.1 | **Owner:** "zoom out at the whole mission and plan slices and loop until the mod is fun, engaging, and stable". What the wars lacked was something for the player to do: E on a soldier joins his side and leads his squad (`sv_escort.lua`), middle mouse sends it. A led squad keeps its own mind; the player only sets its order. 0.21.1: the faults found by reading (saves, `tw_enabled 0`, `tw_base_health 0`, who may press the fix buttons). |
 | 898 | 0.20.0 | **Owner:** "run this in my real game buddy and look at it ingame as a player ... simpler and lighter on the cpu". Played on gm_construct with many addons mounted, where one file lookup takes about 7 ms and a model 35 to 400 of them: that, not the load, is the freeze, so fewer models is the only cure (`TW.WarmLater` / `TW.Warmed`: settlements and rigs load when first wanted). Lua time in a fight of 40 to 45 soldiers: thinking 63 -> about 23 ms a second, the mind 77 -> 29 to 41. Frame rate was too noisy to compare. The vortigaunt alone still freezes that game for 2 to 3 s while loading. Rebels lost all three wars against the Combine (the first with their base half gone before they came): too few to judge. |
 | 897 | 0.19.1 | Found in the same session: `TW_Held` was both "not here yet" (`tw_soldier.lua`) and a counter in `sv_infantry_vault.lua` (0 is true in Lua), so walking soldiers froze and could not be hurt; `near` was undefined in `sv_infantry_occupy.lua`. Neither shows offline: the balance simulation runs neither file. |
 | 896 | 0.19.0 | **Owner:** "add to acf's and remove total warfares version please! we'll modify if they merge". `sv_acf_blows.lua`, the creatures' hunting of vehicles and the hand-over to ACF are gone; the penetration slider went into ACF-Team/ACF-3 pull request 764. If it merges: war hits need `AllowSourceDamage` on, and creatures a reason to pick a vehicle. Offline wars without it: antlions won 34 % and zombies 39 % against vehicles, so `sv_draw.lua` `D.Bare` gives them more men there; now 43 to 54 % a side in quick wars and 44 to 63 % in long ones (police highest, 62 % before too). Offline only. |

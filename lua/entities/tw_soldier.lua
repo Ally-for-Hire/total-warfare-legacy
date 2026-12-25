@@ -113,6 +113,10 @@ if CLIENT then
 	if timer and timer.Create then timer.Create("TW_CorpseSweep", 1, 0, Sweep) end
 	hook.Add("CreateClientsideRagdoll", "TW_Corpses", function(owner, rag)
 		if not (IsValid(owner) and IsValid(rag) and owner:GetNWBool("TW_Inf", false)) then return end
+		if owner.GetPlayerColor then -- the shirt of a player model: once he is gone the game asks the body for its colour
+			local shirt = owner:GetPlayerColor()
+			rag.GetPlayerColor = function() return shirt end
+		end
 		local fx = TW and TW.DramaFx
 		if fx and fx.Keep and fx.Keep(rag) then return end -- it stays where it falls (cl_drama.lua)
 		Corpses[#Corpses + 1] = { Ent = rag, At = CurTime() }

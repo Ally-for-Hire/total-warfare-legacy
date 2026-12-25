@@ -6,7 +6,7 @@
 
 Pick a side, click the ground, and its base and army arrive there: zombies in headcrab canisters, antlions out of the
 ground, Combine in a marching column, rebels stepping out of corners all over the map. Do it again with another side and
-the war is on. A side loses when its base is destroyed. You can fight for one, or watch.
+the war is on. A side loses when its base is destroyed. Press E on a soldier and his squad follows you, or just watch.
 
 It runs on plain Garry's Mod. With [ACF-3](https://github.com/ACF-Team/ACF-3) installed, the armies also field real
 physics vehicles with simulated armour, crews and ballistics.
@@ -17,6 +17,8 @@ This is the first Total Warfare. It is kept working and small while its successo
 
 - **Soldiers with their own engine.** NextBot infantry with their own movement, aim, morale and squad planning. A squad
   acts on what it has seen or heard, not on where the enemy really is.
+- **A squad behind you, or five.** Press E on a soldier to fight for his side and lead his squad, and point where it should
+  go. It takes cover around you, rides on your vehicle, and you come back beside it when you die. Zombies follow too.
 - **Generals that plan, squads that judge.** A general picks objectives, masses for an attack and keeps a reserve. Each squad
   weighs what its order is worth against the risk of carrying it out, so holding, attacking and falling back come from one
   sum.
@@ -45,7 +47,7 @@ so a war starts without freezing the server.
 from players, saved files and shared vehicles are checked and bounded before use. The core names no vehicle addon, and a
 check fails if it starts to.
 
-**A gate that takes seconds.** One command compiles every file, runs 663 headless tests, fuzzes the network messages, fights
+**A gate that takes seconds.** One command compiles every file, runs about 700 headless tests, fuzzes the network messages, fights
 a war with faults injected, and checks that the generated reference still matches the source:
 
 ```
@@ -67,7 +69,7 @@ flowchart LR
 
 | Path | What it holds |
 | --- | --- |
-| `lua/tw/` | The mod: about 52,000 lines of Lua |
+| `lua/tw/` | The mod: about 50,000 lines of Lua |
 | `lua/entities/`, `lua/weapons/` | The base, the soldier, the missile, and the tool that places armies |
 | `dev/tests/` | Headless tests that run the real files against a small mock of the engine |
 | `dev/tools/` | The gate, the war simulator, the packager and the reference generator |
@@ -81,8 +83,9 @@ a server.
 
 ## Status
 
-Version 0.17.0 passes its automated checks. Everything since 0.8.0 has been tested outside the game only and still needs a
-playthrough. The pictures are from development builds of December 2026. Known defects are in [dev/STATE.md](dev/STATE.md)
+Version 0.23.1 passes its automated checks. The wars themselves were last played in the game with 0.20.0; leading soldiers,
+coming back beside them and dressed armies came after that and have been tested outside the game only. The pictures are from
+development builds of December 2026. Known defects are in [dev/STATE.md](dev/STATE.md)
 and changes in [CHANGELOG.md](CHANGELOG.md).
 
 ## How it was made

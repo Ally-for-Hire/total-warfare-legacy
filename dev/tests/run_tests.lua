@@ -1128,6 +1128,19 @@ do
 		Check(not hud:find("CreateClientsideRagdoll", 1, true) and not hud:find("Corpses", 1, true), "hud: no corpse cleanup in the HUD file")
 		Check(sol:find('hook.Add("CreateClientsideRagdoll", "TW_Corpses"', 1, true) ~= nil and sol:find("CLIENT_CORPSE_TIME", 1, true) ~= nil and sol:find("CLIENT_MAX_CORPSES", 1, true) ~= nil,
 			"soldier: the client corpse cleanup is in the soldier entity, with its limits named")
+		local was, made = { ENT, CLIENT, SERVER, hook, timer, AddCSLuaFile }, nil
+		ENT, CLIENT, SERVER, timer, AddCSLuaFile = {}, true, false, nil, function() end
+		hook = { Add = function(name, _, fn) if name == "CreateClientsideRagdoll" then made = fn end end }
+		dofile(Root .. "lua/entities/tw_soldier.lua")
+		ENT, CLIENT, SERVER, hook, timer, AddCSLuaFile = unpack(was, 1, 6)
+		local man, dyed, plain = {}, {}, {}
+		man.GetNWBool, man.GetPlayerColor = function() return true end, function() return "red" end
+		made(man, dyed)
+		man.GetPlayerColor = function() return "of another man" end
+		Check(dyed.GetPlayerColor and dyed:GetPlayerColor() == "red", "soldier: a dead man's shirt keeps its colour")
+		man.GetPlayerColor = nil
+		made(man, plain)
+		Check(plain.GetPlayerColor == nil, "soldier: a body without a dyed shirt is left alone")
 	end
 	do -- review P3 "one chip class set": which classes are code chips is said once (Packs.CHIPS); the paster and the chip stripper share it
 		local n, all = 0, {}
